@@ -49,10 +49,10 @@ class YoutubeLocalizationsEn extends YoutubeLocalizations {
   String get uploadDateThisYear => 'This year';
 
   @override
-  String get durationUnder4Minutes => 'Under 4 minutes';
+  String get durationUnder3Minutes => 'Under 3 minutes';
 
   @override
-  String get duration4To20Minutes => '4 - 20 minutes';
+  String get duration3To20Minutes => '3 - 20 minutes';
 
   @override
   String get durationOver20Minutes => 'Over 20 minutes';

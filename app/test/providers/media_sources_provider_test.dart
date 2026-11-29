@@ -158,7 +158,7 @@ void main() {
             searchLabelResolver.sortLabel(context, YoutubeSearchSort.viewCount),
             searchLabelResolver.filterOptionLabel(
               context,
-              YoutubeDurationFilterOption.under4Minutes,
+              YoutubeDurationFilterOption.under3Minutes,
             ),
             searchLabelResolver.filterGroupLabel(
               context,
@@ -168,7 +168,7 @@ void main() {
         }),
       );
 
-      expect(labels, ['View count', 'Under 4 minutes', 'Duration']);
+      expect(labels, ['View count', 'Under 3 minutes', 'Duration']);
     });
   });
 

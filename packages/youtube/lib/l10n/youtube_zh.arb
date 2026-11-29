@@ -52,13 +52,13 @@
   "@uploadDateThisYear": {
     "description": "Upload date filter - this year"
   },
-  "durationUnder4Minutes": "4分钟以下",
-  "@durationUnder4Minutes": {
-    "description": "Duration filter - under 4 minutes"
+  "durationUnder3Minutes": "3分钟以下",
+  "@durationUnder3Minutes": {
+    "description": "Duration filter - under 3 minutes"
   },
-  "duration4To20Minutes": "4-20分钟",
-  "@duration4To20Minutes": {
-    "description": "Duration filter - 4 to 20 minutes"
+  "duration3To20Minutes": "3-20分钟",
+  "@duration3To20Minutes": {
+    "description": "Duration filter - 3 to 20 minutes"
   },
   "durationOver20Minutes": "20分钟以上",
   "@durationOver20Minutes": {

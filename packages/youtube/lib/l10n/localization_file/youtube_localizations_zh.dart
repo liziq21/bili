@@ -49,10 +49,10 @@ class YoutubeLocalizationsZh extends YoutubeLocalizations {
   String get uploadDateThisYear => '本年';
 
   @override
-  String get durationUnder4Minutes => '4分钟以下';
+  String get durationUnder3Minutes => '3分钟以下';
 
   @override
-  String get duration4To20Minutes => '4-20分钟';
+  String get duration3To20Minutes => '3-20分钟';
 
   @override
   String get durationOver20Minutes => '20分钟以上';

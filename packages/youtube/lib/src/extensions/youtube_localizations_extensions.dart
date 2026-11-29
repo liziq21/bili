@@ -86,8 +86,8 @@ extension YoutubeDurationFilterOptionX on YoutubeDurationFilterOption {
 
   /// The localized label in [l10n].
   String labelWithL10n(YoutubeLocalizations l10n) => switch (this) {
-    YoutubeDurationFilterOption.under4Minutes => l10n.durationUnder4Minutes,
-    YoutubeDurationFilterOption.fourTo20Minutes => l10n.duration4To20Minutes,
+    YoutubeDurationFilterOption.under3Minutes => l10n.durationUnder3Minutes,
+    YoutubeDurationFilterOption.threeTo20Minutes => l10n.duration3To20Minutes,
     YoutubeDurationFilterOption.over20Minutes => l10n.durationOver20Minutes,
   };
 }
