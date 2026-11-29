@@ -7,6 +7,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/repository/local_library_repository.dart';
+import '../../data/repository/recent_search_query/recent_search_query_repository.dart';
 import '../../database/app_database.dart';
 import '../../datastore/preferences_data_source.dart';
 import '../../design/design.dart';
@@ -50,8 +51,24 @@ class _SearchResultScreenState() extends State<SearchResultScreen> {
   @override
   void initState() {
     super.initState();
+    _recordRecentSearch();
     unawaited(_restoreOptions());
     _watchSubscriptions();
+  }
+
+  /// 最近搜索的写入挂在结果页挂载上，而不是某个具体入口：搜索 tab、结果页
+  /// 顶部搜索框、建议项、历史项与深链最终都落到这里，漏接一处就不会丢记录。
+  void _recordRecentSearch() {
+    final query = widget.query.trim();
+    if (query.isEmpty) return;
+    final repository = context.read<RecentSearchQueryRepository?>();
+    if (repository == null) return;
+    // 不 await：记录历史不该等写库。写失败也不能变成未处理的异步错误。
+    unawaited(
+      repository.insertOrReplaceRecentSearch(query).onError((error, _) {
+        // 历史只是辅助信息，记不上不该影响本次搜索。
+      }),
+    );
   }
 
   void _watchSubscriptions() {
