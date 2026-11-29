@@ -109,38 +109,25 @@ final class const YouTubeCreatorProfileSearchRemoteDataSource(
   }
 
   CreatorProfile _toCreatorProfile(NetworkYouTubeChannelRenderer channel) {
+    final subscriberText = channel.subscriberCountText?.value;
+    final videoText = channel.videoCountText?.value;
+    // Search channel renderers put the subscriber count in `videoCountText`
+    // and the handle in `subscriberCountText`; `videoCountText` only holds a
+    // real video count when `subscriberCountText` is itself a number.
+    final hasSubscriberCount =
+        subscriberText != null &&
+        RegExp(r'^\s*[\d.,]').hasMatch(subscriberText);
     return CreatorProfile(
       id: channel.channelId,
       name: channel.title?.value ?? '',
       thumbnailUrl: normalizeYoutubeUrl(
         channel.thumbnail?.thumbnails.lastOrNull?.url,
       ),
-      videos: _parseInt(channel.videoCountText?.value),
+      subscribers: parseYoutubeCount(
+        hasSubscriberCount ? subscriberText : videoText,
+      ),
+      videos: hasSubscriberCount ? parseYoutubeCount(videoText) : null,
     );
-  }
-
-  int? _parseInt(String? text) {
-    if (text == null || text.isEmpty) {
-      return null;
-    }
-    final lower = text.toLowerCase().replaceAll(',', '');
-    final numMatch = RegExp(
-      r'(\d+(?:\.\d+)?)\s*(K|M)?',
-      caseSensitive: false,
-    ).firstMatch(lower);
-    if (numMatch == null) {
-      return null;
-    }
-    final value = double.tryParse(numMatch.group(1)!) ?? 0.0;
-    final suffix = numMatch.group(2)?.toUpperCase();
-    switch (suffix) {
-      case 'M':
-        return (value * 1e6).round();
-      case 'K':
-        return (value * 1e3).round();
-      default:
-        return value.round();
-    }
   }
 }
 

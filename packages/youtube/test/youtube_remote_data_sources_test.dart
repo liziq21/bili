@@ -96,6 +96,36 @@ void main() {
 
       await youtube.close();
     });
+
+    test(
+      'reads a search channel card as subscribers, not video count',
+      () async {
+        final youtube = YouTube(
+          httpClient: MockClient((request) async {
+            expect(request.url.path, '/youtubei/v1/search');
+            final body = jsonDecode(request.body) as Map<String, dynamic>;
+            expect(body['query'], 'Flutter Club');
+            return _jsonResponse(_fixture('search_channel.json'));
+          }),
+        );
+
+        final result = await youtube.creatorProfileSearchDataSource
+            .searchCreatorProfile('Flutter Club');
+
+        expect(result, isA<Success<Page<CreatorProfile>, Exception>>());
+        final profile = (result as Success<Page<CreatorProfile>, Exception>)
+            .success
+            .data
+            .first;
+        expect(profile.name, 'Flutter Club');
+        // The fixture's `videoCountText` is "8.56万位订阅者" and its
+        // `subscriberCountText` is the handle "@FlutterClubw".
+        expect(profile.subscribers, 85600);
+        expect(profile.videos, isNull);
+
+        await youtube.close();
+      },
+    );
   });
 
   group('YouTubeVideoCommentRemoteDataSource', () {
