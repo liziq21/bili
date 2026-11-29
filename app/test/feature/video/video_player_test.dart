@@ -427,6 +427,70 @@ void main() {
     },
   );
 
+  group('narrow control layout (#737)', () {
+    // 420x720 是窄窗口下主操作被挤到第二行的那一档：传输控制必须排在最前，
+    // 与次要控制同一起排，中间不能留出「一行靠右、一行靠左」的空洞。
+    Future<void> pumpNarrow(
+      WidgetTester tester, {
+      VideoQueueResult? queue,
+    }) async {
+      tester.view.physicalSize = const Size(420, 720);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      final fake = FakePlatformPlayer();
+      final controller = MediaPlaybackController(fake);
+      final bloc = VideoBloc(repository: _ReadyStreamRepository());
+      addTearDown(controller.dispose);
+      addTearDown(bloc.close);
+
+      bloc.add(const LoadMediaStream('BV123'));
+      await tester.pump();
+      await pumpPlayer(
+        tester,
+        bloc: bloc,
+        controller: controller,
+        queue: queue,
+      );
+      await tester.pump(const Duration(milliseconds: 10));
+      await tester.pump();
+    }
+
+    testWidgets('transport controls lead, secondary controls follow', (
+      tester,
+    ) async {
+      await pumpNarrow(tester);
+
+      final progress = tester.getRect(find.byType(Slider));
+      final transport = tester.getRect(find.byTooltip('Previous'));
+      final secondary = tester.getRect(find.text('Timer'));
+
+      expect(progress.top, lessThan(transport.top));
+      expect(transport.top, lessThan(secondary.top));
+      // 两行都从左侧起排，不出现「一行贴右、一行贴左」的空洞。
+      expect(transport.left, lessThan(30));
+      expect(secondary.left, lessThan(30));
+    });
+
+    testWidgets('the queue position is not repeated beside the transport row', (
+      tester,
+    ) async {
+      final queue = VideoQueueResult(
+        items: [
+          VideoQueueItem(
+            videoId: 'one',
+            stream: MediaStream(videoUrl: 'https://example.com/1.m4s'),
+          ),
+        ],
+        requestedCount: 1,
+      );
+      await pumpNarrow(tester, queue: queue);
+
+      // 队列面板标题已经给出「1 项」，控制条不再重复一份「1 / 1」。
+      expect(find.text('1 / 1'), findsNothing);
+    });
+  });
+
   testWidgets(
     'embedded control bar shows current/total time and seeks on drag',
     (tester) async {
@@ -765,9 +829,10 @@ void main() {
       expect(rect.height, greaterThan(rect.width));
       // 竖条撑满播放器给画面留的高度，而不是缩成容器中央的一小块。
       expect(rect.width, lessThan(300));
-      // 全屏按钮的命中区按 44dp 触控目标铺开（LIZ-219），控制栏比原来高
-      // 14dp，画面随之矮了 14dp；阈值同步放宽，仍要求竖条接近撑满。
-      expect(rect.height, greaterThan(230));
+      // 控制行（#737 之后是传输行 + 次要行两行）排在画面下方，占掉 390dp
+      // 窗口里的一部分高度，画面预算相应变小；阈值按此放宽，仍要求竖条
+      // 接近撑满剩余高度。
+      expect(rect.height, greaterThan(210));
     });
 
     testWidgets('rotation metadata turns a landscape-encoded portrait clip', (
