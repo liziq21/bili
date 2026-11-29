@@ -342,10 +342,17 @@ class const _VideoHeaderSection() extends StatelessWidget {
         ),
       if (uploadedAt.isNotEmpty) statsText(uploadedAt),
       if (copyrightLabel != null) chip(copyrightLabel, $styles.colors.tertiary),
-      if (video.id.isNotEmpty) chip(video.id, $styles.colors.onSurfaceVariant),
+      if (isBiliVideoId(video.id))
+        chip(video.id, $styles.colors.onSurfaceVariant),
     ];
   }
 }
+
+/// 是否是 B 站面向用户的视频编号（BV 号）。
+///
+/// 这一格是「BV 号」专用：其他来源的 ID 是内部标识（YouTube 的 11 位 videoId），
+/// 摆出来既读不懂也没法用来查找，所以按编号形态判断而不是按来源名分支。
+bool isBiliVideoId(String id) => RegExp(r'^BV[0-9A-Za-z]{10}$').hasMatch(id);
 
 class const _CreatorProfileSection() extends StatelessWidget {
   @override

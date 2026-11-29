@@ -66,6 +66,7 @@ final class const YouTubeCreatorProfileSearchRemoteDataSource(
                   subscribers: parseYoutubeCount(
                     header?.subscriberCountText?.value,
                   ),
+                  handle: _handleFromVanityUrl(metadata?.vanityUrl),
                 ),
               ],
             ),
@@ -127,7 +128,26 @@ final class const YouTubeCreatorProfileSearchRemoteDataSource(
         hasSubscriberCount ? subscriberText : videoText,
       ),
       videos: hasSubscriberCount ? parseYoutubeCount(videoText) : null,
+      handle: hasSubscriberCount ? null : _handleFrom(subscriberText),
     );
+  }
+
+  /// 频道句柄形如 `@NASA`；其余文案（订阅数、空值）都不是句柄。
+  String? _handleFrom(String? text) {
+    final trimmed = text?.trim();
+    if (trimmed == null || !trimmed.startsWith('@') || trimmed.length < 2) {
+      return null;
+    }
+    return trimmed;
+  }
+
+  /// 从 `vanityChannelUrl` 取路径里的句柄：`http://www.youtube.com/@RickAstleyYT`。
+  String? _handleFromVanityUrl(String? url) {
+    final trimmed = url?.trim();
+    if (trimmed == null) return null;
+    final path = Uri.tryParse(trimmed)?.pathSegments;
+    if (path == null || path.isEmpty) return null;
+    return _handleFrom(path.last);
   }
 }
 

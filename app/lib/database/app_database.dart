@@ -53,7 +53,7 @@ class AppDatabase([QueryExecutor? queryExecutor]) extends _$AppDatabase {
   this : super(queryExecutor ?? _openConnection());
 
   @override
-  int get schemaVersion => 7;
+  int get schemaVersion => 8;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -100,6 +100,9 @@ class AppDatabase([QueryExecutor? queryExecutor]) extends _$AppDatabase {
       }
       if (from < 7) {
         await m.createTable(localWatchLater);
+      }
+      if (from < 8) {
+        await m.addColumn(creatorProfile, creatorProfile.handle);
       }
     },
   );

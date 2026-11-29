@@ -83,6 +83,7 @@ final class NetworkYouTubeChannelMetadata {
     this.title,
     this.description,
     this.avatar,
+    this.vanityUrl,
   });
 
   factory NetworkYouTubeChannelMetadata.fromJson(Map<String, dynamic> json) {
@@ -97,6 +98,7 @@ final class NetworkYouTubeChannelMetadata {
       title: _string(json['title']),
       description: _string(json['description']),
       avatar: NetworkYouTubeThumbnail.fromJson(json['avatar']),
+      vanityUrl: _string(json['vanityChannelUrl']),
     );
   }
 
@@ -104,6 +106,10 @@ final class NetworkYouTubeChannelMetadata {
   final String? title;
   final String? description;
   final NetworkYouTubeThumbnail? avatar;
+
+  /// 频道对外地址，形如 `http://www.youtube.com/@RickAstleyYT`。句柄（`@…`）
+  /// 是用户在 YouTube 上看到并用来搜索的名字，频道 ID 不是。
+  final String? vanityUrl;
 }
 
 /// A tab of a channel page. YouTube uses `tabRenderer` for the fixed tabs and

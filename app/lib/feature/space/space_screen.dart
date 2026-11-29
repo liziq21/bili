@@ -715,6 +715,12 @@ class const _CreatorProfileHeader({
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final description = profile.description?.trim();
+    // 只展示来源真实提供的账号名。没有账号名时整行不出现：把平台内部 ID
+    // 加 `@` 当账号名（`@125526`）会让用户以为能按它搜索。
+    final handle = profile.handle?.trim();
+    final creatorLabel = handle == null || handle.isEmpty
+        ? null
+        : l10n.creatorLabel(handle);
     final stats = <String>[
       if (profile.subscribers case final subscribers?)
         l10n.subscribersCount(_formatCount(subscribers, l10n)),
@@ -738,7 +744,7 @@ class const _CreatorProfileHeader({
                 container: true,
                 label: [
                   profile.name,
-                  l10n.creatorLabel('@${profile.id}'),
+                  ?creatorLabel,
                   if (description != null && description.isNotEmpty)
                     description,
                   ...stats,
@@ -767,15 +773,17 @@ class const _CreatorProfileHeader({
                                   color: $styles.colors.onSurfaceStrong,
                                 ),
                               ),
-                              SizedBox(height: $styles.insets.xxs),
-                              Text(
-                                l10n.creatorLabel('@${profile.id}'),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: $styles.text.bodySmall.copyWith(
-                                  color: $styles.colors.onSurfaceVariant,
+                              if (creatorLabel != null) ...[
+                                SizedBox(height: $styles.insets.xxs),
+                                Text(
+                                  creatorLabel,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: $styles.text.bodySmall.copyWith(
+                                    color: $styles.colors.onSurfaceVariant,
+                                  ),
                                 ),
-                              ),
+                              ],
                             ],
                           ),
                         ),
