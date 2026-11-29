@@ -270,6 +270,10 @@ class _SearchResultScreenState() extends State<SearchResultScreen> {
         : () => widget.onLive!('${liveRoom.id}'),
   );
 
+  /// 冷却按「来源 + 结果端点」分组：限流是上游的，切 tab 往返不能重置。
+  String _resultScope(SearchResultType type) =>
+      '${widget.source ?? ''}.${type.name}';
+
   Widget _videoResultView(BuildContext context) {
     final bloc = context.read<SearchResultBloc<VideoModel>>();
     return BlocBuilder<
@@ -279,6 +283,7 @@ class _SearchResultScreenState() extends State<SearchResultScreen> {
       builder: (context, state) => _ResultBody(
         toolbar: _toolbar(context, bloc, state),
         child: SearchResult<VideoModel>(
+          scope: _resultScope(SearchResultType.video),
           maxCrossAxisExtent: 240.0,
           maxColumns: 5,
           itemAspectRatio: 0.8,
@@ -333,6 +338,7 @@ class _SearchResultScreenState() extends State<SearchResultScreen> {
     final bloc = context.read<SearchResultBloc<CreatorProfile>?>();
     if (bloc == null) return const SizedBox.shrink();
     return SearchResult<CreatorProfile>(
+      scope: _resultScope(SearchResultType.channel),
       maxCrossAxisExtent: 400.0,
       itemAspectRatio: 3.5,
       itemBuilder: _buildCreatorProfileItem,
@@ -343,6 +349,7 @@ class _SearchResultScreenState() extends State<SearchResultScreen> {
     final bloc = context.read<SearchResultBloc<LiveRoomModel>?>();
     if (bloc == null) return const SizedBox.shrink();
     return SearchResult<LiveRoomModel>(
+      scope: _resultScope(SearchResultType.live),
       maxCrossAxisExtent: 280.0,
       maxColumns: 4,
       itemAspectRatio: 0.9,

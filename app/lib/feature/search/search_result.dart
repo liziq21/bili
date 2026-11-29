@@ -12,6 +12,12 @@ class const SearchResult<T>({
   super.key,
   required final ItemWidgetBuilder<T> itemBuilder,
 
+  /// 冷却分组：同一来源的同一个结果端点共用一个 key。
+  ///
+  /// 按实例计数会让「切走 tab 再切回」变成一次全新挂载，冷却从满额重来；
+  /// 上游的限流窗口不随界面重建重置，所以 key 必须来自上游身份。
+  required final String scope,
+
   final double itemAspectRatio = 1.0,
   final double maxCrossAxisExtent = 200.0,
 
@@ -26,14 +32,9 @@ class const SearchResult<T>({
   State<SearchResult<T>> createState() => _SearchResultState<T>();
 }
 
-/// 每个 [SearchResult] 实例一份独立的冷却额度：不同 tab、不同搜索路由各自
-/// 计数，不会把别处的拒绝当成自己的上一轮连击。
-int _searchScopeSeq = 0;
-
 class _SearchResultState<T>() extends State<SearchResult<T>> {
-  final int _scopeId = _searchScopeSeq++;
-  String get _firstPageScope => 'search.$_scopeId.first';
-  String get _nextPageScope => 'search.$_scopeId.next';
+  String get _firstPageScope => 'search.${widget.scope}.first';
+  String get _nextPageScope => 'search.${widget.scope}.next';
 
   static const double _gridSpacing = 10.0;
 

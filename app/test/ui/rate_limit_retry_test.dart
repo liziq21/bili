@@ -137,6 +137,56 @@ void main() {
     );
   });
 
+  testWidgets('resumes the remaining cooldown when the view remounts', (
+    tester,
+  ) async {
+    // 切到另一个 tab 再切回同一个被限流的列表：上游冷却没有因为切走而重置，
+    // 回来时应该只剩原来的剩余秒数。
+    const scope = 'test.tabSwitch';
+    const cooldown = Duration(seconds: 15);
+    final failure = Exception('limited');
+    var now = DateTime(2026, 1, 1);
+    rateLimitNow = () => now;
+    addTearDown(() => rateLimitNow = DateTime.now);
+
+    Future<void> mount() => tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: const [
+          ...AppLocalizations.localizationsDelegates,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('zh'),
+        home: Scaffold(
+          body: RetryCooldownButton(
+            rateLimited: true,
+            cooldown: cooldown,
+            scope: scope,
+            failure: failure,
+            onRetry: () {},
+          ),
+        ),
+      ),
+    );
+    Future<void> unmount() =>
+        tester.pumpWidget(const MaterialApp(home: SizedBox.shrink()));
+    final l10n = AppLocalizationsZh();
+
+    await mount();
+    expect(find.text(l10n.retryInSeconds(15)), findsOneWidget);
+
+    await unmount();
+    now = now.add(const Duration(seconds: 9));
+    await mount();
+    expect(find.text(l10n.retryInSeconds(6)), findsOneWidget);
+
+    // 冷却在切走期间走完：回来时直接可用，不再拦人。
+    await unmount();
+    now = now.add(const Duration(seconds: 6));
+    await mount();
+    expect(find.text(l10n.retry), findsOneWidget);
+  });
+
   testWidgets('a new rejection escalates the cooldown', (tester) async {
     const scope = 'test.newRejection';
     var failure = Exception('limited');
