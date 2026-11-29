@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:data/data.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/repository/local_library_repository.dart';
@@ -35,6 +36,8 @@ class const VideoActionsSheet({
 }
 
 class _VideoActionsSheetState() extends State<VideoActionsSheet> {
+  final _log = Logger('VideoActionsSheet');
+
   /// null 表示还在读本地状态：读出来之前不给点，免得把「已在列表里」显示成
   /// 「保存」。
   bool? _saved;
@@ -79,10 +82,11 @@ class _VideoActionsSheetState() extends State<VideoActionsSheet> {
         video: widget.video,
         saved: !saved,
       );
-    } on Object catch (error) {
+    } on Object catch (error, stackTrace) {
+      _log.warning('Failed to update watch later', error, stackTrace);
       if (mounted) setState(() => _busy = false);
       messenger.showSnackBar(
-        SnackBar(content: Text(l10n.operationFailed(error.toString()))),
+        SnackBar(content: Text(l10n.operationFailedRetry)),
       );
       return;
     }

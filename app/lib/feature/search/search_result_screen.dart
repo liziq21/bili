@@ -4,6 +4,7 @@ import 'package:cached_network_image_ce/cached_network_image.dart';
 import 'package:data/data.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/repository/local_library_repository.dart';
@@ -40,6 +41,7 @@ class const SearchResultScreen({
 }
 
 class _SearchResultScreenState() extends State<SearchResultScreen> {
+  final _log = Logger('SearchResultScreen');
   PreferencesDataSource? _preferences;
   bool _restored = false;
   LocalLibraryRepository? _localLibrary;
@@ -101,11 +103,14 @@ class _SearchResultScreenState() extends State<SearchResultScreen> {
         creator: creator,
         subscribed: !_subscribedCreatorIds.contains(creator.id),
       );
-    } on Exception catch (error) {
+    } on Exception catch (error, stackTrace) {
+      _log.warning('Failed to toggle subscription', error, stackTrace);
       if (!mounted) return;
       final l10n = AppLocalizations.of(context);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(l10n?.operationFailed('$error') ?? '$error')),
+        SnackBar(
+          content: Text(l10n?.operationFailedRetry ?? 'Operation failed'),
+        ),
       );
     }
   }

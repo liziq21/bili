@@ -408,9 +408,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get noFavoritesFromSource => 'No favorites to add from this source';
 
   @override
-  String operationFailed(String p1) {
-    return 'Operation failed: $p1';
-  }
+  String get operationFailedRetry => 'Operation failed. Please try again.';
 
   @override
   String get loadingFavorites => 'Loading favorites';

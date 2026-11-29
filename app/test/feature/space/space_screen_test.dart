@@ -30,6 +30,22 @@ class const _TestMediaSource() extends MediaSource {
   String get name => 'Test';
 }
 
+/// 订阅写入失败时抛出带内部细节的异常，用来验证 UI 只显示通用原因。
+class _FailingSubscriptionRepository({required super.dao})
+    extends LocalLibraryRepository {
+  @override
+  Future<void> setSubscription({
+    required String sourceId,
+    required CreatorProfile creator,
+    required bool subscribed,
+  }) async {
+    throw Exception(
+      'SqliteException(1): no such table: local_subscription, '
+      'database is at /data/user/0/com.example.bili/app.sqlite',
+    );
+  }
+}
+
 Future<void> _pumpUntil(WidgetTester tester, bool Function() condition) async {
   for (var attempt = 0; attempt < 200; attempt++) {
     if (condition()) return;
@@ -953,6 +969,64 @@ void main() {
     await tester.tap(find.text('取消订阅'));
     await _waitForSubscription(tester, library, subscribed: false);
     await _pumpUntil(tester, () => find.text('订阅').evaluate().isNotEmpty);
+    expect(find.text('订阅'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  testWidgets('reports a subscription failure without the raw exception', (
+    tester,
+  ) async {
+    const profile = CreatorProfile(id: 'creator-1', name: 'CodeCraft');
+    final database = AppDatabase(
+      DatabaseConnection(
+        NativeDatabase.memory(),
+        closeStreamsSynchronously: true,
+      ),
+    );
+    addTearDown(database.close);
+    final library = _FailingSubscriptionRepository(
+      dao: database.localLibraryDao,
+    );
+
+    await tester.pumpWidget(
+      MultiRepositoryProvider(
+        providers: [
+          RepositoryProvider<CreatorProfileRepository>.value(
+            value: _FakeCreatorProfileRepository(Result.success(profile)),
+          ),
+          RepositoryProvider<LocalLibraryRepository>.value(value: library),
+          RepositoryProvider<MediaSource>.value(
+            value: const _TestMediaSource(),
+          ),
+        ],
+        child: const MaterialApp(
+          localizationsDelegates: [
+            ...AppLocalizations.localizationsDelegates,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: Locale('zh'),
+          home: SpaceScreen(mid: 'creator-1'),
+        ),
+      ),
+    );
+    await tester.pump();
+    await _pumpUntil(tester, () => find.text('订阅').evaluate().isNotEmpty);
+
+    final l10n = AppLocalizations.of(tester.element(find.byType(SpaceScreen)))!;
+    await tester.tap(find.text('订阅'));
+    await _pumpUntil(
+      tester,
+      () => find.text(l10n.operationFailedRetry).evaluate().isNotEmpty,
+    );
+
+    expect(find.text(l10n.operationFailedRetry), findsOneWidget);
+    expect(find.textContaining('SqliteException'), findsNothing);
+    expect(find.textContaining('no such table'), findsNothing);
+    expect(find.textContaining('app.sqlite'), findsNothing);
+    // 失败后按钮回到未订阅状态，用户可以重试。
     expect(find.text('订阅'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());

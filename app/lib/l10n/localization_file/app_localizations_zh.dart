@@ -392,9 +392,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get noFavoritesFromSource => '该来源没有可添加的收藏';
 
   @override
-  String operationFailed(String p1) {
-    return '操作失败：$p1';
-  }
+  String get operationFailedRetry => '操作失败，请重试。';
 
   @override
   String get loadingFavorites => '正在加载收藏';

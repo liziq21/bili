@@ -818,11 +818,11 @@ abstract class AppLocalizations {
   /// **'No favorites to add from this source'**
   String get noFavoritesFromSource;
 
-  /// SnackBar - failure prefix; {p1} is the underlying error message
+  /// SnackBar - local write failed; shown instead of the raw exception text so SQL, table names and database paths never reach the screen
   ///
   /// In en, this message translates to:
-  /// **'Operation failed: {p1}'**
-  String operationFailed(String p1);
+  /// **'Operation failed. Please try again.'**
+  String get operationFailedRetry;
 
   /// Local library - loading state of the favorites list
   ///
