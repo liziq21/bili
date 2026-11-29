@@ -159,6 +159,11 @@ class const _CommentItem({required final int index}) extends StatelessWidget {
     }
 
     final hasReplies = comment.replyCount > 0 || comment.replies.isNotEmpty;
+    // 来源没有二级回复能力、评论本身也没带回复时，展开入口点了只会命中
+    // 「不支持」分支，所以不渲染它。
+    final canOpenReplies =
+        comment.replies.isNotEmpty ||
+        context.read<VideoCommentBloc>().supportsReplies;
     final effectiveReplyState =
         replyState ?? VideoCommentReplyState(replies: comment.replies);
     final replyCount = comment.replyCount > 0
@@ -281,7 +286,7 @@ class const _CommentItem({required final int index}) extends StatelessWidget {
                   ),
                 ],
               ),
-              if (hasReplies) ...[
+              if (hasReplies && canOpenReplies) ...[
                 const Gap(2),
                 () {
                   final toggleLabel = effectiveReplyState.isExpanded

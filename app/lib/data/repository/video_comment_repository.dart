@@ -7,6 +7,12 @@ import 'package:model/model.dart';
 ///
 /// 提供视频评论列表的分页获取功能。
 abstract interface class VideoCommentRepository() {
+  /// 当前来源是否声明了二级回复能力。
+  ///
+  /// 为 false 时界面不提供「查看回复」入口：请求只会命中「不支持」分支，
+  /// 把确定性缺失显示成「暂时失败 + Retry」，重试永远不会成功。
+  bool get supportsReplies;
+
   /// 分页获取指定视频的评论列表
   Future<Result<Page<VideoComment>, Exception>> getVideoComments(
     String videoId, {
@@ -31,6 +37,9 @@ class AppVideoCommentRepository([
   final VideoCommentRemoteDataSource? _remoteDataSource,
   final VideoCommentRepliesRemoteDataSource? _repliesDataSource,
 ]) implements VideoCommentRepository {
+  @override
+  bool get supportsReplies => _repliesDataSource != null;
+
   @override
   Future<Result<Page<VideoComment>, Exception>> getVideoComments(
     String videoId, {

@@ -29,6 +29,9 @@ class VideoCommentBloc({
   final _log = Logger('VideoCommentBloc');
   int _loadGeneration = 0;
 
+  /// 透出仓库的二级回复能力，供评论列表决定是否渲染「查看回复」入口。
+  bool get supportsReplies => _repository.supportsReplies;
+
   Future<void> _onLoadVideoComments(
     LoadVideoComments event,
     Emitter<VideoCommentState> emit,

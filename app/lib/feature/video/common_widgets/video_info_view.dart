@@ -608,6 +608,10 @@ class _ActionButtonsSectionState()
   Widget build(BuildContext context) {
     super.build(context);
     final l10n = AppLocalizations.of(context)!;
+    // 弹幕开关只在来源声明了弹幕能力时才有意义：没有能力时它只翻转本地
+    // 状态，永远渲染不出任何弹幕。
+    final supportsDanmaku =
+        context.read<MediaSource?>()?.danmakuDataSource != null;
     // ⚡ Bolt Optimization: Scoped selector for action metrics (likes, favorites, shares).
     // Rebuilds ONLY this action bar when like/favorite status changes, without rebuilding
     // the title, creator info, synopsis, or recommendation list.
@@ -734,24 +738,27 @@ class _ActionButtonsSectionState()
                 );
               },
             ),
-            _ActionButton(
-              icon: _isDanmakuActive ? AppIcons.danmakuOn : AppIcons.danmakuOff,
-              activeIcon: AppIcons.danmakuOn,
-              label: _isDanmakuActive
-                  ? l10n.danmakuStateOn
-                  : l10n.danmakuStateOff,
-              actionName: l10n.danmaku,
-              tooltip: _isDanmakuActive
-                  ? l10n.danmakuActionOff
-                  : l10n.danmakuActionOn,
-              isActive: _isDanmakuActive,
-              color: $styles.colors.accentFill,
-              onTap: () {
-                setState(() {
-                  _isDanmakuActive = !_isDanmakuActive;
-                });
-              },
-            ),
+            if (supportsDanmaku)
+              _ActionButton(
+                icon: _isDanmakuActive
+                    ? AppIcons.danmakuOn
+                    : AppIcons.danmakuOff,
+                activeIcon: AppIcons.danmakuOn,
+                label: _isDanmakuActive
+                    ? l10n.danmakuStateOn
+                    : l10n.danmakuStateOff,
+                actionName: l10n.danmaku,
+                tooltip: _isDanmakuActive
+                    ? l10n.danmakuActionOff
+                    : l10n.danmakuActionOn,
+                isActive: _isDanmakuActive,
+                color: $styles.colors.accentFill,
+                onTap: () {
+                  setState(() {
+                    _isDanmakuActive = !_isDanmakuActive;
+                  });
+                },
+              ),
           ],
         ),
       ),

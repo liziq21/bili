@@ -13,6 +13,9 @@ import 'package:material_ui/material_ui.dart' hide Page;
 import 'package:model/model.dart';
 
 class _FakeVideoCommentRepository() implements VideoCommentRepository {
+  @override
+  bool get supportsReplies => true;
+
   final comment = VideoComment(
     id: 'c1',
     authorName: 'Commenter',
@@ -55,6 +58,9 @@ class _FailingVideoCommentRepository() implements VideoCommentRepository {
   final List<String> requestedVideoIds = [];
 
   @override
+  bool get supportsReplies => true;
+
+  @override
   Future<Result<Page<VideoComment>, Exception>> getVideoComments(
     String videoId, {
     int page = 1,
@@ -71,6 +77,81 @@ class _FailingVideoCommentRepository() implements VideoCommentRepository {
     int page = 1,
     int pageSize = 20,
   }) async => Result.error(Exception('offline'));
+}
+
+/// 没有二级回复能力、但评论本身带了预览回复的来源。
+class _InlineRepliesOnlyRepository() implements VideoCommentRepository {
+  @override
+  bool get supportsReplies => false;
+
+  @override
+  Future<Result<Page<VideoComment>, Exception>> getVideoComments(
+    String videoId, {
+    int page = 1,
+    int pageSize = 20,
+  }) async => Result.success(
+    Page(
+      number: page,
+      totalPages: 1,
+      data: [
+        VideoComment(
+          id: 'c1',
+          authorName: 'Commenter',
+          content: 'Root comment',
+          replyCount: 2,
+          replies: [
+            VideoComment(
+              id: 'r1',
+              authorName: 'Reply 1',
+              content: 'Preview reply',
+            ),
+          ],
+        ),
+      ],
+    ),
+  );
+
+  @override
+  Future<Result<Page<VideoComment>, Exception>> getVideoCommentReplies(
+    String videoId,
+    String rootCommentId, {
+    int page = 1,
+    int pageSize = 20,
+  }) async => Result.error(Exception('source does not support replies'));
+}
+
+/// 声明了评论能力、但没有二级回复能力的来源（YouTube 就是这样）。
+class _NoReplyCapabilityRepository() implements VideoCommentRepository {
+  @override
+  bool get supportsReplies => false;
+
+  @override
+  Future<Result<Page<VideoComment>, Exception>> getVideoComments(
+    String videoId, {
+    int page = 1,
+    int pageSize = 20,
+  }) async => Result.success(
+    Page(
+      number: page,
+      totalPages: 1,
+      data: [
+        VideoComment(
+          id: 'c985',
+          authorName: 'Commenter',
+          content: 'Root comment',
+          replyCount: 985,
+        ),
+      ],
+    ),
+  );
+
+  @override
+  Future<Result<Page<VideoComment>, Exception>> getVideoCommentReplies(
+    String videoId,
+    String rootCommentId, {
+    int page = 1,
+    int pageSize = 20,
+  }) async => Result.error(Exception('source does not support replies'));
 }
 
 void main() {
@@ -261,5 +342,91 @@ void main() {
 
     expect(bloc.state.comments.single.isLiked, isTrue);
     semantics.dispose();
+  });
+
+  testWidgets('hides the replies entry when the source cannot load replies', (
+    tester,
+  ) async {
+    final bloc = VideoCommentBloc(repository: _NoReplyCapabilityRepository());
+    addTearDown(bloc.close);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: const [
+          ...AppLocalizations.localizationsDelegates,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('en'),
+        theme: appThemeData(AppColors(BrandPalette.of(Brightness.light))),
+        home: AppScaffold(
+          child: Material(
+            child: SizedBox(
+              height: 600,
+              child: BlocProvider.value(
+                value: bloc,
+                child: const VideoCommentsView(),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    bloc.add(const LoadVideoComments('video'));
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text('Root comment'), findsOneWidget);
+    // 入口点了只会命中「不支持」分支：不给按钮，也就不会出现注定失败的
+    // 「暂时失败 + Retry」。
+    expect(find.text('View 985 replies'), findsNothing);
+    expect(find.byKey(const ValueKey('comment-replies-c985')), findsNothing);
+    expect(find.widgetWithText(OutlinedButton, 'Retry'), findsNothing);
+    expect(find.widgetWithText(TextButton, 'Retry'), findsNothing);
+  });
+
+  testWidgets('keeps inline replies expandable without reply capability', (
+    tester,
+  ) async {
+    final bloc = VideoCommentBloc(repository: _InlineRepliesOnlyRepository());
+    addTearDown(bloc.close);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: const [
+          ...AppLocalizations.localizationsDelegates,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('en'),
+        theme: appThemeData(AppColors(BrandPalette.of(Brightness.light))),
+        home: AppScaffold(
+          child: Material(
+            child: SizedBox(
+              height: 600,
+              child: BlocProvider.value(
+                value: bloc,
+                child: const VideoCommentsView(),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    bloc.add(const LoadVideoComments('video'));
+    await tester.pump();
+    await tester.pump();
+
+    // 评论自带回复时展开不需要再请求远端，入口保留。
+    final expandButton = find.byKey(const ValueKey('comment-replies-c1'));
+    expect(expandButton, findsOneWidget);
+
+    await tester.tap(expandButton);
+    await tester.pump();
+
+    expect(
+      find.textContaining('Preview reply', findRichText: true),
+      findsOneWidget,
+    );
   });
 }
