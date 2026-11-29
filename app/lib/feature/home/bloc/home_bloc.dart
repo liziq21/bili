@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:data/data.dart';
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -29,9 +31,14 @@ class HomeBloc({
       _feedLoadManager = feedLoadManager,
       super(HomeState(sourceId: source.id, homeConfig: HomeConfig({}))) {
     on<ServiceSourceChanged>(_onServiceSourceChanged);
+    on<HomeConfigChanged>(_onHomeConfigChanged);
     on<FeedsRequested>(_onFeedsRequested);
     on<FilterSelected>(_onFilterSelected);
     on<FeedNextPageRequested>(_onFeedNextPageRequested);
+
+    _configSubscription = _preferences
+        ?.streamOf(PreferencesKey.homeConfig)
+        .listen((_) => add(HomeConfigChanged()));
 
     add(FeedsRequested());
   }
@@ -44,6 +51,7 @@ class HomeBloc({
   final Map<String, int> _videoRequestVersions = {};
   final Map<String, int> _liveRequestVersions = {};
   int _nextRequestVersion = 0;
+  StreamSubscription<String>? _configSubscription;
 
   Future<void> _onServiceSourceChanged(
     ServiceSourceChanged event,
@@ -52,6 +60,18 @@ class HomeBloc({
     if (event.sourceId == state.sourceId) return;
     _log.info('Changing service source to: ${event.sourceId}');
     await _userDataRepository.setSourceId(event.sourceId);
+  }
+
+  /// 设置页写入配置后刷新首页 tab 列表，否则要重启 App 才能看到改动。
+  Future<void> _onHomeConfigChanged(
+    HomeConfigChanged event,
+    Emitter<HomeState> emit,
+  ) async {
+    final preferences = _preferences;
+    if (preferences == null) return;
+    final homeConfig = await HomeConfig.load(preferences, sources: [_source]);
+    if (emit.isDone) return;
+    emit(state.copyWith(homeConfig: homeConfig));
   }
 
   Future<void> _onFilterSelected(
@@ -219,6 +239,12 @@ class HomeBloc({
         return section.copyWith(status: FeedStatus.failure, error: error);
       }(),
     };
+  }
+
+  @override
+  Future<void> close() async {
+    await _configSubscription?.cancel();
+    return super.close();
   }
 
   HomeState _replaceVideoSection(FeedSectionState<VideoModel> section) {
