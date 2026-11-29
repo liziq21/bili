@@ -330,6 +330,9 @@ class _VideoPlayerState() extends State<VideoPlayer> {
   Widget build(BuildContext context) {
     final surface = _surface();
     final controller = widget.controller;
+    final stream = context.select((VideoBloc bloc) => bloc.state.mediaStream);
+    // 内嵌模式下按钮排在画面下方：主操作（上一个 / 播放 / 下一个 / 队列）
+    // 在前，定时 / 画质 / 倍速 / 全屏在后，两行都从左侧起排（#737）。
     final player = widget.fullscreen || controller == null
         ? surface
         : Column(
@@ -339,10 +342,17 @@ class _VideoPlayerState() extends State<VideoPlayer> {
               // 外层 Column 若不把 surface 设为 Flexible，非弹性子项会拿到无界高度，
               // 内层的 Flexible 就永远收不到这个上限。
               Flexible(child: surface),
-              _QueueControlBar(
+              _TransportControls(
                 controller: controller,
                 unavailableCount: widget.queue?.unavailableCount ?? 0,
               ),
+              if (stream != null)
+                _SecondaryControlsRow(
+                  controller: controller,
+                  stream: stream,
+                  onToggleFullscreen: widget.onToggleFullscreen,
+                  onExit: widget.onExit,
+                ),
             ],
           );
     // 倒计时状态挂在这里而不是控制栏里：全屏切换与自动隐藏都会重建控制栏。
@@ -448,20 +458,21 @@ class _SleepTimerHostState() extends State<_SleepTimerHost> {
   );
 }
 
-/// 播放队列控制条：下一首 / 上一首 / 循环播放模式切换。
+/// 播放传输控制：上一个 / 下一个 / 循环模式 / 队列。
 ///
-/// 只调用 [MediaPlaybackController] 的队列 API，不改变播放器会话；
-/// 队列状态（当前序号 / 长度）通过 [MediaPlaybackController.states]
-/// 订阅后在按钮旁边以小字形式显示。
-class const _QueueControlBar({
+/// 只调用 [MediaPlaybackController] 的队列 API，不改变播放器会话。
+/// 队列序号不在这里重复显示——队列面板标题已经给出条目数（#737）。
+///
+/// 只订阅播放状态与队列，位置更新不会重建这一簇。
+class const _TransportControls({
   required final MediaPlaybackController controller,
   final int unavailableCount = 0,
 }) extends StatefulWidget {
   @override
-  State<_QueueControlBar> createState() => _QueueControlBarState();
+  State<_TransportControls> createState() => _TransportControlsState();
 }
 
-class _QueueControlBarState() extends State<_QueueControlBar> {
+class _TransportControlsState() extends State<_TransportControls> {
   StreamSubscription<PlaybackState>? _subscription;
   StreamSubscription<List<PlaybackQueueItem>>? _queueSubscription;
   PlaybackState? _state;
@@ -494,12 +505,6 @@ class _QueueControlBarState() extends State<_QueueControlBar> {
     final state = _state;
     final queueActive =
         _queueItems.isNotEmpty || (state != null && state.queueLength > 0);
-    final displayIndex = state?.currentIndex != null
-        ? state!.currentIndex + 1
-        : 0;
-    final displayLength = _queueItems.isNotEmpty
-        ? _queueItems.length
-        : (state?.queueLength ?? 0);
     final currentQueueMode = state?.queueMode ?? PlaybackQueueMode.none;
 
     return Container(
@@ -560,15 +565,6 @@ class _QueueControlBarState() extends State<_QueueControlBar> {
             ),
             icon: const Icon(AppIcons.queue),
           ),
-          const Spacer(),
-          if (queueActive)
-            Text(
-              '$displayIndex / $displayLength',
-              style: $styles.text.bodySmall.copyWith(
-                color: $styles.colors.onSurfaceVariant,
-                fontSize: 11,
-              ),
-            ),
         ],
       ),
     );
@@ -935,13 +931,27 @@ class const _PlayerControlBar({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
+    // 内嵌播放器没有浮层控制区可挂进度条，所以进度条单独占一行（#665）。
+    // 按钮不在这里：它们排在画面下方，与进度条分开（#737）。
+    if (!fullscreen) {
+      if (!showProgressBar) return const SizedBox.shrink();
+      return Container(
+        color: $styles.colors.surface,
+        padding: EdgeInsets.symmetric(
+          horizontal: $styles.insets.sm,
+          vertical: $styles.insets.xs,
+        ),
+        child: _PlaybackProgressBar(controller: controller),
+      );
+    }
+
     final l10n = AppLocalizations.of(context);
     final items = <Widget>[
       SleepTimerChip(controller: controller, onExit: onExit),
       QualityPickerChip(controller: controller, stream: stream),
       PlaybackSpeedChip(controller: controller),
       _FullscreenButton(fullscreen: fullscreen, onPressed: onToggleFullscreen),
-      if (fullscreen && onMinimize != null)
+      if (onMinimize != null)
         _OverlayIconButton(
           icon: AppIcons.pictureInPicture,
           tooltip: l10n?.minimize ?? 'Minimize',
@@ -951,30 +961,7 @@ class const _PlayerControlBar({
           },
         ),
     ];
-
-    if (fullscreen) {
-      return Row(mainAxisSize: MainAxisSize.min, children: _withGaps(items));
-    }
-
-    return Container(
-      color: $styles.colors.surface,
-      padding: EdgeInsets.symmetric(
-        horizontal: $styles.insets.sm,
-        vertical: $styles.insets.xs,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // 内嵌播放器没有浮层控制区可挂进度条，所以进度条占控制栏的一行，
-          // 与右侧的清晰度 / 倍速 / 全屏按钮分开（#665）。
-          if (showProgressBar) _PlaybackProgressBar(controller: controller),
-          Align(
-            alignment: Alignment.centerRight,
-            child: Wrap(spacing: 6, runSpacing: 6, children: items),
-          ),
-        ],
-      ),
-    );
+    return Row(mainAxisSize: MainAxisSize.min, children: _withGaps(items));
   }
 
   List<Widget> _withGaps(List<Widget> items) {
@@ -984,6 +971,41 @@ class const _PlayerControlBar({
       result.add(item);
     }
     return result;
+  }
+}
+
+/// 内嵌播放器画面下方的次要控制行：定时 / 画质 / 倍速 / 全屏。
+///
+/// 排在主传输控制之后，并从左侧起排：主操作离画面最近，次要操作在下方，
+/// 两行不会各自贴一侧、在中间留下大片空洞（#737）。
+class const _SecondaryControlsRow({
+  required final MediaPlaybackController controller,
+  required final MediaStream stream,
+  required final VoidCallback? onToggleFullscreen,
+  final VoidCallback? onExit,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      color: $styles.colors.surface,
+      padding: EdgeInsets.symmetric(
+        horizontal: $styles.insets.sm,
+        vertical: $styles.insets.xs,
+      ),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            SleepTimerChip(controller: controller, onExit: onExit),
+            QualityPickerChip(controller: controller, stream: stream),
+            PlaybackSpeedChip(controller: controller),
+            _FullscreenButton(fullscreen: false, onPressed: onToggleFullscreen),
+          ],
+        ),
+      ),
+    );
   }
 }
 
@@ -1390,7 +1412,11 @@ class _RenderEmbeddedPlayerLayout(
     controls.layout(BoxConstraints(maxWidth: maxWidth), parentUsesSize: true);
     final naturalControlsHeight = controls.size.height;
     var videoWidth = _videoWidthFor(maxWidth, naturalControlsHeight);
-    if (videoWidth < maxWidth) {
+    // 收窄后既不能换行变高，也不能窄到塞不下自己的最小宽度：进度条这类单行
+    // 内容不会因换行而变高，高度判据拦不住它，只能用最小宽度拦。拦下时只让
+    // 控制栏保持整宽，画面宽度不受影响。
+    if (videoWidth < maxWidth &&
+        videoWidth >= controls.getMinIntrinsicWidth(double.infinity)) {
       controls.layout(
         BoxConstraints.tightFor(width: videoWidth),
         parentUsesSize: true,
