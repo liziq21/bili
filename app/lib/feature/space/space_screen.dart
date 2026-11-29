@@ -4,6 +4,7 @@ import 'package:cached_network_image_ce/cached_network_image.dart';
 import 'package:data/data.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:logging/logging.dart';
 import 'package:infinite_scroll_pagination/infinite_scroll_pagination.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:model/model.dart';
@@ -43,6 +44,7 @@ class const SpaceScreen({
 }
 
 class _SpaceScreenState() extends State<SpaceScreen> {
+  final _log = Logger('SpaceScreen');
   CreatorProfileRepository? _repository;
   Future<Result<CreatorProfile, Exception>>? _profileFuture;
   ChannelTabSettings _tabSettings = const ChannelTabSettings();
@@ -111,15 +113,15 @@ class _SpaceScreenState() extends State<SpaceScreen> {
         creator: profile,
         subscribed: target,
       );
-    } on Exception catch (error) {
+    } on Exception catch (error, stackTrace) {
+      _log.warning('Failed to toggle subscription', error, stackTrace);
       if (!mounted) return;
       if (widget.mid == requestedMid) {
         setState(() => _isSubscribed = !target);
       }
       final l10n = AppLocalizations.of(context)!;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(l10n.operationFailed('$error'))));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(l10n.operationFailedRetry)));
     }
   }
 

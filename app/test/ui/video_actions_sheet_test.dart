@@ -153,6 +153,10 @@ void main() {
     await settle(tester);
 
     expect(find.byType(VideoActionsSheet), findsOneWidget);
-    expect(find.textContaining(l10n.operationFailed('')), findsOneWidget);
+    // 只显示通用原因：原始异常带着失败语句、表名与数据库路径。
+    expect(find.text(l10n.operationFailedRetry), findsOneWidget);
+    expect(find.textContaining('SqliteException'), findsNothing);
+    expect(find.textContaining('no such table'), findsNothing);
+    expect(find.textContaining('.sqlite'), findsNothing);
   });
 }

@@ -1,6 +1,7 @@
 import 'package:data/data.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/repository/local_library_repository.dart';
@@ -28,6 +29,7 @@ class const LocalLibraryScreen({
 }
 
 class _LocalLibraryScreenState() extends State<LocalLibraryScreen> {
+  final _log = Logger('LocalLibraryScreen');
   late final LocalLibraryRepository _repository;
   late Stream<List<LocalBookmarkEntity>> _bookmarks;
   late Stream<List<LocalSubscriptionEntity>> _subscriptions;
@@ -355,10 +357,11 @@ class _LocalLibraryScreenState() extends State<LocalLibraryScreen> {
     });
     try {
       await operation();
-    } on Object catch (error) {
+    } on Object catch (error, stackTrace) {
+      _log.warning('Local library operation failed', error, stackTrace);
       if (mounted) {
         final l10n = AppLocalizations.of(context)!;
-        _reportError(l10n.operationFailed(error.toString()));
+        _reportError(l10n.operationFailedRetry);
       }
     } finally {
       if (mounted) setState(() => _busy = false);

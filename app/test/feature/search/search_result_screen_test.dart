@@ -1039,4 +1039,86 @@ void main() {
     expect(tester.takeException(), null);
     expect(find.text('Nothing found'), findsOneWidget);
   });
+
+  testWidgets('reports a subscription failure without the raw exception', (
+    tester,
+  ) async {
+    const creator = CreatorProfile(id: 'creator-1', name: 'CodeCraft');
+    final creatorBloc = SearchResultBloc<CreatorProfile>(
+      searchContentsRepository: const FakeCreatorProfileSearchRepository(
+        items: [creator],
+      ),
+      query: 'keyword',
+    );
+    addTearDown(creatorBloc.close);
+
+    final database = AppDatabase(
+      DatabaseConnection(
+        NativeDatabase.memory(),
+        closeStreamsSynchronously: true,
+      ),
+    );
+    addTearDown(database.close);
+
+    await tester.pumpWidget(
+      RepositoryProvider<LocalLibraryRepository>.value(
+        value: _FailingSubscriptionRepository(dao: database.localLibraryDao),
+        child: MaterialApp(
+          localizationsDelegates: const [
+            ...AppLocalizations.localizationsDelegates,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('en'),
+          home: MultiBlocProvider(
+            providers: [
+              BlocProvider<SearchResultBloc<CreatorProfile>>.value(
+                value: creatorBloc,
+              ),
+            ],
+            child: const SearchResultScreen(query: 'keyword', source: 'test'),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await _pumpUntil(
+      tester,
+      () => find.text('Subscribe').evaluate().isNotEmpty,
+    );
+
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(SearchResultScreen)),
+    )!;
+    await tester.tap(find.text('Subscribe'));
+    await _pumpUntil(
+      tester,
+      () => find.text(l10n.operationFailedRetry).evaluate().isNotEmpty,
+    );
+
+    expect(find.text(l10n.operationFailedRetry), findsOneWidget);
+    expect(find.textContaining('SqliteException'), findsNothing);
+    expect(find.textContaining('no such table'), findsNothing);
+    expect(find.textContaining('app.sqlite'), findsNothing);
+    expect(find.text('Subscribe'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+}
+
+/// 订阅写入失败时抛出带内部细节的异常，用来验证 UI 只显示通用原因。
+class _FailingSubscriptionRepository({required super.dao})
+    extends LocalLibraryRepository {
+  @override
+  Future<void> setSubscription({
+    required String sourceId,
+    required CreatorProfile creator,
+    required bool subscribed,
+  }) async {
+    throw Exception(
+      'SqliteException(1): no such table: local_subscription, '
+      'database is at /data/user/0/com.example.bili/app.sqlite',
+    );
+  }
 }

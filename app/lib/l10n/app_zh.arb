@@ -570,16 +570,9 @@
   "@noFavoritesFromSource": {
     "description": "Playlist picker - empty state when the source has no favorites to add"
   },
-  "operationFailed": "操作失败：{p1}",
-  "@operationFailed": {
-    "description": "SnackBar - failure prefix; {p1} is the underlying error message",
-    "placeholders": {
-      "p1": {
-        "type": "String",
-        "example": "Network error",
-        "description": "Error message"
-      }
-    }
+  "operationFailedRetry": "操作失败，请重试。",
+  "@operationFailedRetry": {
+    "description": "SnackBar - local write failed; shown instead of the raw exception text so SQL, table names and database paths never reach the screen"
   },
   "loadingFavorites": "正在加载收藏",
   "@loadingFavorites": {
