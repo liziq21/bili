@@ -9,16 +9,21 @@ import 'search_filter.dart';
 /// localized text lives in `youtube_<locale>.arb` and is read through
 /// `labelWithL10n` / `localizedLabel`. [apiValue] is the value the InnerTube
 /// request carries.
-enum YoutubeSearchSort(@override final String label, final String apiValue)
-    implements SortOption {
-  relevance('relevance', 'relevance'),
-  uploadDate('uploadDate', 'uploadDate'),
-  viewCount('viewCount', 'viewCount'),
-  rating('rating', 'rating');
+enum YoutubeSearchSort(
+  @override final String label,
+  final String apiValue,
 
-  /// The protobuf varint written at search-params field 2. Relevance (0) is
+  /// The protobuf varint written at search-params field 1. Relevance (0) is
   /// omitted by the encoder, which is why the default request has no sort.
-  int get sortValue => index;
+  /// Values follow YouTube's own `SearchFilter.prioritize`: the live
+  /// "Popularity" chip encodes 3; 1 and 2 are the legacy rating and
+  /// upload-date orders.
+  final int sortValue,
+) implements SortOption {
+  relevance('relevance', 'relevance', 0),
+  uploadDate('uploadDate', 'uploadDate', 2),
+  viewCount('viewCount', 'viewCount', 3),
+  rating('rating', 'rating', 1);
 
   @override
   String get value => apiValue;
