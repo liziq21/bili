@@ -713,9 +713,12 @@ void main() {
     setUpAll(loadGoldenFont);
 
     final l10n = AppLocalizationsZh();
-    final viewsText = l10n.viewsCount(l10n.countCompactKilo('1.0'));
+    // 卡片显示的是「播放图标 + 数字」，「观看」只留在语义标签里。
+    final viewsLabel = l10n.countCompactKilo('1.0');
     final dateText = l10n.daysAgo(4);
     const creator = '一个长名字的创作者';
+    // `VideoCard` 的字段间距：不再用项目符号。
+    const gap = '  ';
 
     VideoModel video() => VideoModel(
       id: 'BV1metadata',
@@ -772,7 +775,7 @@ void main() {
         await pumpCard(tester, width: 164);
 
         final line = metadataLine(tester);
-        expect(line.renderedText, viewsText);
+        expect(line.renderedText, viewsLabel);
         expect(line.textWasClipped, isFalse);
 
         await clearImageCacheDuringTest(tester);
@@ -785,7 +788,7 @@ void main() {
       await pumpCard(tester, width: 200);
 
       final line = metadataLine(tester);
-      expect(line.renderedText, viewsText);
+      expect(line.renderedText, viewsLabel);
       expect(line.textWasClipped, isFalse);
 
       await clearImageCacheDuringTest(tester);
@@ -797,11 +800,28 @@ void main() {
       await pumpCard(tester, width: 400);
 
       final line = metadataLine(tester);
-      expect(
-        line.renderedText,
-        '$creator${l10n.spacedBullet}$viewsText${l10n.spacedBullet}$dateText',
-      );
+      expect(line.renderedText, '$creator$gap$viewsLabel$gap$dateText');
       expect(line.textWasClipped, isFalse);
+
+      await clearImageCacheDuringTest(tester);
+    });
+
+    testWidgets('puts a play icon in front of the view count', (
+      WidgetTester tester,
+    ) async {
+      await pumpCard(tester, width: 400);
+
+      final line = tester.widget<MetadataLine>(
+        find.descendant(
+          of: find.byType(VideoCard),
+          matching: find.byType(MetadataLine),
+        ),
+      );
+      final views = line.parts.singleWhere((part) => part.icon != null);
+      expect(views.icon, AppIcons.play);
+      expect(views.text, viewsLabel);
+      // 图标取代了「观看」二字，语义仍由卡片整体标签补齐。
+      expect(metadataLine(tester).renderedText, isNot(contains('观看')));
 
       await clearImageCacheDuringTest(tester);
     });
@@ -814,7 +834,7 @@ void main() {
       await pumpCard(tester, width: 164, variant: VideoCardVariant.defaultCard);
 
       final line = metadataLine(tester);
-      expect(line.renderedText, viewsText);
+      expect(line.renderedText, viewsLabel);
       expect(line.textWasClipped, isFalse);
 
       await clearImageCacheDuringTest(tester);

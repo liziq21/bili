@@ -1,3 +1,4 @@
+import 'package:app/design/design.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:app/ui/metadata_line.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -60,6 +61,35 @@ void main() {
     );
 
     expect(rendered(tester), 'aaaa|bbbbbbbb');
+  });
+
+  testWidgets('draws a declared icon before its field without changing text', (
+    WidgetTester tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+
+    await pumpLine(
+      tester,
+      width: 200,
+      parts: const [
+        MetadataPart('21', icon: AppIcons.play, priority: 3),
+        MetadataPart('4d', priority: 1),
+      ],
+    );
+
+    // 图标只参与绘制：渲染文本与语义标签都保持纯文字。
+    expect(rendered(tester), '21|4d');
+    expect(
+      tester.getSemantics(find.byType(MetadataLine)).getSemanticsData().label,
+      '21|4d',
+    );
+    // 图标 + 一个空格占用额外宽度，因此比纯文字（5 字符 * 10dp）更宽。
+    expect(
+      renderObject(tester).getMaxIntrinsicWidth(double.infinity),
+      greaterThan(50),
+    );
+
+    handle.dispose();
   });
 
   testWidgets('drops the lowest-priority field first', (
