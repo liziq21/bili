@@ -12,6 +12,9 @@ import 'package:app/routing/navigation_callbacks.dart';
 import 'package:data/data.dart';
 import 'package:drift/drift.dart' hide isNotNull, isNull;
 import 'package:drift/native.dart';
+
+import 'dart:ui' show Tristate;
+
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -642,6 +645,95 @@ void main() {
     expect(find.text('还没有收藏'), findsOneWidget);
     expect(await repository.getBookmarks(), isEmpty);
   });
+
+  testLibraryWidgets(
+    'announces which bookmark rows are selected in edit mode',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      for (final video in const [
+        VideoModel(id: 'a', title: 'First', url: 'https://example.com/a'),
+        VideoModel(id: 'b', title: 'Second', url: 'https://example.com/b'),
+      ]) {
+        await repository.setBookmark(
+          sourceId: 'bilibili',
+          video: video,
+          bookmarked: true,
+        );
+      }
+
+      await tester.pumpWidget(app(screen()));
+      await pumpLibrary(tester);
+      await openTab(tester, '收藏');
+      await tester.tap(find.text('编辑'));
+      await pumpLibrary(tester);
+
+      // 对勾图标不产生语义节点，选中状态必须由行本身报告。
+      bool selectedOf(String title) =>
+          tester
+              .getSemantics(find.text(title))
+              .getSemanticsData()
+              .flagsCollection
+              .isSelected ==
+          Tristate.isTrue;
+
+      expect(selectedOf('First'), isFalse);
+      expect(selectedOf('Second'), isFalse);
+
+      await tester.tap(find.text('First'));
+      await pumpLibrary(tester);
+      expect(selectedOf('First'), isTrue);
+      expect(selectedOf('Second'), isFalse);
+
+      await tester.tap(find.text('Second'));
+      await pumpLibrary(tester);
+      expect(selectedOf('First'), isTrue);
+      expect(selectedOf('Second'), isTrue);
+
+      await tester.tap(find.text('First'));
+      await pumpLibrary(tester);
+      expect(selectedOf('First'), isFalse);
+      expect(selectedOf('Second'), isTrue);
+      semantics.dispose();
+    },
+  );
+
+  testLibraryWidgets(
+    'announces which playlist rows are selected in edit mode',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      final playlistId = await repository.createPlaylist('bilibili', 'Queue');
+      for (final video in const [
+        VideoModel(id: 'a', title: 'Alpha', url: 'https://example.com/a'),
+        VideoModel(id: 'b', title: 'Beta', url: 'https://example.com/b'),
+      ]) {
+        await repository.addToPlaylist(
+          playlistId: playlistId,
+          sourceId: 'bilibili',
+          video: video,
+        );
+      }
+
+      await tester.pumpWidget(app(screen()));
+      await pumpLibrary(tester);
+      await openTab(tester, '播放列表');
+      await tester.tap(find.text('编辑'));
+      await pumpLibrary(tester);
+
+      bool selectedOf(String title) =>
+          tester
+              .getSemantics(find.text(title))
+              .getSemanticsData()
+              .flagsCollection
+              .isSelected ==
+          Tristate.isTrue;
+
+      await tester.tap(find.text('Alpha'));
+      await pumpLibrary(tester);
+      expect(selectedOf('Alpha'), isTrue);
+      expect(selectedOf('Beta'), isFalse);
+      semantics.dispose();
+    },
+  );
 
   testLibraryWidgets('exports bookmarks to the clipboard', (tester) async {
     await repository.setBookmark(
