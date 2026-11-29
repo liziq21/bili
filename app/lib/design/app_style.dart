@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'app_colors.dart';
 import 'brand_palette.dart';
+import 'motion.dart';
 
 /// 排版尺度、圆角、间距、动效时长。与颜色无关的部分。
 ///
@@ -65,6 +66,13 @@ class AppStyle({
 
   /// Animation Durations
   late final _Times times = _Times(disableAnimations);
+
+  /// 动效节奏（`Motion.*` 的时长），随 [disableAnimations] 压缩。
+  ///
+  /// 与 [times] 分工：[times] 是页面级缓动节奏，本组是 `Motion` 的固定
+  /// 节奏。二者都必须在系统「移除动画」时归零，否则同一屏内会出现
+  /// 「部分动画被抑制、部分完整播放」的不一致。
+  late final _Motion motion = _Motion(disableAnimations);
 }
 
 class _Text(final double _scale) {
@@ -177,6 +185,27 @@ class const _Times(final bool disableAnimations) {
   final Duration pageTransition = disableAnimations
       ? const Duration(milliseconds: 1)
       : const Duration(milliseconds: 200);
+}
+
+/// `Motion` 的固定节奏，按 [disableAnimations] 压缩。
+///
+/// 与 [_Times] 一致，开启「移除动画」时压到 1ms 而非删除动画：零时长会让
+/// 部分隐式动画少走一帧，1ms 足以让首帧即达终态。曲线仍取 `Motion.easing*`，
+/// 1ms 时长下曲线不影响可见结果。
+@immutable
+class const _Motion(final bool disableAnimations) {
+  final Duration quick = disableAnimations
+      ? const Duration(milliseconds: 1)
+      : Motion.quick;
+  final Duration standard = disableAnimations
+      ? const Duration(milliseconds: 1)
+      : Motion.standard;
+  final Duration slow = disableAnimations
+      ? const Duration(milliseconds: 1)
+      : Motion.slow;
+  final Duration extraSlow = disableAnimations
+      ? const Duration(milliseconds: 1)
+      : Motion.extraSlow;
 }
 
 @immutable

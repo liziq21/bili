@@ -1,5 +1,6 @@
 import 'dart:ui' show SemanticsAction;
 
+import 'package:app/app_scaffold.dart';
 import 'package:app/design/design.dart';
 import 'package:app/feature/video/bloc/video_bloc.dart';
 import 'package:app/feature/video/common_widgets/video_info_view.dart';
@@ -989,6 +990,99 @@ void main() {
       // then: 能力未知时按不支持处理，不渲染开关
       expect(find.text('弹幕开'), findsNothing);
     });
+  });
+
+  group('VideoInfoView reduced-motion durations', () {
+    testWidgets(
+      'collapses Motion-driven animations when animations are disabled',
+      (tester) async {
+        final mockDetail = VideoDetail(
+          video: const VideoModel(
+            id: 'BV1motion',
+            url: 'https://example.com/video',
+            title: '测试视频标题',
+            desc: '这是一个用于测试的视频摘要说明文本，用于验证展开与收起交互',
+            viewCount: 10000,
+          ),
+          creator: const CreatorProfile(id: 'test_creator', name: '测试UP主'),
+        );
+        final mockBloc = MockVideoBloc(
+          VideoState(isLoading: false, videoDetail: mockDetail),
+        );
+
+        await tester.pumpWidget(
+          MediaQuery(
+            data: const MediaQueryData(
+              size: Size(360, 800),
+              disableAnimations: true,
+            ),
+            child: MaterialApp(
+              localizationsDelegates: const [
+                ...AppLocalizations.localizationsDelegates,
+                ...GlobalMaterialLocalizations.delegates,
+              ],
+              supportedLocales: AppLocalizations.supportedLocales,
+              locale: const Locale('zh'),
+              // AppScaffold 读取 MediaQuery.disableAnimationsOf 刷新 $styles。
+              home: AppScaffold(
+                child: Scaffold(
+                  body: BlocProvider<VideoBloc>.value(
+                    value: mockBloc,
+                    child: const VideoInfoView(),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        const reduced = Duration(milliseconds: 1);
+
+        // 关注按钮：外层 AnimatedContainer 与图标 AnimatedSwitcher。
+        final followButton = find.byWidgetPredicate((w) => w is ElevatedButton);
+        expect(followButton, findsOneWidget);
+        final followContainer = tester.widget<AnimatedContainer>(
+          find
+              .ancestor(
+                of: followButton,
+                matching: find.byType(AnimatedContainer),
+              )
+              .first,
+        );
+        expect(followContainer.duration, reduced);
+        final followSwitcher = tester.widget<AnimatedSwitcher>(
+          find.descendant(
+            of: followButton,
+            matching: find.byType(AnimatedSwitcher),
+          ),
+        );
+        expect(followSwitcher.duration, reduced);
+
+        // 简介 AnimatedSize（对齐方式固定 topCenter）。
+        final synopsisSizes = tester
+            .widgetList<AnimatedSize>(find.byType(AnimatedSize))
+            .where((w) => w.alignment == Alignment.topCenter)
+            .toList();
+        expect(synopsisSizes, isNotEmpty);
+        expect(
+          synopsisSizes.every((w) => w.duration == reduced),
+          isTrue,
+          reason:
+              'synopsis expand animation must collapse under reduced motion',
+        );
+
+        await mockBloc.close();
+
+        // $styles 是全局静态量：恢复默认，避免污染同文件后续测试。
+        await tester.pumpWidget(
+          const MediaQuery(
+            data: MediaQueryData(),
+            child: MaterialApp(home: AppScaffold(child: SizedBox())),
+          ),
+        );
+      },
+    );
   });
 }
 
