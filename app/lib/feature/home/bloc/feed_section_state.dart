@@ -34,6 +34,7 @@ final class const FeedSectionState<T>({
   bool get isEmpty => status == FeedStatus.success && items.isEmpty;
 
   FeedSectionState<T> copyWith({
+    String? title,
     FeedStatus? status,
     List<T>? items,
     int? pageKey,
@@ -42,7 +43,7 @@ final class const FeedSectionState<T>({
     bool clearError = false,
   }) => FeedSectionState<T>(
     id: id,
-    title: title,
+    title: title ?? this.title,
     status: status ?? this.status,
     items: items ?? this.items,
     pageKey: pageKey ?? this.pageKey,

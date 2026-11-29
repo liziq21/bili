@@ -9,6 +9,7 @@ import '../../app_scaffold.dart' show $styles;
 import '../../providers/media_sources_provider.dart';
 import '../../routing/navigation_callbacks.dart';
 import 'bloc/home_bloc.dart';
+import 'feed_title_resolver.dart';
 import 'widgets/feed_status_view.dart';
 import 'widgets/home_filter_bar.dart';
 import 'widgets/home_source_selector.dart';
@@ -21,10 +22,24 @@ class const HomeScreen({
   final LiveNavCallback? onLive,
   final VideoNavCallback? onVideo,
   final VoidCallback? onSettings,
+  final FeedTitleResolver feedTitleResolver = fallbackFeedTitleResolver,
 }) extends StatelessWidget {
   void _onFilterSelected(BuildContext context, HomeFilter filter) {
     context.read<HomeBloc>().add(FilterSelected(filter.id));
   }
+
+  /// Feed 标签的展示文案：数据层标题只是回退，显示文案跟随当前 locale。
+  String _feedTitle(
+    BuildContext context,
+    String sourceId,
+    String feedId,
+    String fallback,
+  ) => feedTitleResolver.resolve(
+    context,
+    sourceId: sourceId,
+    feedId: feedId,
+    fallback: fallback,
+  );
 
   Future<void> _onRefresh(BuildContext context) async {
     final bloc = context.read<HomeBloc>()..add(FeedsRequested(refresh: true));
@@ -88,7 +103,21 @@ class const HomeScreen({
                 SliverPersistentHeader(
                   pinned: true,
                   delegate: HomeFilterBar(
-                    filters: state.filters,
+                    filters: [
+                      for (final filter in state.filters)
+                        HomeFilter(
+                          id: filter.id,
+                          rawId: filter.rawId,
+                          label: _feedTitle(
+                            context,
+                            activeSource.id,
+                            filter.rawId,
+                            filter.label,
+                          ),
+                          kind: filter.kind,
+                          configId: filter.configId,
+                        ),
+                    ],
                     activeFilterId: state.activeFilter!.id,
                     onSelected: (filter) => _onFilterSelected(context, filter),
                     height: HomeFilterBar.preferredHeight(context),
@@ -150,8 +179,18 @@ class const HomeScreen({
     final filter = state.activeFilter;
     if (filter == null) return [_noVisibleTabs(context)];
 
-    final liveSections = state.visibleLiveSections;
-    final videoSections = state.visibleVideoSections;
+    final liveSections = [
+      for (final section in state.visibleLiveSections)
+        section.copyWith(
+          title: _feedTitle(context, state.sourceId, section.id, section.title),
+        ),
+    ];
+    final videoSections = [
+      for (final section in state.visibleVideoSections)
+        section.copyWith(
+          title: _feedTitle(context, state.sourceId, section.id, section.title),
+        ),
+    ];
 
     // 选中项没有对应区块（配置刚变、区块还没回来）时也按空态处理。
     if (liveSections.isEmpty && videoSections.isEmpty) {

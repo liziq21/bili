@@ -1,6 +1,9 @@
 {
   "@@locale": "en",
   "sourceName": "Bilibili",
+  "feedTitlePopular": "Popular",
+  "feedTitleRanking": "Ranking",
+  "feedTitleLive": "Live",
   "videoDurationAll": "All",
   "videoDurationUnder10Min": "Under 10 minutes",
   "videoDuration10To30Min": "10-30 minutes",

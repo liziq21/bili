@@ -107,6 +107,24 @@ abstract class BilibiliLocalizations {
   /// **'哔哩哔哩'**
   String get sourceName;
 
+  /// Home feed tab - Bilibili popular videos
+  ///
+  /// In zh, this message translates to:
+  /// **'热门视频'**
+  String get feedTitlePopular;
+
+  /// Home feed tab - Bilibili ranking
+  ///
+  /// In zh, this message translates to:
+  /// **'排行榜'**
+  String get feedTitleRanking;
+
+  /// Home feed tab - Bilibili recommended live rooms
+  ///
+  /// In zh, this message translates to:
+  /// **'直播'**
+  String get feedTitleLive;
+
   /// Video duration filter - all
   ///
   /// In zh, this message translates to:

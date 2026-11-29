@@ -4,6 +4,18 @@
   "@sourceName": {
     "description": "Bilibili source name"
   },
+  "feedTitlePopular": "热门视频",
+  "@feedTitlePopular": {
+    "description": "Home feed tab - Bilibili popular videos"
+  },
+  "feedTitleRanking": "排行榜",
+  "@feedTitleRanking": {
+    "description": "Home feed tab - Bilibili ranking"
+  },
+  "feedTitleLive": "直播",
+  "@feedTitleLive": {
+    "description": "Home feed tab - Bilibili recommended live rooms"
+  },
   "videoDurationAll": "不限",
   "@videoDurationAll": {
     "description": "Video duration filter - all"

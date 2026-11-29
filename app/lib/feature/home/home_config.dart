@@ -127,10 +127,10 @@ class HomeConfig(
 
   /// Builds the configuration that preserves the current home-feed behavior.
   ///
-  /// Feed sources own their display titles, so defaults are derived from the
-  /// same source capabilities that currently populate the home state. This keeps
-  /// localized/source-specific labels out of app code and prevents a default
-  /// migration from replacing them with internal feed IDs.
+  /// Defaults are derived from the same source capabilities that populate the
+  /// home state. The stored label is a snapshot of the data layer's title, not
+  /// the text shown to users: the UI resolves display titles per locale from the
+  /// feed id (see `FeedTitleResolver`, #778).
   factory defaults({Iterable<MediaSource> sources = const []}) {
     return HomeConfig({
       for (final source in sources) source.id: _sourceDefaults(source),
@@ -268,6 +268,14 @@ class HomeConfig(
     }
     return candidate;
   }
+}
+
+extension HomeTabConfigX on HomeTabConfig {
+  /// 该标签对应的 Feed id。
+  ///
+  /// 标签 id 由 Feed id 派生（同一 Feed 出现两次时追加 `:video` / `:live`
+  /// 后缀），取第一段即得 Feed id。它只用来查本地化标题，不参与持久化。
+  String get feedId => id.split(':').first;
 }
 
 /// Editing operations on [HomeConfig], shared by the editor screen and tests.

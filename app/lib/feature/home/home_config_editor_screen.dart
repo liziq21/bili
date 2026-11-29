@@ -8,6 +8,7 @@ import '../../l10n/localization_file/app_localizations.dart';
 import '../../main.dart';
 import '../../providers/media_sources_provider.dart';
 import '../setting/common_widgets/setting_tiles.dart';
+import 'feed_title_resolver.dart';
 import 'home_config.dart';
 
 /// Home feed configuration editor: feed tab visibility, ordering, main tab
@@ -15,7 +16,10 @@ import 'home_config.dart';
 ///
 /// Edits are persisted immediately via [HomeConfig.save]; the page re-reads
 /// the configuration on every mount, so an edit survives an app restart.
-class const HomeConfigEditorScreen({super.key}) extends StatefulWidget {
+class const HomeConfigEditorScreen({
+  super.key,
+  final FeedTitleResolver feedTitleResolver = fallbackFeedTitleResolver,
+}) extends StatefulWidget {
   @override
   State<HomeConfigEditorScreen> createState() => _HomeConfigEditorScreenState();
 }
@@ -211,12 +215,19 @@ class _HomeConfigEditorScreenState() extends State<HomeConfigEditorScreen> {
   }) {
     // The main row is not an action: label it with the state it already holds.
     final mainLabel = isMain ? l10n.homeConfigMainTab : l10n.homeConfigSetMain;
+    // 持久化的 label 是创建配置时的快照，不跟随 locale；展示文案按 Feed id 取。
+    final label = widget.feedTitleResolver.resolve(
+      context,
+      sourceId: sourceId,
+      feedId: tab.feedId,
+      fallback: tab.label,
+    );
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         Semantics(
           label:
-              '${tab.label} ${tab.isVisible ? l10n.homeConfigVisible : l10n.homeConfigHidden}',
+              '$label ${tab.isVisible ? l10n.homeConfigVisible : l10n.homeConfigHidden}',
           child: Switch(
             value: tab.isVisible,
             onChanged: (value) {
@@ -229,7 +240,7 @@ class _HomeConfigEditorScreenState() extends State<HomeConfigEditorScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(tab.label, style: $styles.text.bodySmall),
+              Text(label, style: $styles.text.bodySmall),
               if (isMain)
                 Text(
                   l10n.homeConfigMainTab,
@@ -241,7 +252,7 @@ class _HomeConfigEditorScreenState() extends State<HomeConfigEditorScreen> {
           ),
         ),
         _semanticIconButton(
-          label: '$mainLabel: ${tab.label}',
+          label: '$mainLabel: $label',
           tooltip: mainLabel,
           icon: Icon(
             isMain ? AppIcons.mainSectionSelected : AppIcons.mainSection,
@@ -260,7 +271,7 @@ class _HomeConfigEditorScreenState() extends State<HomeConfigEditorScreen> {
                 },
         ),
         _semanticIconButton(
-          label: '${l10n.homeConfigMoveUp}: ${tab.label}',
+          label: '${l10n.homeConfigMoveUp}: $label',
           tooltip: l10n.homeConfigMoveUp,
           icon: const Icon(AppIcons.moveUp, size: 18),
           onPressed: isFirst
@@ -271,7 +282,7 @@ class _HomeConfigEditorScreenState() extends State<HomeConfigEditorScreen> {
                 },
         ),
         _semanticIconButton(
-          label: '${l10n.homeConfigMoveDown}: ${tab.label}',
+          label: '${l10n.homeConfigMoveDown}: $label',
           tooltip: l10n.homeConfigMoveDown,
           icon: const Icon(AppIcons.moveDown, size: 18),
           onPressed: isLast
