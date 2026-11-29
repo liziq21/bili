@@ -6,8 +6,15 @@ import 'package:material_ui/material_ui.dart';
 /// [priority] 越高越重要。一行放不下时，[MetadataLine] 丢掉分值最低的字段，
 /// 而不是把整串文字交给省略号：多个字段拼成一个字符串再截断，被吃掉的总是
 /// 排在末尾的那几个，而它们常常正是读者最需要的数字（#682）。
+///
+/// [icon] 是可选的字段前置图标，用 Material 图标字体绘制在 [text] 之前。它只
+/// 参与排版与绘制，不进入语义标签——屏幕阅读器读的是字段文字本身。
 @immutable
-class const MetadataPart(final String text, {final int priority = 0});
+class const MetadataPart(
+  final String text, {
+  final IconData? icon,
+  final int priority = 0,
+});
 
 /// 单行元信息：字段按给定顺序排列，宽度不够时按 [MetadataPart.priority]
 /// 从低到高逐个丢弃，直到剩下的字段能完整排下。
@@ -144,10 +151,7 @@ class RenderMetadataLine extends RenderBox {
     if (_visible.length < 2 || !maxWidth.isFinite) return _visible;
 
     final kept = [..._visible];
-    double widthOf(List<MetadataPart> fields) =>
-        _measure(fields.map((part) => part.text).join(_separator));
-
-    while (kept.length > 1 && widthOf(kept) > maxWidth) {
+    while (kept.length > 1 && _measureFields(kept) > maxWidth) {
       // 同分时丢靠后的字段：阅读顺序上靠前的字段更重要。
       var dropIndex = 0;
       for (var i = 1; i < kept.length; i++) {
@@ -161,9 +165,44 @@ class RenderMetadataLine extends RenderBox {
   String _join(List<MetadataPart> fields) =>
       fields.map((part) => part.text).join(_separator);
 
-  void _layout(TextPainter painter, String text, {required double maxWidth}) {
+  /// 把字段拼成一行富文本：带 [MetadataPart.icon] 的字段先画图标字形，再跟
+  /// 一个空格和正文。图标走 Material 图标字体，与 `Icon` 组件同源，不需要
+  /// 额外字形资源；`height: 1` 保证它不会把行高撑过正文。
+  InlineSpan _spanFor(List<MetadataPart> fields) {
+    final children = <InlineSpan>[];
+    for (var i = 0; i < fields.length; i++) {
+      if (i > 0) children.add(TextSpan(text: _separator));
+      final icon = fields[i].icon;
+      if (icon != null) {
+        children
+          ..add(
+            TextSpan(
+              text: String.fromCharCode(icon.codePoint),
+              style: TextStyle(
+                fontFamily: icon.fontFamily,
+                package: icon.fontPackage,
+                // 图标字体里的图形只占 em 方框的一小部分，按正文原尺寸画会
+                // 比旁边的文字小一圈，略微放大后才能与字面高度对齐。
+                fontSize: (_style.fontSize ?? 14) * 1.2,
+                height: 1,
+                color: _style.color,
+              ),
+            ),
+          )
+          ..add(const TextSpan(text: ' '));
+      }
+      children.add(TextSpan(text: fields[i].text));
+    }
+    return TextSpan(style: _style, children: children);
+  }
+
+  void _layout(
+    TextPainter painter,
+    InlineSpan span, {
+    required double maxWidth,
+  }) {
     painter
-      ..text = TextSpan(text: text, style: _style)
+      ..text = span
       ..textDirection = _textDirection
       ..textScaler = _textScaler
       ..locale = _locale
@@ -171,8 +210,8 @@ class RenderMetadataLine extends RenderBox {
       ..layout(maxWidth: maxWidth);
   }
 
-  double _measure(String text) {
-    _layout(_scratch, text, maxWidth: double.infinity);
+  double _measureFields(List<MetadataPart> fields) {
+    _layout(_scratch, _spanFor(fields), maxWidth: double.infinity);
     return _scratch.width;
   }
 
@@ -186,10 +225,11 @@ class RenderMetadataLine extends RenderBox {
 
   @override
   void performLayout() {
-    _rendered = _join(_fit(constraints.maxWidth));
+    final visible = _fit(constraints.maxWidth);
+    _rendered = _join(visible);
     _layout(
       _painter,
-      _rendered,
+      _spanFor(visible),
       maxWidth: constraints.hasBoundedWidth
           ? constraints.maxWidth
           : double.infinity,
@@ -201,10 +241,7 @@ class RenderMetadataLine extends RenderBox {
   Size computeDryLayout(BoxConstraints constraints) {
     final painter =
         TextPainter(
-          text: TextSpan(
-            text: _join(_fit(constraints.maxWidth)),
-            style: _style,
-          ),
+          text: _spanFor(_fit(constraints.maxWidth)),
           textDirection: _textDirection,
           textScaler: _textScaler,
           locale: _locale,
@@ -226,11 +263,11 @@ class RenderMetadataLine extends RenderBox {
     if (visible.isEmpty) return 0;
     // 一行至少要有最高分那个字段的宽度，否则它也只能显示成省略号。
     final best = visible.reduce((a, b) => b.priority > a.priority ? b : a);
-    return _measure(best.text);
+    return _measureFields([best]);
   }
 
   @override
-  double computeMaxIntrinsicWidth(double height) => _measure(_join(_visible));
+  double computeMaxIntrinsicWidth(double height) => _measureFields(_visible);
 
   @override
   double computeMinIntrinsicHeight(double width) => _lineHeight();
@@ -239,13 +276,17 @@ class RenderMetadataLine extends RenderBox {
   double computeMaxIntrinsicHeight(double width) => _lineHeight();
 
   double _lineHeight() {
-    _layout(_scratch, _ellipsis, maxWidth: double.infinity);
+    _layout(
+      _scratch,
+      _spanFor(_visible.isEmpty ? [MetadataPart(_ellipsis)] : _visible),
+      maxWidth: double.infinity,
+    );
     return _scratch.height;
   }
 
   @override
   double computeDistanceToActualBaseline(TextBaseline baseline) {
-    _layout(_scratch, _join(_visible), maxWidth: double.infinity);
+    _layout(_scratch, _spanFor(_visible), maxWidth: double.infinity);
     return _scratch.computeDistanceToActualBaseline(baseline);
   }
 

@@ -132,7 +132,7 @@ class const VideoCard({
         metadataParts: [
           MetadataPart(creatorName, priority: 2),
           if (formattedViews.isNotEmpty)
-            MetadataPart(l10n?.viewsCount(formattedViews) ?? '', priority: 3),
+            MetadataPart(formattedViews, icon: AppIcons.play, priority: 3),
           if (displayDate.isNotEmpty) MetadataPart(displayDate, priority: 1),
         ],
       );
@@ -166,7 +166,7 @@ class const VideoCard({
             if (creatorName != null && creatorName.isNotEmpty)
               MetadataPart(creatorName, priority: 2),
             if (formattedViews.isNotEmpty)
-              MetadataPart(l10n?.viewsCount(formattedViews) ?? '', priority: 3),
+              MetadataPart(formattedViews, icon: AppIcons.play, priority: 3),
             if (displayDate.isNotEmpty) MetadataPart(displayDate, priority: 1),
           ];
 
@@ -268,7 +268,7 @@ class const VideoCard({
                         if (subtitleText.isNotEmpty)
                           MetadataLine(
                             parts: metadataParts,
-                            separator: l10n?.spacedBullet ?? ' - ',
+                            separator: _metadataGap,
                             style: TextStyle(
                               fontSize: 11,
                               color: $styles.colors.onSurfaceVariant,
@@ -522,7 +522,7 @@ class const VideoCard({
                                     SizedBox(height: $styles.insets.xxs),
                                     MetadataLine(
                                       parts: metadataParts,
-                                      separator: l10n?.spacedBullet ?? ' - ',
+                                      separator: _metadataGap,
                                       style: _feedMetadataStyle().copyWith(
                                         color: colorScheme.onSurfaceVariant,
                                       ),
@@ -641,6 +641,13 @@ double videoCardExtent(
           .ceilToDouble();
   }
 }
+
+/// 元信息字段之间的留白。
+///
+/// 播放量前已有播放图标做视觉锚点，作者、播放量与时间之间用间距区分即可，
+/// 不再插入项目符号：符号在窄卡片上会随被丢弃的字段一起消失，留下孤零零的
+/// 圆点，反而比没有更难看。
+const String _metadataGap = '  ';
 
 /// 格子高度相对量测值的余量，吸收字体回退与子像素取整的差异。
 const double _extentSlack = 2;
