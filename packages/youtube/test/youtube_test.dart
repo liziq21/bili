@@ -96,6 +96,20 @@ void main() {
         expect(YoutubeDurationFilterOption.threeTo20Minutes.paramValue, 5);
         expect(YoutubeDurationFilterOption.over20Minutes.paramValue, 2);
 
+        // 序列化值保持重命名前的写法：旧版本保存的时长筛选必须仍能解析。
+        expect(
+          YoutubeDurationFilterOption.under3Minutes.value,
+          'under4Minutes',
+        );
+        expect(
+          YoutubeDurationFilterOption.threeTo20Minutes.value,
+          'fourTo20Minutes',
+        );
+        expect(
+          YoutubeDurationFilterOption.over20Minutes.value,
+          'over20Minutes',
+        );
+
         expect(YoutubeFeatureFilterOption.hd.paramValue, 4);
         expect(YoutubeFeatureFilterOption.subtitles.paramValue, 5);
         expect(YoutubeFeatureFilterOption.creativeCommons.paramValue, 6);

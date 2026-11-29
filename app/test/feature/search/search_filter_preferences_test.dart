@@ -4,6 +4,7 @@ import 'package:app/datastore/preferences_data_source.dart';
 import 'package:app/feature/search/search_filter_preferences.dart';
 import 'package:bilibili/bilibili.dart';
 import 'package:data/data.dart';
+import 'package:youtube/youtube.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
@@ -102,6 +103,33 @@ void main() {
     );
     expect(loaded.sortOption, PhotoOrVideoSearchSort.totalrank);
   });
+
+  test(
+    'resolves a YouTube duration saved under its pre-rename value',
+    () async {
+      await preferences.set(
+        PreferencesKey.searchFilters,
+        jsonEncode({
+          'youtube': {
+            'sort': 'viewCount',
+            'filters': {'duration': 'under4Minutes'},
+          },
+        }),
+      );
+
+      final loaded = await SearchFilterPreferences.load(
+        preferences: preferences,
+        sourceId: 'youtube',
+        defaults: const [YoutubeDurationFilterGroup()],
+        sortOptions: YoutubeSearchSort.values,
+      );
+
+      expect(
+        (loaded.filters.single as SingleFilterGroup).selection,
+        YoutubeDurationFilterOption.under3Minutes,
+      );
+    },
+  );
 
   test('returns defaults without a preferences store', () async {
     final loaded = await SearchFilterPreferences.load(
