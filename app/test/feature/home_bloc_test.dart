@@ -895,6 +895,101 @@ void main() {
       expect(find.text('打开发现设置'), findsNothing);
     });
 
+    test(
+      'Follows tab configuration changes saved by the settings page',
+      () async {
+        final bloc = buildBloc();
+        addTearDown(bloc.close);
+
+        await bloc.stream.firstWhere(
+          (state) =>
+              state.videoSections.isNotEmpty &&
+              state.videoSections.first.status == FeedStatus.success,
+        );
+        expect(bloc.state.activeFilter, isNotNull);
+
+        final hidden = HomeConfig({
+          'bilibili': HomeSourceConfig(const [
+            HomeTabConfig(id: 'recommend', label: '推荐视频', isVisible: false),
+          ]),
+        });
+        await hidden.save(preferences);
+        await bloc.stream.firstWhere((state) => state.filters.isEmpty);
+
+        expect(bloc.state.activeFilter, isNull);
+
+        final visible = HomeConfig({
+          'bilibili': HomeSourceConfig(const [
+            HomeTabConfig(id: 'recommend', label: '推荐视频'),
+          ]),
+        });
+        await visible.save(preferences);
+        await bloc.stream.firstWhere((state) => state.filters.isNotEmpty);
+
+        expect(
+          bloc.state.activeFilter?.id,
+          HomeState.videoFilterId('recommend'),
+        );
+      },
+    );
+
+    testWidgets(
+      'Shows a tab re-enabled in the settings page without a restart',
+      (tester) async {
+        final hidden = HomeConfig({
+          'bilibili': HomeSourceConfig(const [
+            HomeTabConfig(id: 'recommend', label: '推荐视频', isVisible: false),
+            HomeTabConfig(
+              id: 'recommend_live',
+              label: '推荐直播',
+              isVisible: false,
+            ),
+          ]),
+        });
+        await hidden.save(preferences);
+        final bloc = buildBloc();
+        addTearDown(bloc.close);
+
+        await tester.pumpWidget(buildScreen(bloc));
+        await tester.pumpAndSettle();
+        expect(find.text('标签页已全部隐藏'), findsOneWidget);
+
+        final visible = HomeConfig({
+          'bilibili': HomeSourceConfig(const [
+            HomeTabConfig(id: 'recommend', label: 'Re-enabled tab'),
+          ]),
+        });
+        await tester.runAsync(() => visible.save(preferences));
+        await tester.pumpAndSettle();
+
+        expect(find.text('标签页已全部隐藏'), findsNothing);
+        expect(find.text('Re-enabled tab'), findsOneWidget);
+      },
+    );
+
+    testWidgets('Hides a tab disabled in the settings page without a restart', (
+      tester,
+    ) async {
+      final bloc = buildBloc();
+      addTearDown(bloc.close);
+
+      await tester.pumpWidget(buildScreen(bloc));
+      await tester.pumpAndSettle();
+      expect(find.text('推荐视频'), findsOneWidget);
+
+      final hidden = HomeConfig({
+        'bilibili': HomeSourceConfig(const [
+          HomeTabConfig(id: 'recommend', label: '推荐视频', isVisible: false),
+          HomeTabConfig(id: 'recommend_live', label: '推荐直播', isVisible: false),
+        ]),
+      });
+      await tester.runAsync(() => hidden.save(preferences));
+      await tester.pumpAndSettle();
+
+      expect(find.text('推荐视频'), findsNothing);
+      expect(find.text('标签页已全部隐藏'), findsOneWidget);
+    });
+
     testWidgets('Keeps pull to refresh while a tab has content', (
       tester,
     ) async {
