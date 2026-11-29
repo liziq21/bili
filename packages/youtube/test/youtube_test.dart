@@ -320,6 +320,18 @@ void main() {
       await youtube.close();
     });
 
+    test('parseYoutubeCount reads grouped and decimal-comma counts', () {
+      expect(parseYoutubeCount('12,825,676 views'), 12825676);
+      expect(parseYoutubeCount('1,234'), 1234);
+      expect(parseYoutubeCount('85.6K subscribers'), 85600);
+      expect(parseYoutubeCount('8.56万位订阅者'), 85600);
+      expect(parseYoutubeCount('1.2M views'), 1200000);
+      expect(parseYoutubeCount('1,2 Mio. Abonnenten'), 1200000);
+      expect(parseYoutubeCount('1,2K'), 1200);
+      expect(parseYoutubeCount('No views'), isNull);
+      expect(parseYoutubeCount(null), isNull);
+    });
+
     test('normalizeYoutubeUrl and buildYoutubeWatchUrl tests', () {
       const secure = 'https://yt3.googleusercontent.com/pic.jpg';
       expect(normalizeYoutubeUrl(null), isNull);

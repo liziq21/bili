@@ -31,6 +31,10 @@ String buildYoutubeWatchUrl(String? videoId) {
 
 final RegExp _videoIdPattern = RegExp(r'^[A-Za-z0-9_-]+$');
 
+/// A comma followed by exactly three digits and no further digit, e.g. the
+/// separators in `12,825,676`. Lookbehind keeps `1,2` out of this set.
+final RegExp _digitGroupComma = RegExp(r'(?<=\d),(?=\d{3}(?!\d))');
+
 /// Builds the public thumbnail URL for a [videoId].
 ///
 /// The `i.ytimg.com/vi/<id>/hqdefault.jpg` shape is the one YouTube itself
@@ -49,11 +53,15 @@ String? buildYoutubeThumbnailUrl(String? videoId) {
 ///
 /// Returns null when no number is present. The suffix set covers the compact
 /// forms YouTube uses in Chinese (`万`, `亿`) and English (`K`, `M`, `B`).
+/// Commas are read as digit-group separators when they split a run of three
+/// digits, and as decimal separators otherwise, so a locale that renders
+/// `1,2 Mio.` is not read as `12M`.
 int? parseYoutubeCount(String? text) {
   if (text == null) return null;
   final normalized = text
       .toLowerCase()
-      .replaceAll(',', '')
+      .replaceAll(_digitGroupComma, '')
+      .replaceAll(',', '.')
       .replaceAll(RegExp(r'\s+'), '');
   if (normalized.isEmpty) return null;
 
