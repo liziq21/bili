@@ -1119,6 +1119,17 @@ class AppLocalizationsEn extends AppLocalizations {
   String get queueEmpty => 'Your playback queue is empty';
 
   @override
+  String queueUnavailableItems(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count items could not be loaded',
+      one: '1 item could not be loaded',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get removeFromQueue => 'Remove from queue';
 
   @override

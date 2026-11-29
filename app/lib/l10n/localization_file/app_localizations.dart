@@ -1994,6 +1994,12 @@ abstract class AppLocalizations {
   /// **'Your playback queue is empty'**
   String get queueEmpty;
 
+  /// Playback queue notice for requested items that had no playable stream
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 item could not be loaded} other{{count} items could not be loaded}}'**
+  String queueUnavailableItems(int count);
+
   /// Tooltip for removing an item from the playback queue
   ///
   /// In en, this message translates to:

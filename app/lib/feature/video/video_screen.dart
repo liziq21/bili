@@ -617,6 +617,7 @@ class _VideoContentState() extends State<_VideoContent> {
                 child: PlaybackQueueSheet(
                   controller: widget.playbackController,
                   embedded: true,
+                  unavailableCount: widget.queue?.unavailableCount ?? 0,
                 ),
               ),
             ],
@@ -685,6 +686,7 @@ class _VideoContentState() extends State<_VideoContent> {
                 PlaybackQueueSheet(
                   controller: widget.playbackController,
                   embedded: true,
+                  unavailableCount: widget.queue?.unavailableCount ?? 0,
                 ),
               ],
             ),

@@ -1055,6 +1055,17 @@ class AppLocalizationsZh extends AppLocalizations {
   String get queueEmpty => '播放队列为空';
 
   @override
+  String queueUnavailableItems(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 项无法加载',
+      one: '1 项无法加载',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get removeFromQueue => '从队列移除';
 
   @override

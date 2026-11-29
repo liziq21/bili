@@ -263,6 +263,79 @@ void main() {
       addTearDown(controller.dispose);
       addTearDown(bloc.close);
     });
+
+    testWidgets(
+      'queue sheet keeps unresolvable playlist entries in the count',
+      (tester) async {
+        final fake = FakePlatformPlayer();
+        final controller = MediaPlaybackController(fake);
+        final bloc = VideoBloc(repository: _FailingStreamRepository());
+        // 「播放全部」时每一条都解流失败：播放层队列为空，但请求过 2 条。
+        final queue = VideoQueueResult(items: const [], requestedCount: 2);
+
+        bloc.add(const LoadMediaStream('one'));
+        await tester.pump();
+        await pumpPlayer(
+          tester,
+          bloc: bloc,
+          controller: controller,
+          queue: queue,
+        );
+        await tester.pump();
+
+        expect(queue.unavailableCount, 2);
+        expect(controller.queueItems, isEmpty);
+
+        await tester.tap(find.byTooltip('Playback queue'));
+        await tester.pump(const Duration(milliseconds: 400));
+
+        // 面板不能报「0 items / 队列为空」：用户请求了 2 条。
+        expect(find.text('2 items'), findsOneWidget);
+        expect(find.text('2 items could not be loaded'), findsOneWidget);
+        expect(find.text('Your playback queue is empty'), findsNothing);
+
+        addTearDown(controller.dispose);
+        addTearDown(bloc.close);
+      },
+    );
+
+    testWidgets('queue sheet explains partially unresolvable playlists', (
+      tester,
+    ) async {
+      final fake = FakePlatformPlayer();
+      final controller = MediaPlaybackController(fake);
+      final bloc = VideoBloc(repository: _StaticStreamRepository());
+      final queue = VideoQueueResult(
+        items: [
+          VideoQueueItem(
+            videoId: 'one',
+            stream: MediaStream(videoUrl: 'https://example.com/1.m4s'),
+          ),
+        ],
+        requestedCount: 3,
+      );
+
+      bloc.add(const LoadMediaStream('one'));
+      await tester.pump();
+      await pumpPlayer(
+        tester,
+        bloc: bloc,
+        controller: controller,
+        queue: queue,
+      );
+      await tester.pump();
+
+      await tester.tap(find.byTooltip('Playback queue'));
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(find.text('3 items'), findsOneWidget);
+      expect(find.text('2 items could not be loaded'), findsOneWidget);
+      // 能播的那条照常列在队列里，只有失败条目以说明形式出现。
+      expect(find.text('Video 1'), findsOneWidget);
+
+      addTearDown(controller.dispose);
+      addTearDown(bloc.close);
+    });
   });
 
   group('retry and restore progress', () {

@@ -1618,6 +1618,17 @@
   "@queueEmpty": {
     "description": "Empty state for the playback queue"
   },
+  "queueUnavailableItems": "{count, plural, =1{1 item could not be loaded} other{{count} items could not be loaded}}",
+  "@queueUnavailableItems": {
+    "description": "Playback queue notice for requested items that had no playable stream",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "2",
+        "description": "Number of queue items that could not be loaded"
+      }
+    }
+  },
   "removeFromQueue": "Remove from queue",
   "@removeFromQueue": {
     "description": "Tooltip for removing an item from the playback queue"
