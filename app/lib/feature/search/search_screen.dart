@@ -58,23 +58,6 @@ class const SearchScreen({
     // 建议时（provider 未注入）传空仓库，让输入与提交照常工作而不是抛
     // ProviderNotFoundException。
     final suggest = context.read<SearchSuggestRepository?>();
-    // 最近搜索写入走 repository 而不是 SearchBloc：数据源不支持建议时
-    // `_withSearchBloc` 不注入该 bloc（SearchBloc 的存在只为建议浮层），
-    // 若把写入挂在 bloc 上，这条路径下的提交就永远不会被记录——而历史本身与
-    // 建议能力无关。
-    void record(String query) {
-      if (query.isEmpty) return;
-      final repository = context.read<RecentSearchQueryRepository?>();
-      if (repository == null) return;
-      // 不 await：搜索跳转不该等写库。但必须挂错误处理——写失败不该变成
-      // 未处理的异步错误，把用户的检索动作一起带走。
-      unawaited(
-        repository.insertOrReplaceRecentSearch(query).onError((error, _) {
-          // 历史只是辅助信息，记不上不该影响本次搜索。
-        }),
-      );
-    }
-
     // 删除 / 清空都通过 repository 落库，再由仓库的 watch 流回推到
     // SearchBloc，浮层与页面上的历史列表一起刷新。
     final repository = context.read<RecentSearchQueryRepository?>();
@@ -109,10 +92,7 @@ class const SearchScreen({
         // 数据源无建议能力时 navigateToSearchResult 必须留空：
         // AppSearchAnchor._handleSearch 会把 onSearch 与 navigateToSearchResult
         // 两个都调一遍，两者指同一个函数就会跳两次结果页。
-        onSearch: (query) {
-          record(query);
-          onSearch?.call(query);
-        },
+        onSearch: (query) => onSearch?.call(query),
       );
     }
     return AppSearchAnchor(
@@ -124,10 +104,7 @@ class const SearchScreen({
       // 它与 navigateToSearchResult 在 _handleSearch 里都会被调一遍，
       // 给它一个真实现等于把同一次提交执行两次。
       onSearch: (_) {},
-      navigateToSearchResult: (query) {
-        record(query);
-        onSearch?.call(query);
-      },
+      navigateToSearchResult: (query) => onSearch?.call(query),
     );
   }
 }

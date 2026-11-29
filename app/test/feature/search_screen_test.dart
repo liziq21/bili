@@ -88,36 +88,13 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(navigations, 1);
-    expect(recent.written, ['flutter']);
-  });
-
-  testWidgets('still searches when the history write fails', (tester) async {
-    // The write is fire-and-forget so the search does not wait on the
-    // database, but an unhandled async error takes the whole action down.
-    final recent = RecordingRecentSearchRepository(failOnWrite: true);
-    var navigations = 0;
-
-    await tester.pumpWidget(
-      buildScreen(recent: recent, onSearch: (_) => navigations++),
-    );
-    await tester.pumpAndSettle();
-
-    // bar 模式自带 TextField；tap 让焦点落进去，onSubmitted 才会触发。
-    await tester.tap(find.byType(TextField).first);
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).last, 'flutter');
-    await tester.pumpAndSettle();
-    await tester.testTextInput.receiveAction(TextInputAction.search);
-    await tester.pumpAndSettle();
-
-    expect(navigations, 1);
-    expect(tester.takeException(), isNull);
+    // 记录挂在结果页挂载上：这里再写一次就会让每个入口各自记一遍。
+    expect(recent.written, isEmpty);
   });
 
   testWidgets('records history without suggestion support', (tester) async {
-    // The reason the write moved off SearchBloc: router.dart skips injecting
-    // it when the data source has no suggestions, so a bloc-bound write never
-    // runs for sources like YouTube.
+    // 数据源不支持建议时 router.dart 不注入 SearchBloc；提交仍要能记录历史。
+    // 记录已下沉到结果页，这条路径不再经过 bloc。
     final recent = RecordingRecentSearchRepository();
     var navigations = 0;
 
@@ -135,6 +112,6 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(navigations, 1);
-    expect(recent.written, ['flutter']);
+    expect(tester.takeException(), isNull);
   });
 }

@@ -1,4 +1,6 @@
+import 'package:app/data/model/recent_search_query.dart';
 import 'package:app/data/repository/local_library_repository.dart';
+import 'package:app/data/repository/recent_search_query/recent_search_query_repository.dart';
 import 'package:app/data/repository/search_contents_repository.dart';
 import 'package:app/database/app_database.dart';
 import 'package:app/feature/search/bloc/search_result_bloc.dart';
@@ -53,6 +55,31 @@ class TrackingFailingVideoSearchRepository()
 }
 
 class const _RateLimited() implements RateLimitedFailure;
+
+/// 记录最近搜索的写入，可选写入失败。
+class RecordingRecentSearchRepository({final bool failOnWrite = false})
+    implements RecentSearchQueryRepository {
+  final written = <String>[];
+
+  @override
+  Future<void> insertOrReplaceRecentSearch(String searchQuery) async {
+    written.add(searchQuery);
+    if (failOnWrite) throw StateError('write failed');
+  }
+
+  @override
+  Future<void> clearRecentSearchQueries() async {}
+
+  @override
+  Stream<List<RecentSearchQuery>> getRecentSearchQueries(int limit) =>
+      const Stream.empty();
+
+  @override
+  Future<void> deleteOldSearchQueries(int retentionDays) async {}
+
+  @override
+  Future<void> deleteRecentSearchQuery(String query) async {}
+}
 
 /// 每次搜索都返回一个新的限流失败对象，模拟平台每次拒绝都构造新实例。
 class TrackingRateLimitedVideoSearchRepository()
@@ -941,5 +968,75 @@ void main() {
       isEmpty,
     );
     expect(find.byTooltip('Clear'), findsNothing);
+  });
+
+  testWidgets('records the submitted query in recent searches', (tester) async {
+    // 结果页是所有入口（搜索 tab、顶部搜索框、建议项、历史项）的共同终点，
+    // 记录挂在这里，任何入口都不会漏记。
+    final recent = RecordingRecentSearchRepository();
+    final bloc = SearchResultBloc<VideoModel>(
+      searchContentsRepository: const FakeVideoSearchRepository(),
+      query: '  bilibilitoy  ',
+    );
+    addTearDown(bloc.close);
+
+    await tester.pumpWidget(
+      RepositoryProvider<RecentSearchQueryRepository>.value(
+        value: recent,
+        child: MaterialApp(
+          localizationsDelegates: const [
+            ...AppLocalizations.localizationsDelegates,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('en'),
+          home: BlocProvider<SearchResultBloc<VideoModel>>.value(
+            value: bloc,
+            child: const SearchResultScreen(query: '  bilibilitoy  '),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(recent.written, ['bilibilitoy']);
+  });
+
+  testWidgets('a failing history write does not break the results page', (
+    tester,
+  ) async {
+    final recent = RecordingRecentSearchRepository(failOnWrite: true);
+    final bloc = SearchResultBloc<VideoModel>(
+      searchContentsRepository: const FakeVideoSearchRepository(),
+      query: 'keyword',
+    );
+    addTearDown(bloc.close);
+    bloc.add(const FetchNextPage());
+
+    await tester.pumpWidget(
+      RepositoryProvider<RecentSearchQueryRepository>.value(
+        value: recent,
+        child: MaterialApp(
+          localizationsDelegates: const [
+            ...AppLocalizations.localizationsDelegates,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('en'),
+          home: BlocProvider<SearchResultBloc<VideoModel>>.value(
+            value: bloc,
+            child: const SearchResultScreen(query: 'keyword'),
+          ),
+        ),
+      ),
+    );
+    await _pumpUntil(
+      tester,
+      () => find.text('Nothing found').evaluate().isNotEmpty,
+    );
+
+    expect(recent.written, ['keyword']);
+    expect(tester.takeException(), null);
+    expect(find.text('Nothing found'), findsOneWidget);
   });
 }
