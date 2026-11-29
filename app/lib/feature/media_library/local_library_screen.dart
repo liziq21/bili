@@ -676,6 +676,11 @@ class _BookmarksTabState() extends State<_BookmarksTab> {
     final creatorId = bookmark.creatorProfileId;
     final isSelected = _selected.contains(bookmark.internalId);
     return ListTile(
+      // 编辑态才有多选：选中状态必须写进语义树，否则读屏听到的已选与未选
+      // 完全一样——对勾图标本身不产生语义节点（#805）。标题色钉回普通文本色，
+      // 保持只有对勾高亮的既有视觉。
+      selected: _isEditing && isSelected,
+      selectedColor: $styles.colors.onSurface,
       leading: _isEditing
           ? Icon(
               isSelected ? AppIcons.checkCircle : AppIcons.radioUnchecked,
@@ -1415,6 +1420,9 @@ class const _PlaylistItemRow({
     final isEditing = onToggleSelect != null;
     return ListTile(
       dense: true,
+      // 同收藏行：多选态写进语义树，读屏才能判断哪些条目被选中（#805）。
+      selected: isEditing && isSelected,
+      selectedColor: $styles.colors.onSurface,
       leading: isEditing
           ? Icon(
               isSelected ? AppIcons.checkCircle : AppIcons.radioUnchecked,
