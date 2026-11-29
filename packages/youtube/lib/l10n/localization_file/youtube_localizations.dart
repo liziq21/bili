@@ -179,17 +179,17 @@ abstract class YoutubeLocalizations {
   /// **'本年'**
   String get uploadDateThisYear;
 
-  /// Duration filter - under 4 minutes
+  /// Duration filter - under 3 minutes
   ///
   /// In zh, this message translates to:
-  /// **'4分钟以下'**
-  String get durationUnder4Minutes;
+  /// **'3分钟以下'**
+  String get durationUnder3Minutes;
 
-  /// Duration filter - 4 to 20 minutes
+  /// Duration filter - 3 to 20 minutes
   ///
   /// In zh, this message translates to:
-  /// **'4-20分钟'**
-  String get duration4To20Minutes;
+  /// **'3-20分钟'**
+  String get duration3To20Minutes;
 
   /// Duration filter - over 20 minutes
   ///

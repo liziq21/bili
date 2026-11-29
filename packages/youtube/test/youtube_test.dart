@@ -92,9 +92,23 @@ void main() {
         expect(YoutubeSearchSort.uploadDate.sortValue, equals(2));
         expect(YoutubeSearchSort.viewCount.sortValue, equals(3));
 
-        expect(YoutubeDurationFilterOption.under4Minutes.paramValue, 4);
-        expect(YoutubeDurationFilterOption.fourTo20Minutes.paramValue, 5);
+        expect(YoutubeDurationFilterOption.under3Minutes.paramValue, 4);
+        expect(YoutubeDurationFilterOption.threeTo20Minutes.paramValue, 5);
         expect(YoutubeDurationFilterOption.over20Minutes.paramValue, 2);
+
+        // 序列化值保持重命名前的写法：旧版本保存的时长筛选必须仍能解析。
+        expect(
+          YoutubeDurationFilterOption.under3Minutes.value,
+          'under4Minutes',
+        );
+        expect(
+          YoutubeDurationFilterOption.threeTo20Minutes.value,
+          'fourTo20Minutes',
+        );
+        expect(
+          YoutubeDurationFilterOption.over20Minutes.value,
+          'over20Minutes',
+        );
 
         expect(YoutubeFeatureFilterOption.hd.paramValue, 4);
         expect(YoutubeFeatureFilterOption.subtitles.paramValue, 5);
@@ -144,12 +158,12 @@ void main() {
       );
 
       expect(
-        YoutubeDurationFilterOption.under4Minutes.labelWithL10n(zh),
-        equals('4分钟以下'),
+        YoutubeDurationFilterOption.under3Minutes.labelWithL10n(zh),
+        equals('3分钟以下'),
       );
       expect(
-        YoutubeDurationFilterOption.under4Minutes.labelWithL10n(en),
-        equals('Under 4 minutes'),
+        YoutubeDurationFilterOption.under3Minutes.labelWithL10n(en),
+        equals('Under 3 minutes'),
       );
 
       expect(YoutubeFeatureFilterOption.live.labelWithL10n(zh), equals('直播'));

@@ -58,18 +58,28 @@ enum YoutubeContentTypeFilterOption(
 
 /// YouTube duration filter values: the protobuf varint at filter field 3.
 ///
-/// The buckets are YouTube's own: 4 is its short bucket (the UI now labels it
-/// "Under 3 minutes"), 5 the 3-20 minute bucket and 2 the long bucket.
+/// The buckets are YouTube's own: 4 is its short bucket ("Under 3 minutes"),
+/// 5 the 3-20 minute bucket and 2 the long bucket.
 enum YoutubeDurationFilterOption(
   @override final String label,
   @override final int paramValue,
 ) implements YoutubeFilterOption {
-  under4Minutes('under4Minutes', 4),
-  fourTo20Minutes('fourTo20Minutes', 5),
+  under3Minutes('under4Minutes', 4),
+  threeTo20Minutes('fourTo20Minutes', 5),
   over20Minutes('over20Minutes', 2);
 
+  /// The serialized identifier stays the pre-rename value so a duration filter
+  /// saved by an older build still resolves instead of falling back to "any".
   @override
-  String get value => name;
+  String get value => label;
+
+  /// Pre-rename name of [under3Minutes].
+  @Deprecated('Use under3Minutes; the bucket is unchanged.')
+  static const under4Minutes = under3Minutes;
+
+  /// Pre-rename name of [threeTo20Minutes].
+  @Deprecated('Use threeTo20Minutes; the bucket is unchanged.')
+  static const fourTo20Minutes = threeTo20Minutes;
 }
 
 /// YouTube feature filters, one protobuf field per enabled feature.
