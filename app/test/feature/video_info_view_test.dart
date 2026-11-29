@@ -862,7 +862,7 @@ void main() {
         tester,
         VideoDetail(
           video: const VideoModel(
-            id: 'BV1sparse',
+            id: 'BV1sparse001',
             url: 'https://example.com/video',
             title: '缺失字段的视频',
             viewCount: 100,
@@ -880,11 +880,33 @@ void main() {
       expect(find.text('4940 关注'), findsNothing);
       // the id chip still renders; fields are grouped by spacing only, so a
       // wrapped line can never start with an orphaned separator glyph.
-      expect(find.text('BV1sparse'), findsOneWidget);
+      expect(find.text('BV1sparse001'), findsOneWidget);
       expect(find.text('·'), findsNothing);
       final viewLabel = tester.getRect(find.text('100 播放'));
-      final idChip = tester.getRect(find.text('BV1sparse'));
+      final idChip = tester.getRect(find.text('BV1sparse001'));
       expect(idChip.left, greaterThan(viewLabel.right));
+    });
+
+    testWidgets('does not print a source-internal id as a BV chip', (
+      tester,
+    ) async {
+      // given: a YouTube video whose id is the 11-character internal videoId
+      await pumpHeader(
+        tester,
+        VideoDetail(
+          video: const VideoModel(
+            id: 'dQw4w9WgXcQ',
+            url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+            title: 'YouTube 视频',
+            viewCount: 100,
+          ),
+          creator: const CreatorProfile(id: 'channel-1', name: 'NASA'),
+        ),
+      );
+
+      // then: the chip labelled as a Bilibili BV number is gone, the rest stays
+      expect(find.text('100 播放'), findsOneWidget);
+      expect(find.text('dQw4w9WgXcQ'), findsNothing);
     });
   });
 }

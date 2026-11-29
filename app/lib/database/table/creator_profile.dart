@@ -11,6 +11,8 @@ class CreatorProfile() extends Table {
   TextColumn get description => text().nullable()();
   IntColumn get subscribers => integer().nullable()();
   IntColumn get videos => integer().nullable()();
+  // 平台对外账号名（YouTube `@NASA`）。没有该概念的来源留空，不能用内部 ID 顶替。
+  TextColumn get handle => text().nullable()();
 
   @override
   String get tableName => 'creator_profile';

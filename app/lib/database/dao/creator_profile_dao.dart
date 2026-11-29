@@ -46,6 +46,7 @@ class CreatorProfileDao(super.db)
       description: Value(profile.description),
       subscribers: Value(profile.subscribers),
       videos: Value(profile.videos),
+      handle: Value(profile.handle),
     ),
   );
 }
@@ -58,5 +59,6 @@ extension CreatorProfileEntityX on CreatorProfileEntity {
     description: description,
     subscribers: subscribers,
     videos: videos,
+    handle: handle,
   );
 }

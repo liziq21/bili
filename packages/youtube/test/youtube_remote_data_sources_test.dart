@@ -93,6 +93,9 @@ void main() {
       expect(profile.name, 'Rick Astley');
       expect(profile.description, isNotEmpty);
       expect(profile.thumbnailUrl, isNotNull);
+      // The handle comes from `vanityChannelUrl`; the channel ID is not a name
+      // users can search for.
+      expect(profile.handle, '@RickAstleyYT');
 
       await youtube.close();
     });
@@ -122,6 +125,7 @@ void main() {
         // `subscriberCountText` is the handle "@FlutterClubw".
         expect(profile.subscribers, 85600);
         expect(profile.videos, isNull);
+        expect(profile.handle, '@FlutterClubw');
 
         await youtube.close();
       },

@@ -151,6 +151,7 @@ void main() {
       description: 'Builds useful videos',
       subscribers: 12000,
       videos: 42,
+      handle: '@codecraft',
     );
     final repository = _FakeCreatorProfileRepository(Result.success(profile));
     final l10n = AppLocalizationsZh();
@@ -176,7 +177,7 @@ void main() {
     expect(find.byTooltip('CodeCraft'), findsOneWidget);
     expect(find.text('CodeCraft'), findsOneWidget);
     expect(find.text('Builds useful videos'), findsOneWidget);
-    expect(find.text(l10n.creatorLabel('@creator-1')), findsOneWidget);
+    expect(find.text(l10n.creatorLabel('@codecraft')), findsOneWidget);
     expect(
       find.text(l10n.subscribersCount(l10n.countCompactKilo('1.2'))),
       findsOneWidget,
@@ -185,7 +186,7 @@ void main() {
 
     final expectedLabel = [
       'CodeCraft',
-      l10n.creatorLabel('@creator-1'),
+      l10n.creatorLabel('@codecraft'),
       'Builds useful videos',
       l10n.subscribersCount(l10n.countCompactKilo('1.2')),
       l10n.videosCount('42'),
@@ -201,6 +202,35 @@ void main() {
       ),
       findsOneWidget,
     );
+  });
+
+  testWidgets('omits the creator line when the source has no handle', (
+    tester,
+  ) async {
+    // B 站只有内部 mid，没有对外账号名：不能拿 mid 加 `@` 冒充账号。
+    const profile = CreatorProfile(id: '125526', name: 'CodeCraft');
+    final repository = _FakeCreatorProfileRepository(Result.success(profile));
+    final l10n = AppLocalizationsZh();
+
+    await tester.pumpWidget(
+      RepositoryProvider<CreatorProfileRepository>.value(
+        value: repository,
+        child: const MaterialApp(
+          localizationsDelegates: [
+            ...AppLocalizations.localizationsDelegates,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: Locale('zh'),
+          home: SpaceScreen(mid: '125526'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('CodeCraft'), findsOneWidget);
+    expect(find.text(l10n.creatorLabel('@125526')), findsNothing);
+    expect(find.textContaining('@125526'), findsNothing);
   });
 
   testWidgets('triggers back callback when back button pressed', (

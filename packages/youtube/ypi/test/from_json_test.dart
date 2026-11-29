@@ -127,6 +127,11 @@ void main() {
     expect(response.channelMetadata?.title, 'Rick Astley');
     expect(response.channelMetadata?.description, isNotEmpty);
     expect(response.channelMetadata?.avatar?.thumbnails, isNotEmpty);
+    // 用户看到并用来搜索的是句柄，不是频道 ID。
+    expect(
+      response.channelMetadata?.vanityUrl,
+      'http://www.youtube.com/@RickAstleyYT',
+    );
 
     expect(response.tabs, hasLength(8));
     expect(response.tabs.where((tab) => tab.selected).map((tab) => tab.title), [
