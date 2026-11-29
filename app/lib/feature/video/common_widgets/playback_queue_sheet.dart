@@ -14,6 +14,7 @@ import '../player/media_playback_controller.dart';
 Future<void> showPlaybackQueueSheet(
   BuildContext context, {
   required MediaPlaybackController controller,
+  int unavailableCount = 0,
 }) async {
   await showModalBottomSheet<void>(
     context: context,
@@ -21,6 +22,7 @@ Future<void> showPlaybackQueueSheet(
     backgroundColor: Colors.transparent,
     builder: (sheetContext) => PlaybackQueueSheet(
       controller: controller,
+      unavailableCount: unavailableCount,
       onClose: () => Navigator.of(sheetContext).pop(),
     ),
   );
@@ -40,6 +42,13 @@ Future<void> showPlaybackQueueSheet(
 class const PlaybackQueueSheet({
   required final MediaPlaybackController controller,
   final bool embedded = false,
+
+  /// 请求进入队列但没能解析成可播地址的条目数。
+  ///
+  /// 这些条目进不了播放层，却仍属于用户请求的队列：面板把它们计入总数并
+  /// 单独说明。少了这一步，「播放全部」时全部解流失败会显示成空队列，用户
+  /// 会以为播放列表根本没打开。
+  final int unavailableCount = 0,
   final VoidCallback? onClose,
   super.key,
 }) extends StatefulWidget {
@@ -87,13 +96,16 @@ class _PlaybackQueueSheetState() extends State<PlaybackQueueSheet> {
     final l10n = AppLocalizations.of(context)!;
     final size = MediaQuery.sizeOf(context);
     final maxHeight = size.height * .82;
+    final unavailableCount = widget.unavailableCount;
 
     final content = Column(
       mainAxisSize: MainAxisSize.max,
       children: [
         _QueueHeader(
           title: l10n.playbackQueue,
-          countLabel: l10n.playbackQueueCount(_items.length),
+          // 总数包含解流失败的条目：它们仍是用户请求的队列，只显示能播的
+          // 部分会让「播放全部」看起来一条都没进来。
+          countLabel: l10n.playbackQueueCount(_items.length + unavailableCount),
           mode: _playbackState.queueMode,
           onModeChanged: _cycleMode,
           onClose: widget.onClose,
@@ -108,12 +120,21 @@ class _PlaybackQueueSheetState() extends State<PlaybackQueueSheet> {
               builder: (context, constraints) => SingleChildScrollView(
                 child: ConstrainedBox(
                   constraints: BoxConstraints(minHeight: constraints.maxHeight),
-                  child: Center(child: _EmptyQueue(message: l10n.queueEmpty)),
+                  child: Center(
+                    child: _EmptyQueue(
+                      message: unavailableCount > 0
+                          ? l10n.queueUnavailableItems(unavailableCount)
+                          : l10n.queueEmpty,
+                      icon: unavailableCount > 0
+                          ? AppIcons.error
+                          : AppIcons.queue,
+                    ),
+                  ),
                 ),
               ),
             ),
           )
-        else
+        else ...[
           Expanded(
             child: ReorderableListView.builder(
               buildDefaultDragHandles: false,
@@ -142,6 +163,8 @@ class _PlaybackQueueSheetState() extends State<PlaybackQueueSheet> {
               },
             ),
           ),
+          if (unavailableCount > 0) _UnavailableNotice(count: unavailableCount),
+        ],
       ],
     );
 
@@ -381,8 +404,45 @@ class const _QueueThumbnail({
   }
 }
 
-class const _EmptyQueue({required final String message})
+class const _UnavailableNotice({required final int count})
     extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        $styles.insets.sm,
+        $styles.insets.xs,
+        $styles.insets.sm,
+        $styles.insets.sm,
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            AppIcons.error,
+            size: 16,
+            color: $styles.colors.onSurfaceVariant,
+          ),
+          SizedBox(width: $styles.insets.xxs),
+          Expanded(
+            child: Text(
+              l10n.queueUnavailableItems(count),
+              style: $styles.text.caption.copyWith(
+                color: $styles.colors.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class const _EmptyQueue({
+  required final String message,
+  final IconData icon = AppIcons.queue,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
@@ -390,11 +450,7 @@ class const _EmptyQueue({required final String message})
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(
-            AppIcons.queue,
-            size: 40,
-            color: $styles.colors.onSurfaceVariant,
-          ),
+          Icon(icon, size: 40, color: $styles.colors.onSurfaceVariant),
           SizedBox(height: $styles.insets.xs),
           Text(
             message,

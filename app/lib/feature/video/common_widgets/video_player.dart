@@ -339,7 +339,10 @@ class _VideoPlayerState() extends State<VideoPlayer> {
               // 外层 Column 若不把 surface 设为 Flexible，非弹性子项会拿到无界高度，
               // 内层的 Flexible 就永远收不到这个上限。
               Flexible(child: surface),
-              _QueueControlBar(controller: controller),
+              _QueueControlBar(
+                controller: controller,
+                unavailableCount: widget.queue?.unavailableCount ?? 0,
+              ),
             ],
           );
     // 倒计时状态挂在这里而不是控制栏里：全屏切换与自动隐藏都会重建控制栏。
@@ -452,6 +455,7 @@ class _SleepTimerHostState() extends State<_SleepTimerHost> {
 /// 订阅后在按钮旁边以小字形式显示。
 class const _QueueControlBar({
   required final MediaPlaybackController controller,
+  final int unavailableCount = 0,
 }) extends StatefulWidget {
   @override
   State<_QueueControlBar> createState() => _QueueControlBarState();
@@ -549,8 +553,11 @@ class _QueueControlBarState() extends State<_QueueControlBar> {
             tooltip: l10n?.playbackQueue ?? 'Playback queue',
             iconSize: 20,
             color: $styles.colors.onSurfaceVariant,
-            onPressed: () =>
-                showPlaybackQueueSheet(context, controller: widget.controller),
+            onPressed: () => showPlaybackQueueSheet(
+              context,
+              controller: widget.controller,
+              unavailableCount: widget.unavailableCount,
+            ),
             icon: const Icon(AppIcons.queue),
           ),
           const Spacer(),

@@ -9,6 +9,7 @@ import 'package:app/feature/video/common_widgets/video_comments_view.dart';
 import 'package:app/feature/video/common_widgets/video_info_view.dart';
 import 'package:app/feature/video/common_widgets/video_player.dart';
 import 'package:app/feature/video/player/media_playback_controller.dart';
+import 'package:app/feature/video/video_queue_request.dart';
 import 'package:app/feature/video/video_screen.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:data/data.dart';
@@ -400,6 +401,99 @@ void main() {
       await pumpPage(tester, controller: controller);
 
       expect(fake.seekCalls, isEmpty);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      addTearDown(controller.dispose);
+    });
+  });
+
+  group('playlist queue request', () {
+    late AppDatabase db;
+    late PreferencesDataSource preferences;
+
+    setUp(() {
+      db = AppDatabase(NativeDatabase.memory());
+      SharedPreferencesAsyncPlatform.instance =
+          InMemorySharedPreferencesAsync.empty();
+      preferences = PreferencesDataSource(
+        sharedPreferences: SharedPreferencesAsync(),
+      );
+    });
+
+    tearDown(() async {
+      preferences.dispose();
+      await db.close();
+    });
+
+    Future<void> pumpPage(
+      WidgetTester tester, {
+      required MediaPlaybackController controller,
+      required VideoQueueRequest queue,
+      VideoDetailRepository repository = const _FailingVideoDetailRepository(),
+    }) async {
+      tester.view.physicalSize = const Size(1440, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      await tester.pumpWidget(
+        Provider<MediaSource>.value(
+          value: const _TestMediaSource(),
+          child: RepositoryProvider<VideoDetailRepository>.value(
+            value: repository,
+            child: RepositoryProvider<AppDatabase>.value(
+              value: db,
+              child: RepositoryProvider<MediaHistoryDao>.value(
+                value: db.mediaHistoryDao,
+                child: RepositoryProvider<PreferencesDataSource>.value(
+                  value: preferences,
+                  child: MaterialApp(
+                    localizationsDelegates: const [
+                      ...AppLocalizations.localizationsDelegates,
+                      ...GlobalMaterialLocalizations.delegates,
+                    ],
+                    supportedLocales: AppLocalizations.supportedLocales,
+                    locale: const Locale('zh'),
+                    home: VideoScreen(
+                      videoId: 'one',
+                      queue: queue,
+                      playbackController: controller,
+                      surfaceBuilder: (_) => const SizedBox.expand(),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      // 队列解析是异步的：让页面把每条 id 都解析完再断言。
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+
+    testWidgets('queue pane keeps entries whose stream could not be resolved', (
+      tester,
+    ) async {
+      final fake = FakePlatformPlayer();
+      final controller = MediaPlaybackController(fake);
+
+      // 歌单两条，逐条解流全部失败：播放层队列为空，但用户请求过 2 条。
+      await pumpPage(
+        tester,
+        controller: controller,
+        queue: VideoQueueRequest(videoIds: const ['one', 'two']),
+      );
+
+      expect(controller.queueItems, isEmpty);
+
+      final l10n = AppLocalizations.of(
+        tester.element(find.byType(PlaybackQueueSheet)),
+      )!;
+      expect(find.text(l10n.playbackQueueCount(2)), findsOneWidget);
+      expect(find.text(l10n.queueUnavailableItems(2)), findsOneWidget);
+      expect(find.text(l10n.queueEmpty), findsNothing);
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();

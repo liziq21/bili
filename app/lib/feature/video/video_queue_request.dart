@@ -29,6 +29,13 @@ class const VideoQueueResult({
   final int requestedCount = 0,
   final String? error,
 }) extends Equatable {
+  /// 请求里有几条没能解析成可播地址。
+  ///
+  /// 这些条目进不了播放层，但仍属于用户请求的队列：队列面板用它在总数里
+  /// 保留它们，否则「播放全部」时全部解流失败会把队列显示成空的。
+  int get unavailableCount =>
+      requestedCount > items.length ? requestedCount - items.length : 0;
+
   @override
   List<Object?> get props => [items, startIndex, requestedCount, error];
 }
