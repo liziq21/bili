@@ -1,6 +1,8 @@
 import 'package:data/data.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:youtube/youtube.dart';
+import 'package:provider/provider.dart';
+
+import '../search_label_resolver.dart';
 
 class const SortBar({
   super.key,
@@ -11,13 +13,14 @@ class const SortBar({
   @override
   Widget build(BuildContext context) {
     if (sortOptions.isEmpty) return const SizedBox.shrink();
+    final labels = context.read<SearchLabelResolver?>();
     return DropdownButton<SortOption>(
       value: current ?? sortOptions.first,
       onChanged: onChanged,
       items: sortOptions.map((option) {
         return DropdownMenuItem<SortOption>(
           value: option,
-          child: Text(option.localizedLabel(context)),
+          child: Text(labels?.sortLabel(context, option) ?? option.label),
         );
       }).toList(),
     );

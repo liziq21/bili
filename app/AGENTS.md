@@ -43,6 +43,7 @@ This directory contains the main Flutter application (`app/`).
 - The complete source-injection contract is [`docs/source-injection.md`](docs/source-injection.md).
 - `app/lib/data/` depends only on neutral capability interfaces from `packages/data`; it must not import concrete service packages such as `bilibili` or `youtube`.
 - The composition root (`providers/media_sources_provider.dart`) registers source definitions and factories. The root tree injects `MediaSourceCatalog`, never live source instances.
+- Shared widgets above the sources get localized copy from the resolver the composition root registers (`providers/search_label_provider.dart` implements `SearchLabelResolver`). `app/lib` outside `providers/` must not import `package:bilibili/` or `package:youtube/`; `test/providers/media_sources_provider_test.dart` scans the imports and fails on a violation.
 - An empty source catalog is valid. Resolution returns `null` when no source exists; an empty string is not a no-source sentinel.
 - `ServiceSourceProviders` creates and owns one route-scoped source instance, injects repositories from that instance's capabilities, and closes it exactly once on disposal.
 - Repository injection is capability-driven, not a source-ID switch. A missing optional capability omits its provider and the UI must show an explicit unavailable state.

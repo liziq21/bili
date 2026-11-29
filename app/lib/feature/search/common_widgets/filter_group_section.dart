@@ -1,9 +1,10 @@
 import 'package:data/data.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:youtube/youtube.dart';
+import 'package:provider/provider.dart';
 
 import '../../../design/design.dart';
 import '../../../l10n/localization_file/app_localizations.dart';
+import '../search_label_resolver.dart';
 import 'filter_chip_item.dart';
 
 class const FilterGroupSection({
@@ -13,13 +14,14 @@ class const FilterGroupSection({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
+    final labels = context.read<SearchLabelResolver?>();
     return Column(
       crossAxisAlignment: .start,
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 8.0, horizontal: 16.0),
           child: Text(
-            group.localizedLabel(context),
+            labels?.filterGroupLabel(context, group) ?? group.label,
             style: Theme.of(context).textTheme.titleSmall
                 ?.copyWith(fontWeight: .bold),
           ),
@@ -50,6 +52,7 @@ class const _SingleFilterView({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
+    final labels = context.read<SearchLabelResolver?>();
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12.0),
       child: Wrap(
@@ -58,7 +61,7 @@ class const _SingleFilterView({
           final isSelected = group.selection == option;
           return FilterChipItem(
             key: ValueKey(option.value),
-            label: option.localizedLabel(context),
+            label: labels?.filterOptionLabel(context, option) ?? option.label,
             isSelected: isSelected,
             selectionMode: FilterChipSelectionMode.single,
             onSelected: (selected) {
@@ -79,6 +82,7 @@ class const _MultiFilterView({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
+    final labels = context.read<SearchLabelResolver?>();
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12.0),
       child: Wrap(
@@ -87,7 +91,7 @@ class const _MultiFilterView({
           final isSelected = filter.isSelected(option);
           return FilterChipItem(
             key: ValueKey(option.value),
-            label: option.localizedLabel(context),
+            label: labels?.filterOptionLabel(context, option) ?? option.label,
             isSelected: isSelected,
             selectionMode: FilterChipSelectionMode.multiple,
             onSelected: (selected) {

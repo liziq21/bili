@@ -4,8 +4,10 @@ import 'package:app/data/repository/search_contents_repository.dart';
 import 'package:app/datastore/preferences_data_source.dart';
 import 'package:app/design/design.dart';
 import 'package:app/feature/search/bloc/search_result_bloc.dart';
+import 'package:app/feature/search/search_label_resolver.dart';
 import 'package:app/feature/search/search_result_screen.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
+import 'package:app/providers/search_label_provider.dart';
 import 'package:bilibili/bilibili.dart';
 import 'package:data/data.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -178,15 +180,19 @@ void main() {
   });
 }
 
-Widget _testApp(Widget child) => MaterialApp(
-  localizationsDelegates: const [
-    ...AppLocalizations.localizationsDelegates,
-    ...GlobalMaterialLocalizations.delegates,
-    YoutubeLocalizations.delegate,
-  ],
-  supportedLocales: AppLocalizations.supportedLocales,
-  locale: const Locale('zh'),
-  home: child,
+Widget _testApp(Widget child) => Provider<SearchLabelResolver>.value(
+  value: searchLabelResolver,
+  child: MaterialApp(
+    localizationsDelegates: const [
+      ...AppLocalizations.localizationsDelegates,
+      ...GlobalMaterialLocalizations.delegates,
+      YoutubeLocalizations.delegate,
+      BilibiliLocalizations.delegate,
+    ],
+    supportedLocales: AppLocalizations.supportedLocales,
+    locale: const Locale('zh'),
+    home: child,
+  ),
 );
 
 class _VideoSearchRepository() implements SearchContentsRepository<VideoModel> {
