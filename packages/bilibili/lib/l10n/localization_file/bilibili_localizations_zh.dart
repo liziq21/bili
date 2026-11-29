@@ -13,6 +13,15 @@ class BilibiliLocalizationsZh extends BilibiliLocalizations {
   String get sourceName => '哔哩哔哩';
 
   @override
+  String get feedTitlePopular => '热门视频';
+
+  @override
+  String get feedTitleRanking => '排行榜';
+
+  @override
+  String get feedTitleLive => '直播';
+
+  @override
   String get videoDurationAll => '不限';
 
   @override

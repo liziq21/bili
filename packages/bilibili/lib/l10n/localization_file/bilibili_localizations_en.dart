@@ -13,6 +13,15 @@ class BilibiliLocalizationsEn extends BilibiliLocalizations {
   String get sourceName => 'Bilibili';
 
   @override
+  String get feedTitlePopular => 'Popular';
+
+  @override
+  String get feedTitleRanking => 'Ranking';
+
+  @override
+  String get feedTitleLive => 'Live';
+
+  @override
   String get videoDurationAll => 'All';
 
   @override

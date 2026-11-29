@@ -24,6 +24,7 @@ import '../feature/not_found/no_media_source_screen.dart';
 import '../feature/notification/feed_notification_listener.dart';
 import '../feature/search/bloc/search_bloc.dart';
 import '../feature/search/bloc/search_result_bloc.dart';
+import '../providers/feed_title_provider.dart';
 import '../providers/service_source_providers.dart';
 import '../providers/media_sources_provider.dart';
 import '../ui/common/app_navigation_shell.dart';
@@ -290,7 +291,9 @@ final GoRouter router = GoRouter(
             ),
             GoRoute(
               path: Routes.settingsDiscoveryRelative,
-              builder: (_, _) => const HomeConfigEditorScreen(),
+              builder: (_, _) => const HomeConfigEditorScreen(
+                feedTitleResolver: feedTitleResolver,
+              ),
             ),
             GoRoute(
               path: Routes.settingsChannelRelative,
@@ -328,6 +331,7 @@ Widget _buildHome(BuildContext context) {
         builder: (context) => _withSearchBloc(
           context,
           HomeScreen(
+            feedTitleResolver: feedTitleResolver,
             onSettings: () => context.push<void>(Routes.settings),
             onLive: context.defaultNavigateToLive,
             onVideo: context.defaultNavigateToVideo,

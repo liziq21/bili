@@ -22,6 +22,19 @@ extension BilibiliSourceX on BiliRemoteDataSource {
       context.biliL10n.sourceName;
 }
 
+extension BilibiliFeedTitleX on BilibiliLocalizations {
+  /// 首页 Feed 的本地化标题；未知 Feed id 返回 null，由调用方回退。
+  ///
+  /// 标题不放在数据源里：`FeedRemoteDataSource.title` 是中性回退文案，显示
+  /// 给用户的版本必须跟随当前 locale（见 #778）。
+  String? feedTitle(String feedId) => switch (feedId) {
+    'popular' => feedTitlePopular,
+    'ranking' => feedTitleRanking,
+    'live' => feedTitleLive,
+    _ => null,
+  };
+}
+
 extension VideoDurationFilterOptionX on VideoDurationFilterOption {
   String localizedLabel(BuildContext context) =>
       labelWithL10n(context.biliL10n);
