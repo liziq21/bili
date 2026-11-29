@@ -5,6 +5,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../app_scaffold.dart' show $styles;
 import '../../design/design.dart';
 import '../../design/motion.dart';
 
@@ -68,7 +69,7 @@ class _ToggleSwitchComponentState() extends State<ToggleSwitchComponent> {
           Padding(
             padding: const EdgeInsets.only(right: 2),
             child: AnimatedSwitcher(
-              duration: Motion.standard,
+              duration: $styles.motion.standard,
               switchInCurve: Motion.easingEmphasized,
               switchOutCurve: Motion.easingDecelerate,
               child: ExcludeSemantics(child: _stateIcon(theme)),

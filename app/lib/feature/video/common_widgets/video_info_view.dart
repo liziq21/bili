@@ -540,7 +540,7 @@ class const _CreatorProfileSection() extends StatelessWidget {
           context.read<VideoBloc>().add(const ToggleCreatorSubscribe());
         },
         child: AnimatedContainer(
-          duration: Motion.standard,
+          duration: $styles.motion.standard,
           curve: Motion.easingStandard,
           child: ElevatedButton.icon(
             style: ElevatedButton.styleFrom(
@@ -564,7 +564,7 @@ class const _CreatorProfileSection() extends StatelessWidget {
               context.read<VideoBloc>().add(const ToggleCreatorSubscribe());
             },
             icon: AnimatedSwitcher(
-              duration: Motion.standard,
+              duration: $styles.motion.standard,
               switchInCurve: Motion.easingEmphasized,
               switchOutCurve: Motion.easingDecelerate,
               transitionBuilder: (child, animation) =>
@@ -850,7 +850,7 @@ class _SynopsisSectionState()
           ),
           const Gap(6),
           AnimatedSize(
-            duration: Motion.standard,
+            duration: $styles.motion.standard,
             curve: Motion.easingEmphasized,
             alignment: Alignment.topCenter,
             child: VideoDescriptionText(
@@ -1347,7 +1347,7 @@ class const _ActionButton({
               mainAxisSize: MainAxisSize.min,
               children: [
                 AnimatedContainer(
-                  duration: Motion.standard,
+                  duration: $styles.motion.standard,
                   curve: Motion.easingStandard,
                   width: 38,
                   height: 38,
@@ -1358,7 +1358,7 @@ class const _ActionButton({
                     shape: BoxShape.circle,
                   ),
                   child: AnimatedSwitcher(
-                    duration: Motion.standard,
+                    duration: $styles.motion.standard,
                     switchInCurve: Motion.easingEmphasized,
                     switchOutCurve: Motion.easingDecelerate,
                     transitionBuilder: (child, animation) =>

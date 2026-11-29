@@ -131,6 +131,13 @@ DynamicColorBuilder 拿到壁纸色  →  ThemeData.copyWith(colorScheme: dynami
 - 只有一种状态、不可切换的图标（返回、关闭、刷新等）只声明一个常量。
 - 同一屏内不得用同一字形表示两个不同状态（例如播放模式的「关闭」与「循环」）。
 
+### R11 —— 动效尊重「减少动效」偏好
+
+系统「移除动画」（`MediaQuery.disableAnimations`）为真时，应用内动画时长必须随之压缩，不得只对部分控件生效。
+
+- `AppStyle` 在 `disableAnimations` 为真时把 `$styles.times.*` 与 `$styles.motion.*` 全部压到 1ms。控件取这两组 token 的时长，**不直接使用** `Motion.quick / standard / slow / extraSlow` 的原始值。
+- `Motion.easing*` 曲线可继续使用：1ms 时长下曲线不影响可见结果。
+
 ## 3. 目录结构
 
 ```
