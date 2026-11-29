@@ -925,7 +925,7 @@ void main() {
             video: const VideoModel(
               id: 'BV1danmaku',
               url: 'https://example.com/video',
-              title: '弹幕能力测试',
+              title: '弹幕开关测试',
               viewCount: 100,
               danmakuCount: 12,
             ),
