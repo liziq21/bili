@@ -297,31 +297,37 @@ void main() {
     source: mediaSources.first,
   );
 
-  Widget buildScreen(HomeBloc bloc) => Provider<MediaSourceCatalog>.value(
-    value: MediaSourceCatalog([
-      for (final source in mediaSources)
-        MediaSourceDefinition(
-          id: source.id,
-          name: source.name,
-          create: () => source,
+  Widget buildScreen(HomeBloc bloc, {VoidCallback? onDiscoverySettings}) =>
+      Provider<MediaSourceCatalog>.value(
+        value: MediaSourceCatalog([
+          for (final source in mediaSources)
+            MediaSourceDefinition(
+              id: source.id,
+              name: source.name,
+              create: () => source,
+            ),
+        ]),
+        child: Provider<MediaSource>.value(
+          value: mediaSources.first,
+          child: MaterialApp(
+            localizationsDelegates: const [
+              ...AppLocalizations.localizationsDelegates,
+              ...GlobalMaterialLocalizations.delegates,
+            ],
+            supportedLocales: AppLocalizations.supportedLocales,
+            locale: const Locale('zh'),
+            home: BlocProvider<HomeBloc>.value(
+              value: bloc,
+              child: HomeScreen(
+                onLive: (_) {},
+                onVideo: (_) {},
+                onSettings: () {},
+                onDiscoverySettings: onDiscoverySettings,
+              ),
+            ),
+          ),
         ),
-    ]),
-    child: Provider<MediaSource>.value(
-      value: mediaSources.first,
-      child: MaterialApp(
-        localizationsDelegates: const [
-          ...AppLocalizations.localizationsDelegates,
-          ...GlobalMaterialLocalizations.delegates,
-        ],
-        supportedLocales: AppLocalizations.supportedLocales,
-        locale: const Locale('zh'),
-        home: BlocProvider<HomeBloc>.value(
-          value: bloc,
-          child: HomeScreen(onLive: (_) {}, onVideo: (_) {}, onSettings: () {}),
-        ),
-      ),
-    ),
-  );
+      );
 
   setUp(() {
     SharedPreferencesAsyncPlatform.instance =
@@ -828,15 +834,54 @@ void main() {
       expect(find.byType(RefreshIndicator), findsNothing);
     });
 
-    testWidgets('Points at the settings when every tab is hidden', (
+    testWidgets(
+      'Points at the real settings entry and offers a direct action',
+      (tester) async {
+        // 全部隐藏与「源没有 Feed」是两回事：前者改设置就能恢复，文案不能
+        // 说成数据源不提供首页。设置入口在「设置 → 发现」，不是不存在的
+        // 「首页设置」，所以空态还要给一个直达按钮。
+        final configured = HomeConfig({
+          'bilibili': HomeSourceConfig(const [
+            HomeTabConfig(id: 'recommend', label: '推荐视频', isVisible: false),
+            HomeTabConfig(
+              id: 'recommend_live',
+              label: '推荐直播',
+              isVisible: false,
+            ),
+          ]),
+        });
+        await configured.save(preferences);
+        final bloc = buildBloc();
+        addTearDown(bloc.close);
+
+        var openedDiscoverySettings = 0;
+        await tester.pumpWidget(
+          buildScreen(
+            bloc,
+            onDiscoverySettings: () => openedDiscoverySettings++,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('标签页已全部隐藏'), findsOneWidget);
+        expect(find.text('到设置里的「发现」中重新显示标签页'), findsOneWidget);
+        expect(find.text('在首页设置中重新显示标签页'), findsNothing);
+        expect(find.text('该数据源未提供首页 Feed'), findsNothing);
+        expect(find.text('重试'), findsNothing);
+        expect(find.byType(RefreshIndicator), findsNothing);
+
+        await tester.tap(find.text('打开发现设置'));
+        await tester.pumpAndSettle();
+        expect(openedDiscoverySettings, 1);
+      },
+    );
+
+    testWidgets('Omits the direct action when no settings callback is wired', (
       tester,
     ) async {
-      // 全部隐藏与「源没有 Feed」是两回事：前者改设置就能恢复，文案不能
-      // 说成数据源不提供首页。
       final configured = HomeConfig({
         'bilibili': HomeSourceConfig(const [
           HomeTabConfig(id: 'recommend', label: '推荐视频', isVisible: false),
-          HomeTabConfig(id: 'recommend_live', label: '推荐直播', isVisible: false),
         ]),
       });
       await configured.save(preferences);
@@ -847,10 +892,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('标签页已全部隐藏'), findsOneWidget);
-      expect(find.text('在首页设置中重新显示标签页'), findsOneWidget);
-      expect(find.text('该数据源未提供首页 Feed'), findsNothing);
-      expect(find.text('重试'), findsNothing);
-      expect(find.byType(RefreshIndicator), findsNothing);
+      expect(find.text('打开发现设置'), findsNothing);
     });
 
     testWidgets('Keeps pull to refresh while a tab has content', (

@@ -12,6 +12,7 @@ class const FeedStatusView({
   required final IconData icon,
   required final String message,
   final String? description,
+  final Widget? action,
   final VoidCallback? onRetry,
   final String? failureTitle,
   final String? emptyTitle,
@@ -91,6 +92,7 @@ class const FeedStatusView({
               ),
             ),
           ],
+          if (action != null) ...[SizedBox(height: $styles.insets.sm), action!],
           if (onRetry != null) ...[
             SizedBox(height: $styles.insets.xs),
             if (rateLimited)

@@ -345,9 +345,13 @@
   "@homeAllTabsHidden": {
     "description": "Home - empty state when every configured tab of the source is hidden"
   },
-  "homeAllTabsHiddenHint": "Turn tabs back on in Home settings",
+  "homeAllTabsHiddenHint": "Turn tabs back on in Settings, under Discovery",
   "@homeAllTabsHiddenHint": {
-    "description": "Home - hint under the all-tabs-hidden empty state, pointing at the Home settings"
+    "description": "Home - hint under the all-tabs-hidden empty state, pointing at Settings → Discovery"
+  },
+  "homeAllTabsHiddenAction": "Open Discovery settings",
+  "@homeAllTabsHiddenAction": {
+    "description": "Home - button in the all-tabs-hidden empty state that opens Settings → Discovery"
   },
   "sectionLoadFailed": "Failed to load {p1}",
   "@sectionLoadFailed": {

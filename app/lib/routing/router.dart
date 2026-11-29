@@ -333,6 +333,8 @@ Widget _buildHome(BuildContext context) {
           HomeScreen(
             feedTitleResolver: feedTitleResolver,
             onSettings: () => context.push<void>(Routes.settings),
+            onDiscoverySettings: () =>
+                context.push<void>(Routes.settingsDiscovery),
             onLive: context.defaultNavigateToLive,
             onVideo: context.defaultNavigateToVideo,
           ),

@@ -246,7 +246,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get homeAllTabsHidden => '标签页已全部隐藏';
 
   @override
-  String get homeAllTabsHiddenHint => '在首页设置中重新显示标签页';
+  String get homeAllTabsHiddenHint => '到设置里的「发现」中重新显示标签页';
+
+  @override
+  String get homeAllTabsHiddenAction => '打开发现设置';
 
   @override
   String sectionLoadFailed(String p1) {
