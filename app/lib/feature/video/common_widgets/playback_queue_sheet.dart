@@ -60,7 +60,7 @@ class _PlaybackQueueSheetState() extends State<PlaybackQueueSheet> {
   late List<PlaybackQueueItem> _items;
   PlaybackState _playbackState = _initialState();
   StreamSubscription<List<PlaybackQueueItem>>? _queueSubscription;
-  StreamSubscription<PlaybackState>? _stateSubscription;
+  StreamSubscription<(PlaybackQueueMode, int)>? _stateSubscription;
 
   static PlaybackState _initialState() => PlaybackState(
     isPlaying: false,
@@ -78,10 +78,13 @@ class _PlaybackQueueSheetState() extends State<PlaybackQueueSheet> {
       if (!mounted) return;
       setState(() => _items = items);
     });
-    _stateSubscription = widget.controller.states.listen((state) {
-      if (!mounted) return;
-      setState(() => _playbackState = state);
-    });
+    // 只消费循环模式与当前条目；位置 tick 等无关字段变化不应重建弹层列表。
+    _stateSubscription = widget.controller.states
+        .select((state) => (state.queueMode, state.currentIndex))
+        .listen((_) {
+          if (!mounted) return;
+          setState(() => _playbackState = widget.controller.state);
+        });
   }
 
   @override

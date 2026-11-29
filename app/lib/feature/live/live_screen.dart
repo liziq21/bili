@@ -12,6 +12,7 @@ import '../../l10n/localization_file/app_localizations.dart';
 import '../../main.dart';
 import '../../ui/video_card.dart';
 import '../video/player/media_playback_controller.dart';
+import '../video/player/playback_error.dart';
 import '../video/danmaku/danmaku_settings_screen.dart';
 import 'bloc/live_bloc.dart';
 import 'bloc/providers.dart';
@@ -281,16 +282,23 @@ class _PlayerAreaState() extends State<_PlayerArea> {
   /// `controller.state` 会让按钮停留在初始值（所有状态都由播放器错误
   /// 或用户交互异步驱动，不在 widget 重建时更新）。
   late PlaybackState _state = widget.controller.state;
-  StreamSubscription<PlaybackState>? _stateSubscription;
+  StreamSubscription<(bool, MediaPlaybackException?)>? _stateSubscription;
 
   @override
   void initState() {
     super.initState();
     _controlsVisible = !widget.fullscreen;
-    _stateSubscription = widget.controller.states.listen((state) {
-      if (!mounted) return;
-      setState(() => _state = state);
-    });
+    _listenToPlayback();
+  }
+
+  /// 只消费播放开关与错误态；位置 tick 等无关字段变化不应重建直播播放区。
+  void _listenToPlayback() {
+    _stateSubscription = widget.controller.states
+        .select((state) => (state.isPlaying, state.error))
+        .listen((_) {
+          if (!mounted) return;
+          setState(() => _state = widget.controller.state);
+        });
   }
 
   @override
@@ -299,10 +307,7 @@ class _PlayerAreaState() extends State<_PlayerArea> {
     if (oldWidget.controller != widget.controller) {
       _stateSubscription?.cancel();
       _state = widget.controller.state;
-      _stateSubscription = widget.controller.states.listen((state) {
-        if (!mounted) return;
-        setState(() => _state = state);
-      });
+      _listenToPlayback();
     }
     if (oldWidget.fullscreen == widget.fullscreen) return;
     _controlsVisible = !widget.fullscreen;

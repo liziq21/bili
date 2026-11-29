@@ -19,6 +19,7 @@ import 'package:app/l10n/localization_file/app_localizations.dart';
 /// 假播放器：只实现倍速路径需要的方法。
 class _FakePlatformPlayer() extends Fake implements PlatformPlayer {
   final _rate = StreamController<double>.broadcast();
+  final _position = StreamController<Duration>.broadcast();
   final _playlist = StreamController<Playlist>.broadcast();
   final List<double> rateCalls = [];
 
@@ -31,7 +32,7 @@ class _FakePlatformPlayer() extends Fake implements PlatformPlayer {
     _playlist.stream, // playlist
     const Stream<bool>.empty(), // playing
     const Stream<bool>.empty(), // completed
-    const Stream<Duration>.empty(), // position
+    _position.stream, // position
     const Stream<Duration>.empty(), // duration
     const Stream<double>.empty(), // volume
     _rate.stream, // rate
@@ -70,11 +71,14 @@ class _FakePlatformPlayer() extends Fake implements PlatformPlayer {
     _rate.add(rate);
   }
 
+  void emitPosition(Duration position) => _position.add(position);
+
   @override
   Future<void> dispose() async {}
 
   void disposeStreams() {
     _rate.close();
+    _position.close();
     _playlist.close();
   }
 }
@@ -171,6 +175,27 @@ void main() {
       await controller.setRate(1.5);
       await tester.pump();
 
+      expect(find.text('1.5x'), findsOneWidget);
+    });
+
+    testWidgets('does not rebuild when only the playback position changes', (
+      tester,
+    ) async {
+      // Given a chip showing 1x, with the open events fully settled.
+      await pumpChip(tester);
+      await tester.pump();
+      final label = tester.widget<Text>(find.text('1x'));
+
+      // When a position tick arrives it carries no rate change.
+      fake.emitPosition(const Duration(seconds: 5));
+      await tester.pump();
+
+      // Then the chip is not rebuilt: the Text instance is the same one.
+      expect(identical(tester.widget<Text>(find.text('1x')), label), isTrue);
+
+      // And a real rate change still rebuilds it.
+      await controller.setRate(1.5);
+      await tester.pump();
       expect(find.text('1.5x'), findsOneWidget);
     });
 
