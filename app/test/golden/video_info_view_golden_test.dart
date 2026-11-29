@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:model/model.dart';
 import 'package:network_image_mock/network_image_mock.dart';
+import 'package:provider/provider.dart';
 
 import 'golden_font.dart';
 
@@ -88,9 +89,35 @@ Widget _infoView({required bool withCreator}) => SizedBox(
       bloc.add(const LoadVideoDetail('BV1m44y1G7rk'));
       return bloc;
     },
-    child: const VideoInfoView(),
+    // 样本是 B 站视频（BV 号 + 弹幕数），来源按「有弹幕能力」构造，
+    // 这样基线仍覆盖操作栏里的弹幕开关。
+    child: Provider<MediaSource>.value(
+      value: const _DanmakuMediaSource(),
+      child: const VideoInfoView(),
+    ),
   ),
 );
+
+class const _DanmakuMediaSource() extends MediaSource {
+  @override
+  String get id => 'bilibili';
+
+  @override
+  String get name => 'Bilibili';
+
+  @override
+  DanmakuRemoteDataSource? get danmakuDataSource => const _DanmakuSource();
+}
+
+class const _DanmakuSource() extends DanmakuRemoteDataSource {
+  @override
+  String get sourceId => 'bilibili';
+
+  @override
+  Future<Result<List<DanmakuComment>, Exception>> getDanmaku(
+    String videoId,
+  ) async => const Result.success(<DanmakuComment>[]);
+}
 
 class const _NoCreatorRepository() implements VideoDetailRepository {
   @override

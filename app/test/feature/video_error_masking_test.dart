@@ -39,6 +39,9 @@ class MockVideoCommentBloc(super.initialState)
   final Duration loadTimeout = const Duration(seconds: 30);
 
   @override
+  bool get supportsReplies => true;
+
+  @override
   void add(VideoCommentEvent event) {}
 
   @override

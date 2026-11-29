@@ -241,6 +241,9 @@ class _SwitchingVideoCommentRepository() implements VideoCommentRepository {
   final staleResult = Completer<Result<Page<VideoComment>, Exception>>();
 
   @override
+  bool get supportsReplies => true;
+
+  @override
   Future<Result<Page<VideoComment>, Exception>> getVideoComments(
     String videoId, {
     int page = 1,

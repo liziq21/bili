@@ -9,6 +9,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:model/model.dart';
+import 'package:provider/provider.dart';
 
 class MockVideoBloc(super.initialState)
     extends Cubit<VideoState>
@@ -347,7 +349,11 @@ void main() {
             home: Scaffold(
               body: BlocProvider<VideoBloc>.value(
                 value: mockBloc,
-                child: const VideoInfoView(),
+                // 弹幕开关只在来源声明了弹幕能力时渲染。
+                child: Provider<MediaSource>.value(
+                  value: const _DanmakuMediaSource(),
+                  child: const VideoInfoView(),
+                ),
               ),
             ),
           ),
@@ -909,4 +915,108 @@ void main() {
       expect(find.text('dQw4w9WgXcQ'), findsNothing);
     });
   });
+
+  group('danmaku capability gating', () {
+    Future<void> pumpActions(WidgetTester tester, {MediaSource? source}) async {
+      final mockBloc = MockVideoBloc(
+        VideoState(
+          isLoading: false,
+          videoDetail: VideoDetail(
+            video: const VideoModel(
+              id: 'BV1danmaku',
+              url: 'https://example.com/video',
+              title: '弹幕开关测试',
+              viewCount: 100,
+              danmakuCount: 12,
+            ),
+            creator: const CreatorProfile(id: 'creator-1', name: 'UP 主'),
+          ),
+        ),
+      );
+      addTearDown(mockBloc.close);
+
+      final view = const VideoInfoView();
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: const [
+            ...AppLocalizations.localizationsDelegates,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('zh'),
+          home: Scaffold(
+            body: BlocProvider<VideoBloc>.value(
+              value: mockBloc,
+              child: source == null
+                  ? view
+                  : Provider<MediaSource>.value(value: source, child: view),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('hides the toggle when the source has no danmaku', (
+      tester,
+    ) async {
+      // given: 来源没有声明弹幕能力（YouTube 就是这样）
+      await pumpActions(tester, source: const _NoDanmakuMediaSource());
+
+      // then: 操作栏不提供只会翻转本地状态的弹幕开关
+      expect(find.text('弹幕开'), findsNothing);
+      expect(find.text('弹幕关'), findsNothing);
+      // 其余动作照常渲染
+      expect(find.byIcon(AppIcons.switchSource), findsOneWidget);
+    });
+
+    testWidgets('keeps the toggle when the source declares danmaku', (
+      tester,
+    ) async {
+      // given: 来源声明了弹幕能力
+      await pumpActions(tester, source: const _DanmakuMediaSource());
+
+      // then: 开关保留
+      expect(find.text('弹幕开'), findsOneWidget);
+    });
+
+    testWidgets('hides the toggle when no source is provided at all', (
+      tester,
+    ) async {
+      // given: 树里没有 MediaSource（测试或预览场景）
+      await pumpActions(tester);
+
+      // then: 能力未知时按不支持处理，不渲染开关
+      expect(find.text('弹幕开'), findsNothing);
+    });
+  });
+}
+
+class const _NoDanmakuMediaSource() extends MediaSource {
+  @override
+  String get id => 'youtube';
+
+  @override
+  String get name => 'YouTube';
+}
+
+class const _DanmakuMediaSource() extends MediaSource {
+  @override
+  String get id => 'bilibili';
+
+  @override
+  String get name => 'Bilibili';
+
+  @override
+  DanmakuRemoteDataSource? get danmakuDataSource => const _DanmakuSource();
+}
+
+class const _DanmakuSource() extends DanmakuRemoteDataSource {
+  @override
+  String get sourceId => 'bilibili';
+
+  @override
+  Future<Result<List<DanmakuComment>, Exception>> getDanmaku(
+    String videoId,
+  ) async => const Result.success(<DanmakuComment>[]);
 }
