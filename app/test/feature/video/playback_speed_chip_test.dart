@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:ui' show SemanticsAction;
+import 'dart:ui' show SemanticsAction, Tristate;
 
 import 'package:app/datastore/preferences_data_source.dart';
 import 'package:app/feature/video/common_widgets/playback_speed_chip.dart';
@@ -201,6 +201,54 @@ void main() {
         expect(find.text(label), findsWidgets);
       }
       expect(find.byIcon(AppIcons.check), findsOneWidget);
+    });
+
+    testWidgets('the current rate row is announced as selected', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      await pumpChip(tester);
+
+      await tester.tap(find.text('1x'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('1.5x'),
+        100,
+        scrollable: find.byType(Scrollable).last,
+      );
+
+      // 只断言对勾图标证明不了什么：图标本来就在树里，只是对读屏不可见。
+      expect(
+        tester
+            .getSemantics(find.text('1x').last)
+            .getSemanticsData()
+            .flagsCollection
+            .isSelected,
+        Tristate.isTrue,
+      );
+      expect(
+        tester
+            .getSemantics(find.text('1.5x').last)
+            .getSemanticsData()
+            .flagsCollection
+            .isSelected,
+        Tristate.isFalse,
+      );
+
+      await tester.tap(find.text('1.5x').last);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('1.5x').first);
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .getSemantics(find.text('1.5x').last)
+            .getSemanticsData()
+            .flagsCollection
+            .isSelected,
+        Tristate.isTrue,
+      );
+      semantics.dispose();
     });
 
     testWidgets('selecting a rate applies it and closes the picker', (
