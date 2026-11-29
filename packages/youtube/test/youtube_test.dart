@@ -84,6 +84,29 @@ void main() {
       await youtube.close();
     });
 
+    test(
+      'sort and filter options encode to the tokens the YouTube chips use',
+      () {
+        expect(YoutubeSearchSort.relevance.sortValue, equals(0));
+        expect(YoutubeSearchSort.rating.sortValue, equals(1));
+        expect(YoutubeSearchSort.uploadDate.sortValue, equals(2));
+        expect(YoutubeSearchSort.viewCount.sortValue, equals(3));
+
+        expect(YoutubeDurationFilterOption.under4Minutes.paramValue, 4);
+        expect(YoutubeDurationFilterOption.fourTo20Minutes.paramValue, 5);
+        expect(YoutubeDurationFilterOption.over20Minutes.paramValue, 2);
+
+        expect(YoutubeFeatureFilterOption.hd.paramValue, 4);
+        expect(YoutubeFeatureFilterOption.subtitles.paramValue, 5);
+        expect(YoutubeFeatureFilterOption.creativeCommons.paramValue, 6);
+        expect(YoutubeFeatureFilterOption.threeD.paramValue, 7);
+        expect(YoutubeFeatureFilterOption.live.paramValue, 8);
+        expect(YoutubeFeatureFilterOption.fourK.paramValue, 14);
+        expect(YoutubeFeatureFilterOption.threeSixty.paramValue, 15);
+        expect(YoutubeFeatureFilterOption.hdr.paramValue, 25);
+      },
+    );
+
     test('Search sort and filter options localize correctly in Chinese (zh) and English (en)', () {
       final zh = lookupYoutubeLocalizations(const Locale('zh'));
       final en = lookupYoutubeLocalizations(const Locale('en'));
@@ -211,13 +234,9 @@ void main() {
         );
 
         expect(result, isA<Success<Page<VideoModel>, Exception>>());
-        final expected = YoutubeSearchParams.encode(
-          sort: YoutubeSearchSort.viewCount.sortValue,
-          contentType: YoutubeContentTypeFilterOption.video.contentType,
-          uploadDate: YoutubeUploadDateFilterOption.today.paramValue,
-          features: {YoutubeFeatureFilterOption.fourK.paramValue},
-        );
-        expect(requestBody?['params'], equals(expected));
+        // Pinned to the wire format YouTube itself uses: field 1 sort = 3
+        // (Popularity), field 2 filters = today + video + 4K.
+        expect(requestBody?['params'], equals('CAMSBggCEAFwAQ=='));
 
         await youtube.close();
       },

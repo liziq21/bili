@@ -391,7 +391,7 @@ void main() {
         final body = json.decode(request.body) as Map<String, dynamic>;
         expect(body['query'], 'flutter playlist');
         expect(body['context'], isA<Map<String, dynamic>>());
-        expect(body['params'], 'QgIQAw==');
+        expect(body['params'], 'EgIQAw==');
         return http.Response(
           json.encode(mockJsonResponse),
           200,
@@ -1149,7 +1149,7 @@ void main() {
         final body = json.decode(request.body) as Map<String, dynamic>;
         expect(body['query'], 'flutter playlist');
         expect(body['context'], isA<Map<String, dynamic>>());
-        expect(body['params'], 'QgIQAw==');
+        expect(body['params'], 'EgIQAw==');
         return http.Response(
           json.encode(mockJsonResponse),
           200,

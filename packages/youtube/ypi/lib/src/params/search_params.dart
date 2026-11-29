@@ -2,14 +2,15 @@ import 'dart:convert';
 
 /// Encodes the opaque InnerTube `params` filter string for `/v1/search`.
 ///
-/// The value is a base64-encoded protobuf message: varint field 2 carries the
-/// sort order and length-delimited field 8 carries a filter submessage whose
-/// varint fields are the upload date (1), content type (2), duration (3) and
-/// one field per enabled feature (using YouTube's own field tags). Callers
+/// The value is a base64-encoded `SearchFilter` protobuf message: varint
+/// field 1 carries the sort priority and length-delimited field 2 carries a
+/// filter submessage (`SearchFilter.Filters`) whose varint fields are the
+/// upload date (1), content type (2) and duration (3) followed by one boolean
+/// field per enabled feature, using YouTube's own field tags. Callers
 /// translate their own filter model into these raw values; this package never
 /// depends on the caller's model.
 abstract final class YoutubeSearchParams {
-  /// Content type values: video (1), channel (2), playlist (3).
+  /// Content type values: video (1), channel (2), playlist (3), movie (4).
   static String encode({
     int? sort,
     int? uploadDate,
@@ -20,7 +21,7 @@ abstract final class YoutubeSearchParams {
     final rootBuffer = <int>[];
 
     if (sort != null && sort != 0) {
-      _writeVarintField(rootBuffer, 2, sort);
+      _writeVarintField(rootBuffer, 1, sort);
     }
 
     final filterBuffer = <int>[];
@@ -38,7 +39,7 @@ abstract final class YoutubeSearchParams {
     }
 
     if (filterBuffer.isNotEmpty) {
-      _writeSubmessageField(rootBuffer, 8, filterBuffer);
+      _writeSubmessageField(rootBuffer, 2, filterBuffer);
     }
 
     if (rootBuffer.isEmpty) {

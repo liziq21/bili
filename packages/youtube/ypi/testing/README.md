@@ -40,6 +40,14 @@ playlist lockup 分支需要由 `search_channel.json` 覆盖。fixture 写入前
 现有的 HTTP、响应结构和追踪字段脱敏校验。
 
 
+## 搜索 `params` 的线上格式
+
+`YoutubeSearchParams` 产出的 base64 是 `SearchFilter` protobuf：varint 字段 1 是排序优先级，length-delimited 字段 2 是筛选子消息（上传日期 1、类型 2、时长 3，其后每个特性一个布尔字段）。
+
+2026-11-29 用线上页面校准：`https://www.youtube.com/results?search_query=nasa` 的筛选 chip 自带 `params`，与编码器逐项一致（Videos `EgIQAQ==`、Channels `EgIQAg==`、Playlists `EgIQAw==`、Today `EgIIAg==`、Under 3 minutes `EgIYBA==`、3-20 minutes `EgIYBQ==`、Over 20 minutes `EgIYAg==`、Popularity `CAM=`）。修复前编码器把排序写在根字段 2、筛选子消息写在根字段 8，两者都是 YouTube 的未知字段，请求被静默降级为默认排序且不筛选。同一次实测确认 `CAMSAhAB`（Popularity + Videos）返回播放量递减的视频，`EgIYBA=` 只返回 3 分钟以内的视频。
+
+`search_channel.json` / `search_playlist.json` 的抓取早于该修复，当时发出的 `params`（`QgIQAg==` / `QgIQAw==`）被 YouTube 忽略，所以这两份响应混入了非目标类型条目（见上节频道搜索的 renderer 形态）；fixture 仍可作为响应结构样本，但不能当作「筛选生效」的证据。
+
 ## 频道浏览的 renderer 形态
 
 `browseChannel` 解析 `richGridRenderer` 下的 `richItemRenderer.content.lockupViewModel`，不解析 `videoRenderer`。依据是 2026-10-01 的实测：`UCuAXFkgsw1L7xaCfnd5JJOw` 视频 tab 的响应里 30 条条目**全部**是 `lockupViewModel`（`contentType: LOCKUP_CONTENT_TYPE_VIDEO`），`videoRenderer` 出现 0 次。`lockupViewModel` 的 `contentId` 是 `PXC_` 前缀而非 `dQw4w9WgXcQ` 形式的视频 ID，是 YouTube 的内部 ID，不保证等于 watch 页 URL 里的 ID。
