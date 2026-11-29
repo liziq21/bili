@@ -104,11 +104,35 @@ List<String> mergeSuggestions({
   return merged;
 }
 
+/// 两份历史快照是否展示同一批词。
+///
+/// [RecentSearchQuery] 没有值相等语义，只能逐项比 query；时间戳不参与比较：
+/// 同一条搜索被重新记录时浮层里的行没有变化，不需要重建。
+bool _sameQueries(List<RecentSearchQuery> a, List<RecentSearchQuery> b) {
+  if (identical(a, b)) return true;
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i].query != b[i].query) return false;
+  }
+  return true;
+}
+
 class _AppSearchAnchorState() extends State<AppSearchAnchor> {
   final _log = Logger('AppSearchAnchor');
   int _submitId = 0;
   final SearchController _controller = SearchController();
   late Iterable<Widget> _lastOptions = <Widget>[];
+
+  /// 浮层当前展示的历史快照。
+  ///
+  /// 浮层是挂在 overlay 上的一条独立路由：父页面重建（[AppSearchAnchor] 的
+  /// `recentSearchQuery` 变了）不会重建它，material_ui 的浮层只在输入文本
+  /// 变化时重跑 `suggestionsBuilder`。删除一条历史后输入文本没变，于是浮层
+  /// 一直显示已经删掉的行。历史由本组件持有，[didUpdateWidget] 同步父级推来的
+  /// 新快照，浮层里的列表监听它重建。
+  final ValueNotifier<List<RecentSearchQuery>> _history = ValueNotifier(
+    const [],
+  );
 
   /// [SearchAnchor] 把建议浮层作为一条路由推进最近的 [Navigator]，该路由挂在
   /// Navigator 的 overlay 上，位于本路由子树之外，因此在浮层里
@@ -126,6 +150,7 @@ class _AppSearchAnchorState() extends State<AppSearchAnchor> {
   @override
   void initState() {
     super.initState();
+    _history.value = widget.recentSearchQuery;
     _controller.text = widget.initialQuery;
     // 只在注册与注销之间持有回调：外部可能在 dispose 之后仍持有它，
     // 那时调用会打到已销毁的 controller。
@@ -138,6 +163,16 @@ class _AppSearchAnchorState() extends State<AppSearchAnchor> {
     if (oldWidget.initialQuery != widget.initialQuery) {
       _controller.text = widget.initialQuery;
     }
+    if (!_sameQueries(oldWidget.recentSearchQuery, widget.recentSearchQuery)) {
+      // 浮层里的列表监听 [_history]，而 didUpdateWidget 处在 build 阶段：
+      // 在这里通知监听者会让 overlay 里的 builder 在 build 过程中被标脏，
+      // 直接抛断言。推到帧末再通知，下一帧浮层就用上新快照。
+      final next = widget.recentSearchQuery;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _sameQueries(_history.value, next)) return;
+        _history.value = next;
+      });
+    }
     if (oldWidget.onFocusInputReady != widget.onFocusInputReady) {
       oldWidget.onFocusInputReady?.call(null);
       widget.onFocusInputReady?.call(focusInput);
@@ -147,6 +182,7 @@ class _AppSearchAnchorState() extends State<AppSearchAnchor> {
   @override
   void dispose() {
     widget.onFocusInputReady?.call(null);
+    _history.dispose();
     _controller.dispose();
     super.dispose();
   }
@@ -313,11 +349,10 @@ class _AppSearchAnchorState() extends State<AppSearchAnchor> {
     _enforceMaxQueryLength();
 
     final query = controller.text;
-    final history = _visibleHistory();
 
     // 输入为空时没有可联想的东西，浮层就是历史页：最近的搜索 + 清空入口。
     if (query.trim().isEmpty) {
-      _lastOptions = [_buildHistoryList(context, history)];
+      _lastOptions = [_buildHistoryList(context)];
       return _lastOptions;
     }
 
@@ -325,11 +360,7 @@ class _AppSearchAnchorState() extends State<AppSearchAnchor> {
     if (bloc == null || bloc.isClosed) {
       // 数据源不支持建议时不发请求，但历史仍然要能点、能填回输入框。
       _lastOptions = [
-        _buildSuggestionList(
-          context,
-          mergeSuggestions(query: query, suggests: const [], history: history),
-          history: history,
-        ),
+        _buildSuggestionList(context, query: query, suggests: const []),
       ];
       return _lastOptions;
     }
@@ -361,18 +392,13 @@ class _AppSearchAnchorState() extends State<AppSearchAnchor> {
     if (!context.mounted || !mounted) return _lastOptions;
 
     _lastOptions = [
-      _buildSuggestionList(
-        context,
-        mergeSuggestions(query: query, suggests: options, history: history),
-        history: history,
-      ),
+      _buildSuggestionList(context, query: query, suggests: options),
     ];
     return _lastOptions;
   }
 
   /// 当前可展示的历史记录，按 [AppSearchAnchor.recentQueryLimit] 截断。
-  List<RecentSearchQuery> _visibleHistory() {
-    final all = widget.recentSearchQuery;
+  List<RecentSearchQuery> _visibleHistory(List<RecentSearchQuery> all) {
     final limit = widget.recentQueryLimit;
     if (limit <= 0) return all;
     return all.length <= limit ? all : all.sublist(0, limit);
@@ -383,7 +409,28 @@ class _AppSearchAnchorState() extends State<AppSearchAnchor> {
   /// 单条渲染同一个 [ListTile]：点击直接搜索，右侧按钮把词填回输入框。
   /// 历史项额外带长按删除（由 [AppSearchAnchor.onDeleteRecentSearch] 决定
   /// 是否存在），建议项没有——它不是用户留下的记录。
+  ///
+  /// 列表跟随 [_history] 重建：删掉一条历史后，与它同名的建议行要立刻失去
+  /// 删除入口，而不是留着一个指向已删除记录的按钮。
   Widget _buildSuggestionList(
+    BuildContext context, {
+    required String query,
+    required List<String> suggests,
+  }) {
+    return ValueListenableBuilder<List<RecentSearchQuery>>(
+      valueListenable: _history,
+      builder: (context, all, _) {
+        final history = _visibleHistory(all);
+        return _suggestionColumn(
+          context,
+          mergeSuggestions(query: query, suggests: suggests, history: history),
+          history: history,
+        );
+      },
+    );
+  }
+
+  Widget _suggestionColumn(
     BuildContext context,
     List<String> items, {
     required List<RecentSearchQuery> history,
@@ -421,10 +468,17 @@ class _AppSearchAnchorState() extends State<AppSearchAnchor> {
   }
 
   /// 只展示历史的浮层（输入为空，或数据源没有建议能力）。
-  Widget _buildHistoryList(
-    BuildContext context,
-    List<RecentSearchQuery> history,
-  ) {
+  ///
+  /// 跟随 [_history] 重建，删除 / 清空后浮层里的行立刻消失。
+  Widget _buildHistoryList(BuildContext context) {
+    return ValueListenableBuilder<List<RecentSearchQuery>>(
+      valueListenable: _history,
+      builder: (context, all, _) =>
+          _historyColumn(context, _visibleHistory(all)),
+    );
+  }
+
+  Widget _historyColumn(BuildContext context, List<RecentSearchQuery> history) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final canClear = widget.onClearRecentSearch != null;

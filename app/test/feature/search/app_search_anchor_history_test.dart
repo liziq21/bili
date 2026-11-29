@@ -379,6 +379,71 @@ void main() {
       expect(deletedQueries, ['dart']);
     });
 
+    testWidgets('deleting a row drops it from the already open overlay', (
+      tester,
+    ) async {
+      // 浮层是 overlay 上的一条独立路由，父页面重建不会重建它；删掉的词必须
+      // 从浮层里消失，而不是留到用户重开浮层才更新。
+      Widget anchorWith(List<RecentSearchQuery> recent) =>
+          buildAnchorWithoutBloc(
+            onSearch: (_) {},
+            recentSearchQuery: recent,
+            onDeleteRecentSearch: deletedQueries.add,
+            onClearRecentSearch: () => cleared = true,
+          );
+
+      await tester.pumpWidget(anchorWith(history));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.search));
+      await tester.pumpAndSettle();
+      expect(find.text('dart'), findsOneWidget);
+
+      await tester.longPress(find.text('dart'));
+      await tester.pumpAndSettle();
+      expect(deletedQueries, ['dart']);
+
+      // 仓库的 watch 流把新快照推回页面，页面重建 anchor。
+      await tester.pumpWidget(
+        anchorWith([
+          for (final item in history)
+            if (item.query != 'dart') item,
+        ]),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('dart'), findsNothing);
+      expect(find.text('flutter'), findsOneWidget);
+      expect(find.text('widget testing'), findsOneWidget);
+    });
+
+    testWidgets('clearing history empties the already open overlay', (
+      tester,
+    ) async {
+      Widget anchorWith(List<RecentSearchQuery> recent) =>
+          buildAnchorWithoutBloc(
+            onSearch: (_) {},
+            recentSearchQuery: recent,
+            onDeleteRecentSearch: deletedQueries.add,
+            onClearRecentSearch: () => cleared = true,
+          );
+
+      await tester.pumpWidget(anchorWith(history));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.search));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Clear all search history'));
+      await tester.pumpAndSettle();
+      expect(cleared, isTrue);
+
+      await tester.pumpWidget(anchorWith(const []));
+      await tester.pumpAndSettle();
+
+      expect(find.text('flutter'), findsNothing);
+      expect(find.text('No search history yet'), findsOneWidget);
+      expect(find.text('Clear all search history'), findsNothing);
+    });
+
     testWidgets('clear button clears all history', (tester) async {
       await tester.pumpWidget(
         buildAnchorWithoutBloc(
