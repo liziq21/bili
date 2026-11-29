@@ -5,7 +5,7 @@ import 'package:app/database/app_database.dart';
 import 'package:app/feature/media_library/playlist_picker.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:data/data.dart';
-import 'package:drift/drift.dart';
+import 'package:drift/drift.dart' hide isNotNull, isNull;
 import 'package:drift/native.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -128,6 +128,8 @@ void main() {
     await tester.tap(find.text('新建播放列表'));
     await pumpRoute(tester);
     await tester.enterText(find.byType(TextField), 'Watch later');
+    // The Create action enables on the frame after the name becomes valid.
+    await tester.pump();
     await tester.tap(find.text('创建'));
     await pumpDb(tester);
 
@@ -140,6 +142,54 @@ void main() {
     expect(items, hasLength(1));
     expect(items.single.originalId, 'video-1');
   });
+
+  testPickerWidgets(
+    'keeps the create action disabled until the name is filled',
+    (tester) async {
+      await tester.pumpWidget(app(repository));
+      await pumpDb(tester);
+
+      await tester.tap(find.text('选择列表'));
+      await pumpRoute(tester);
+      await tester.tap(find.text('新建播放列表'));
+      await pumpRoute(tester);
+
+      FilledButton createButton() =>
+          tester.widget<FilledButton>(find.widgetWithText(FilledButton, '创建'));
+
+      expect(createButton().onPressed, isNull);
+
+      await tester.enterText(find.byType(TextField), '   ');
+      await tester.pump();
+      expect(createButton().onPressed, isNull);
+
+      await tester.enterText(find.byType(TextField), 'Watch later');
+      await tester.pump();
+      expect(createButton().onPressed, isNotNull);
+    },
+  );
+
+  testPickerWidgets(
+    'explains the required name when the keyboard submits an empty one',
+    (tester) async {
+      await tester.pumpWidget(app(repository));
+      await pumpDb(tester);
+
+      await tester.tap(find.text('选择列表'));
+      await pumpRoute(tester);
+      await tester.tap(find.text('新建播放列表'));
+      await pumpRoute(tester);
+
+      await tester.enterText(find.byType(TextField), '   ');
+      await tester.pump();
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+
+      final field = tester.widget<TextField>(find.byType(TextField));
+      expect(field.decoration?.errorText, '请输入播放列表名称');
+      expect(find.byType(TextField), findsOneWidget);
+    },
+  );
 
   testPickerWidgets(
     'retries a failed stream and a failed append without closing',

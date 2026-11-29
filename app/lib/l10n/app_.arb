@@ -204,7 +204,7 @@
   "@librarySearchHistoryRetentionForever": {
     "description": "Retention option - keep forever"
   },
-  "danmakuSettingsSubtitle": "Opacity, font size, duration and how many rows pinned at the top and bottom",
+  "danmakuSettingsSubtitle": "Opacity, font size, duration and stroke",
   "@danmakuSettingsSubtitle": {
     "description": "Settings - subtitle of the danmaku settings entry"
   },
@@ -633,10 +633,6 @@
   "@playlistActions": {
     "description": "Local library playlist row - more-actions tooltip"
   },
-  "addFavorite": "Add to favorites",
-  "@addFavorite": {
-    "description": "Local library - action that adds the item to favorites"
-  },
   "deletePlaylist": "Delete playlist",
   "@deletePlaylist": {
     "description": "Local library - action that deletes a playlist"
@@ -768,12 +764,12 @@
   "@watchHistory": {
     "description": "Media library - watch history page title"
   },
-  "watchHistoryLoadedCount": "Watch history · {p1} loaded",
+  "watchHistoryLoadedCount": "{p1, plural, =1{Watch history · 1 item loaded} other{Watch history · {p1} items loaded}}",
   "@watchHistoryLoadedCount": {
     "description": "Watch history header - how many entries are loaded; {p1} is the count",
     "placeholders": {
       "p1": {
-        "type": "String",
+        "type": "int",
         "example": "120",
         "description": "Number of loaded entries"
       }
@@ -1845,7 +1841,7 @@
   "@feedUpdateThresholdSubtitle": {
     "description": "Subtitle for notification threshold setting"
   },
-  "feedUpdateThresholdOption": "{count} items",
+  "feedUpdateThresholdOption": "{count, plural, =1{1 item} other{{count} items}}",
   "@feedUpdateThresholdOption": {
     "description": "Threshold option with count",
     "placeholders": {
@@ -1983,5 +1979,9 @@
   "sleepTimerChannelDescription": "Warns one minute before playback stops",
   "@sleepTimerChannelDescription": {
     "description": "Android notification channel description for the sleep timer, shown in system settings"
+  },
+  "addFromFavorites": "Add from favorites",
+  "@addFromFavorites": {
+    "description": "Local library - action that opens the favorites picker to add them to this playlist"
   }
 }

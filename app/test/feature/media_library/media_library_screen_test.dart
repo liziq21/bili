@@ -9,6 +9,7 @@ import 'package:app/feature/media_library/media_history_cubit.dart';
 import 'package:app/feature/media_library/media_library_screen.dart';
 import 'package:app/ui/metadata_line.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
+import 'package:app/l10n/localization_file/app_localizations_en.dart';
 import 'package:app/providers/media_sources_provider.dart';
 import 'package:data/data.dart';
 import 'package:drift/drift.dart' hide isNotNull, isNull;
@@ -182,6 +183,28 @@ void main() {
     // `media` has no view count column, so the row subtitle would read
     // "null views" if it interpolated the missing value.
     expect(subtitles(tester).where((text) => text.contains('null')), isEmpty);
+  });
+
+  testWidgets('the history header names the items it loaded', (tester) async {
+    await addVideo('v1', sourceId: 'bilibili', minutesAgo: 1);
+
+    final cubit = MediaHistoryCubit(
+      mediaHistoryDao: db.mediaHistoryDao,
+      pageSize: 10,
+    );
+    registerHistoryCleanup(tester, cubit);
+    await settle(cubit);
+    await pumpLibrary(tester, cubit);
+
+    // `pumpLibrary` renders in English; the count needs a noun to be a label.
+    expect(find.text('Watch history · 1 item loaded'), findsOneWidget);
+  });
+
+  test('the history header count pluralizes in English', () {
+    final en = AppLocalizationsEn();
+
+    expect(en.watchHistoryLoadedCount(1), 'Watch history · 1 item loaded');
+    expect(en.watchHistoryLoadedCount(12), 'Watch history · 12 items loaded');
   });
 
   testWidgets('load more stays available while the list is still empty', (

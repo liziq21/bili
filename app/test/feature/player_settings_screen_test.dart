@@ -3,7 +3,10 @@ import 'package:app/datastore/preferences_data_source.dart';
 import 'package:app/domain/sleep_timer_action.dart';
 import 'package:app/feature/setting/app_settings.dart';
 import 'package:app/feature/setting/player_settings_screen.dart';
+import 'package:app/feature/setting/sleep_timer_duration_dialog.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
+import 'package:app/l10n/localization_file/app_localizations_en.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:model/model.dart';
@@ -179,6 +182,54 @@ void main() {
     expect(settings.sleepTimerDefaultMinutes, 37);
     expect(find.text(l10n.sleepTimerCustomValue('37')), findsOneWidget);
   });
+
+  testWidgets(
+    'shows the whole invalid-duration message at a large text scale',
+    (tester) async {
+      final l10n = AppLocalizationsEn();
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('en'),
+          // 缩放必须装在 MaterialApp 内部：MaterialApp 会用 View 的
+          // MediaQuery 覆盖祖先那层，装在外面等于没装。
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(3)),
+            child: child!,
+          ),
+          localizationsDelegates: const [
+            ...AppLocalizations.localizationsDelegates,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: Center(
+              child: SleepTimerDurationDialog(
+                title: l10n.sleepTimerCustomTitle,
+                minutesLabel: l10n.sleepTimerMinutesHint,
+                invalidDurationMessage: l10n.sleepTimerInvalidDuration,
+                cancelLabel: l10n.dialogCancel,
+                confirmLabel: l10n.confirm,
+                minMinutes: 1,
+                maxMinutes: 1440,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text(l10n.confirm));
+      await tester.pumpAndSettle();
+
+      // Given a 3x text scale, then the validation message wraps instead of
+      // being cut off with an ellipsis.
+      final paragraph = tester.renderObject<RenderParagraph>(
+        find.text(l10n.sleepTimerInvalidDuration),
+      );
+      expect(paragraph.didExceedMaxLines, isFalse);
+    },
+  );
 
   testWidgets('uses English translations when English is selected', (
     tester,

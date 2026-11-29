@@ -55,6 +55,9 @@ class _SleepTimerDurationDialogState() extends State<SleepTimerDurationDialog> {
       decoration: InputDecoration(
         labelText: widget.minutesLabel,
         errorText: _error,
+        // 默认 errorMaxLines 为 1：X-Large 字号下校验文案会被省略号截断，
+        // 而对话框下方本来就有空位。
+        errorMaxLines: 3,
       ),
       onSubmitted: (_) => _submit(),
     ),

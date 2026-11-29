@@ -164,7 +164,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get danmakuSettingsSubtitle =>
-      'Opacity, font size, duration and how many rows pinned at the top and bottom';
+      'Opacity, font size, duration and stroke';
 
   @override
   String get clearImageCache => 'Clear image cache';
@@ -451,9 +451,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get playlistActions => 'Playlist actions';
 
   @override
-  String get addFavorite => 'Add to favorites';
-
-  @override
   String get deletePlaylist => 'Delete playlist';
 
   @override
@@ -555,8 +552,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get watchHistory => 'Watch history';
 
   @override
-  String watchHistoryLoadedCount(String p1) {
-    return 'Watch history · $p1 loaded';
+  String watchHistoryLoadedCount(int p1) {
+    String _temp0 = intl.Intl.pluralLogic(
+      p1,
+      locale: localeName,
+      other: 'Watch history · $p1 items loaded',
+      one: 'Watch history · 1 item loaded',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -1271,7 +1274,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String feedUpdateThresholdOption(int count) {
-    return '$count items';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count items',
+      one: '1 item',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -1365,4 +1374,7 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get sleepTimerChannelDescription =>
       'Warns one minute before playback stops';
+
+  @override
+  String get addFromFavorites => 'Add from favorites';
 }

@@ -85,7 +85,7 @@ class const MediaLibraryScreen({
               // 写「共 N 项」会让人以为这是全部，翻页后数字还会变。
               final label = headerState.itemCount == 0
                   ? (l10n?.watchHistory ?? 'Watch history')
-                  : l10n?.watchHistoryLoadedCount('${headerState.itemCount}') ??
+                  : l10n?.watchHistoryLoadedCount(headerState.itemCount) ??
                         'Watch history';
 
               // 出错且已经有条目时不整页替换：列表内容比错误更该被看见，

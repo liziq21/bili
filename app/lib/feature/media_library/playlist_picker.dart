@@ -269,6 +269,7 @@ class const _PlaylistNameDialog() extends StatefulWidget {
 
 class _PlaylistNameDialogState() extends State<_PlaylistNameDialog> {
   late final TextEditingController _controller;
+  String? _error;
 
   @override
   void initState() {
@@ -296,8 +297,13 @@ class _PlaylistNameDialogState() extends State<_PlaylistNameDialog> {
         maxLength: 60,
         decoration: InputDecoration(
           labelText: l10n.name,
-          hintText: l10n.playlistNameRequired,
+          // 失焦提示与校验错误是同一句，有错误时只留一处。
+          hintText: _error == null ? l10n.playlistNameRequired : null,
+          errorText: _error,
         ),
+        onChanged: (_) {
+          if (_error != null) setState(() => _error = null);
+        },
         onSubmitted: (_) {
           HapticFeedback.lightImpact();
           _submit();
@@ -308,12 +314,18 @@ class _PlaylistNameDialogState() extends State<_PlaylistNameDialog> {
           onPressed: () => Navigator.of(context).pop(),
           child: Text(l10n.cancel),
         ),
-        FilledButton(
-          onPressed: () {
-            HapticFeedback.lightImpact();
-            _submit();
-          },
-          child: Text(l10n.create),
+        // 名称必填：空名称时按钮禁用，而不是点下去静默无反应。
+        ValueListenableBuilder<TextEditingValue>(
+          valueListenable: _controller,
+          builder: (context, value, _) => FilledButton(
+            onPressed: value.text.trim().isEmpty
+                ? null
+                : () {
+                    HapticFeedback.lightImpact();
+                    _submit();
+                  },
+            child: Text(l10n.create),
+          ),
         ),
       ],
     );
@@ -321,7 +333,13 @@ class _PlaylistNameDialogState() extends State<_PlaylistNameDialog> {
 
   void _submit() {
     final name = _controller.text.trim();
-    if (name.isEmpty) return;
+    if (name.isEmpty) {
+      // 键盘提交绕得过禁用按钮，用同一条校验文案回应，不再静默返回。
+      setState(
+        () => _error = AppLocalizations.of(context)!.playlistNameRequired,
+      );
+      return;
+    }
     Navigator.of(context).pop(name);
   }
 }

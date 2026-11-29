@@ -152,7 +152,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get librarySearchHistoryRetentionForever => '永久';
 
   @override
-  String get danmakuSettingsSubtitle => '不透明度、字号、停留时长，以及顶部与底部各固定几行';
+  String get danmakuSettingsSubtitle => '不透明度、字号、停留时长与描边';
 
   @override
   String get clearImageCache => '清除图片缓存';
@@ -436,9 +436,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get playlistActions => '播放列表操作';
 
   @override
-  String get addFavorite => '添加收藏';
-
-  @override
   String get deletePlaylist => '删除播放列表';
 
   @override
@@ -534,7 +531,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get watchHistory => '观看历史';
 
   @override
-  String watchHistoryLoadedCount(String p1) {
+  String watchHistoryLoadedCount(int p1) {
     return '观看历史 · 已载入 $p1 条';
   }
 
@@ -1301,4 +1298,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get sleepTimerChannelDescription => '播放停止前一分钟提示';
+
+  @override
+  String get addFromFavorites => '从收藏添加';
 }
