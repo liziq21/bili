@@ -552,8 +552,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get watchHistory => 'Watch history';
 
   @override
-  String watchHistoryLoadedCount(String p1) {
-    return 'Watch history · $p1 items loaded';
+  String watchHistoryLoadedCount(int p1) {
+    String _temp0 = intl.Intl.pluralLogic(
+      p1,
+      locale: localeName,
+      other: 'Watch history · $p1 items loaded',
+      one: 'Watch history · 1 item loaded',
+    );
+    return '$_temp0';
   }
 
   @override

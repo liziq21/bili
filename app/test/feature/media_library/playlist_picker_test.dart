@@ -170,6 +170,28 @@ void main() {
   );
 
   testPickerWidgets(
+    'explains the required name when the keyboard submits an empty one',
+    (tester) async {
+      await tester.pumpWidget(app(repository));
+      await pumpDb(tester);
+
+      await tester.tap(find.text('选择列表'));
+      await pumpRoute(tester);
+      await tester.tap(find.text('新建播放列表'));
+      await pumpRoute(tester);
+
+      await tester.enterText(find.byType(TextField), '   ');
+      await tester.pump();
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+
+      final field = tester.widget<TextField>(find.byType(TextField));
+      expect(field.decoration?.errorText, '请输入播放列表名称');
+      expect(find.byType(TextField), findsOneWidget);
+    },
+  );
+
+  testPickerWidgets(
     'retries a failed stream and a failed append without closing',
     (tester) async {
       final failingRepository = _FailOnceRepository(

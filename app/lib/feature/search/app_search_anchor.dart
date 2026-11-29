@@ -173,7 +173,9 @@ class _AppSearchAnchorState() extends State<AppSearchAnchor> {
 
   void _handleSearch(String query) {
     // 纯空白输入与空输入等价：直接拦在这里，否则会打开一个关键词为空的结果页，
-    // 并把空白写进最近搜索。
+    // 并把空白写进最近搜索。先推进 _submitId 再返回：否则在途的
+    // _submitAfterPendingSuggests 仍会通过 ID 检查，把上一个查询的结果页打开。
+    final submitId = ++_submitId;
     final normalized = query.trim();
     if (normalized.isEmpty) return;
     final bloc = _searchBloc;
@@ -182,7 +184,6 @@ class _AppSearchAnchorState() extends State<AppSearchAnchor> {
     // 建议请求与首个结果请求落在同一风控窗口时，结果请求会被判「操作过快」。
     // 先把没发出去的建议请求作废，再等在途的那些落地，之后才让页面去建
     // 结果 bloc。等待有上限：建议接口卡住时不能让搜索页永远打不开。
-    final submitId = ++_submitId;
     if (bloc == null || bloc.isClosed) {
       _submit(normalized, submitId);
       return;

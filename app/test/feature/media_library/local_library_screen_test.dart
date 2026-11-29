@@ -266,6 +266,29 @@ void main() {
   );
 
   testLibraryWidgets(
+    'explains the required name when the keyboard submits an empty one',
+    (tester) async {
+      await tester.pumpWidget(app(screen()));
+      await pumpLibrary(tester);
+      await openTab(tester, '播放列表');
+
+      await tester.tap(find.text('新建播放列表'));
+      await pumpRoute(tester);
+
+      await tester.enterText(find.byType(TextField), '   ');
+      await tester.pump();
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pump();
+
+      // 键盘提交绕得过禁用按钮，必须给出校验文案，且对话框不能被关掉。
+      final field = tester.widget<TextField>(find.byType(TextField));
+      expect(field.decoration?.errorText, '请输入播放列表名称');
+      expect(find.byType(TextField), findsOneWidget);
+      expect(await repository.getPlaylists(), isEmpty);
+    },
+  );
+
+  testLibraryWidgets(
     'the playlist menu adds favorites to the playlist rather than the reverse',
     (tester) async {
       await repository.createPlaylist('bilibili', 'Queue');

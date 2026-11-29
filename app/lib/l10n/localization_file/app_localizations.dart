@@ -1091,8 +1091,8 @@ abstract class AppLocalizations {
   /// Watch history header - how many entries are loaded; {p1} is the count
   ///
   /// In en, this message translates to:
-  /// **'Watch history · {p1} items loaded'**
-  String watchHistoryLoadedCount(String p1);
+  /// **'{p1, plural, =1{Watch history · 1 item loaded} other{Watch history · {p1} items loaded}}'**
+  String watchHistoryLoadedCount(int p1);
 
   /// Media library tab - error state; {p1} is the tab name
   ///

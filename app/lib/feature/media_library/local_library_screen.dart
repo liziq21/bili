@@ -1791,6 +1791,7 @@ class const _CreatePlaylistDialog({
 class _CreatePlaylistDialogState() extends State<_CreatePlaylistDialog> {
   late final TextEditingController _nameController;
   String? _sourceId;
+  String? _error;
 
   @override
   void initState() {
@@ -1837,8 +1838,13 @@ class _CreatePlaylistDialogState() extends State<_CreatePlaylistDialog> {
             maxLength: 60,
             decoration: InputDecoration(
               labelText: l10n.name,
-              hintText: l10n.playlistNameRequired,
+              // 失焦提示与校验错误是同一句，有错误时只留一处。
+              hintText: _error == null ? l10n.playlistNameRequired : null,
+              errorText: _error,
             ),
+            onChanged: (_) {
+              if (_error != null) setState(() => _error = null);
+            },
             onSubmitted: (_) => _submit(),
           ),
         ],
@@ -1863,7 +1869,14 @@ class _CreatePlaylistDialogState() extends State<_CreatePlaylistDialog> {
   void _submit() {
     final sourceId = _sourceId;
     final name = _nameController.text.trim();
-    if (sourceId == null || name.isEmpty) return;
+    if (sourceId == null) return;
+    if (name.isEmpty) {
+      // 键盘提交绕得过禁用按钮，用同一条校验文案回应，不再静默返回。
+      setState(
+        () => _error = AppLocalizations.of(context)!.playlistNameRequired,
+      );
+      return;
+    }
     Navigator.of(context).pop((sourceId: sourceId, name: name));
   }
 }

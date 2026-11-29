@@ -188,26 +188,30 @@ void main() {
     (tester) async {
       final l10n = AppLocalizationsEn();
       await tester.pumpWidget(
-        MediaQuery(
-          data: const MediaQueryData(textScaler: TextScaler.linear(3)),
-          child: MaterialApp(
-            locale: const Locale('en'),
-            localizationsDelegates: const [
-              ...AppLocalizations.localizationsDelegates,
-              ...GlobalMaterialLocalizations.delegates,
-            ],
-            supportedLocales: AppLocalizations.supportedLocales,
-            home: Scaffold(
-              body: Center(
-                child: SleepTimerDurationDialog(
-                  title: l10n.sleepTimerCustomTitle,
-                  minutesLabel: l10n.sleepTimerMinutesHint,
-                  invalidDurationMessage: l10n.sleepTimerInvalidDuration,
-                  cancelLabel: l10n.dialogCancel,
-                  confirmLabel: l10n.confirm,
-                  minMinutes: 1,
-                  maxMinutes: 1440,
-                ),
+        MaterialApp(
+          locale: const Locale('en'),
+          // 缩放必须装在 MaterialApp 内部：MaterialApp 会用 View 的
+          // MediaQuery 覆盖祖先那层，装在外面等于没装。
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(3)),
+            child: child!,
+          ),
+          localizationsDelegates: const [
+            ...AppLocalizations.localizationsDelegates,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: Center(
+              child: SleepTimerDurationDialog(
+                title: l10n.sleepTimerCustomTitle,
+                minutesLabel: l10n.sleepTimerMinutesHint,
+                invalidDurationMessage: l10n.sleepTimerInvalidDuration,
+                cancelLabel: l10n.dialogCancel,
+                confirmLabel: l10n.confirm,
+                minMinutes: 1,
+                maxMinutes: 1440,
               ),
             ),
           ),

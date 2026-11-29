@@ -233,7 +233,8 @@ void main() {
     await tester.tap(find.byIcon(Icons.search));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), '   ');
-    await tester.pump(const Duration(milliseconds: 100));
+    // 跨过 300ms 建议防抖：若空白漏进建议链路，这时请求已经发出。
+    await tester.pump(const Duration(milliseconds: 400));
 
     await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();

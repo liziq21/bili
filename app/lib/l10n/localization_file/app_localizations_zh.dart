@@ -531,7 +531,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get watchHistory => '观看历史';
 
   @override
-  String watchHistoryLoadedCount(String p1) {
+  String watchHistoryLoadedCount(int p1) {
     return '观看历史 · 已载入 $p1 条';
   }
 

@@ -769,7 +769,7 @@
     "description": "Watch history header - how many entries are loaded; {p1} is the count",
     "placeholders": {
       "p1": {
-        "type": "String",
+        "type": "int",
         "example": "120",
         "description": "Number of loaded entries"
       }
