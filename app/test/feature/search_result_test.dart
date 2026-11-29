@@ -41,6 +41,7 @@ void main() {
           value: bloc,
           child: Scaffold(
             body: SearchResult<VideoModel>(
+              scope: 'test.video',
               itemBuilder: (context, item, index) => Text(item.title),
             ),
           ),

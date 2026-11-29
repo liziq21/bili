@@ -21,6 +21,16 @@ final class _Streak(final int count, final DateTime at);
 
 final _streaks = <String, _Streak>{};
 
+/// 每个 scope 冷却结束的时刻。
+///
+/// 冷却属于上游约束，不能因为错误视图被重新挂载（切 tab 往返、重试时被
+/// loading 态替换）就从满额重来：重新挂载时要接着原来那一轮走。
+final _cooldownUntil = <String, DateTime>{};
+
+/// 冷却计时的时钟，测试用它推进时间而不必真的等待。
+@visibleForTesting
+DateTime Function() rateLimitNow = DateTime.now;
+
 /// 每个 scope 上一次看到的拒绝对象与时间。
 ///
 /// 错误视图在重试时可能被 loading 态替换后**重新挂载**（频道页、创作者档案），
@@ -52,6 +62,7 @@ Duration rateLimitCooldownFor(String scope) =>
 void resetRateLimitCooldown(String scope) {
   _streaks.remove(scope);
   _lastFailures.remove(scope);
+  _cooldownUntil.remove(scope);
 }
 
 /// 清空全部冷却记录，仅供测试隔离：连击表是进程级状态，会跨用例累积。
@@ -59,6 +70,8 @@ void resetRateLimitCooldown(String scope) {
 void resetAllRateLimitCooldowns() {
   _streaks.clear();
   _lastFailures.clear();
+  _cooldownUntil.clear();
+  rateLimitNow = DateTime.now;
 }
 
 /// 这次挂载带来的拒绝对象是不是该 scope 之前没见过的「新一次拒绝」。
@@ -69,12 +82,12 @@ void resetAllRateLimitCooldowns() {
 bool _isNewFailure(String scope, Object? failure) {
   final previous = _lastFailures[scope];
   if (previous == null) return false;
-  if (DateTime.now().difference(previous.at) > _streakTtl) return false;
+  if (rateLimitNow().difference(previous.at) > _streakTtl) return false;
   return !identical(previous.failure ?? _noFailure, failure ?? _noFailure);
 }
 
 void _rememberFailure(String scope, Object? failure) {
-  final now = DateTime.now();
+  final now = rateLimitNow();
   // 顺带清掉过期 scope，避免长时间运行后按 scope 无限累积。
   _lastFailures.removeWhere((_, seen) => now.difference(seen.at) > _streakTtl);
   _lastFailures[scope] = _SeenFailure(failure, now);
@@ -83,7 +96,7 @@ void _rememberFailure(String scope, Object? failure) {
 /// 记下这次被拒。[escalate] 为 false 时只登记、不放大——界面重建会把同
 /// 一次拒绝再报一遍，那不是新的一次。
 int _recordFailure(String scope, {required bool escalate}) {
-  final now = DateTime.now();
+  final now = rateLimitNow();
   final current = _streaks[scope];
   final fresh = current != null && now.difference(current.at) <= _streakTtl;
   if (!fresh) {
@@ -153,7 +166,12 @@ class _RetryCooldownBuilderState() extends State<RetryCooldownBuilder> {
       // 按新的连击数拉长间隔。带着同一个对象回来（切走再回来）不放大。
       final isNew = _isNewFailure(widget.scope, widget.failure);
       _rememberFailure(widget.scope, widget.failure);
-      _startCooldown(_resolveCooldown(escalate: isNew));
+      final cooldown = _resolveCooldown(escalate: isNew);
+      if (isNew) {
+        _startCooldown(cooldown);
+      } else {
+        _resumeCooldown(cooldown);
+      }
     } else {
       resetRateLimitCooldown(widget.scope);
     }
@@ -188,9 +206,34 @@ class _RetryCooldownBuilderState() extends State<RetryCooldownBuilder> {
     super.dispose();
   }
 
-  void _startCooldown(Duration cooldown) {
+  /// 同一个 scope 的冷却还在走时接着走，而不是从满额重来。
+  ///
+  /// 已结束的冷却不再拦人：用户切走的时间也算在冷却里。
+  void _resumeCooldown(Duration fallback) {
+    final until = _cooldownUntil[widget.scope];
+    if (until == null) {
+      _startCooldown(fallback);
+      return;
+    }
+    final remaining = until.difference(rateLimitNow());
+    if (remaining <= Duration.zero) {
+      _startCooldown(Duration.zero);
+      return;
+    }
+    _startCooldown(
+      Duration(seconds: (remaining.inMilliseconds / 1000).ceil()),
+      until: until,
+    );
+  }
+
+  void _startCooldown(Duration cooldown, {DateTime? until}) {
     _timer?.cancel();
     _remaining = cooldown;
+    if (cooldown <= Duration.zero) {
+      _cooldownUntil.remove(widget.scope);
+      return;
+    }
+    _cooldownUntil[widget.scope] = until ?? rateLimitNow().add(cooldown);
     _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (!mounted) return;
       final next = _remaining - const Duration(seconds: 1);
