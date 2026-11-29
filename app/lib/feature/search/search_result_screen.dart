@@ -198,9 +198,10 @@ class _SearchResultScreenState() extends State<SearchResultScreen> {
                 maxWidth: double.infinity,
               ),
               onSearch: (newQuery) {
-                if (newQuery.isNotEmpty && newQuery != widget.query) {
-                  context.defaultNavigateToSearchResult(newQuery);
-                }
+                if (newQuery.isEmpty || newQuery == widget.query) return;
+                // 替换当前结果页而不是再压一层：否则「返回」先落到上一个查询
+                // 词的结果页，要按两次才回到 Search tab（#806）。
+                context.replaceSearchResult(newQuery, source: widget.source);
               },
             ),
           ),
