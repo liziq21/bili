@@ -30,6 +30,47 @@ void main() {
       expect(l10n.sortFansDesc, 'Followers (High to Low)');
     });
 
+    test('localizes every video search sort in en and zh', () {
+      final zhL10n = lookupBilibiliLocalizations(const Locale('zh'));
+      final enL10n = lookupBilibiliLocalizations(const Locale('en'));
+
+      expect(
+        PhotoOrVideoSearchSort.values.map((sort) => sort.labelWithL10n(enL10n)),
+        equals(const [
+          'Most Relevant',
+          'Most Viewed',
+          'Most Bullet Comments',
+          'Latest Published',
+          'Most Comments',
+          'Most Saved',
+        ]),
+      );
+      expect(
+        PhotoOrVideoSearchSort.values.map((sort) => sort.labelWithL10n(zhL10n)),
+        equals(const ['综合排序', '最多点击', '最多弹幕', '最新发布', '最多评论', '最多收藏']),
+      );
+    });
+
+    test('localizes every video duration filter option in en and zh', () {
+      final zhL10n = lookupBilibiliLocalizations(const Locale('zh'));
+      final enL10n = lookupBilibiliLocalizations(const Locale('en'));
+
+      expect(
+        VideoDurationFilterOption.values.map((o) => o.labelWithL10n(enL10n)),
+        equals(const [
+          'All',
+          'Under 10 minutes',
+          '10-30 minutes',
+          '30-60 minutes',
+          'Over 60 minutes',
+        ]),
+      );
+      expect(
+        VideoDurationFilterOption.values.map((o) => o.labelWithL10n(zhL10n)),
+        equals(const ['不限', '10分钟以下', '10-30分钟', '30-60分钟', '60分钟以上']),
+      );
+    });
+
     test('enum extensions return correct localized labels', () {
       final zhL10n = lookupBilibiliLocalizations(const Locale('zh'));
       final enL10n = lookupBilibiliLocalizations(const Locale('en'));

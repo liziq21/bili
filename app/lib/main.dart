@@ -11,9 +11,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'app.dart';
 import 'datastore/preferences_data_source.dart';
 import 'design/design.dart';
+import 'feature/search/search_label_resolver.dart';
 import 'providers/bloc_providers.dart';
 import 'providers/media_sources_provider.dart';
 import 'providers/repo_providers.dart';
+import 'providers/search_label_provider.dart';
 
 export 'app_scaffold.dart' show $styles;
 
@@ -45,7 +47,10 @@ Future<void> main() async {
         providers: blocProviders,
         child: Provider<MediaSourceCatalog>.value(
           value: defaultMediaSourceCatalog,
-          child: App(dynamicSchemes: dynamicSchemes),
+          child: Provider<SearchLabelResolver>.value(
+            value: searchLabelResolver,
+            child: App(dynamicSchemes: dynamicSchemes),
+          ),
         ),
       ),
     ),

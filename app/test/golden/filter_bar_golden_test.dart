@@ -1,9 +1,12 @@
 import 'package:alchemist/alchemist.dart';
 import 'package:app/feature/search/common_widgets/filter_bar.dart';
 import 'package:app/feature/search/common_widgets/filter_group_section.dart';
+import 'package:app/feature/search/search_label_resolver.dart';
+import 'package:app/providers/search_label_provider.dart';
 import 'package:data/data.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 import 'package:youtube/youtube.dart';
 
 import 'golden_font.dart';
@@ -23,11 +26,15 @@ void main() {
       pumpWidget: (tester, widget) async {
         await loadGoldenFont();
         await tester.pumpWidget(
-          MaterialApp(
-            theme: goldenTestTheme(),
-            localizationsDelegates: YoutubeLocalizations.localizationsDelegates,
-            supportedLocales: YoutubeLocalizations.supportedLocales,
-            home: Scaffold(body: Center(child: widget)),
+          Provider<SearchLabelResolver>.value(
+            value: searchLabelResolver,
+            child: MaterialApp(
+              theme: goldenTestTheme(),
+              localizationsDelegates:
+                  YoutubeLocalizations.localizationsDelegates,
+              supportedLocales: YoutubeLocalizations.supportedLocales,
+              home: Scaffold(body: Center(child: widget)),
+            ),
           ),
         );
         await tester.pump();
@@ -60,11 +67,15 @@ void main() {
       pumpWidget: (tester, widget) async {
         await loadGoldenFont();
         await tester.pumpWidget(
-          MaterialApp(
-            theme: goldenTestTheme(),
-            localizationsDelegates: YoutubeLocalizations.localizationsDelegates,
-            supportedLocales: YoutubeLocalizations.supportedLocales,
-            home: Scaffold(body: Center(child: widget)),
+          Provider<SearchLabelResolver>.value(
+            value: searchLabelResolver,
+            child: MaterialApp(
+              theme: goldenTestTheme(),
+              localizationsDelegates:
+                  YoutubeLocalizations.localizationsDelegates,
+              supportedLocales: YoutubeLocalizations.supportedLocales,
+              home: Scaffold(body: Center(child: widget)),
+            ),
           ),
         );
         await tester.pump();

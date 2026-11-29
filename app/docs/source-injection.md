@@ -22,8 +22,11 @@
   和 app 内部的通用接口。
 - `app/lib/data/` **不得**导入 `package:bilibili`、`package:youtube` 或其他具体
   服务包，也不得使用带平台名称的远程数据源类型。
-- 具体服务包只允许由 app 的组合根导入。当前组合根是
-  `app/lib/providers/media_sources_provider.dart`，它只负责登记源定义和工厂。
+- 具体服务包只允许由 app 的组合根导入。组合根是 `app/lib/providers/`：
+  `media_sources_provider.dart` 登记源定义和工厂；`search_label_provider.dart`
+  为共享搜索控件提供按源分发的本地化标签（`SearchLabelResolver`），避免控件导入
+  某一个来源包。该边界由 `app/test/providers/media_sources_provider_test.dart`
+  的 import 扫描断言执行。
 - app Repository 必须面向能力接口编程。平台差异先在
   `packages/<service>/` 适配到 `packages/data` 的中立接口，再进入 app。
 - 若 app 需要的请求参数无法由中立接口表达，应先扩展 `packages/data` 的接口；不得
@@ -89,6 +92,7 @@ DanmakuRemoteDataSource                -> DanmakuRepository
 - 同一作用域的 Repository 来自同一源实例；
 - 作用域卸载时源实例被关闭一次；
 - 每个源只注入它实际实现的能力；
+- `app/lib` 中 `providers/` 以外的文件不导入具体服务包；
 - 显式无效 source 不回退到其他源；
 - source 切换会使用包含 source ID 的 key 创建新作用域。
 

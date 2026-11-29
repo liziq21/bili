@@ -1,12 +1,15 @@
 import 'package:app/feature/search/common_widgets/filter_bar.dart';
 import 'package:app/feature/search/common_widgets/filter_chip_item.dart';
 import 'package:app/feature/search/common_widgets/filter_group_section.dart';
+import 'package:app/feature/search/search_label_resolver.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
+import 'package:app/providers/search_label_provider.dart';
 import 'package:bilibili/bilibili.dart';
 import 'package:data/data.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
 import 'package:youtube/youtube.dart';
 
 /// Records the haptic argument of every `HapticFeedback.vibrate` the widget
@@ -89,18 +92,23 @@ void main() {
   );
 
   group('sheet height', () {
-    Widget host(List<FilterGroup> filters) => MaterialApp(
-      localizationsDelegates: const [
-        ...AppLocalizations.localizationsDelegates,
-        ...GlobalMaterialLocalizations.delegates,
-        YoutubeLocalizations.delegate,
-      ],
-      supportedLocales: AppLocalizations.supportedLocales,
-      locale: const Locale('zh'),
-      home: Scaffold(
-        body: FilterBar(filters: filters, onChanged: (_) {}),
-      ),
-    );
+    Widget host(List<FilterGroup> filters) =>
+        Provider<SearchLabelResolver>.value(
+          value: searchLabelResolver,
+          child: MaterialApp(
+            localizationsDelegates: const [
+              ...AppLocalizations.localizationsDelegates,
+              ...GlobalMaterialLocalizations.delegates,
+              YoutubeLocalizations.delegate,
+              BilibiliLocalizations.delegate,
+            ],
+            supportedLocales: AppLocalizations.supportedLocales,
+            locale: const Locale('zh'),
+            home: Scaffold(
+              body: FilterBar(filters: filters, onChanged: (_) {}),
+            ),
+          ),
+        );
 
     Future<void> openSheet(WidgetTester tester) async {
       await tester.tap(find.byType(IconButton));
