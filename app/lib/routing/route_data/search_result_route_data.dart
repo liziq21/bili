@@ -2,7 +2,16 @@ part of '../router.dart';
 
 extension BuildContextSearch on BuildContext {
   void navigateToSearchResult(String keyword, {String? source}) {
-    SearchRouteData(keyword: keyword, source: source).push(this);
+    SearchRouteData(keyword: keyword, source: source).pushReplacement(this);
+  }
+
+  /// 在结果页里再次提交搜索：替换当前结果页，不再压一层。
+  ///
+  /// 细化搜索后按一次返回应回到上一层（Search tab 或更早的入口）。压栈会让
+  /// 返回先落到上一个查询词的结果页，两页都像「当前结果」，用户要点两次才
+  /// 离开（#806）。
+  void replaceSearchResult(String keyword, {String? source}) {
+    SearchRouteData(keyword: keyword, source: source).pushReplacement(this);
   }
 }
 

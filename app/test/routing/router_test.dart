@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:app/app_bloc.dart';
 import 'package:app/data/model/recent_search_query.dart';
 import 'package:app/data/repository/recent_search_query/recent_search_query_repository.dart';
+import 'package:app/data/repository/search_contents_repository.dart';
 import 'package:app/data/repository/search_suggest_repository.dart';
 import 'package:app/data/repository/user_data/user_data_repository.dart';
 import 'package:app/datastore/preferences_data_source.dart';
@@ -11,6 +12,8 @@ import 'package:app/data/repository/app_search_suggest_repository.dart';
 import 'package:app/domain/get_recent_search_queries_use_case.dart';
 import 'package:app/feature/not_found/no_media_source_screen.dart';
 import 'package:app/feature/search/bloc/search_bloc.dart';
+import 'package:app/feature/search/app_search_anchor.dart';
+import 'package:app/feature/search/search_result_screen.dart';
 import 'package:app/feature/search/search_screen.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:app/providers/media_sources_provider.dart';
@@ -21,7 +24,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:logging/logging.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Page;
 import 'package:model/model.dart';
 import 'package:provider/provider.dart';
 import 'package:provider/single_child_widget.dart';
@@ -146,6 +149,22 @@ class SuggestCapableMediaSource(final String _id) extends MediaSource {
 
   @override
   SearchSuggestRemoteDataSource? get searchSuggestDataSource => _suggest;
+}
+
+/// 空结果仓库：让搜索结果页建出视频结果 tab，而不触发网络。
+class _EmptyVideoSearchRepository()
+    implements SearchContentsRepository<VideoModel> {
+  @override
+  List<FilterGroup> get filters => const [];
+
+  @override
+  List<SortOption> get sortOptions => const [];
+
+  @override
+  Future<PagedResult<VideoModel>> search(SearchQuery searchQuery) async =>
+      Result.success(
+        Page<VideoModel>(data: const [], number: 1, totalPages: 1),
+      );
 }
 
 class _RecordingSuggestDataSource(final String _sourceId)
@@ -480,6 +499,83 @@ void main() {
         expect(record.message, isNot(contains('secret')));
       },
     );
+  });
+
+  // -------------------------------------------------------------------------
+  // 结果页内细化搜索
+  // -------------------------------------------------------------------------
+  group('search result navigation', () {
+    testWidgets('refining a search replaces the results page', (tester) async {
+      final appBloc = AppBloc(userDataRepository: FakeUserDataRepository());
+      final catalog = MediaSourceCatalog([
+        MediaSourceDefinition(
+          id: 'source_a',
+          name: 'A',
+          create: () => FakeMediaSource('source_a'),
+        ),
+      ]);
+      final testRouter = GoRouter(
+        initialLocation: '/search_entry',
+        routes: [
+          GoRoute(
+            path: '/search_entry',
+            builder: (context, _) => Scaffold(
+              body: Center(
+                child: TextButton(
+                  onPressed: () =>
+                      SearchRouteData(keyword: 'alpha').push(context),
+                  child: const Text('open results'),
+                ),
+              ),
+            ),
+          ),
+          $searchRouteData,
+        ],
+      );
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            Provider<VideoSearchRepository>.value(
+              value: _EmptyVideoSearchRepository(),
+            ),
+          ],
+          child: _RouterTestWrapper(
+            appBloc: appBloc,
+            catalog: catalog,
+            router: testRouter,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('open results'));
+      await tester.pumpAndSettle();
+      expect(find.byType(SearchResultScreen), findsOneWidget);
+
+      tester
+          .widget<AppSearchAnchor>(find.byType(AppSearchAnchor))
+          .onSearch('beta');
+      await tester.pumpAndSettle();
+
+      // 栈深不增长：细化搜索替换当前结果页，而不是再压一层。
+      expect(
+        testRouter.routerDelegate.currentConfiguration.matches,
+        hasLength(2),
+      );
+      expect(
+        tester
+            .widget<AppSearchAnchor>(find.byType(AppSearchAnchor))
+            .initialQuery,
+        'beta',
+      );
+
+      // 一次返回即离开结果页，不会落到上一个查询词的结果页。
+      testRouter.pop();
+      await tester.pumpAndSettle();
+      expect(find.byType(SearchResultScreen), findsNothing);
+      expect(find.text('open results'), findsOneWidget);
+    });
   });
 
   // -------------------------------------------------------------------------
