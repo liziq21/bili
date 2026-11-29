@@ -554,11 +554,17 @@ abstract class AppLocalizations {
   /// **'All tabs are hidden'**
   String get homeAllTabsHidden;
 
-  /// Home - hint under the all-tabs-hidden empty state, pointing at the Home settings
+  /// Home - hint under the all-tabs-hidden empty state, pointing at Settings → Discovery
   ///
   /// In en, this message translates to:
-  /// **'Turn tabs back on in Home settings'**
+  /// **'Turn tabs back on in Settings, under Discovery'**
   String get homeAllTabsHiddenHint;
+
+  /// Home - button in the all-tabs-hidden empty state that opens Settings → Discovery
+  ///
+  /// In en, this message translates to:
+  /// **'Open Discovery settings'**
+  String get homeAllTabsHiddenAction;
 
   /// Home feed section - error state; {p1} is the section title
   ///

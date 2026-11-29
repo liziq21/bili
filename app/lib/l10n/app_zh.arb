@@ -345,9 +345,13 @@
   "@homeAllTabsHidden": {
     "description": "Home - empty state when every configured tab of the source is hidden"
   },
-  "homeAllTabsHiddenHint": "在首页设置中重新显示标签页",
+  "homeAllTabsHiddenHint": "到设置里的「发现」中重新显示标签页",
   "@homeAllTabsHiddenHint": {
-    "description": "Home - hint under the all-tabs-hidden empty state, pointing at the Home settings"
+    "description": "Home - hint under the all-tabs-hidden empty state, pointing at Settings → Discovery"
+  },
+  "homeAllTabsHiddenAction": "打开发现设置",
+  "@homeAllTabsHiddenAction": {
+    "description": "Home - button in the all-tabs-hidden empty state that opens Settings → Discovery"
   },
   "sectionLoadFailed": "{p1} 加载失败",
   "@sectionLoadFailed": {

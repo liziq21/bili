@@ -23,6 +23,7 @@ class const HomeScreen({
   final VideoNavCallback? onVideo,
   final VoidCallback? onSettings,
   final FeedTitleResolver feedTitleResolver = fallbackFeedTitleResolver,
+  final VoidCallback? onDiscoverySettings,
 }) extends StatelessWidget {
   void _onFilterSelected(BuildContext context, HomeFilter filter) {
     context.read<HomeBloc>().add(FilterSelected(filter.id));
@@ -154,15 +155,26 @@ class const HomeScreen({
   }
 
   /// 来源有 Feed，但配置里把标签页全隐藏了：同样没有可重试的东西，
-  /// 要改的是首页设置，所以文案指过去而不是给一个无效的按钮。
+  /// 要改的是「设置 → 发现」，所以文案指过去并给一个直达按钮。
   Widget _noVisibleTabs(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final openDiscoverySettings = onDiscoverySettings;
     return SliverFillRemaining(
       hasScrollBody: false,
       child: FeedStatusView(
         icon: AppIcons.inbox,
         message: l10n.homeAllTabsHidden,
         description: l10n.homeAllTabsHiddenHint,
+        action: openDiscoverySettings == null
+            ? null
+            : FilledButton.tonalIcon(
+                onPressed: () {
+                  HapticFeedback.lightImpact();
+                  openDiscoverySettings();
+                },
+                icon: const Icon(AppIcons.settings),
+                label: Text(l10n.homeAllTabsHiddenAction),
+              ),
       ),
     );
   }

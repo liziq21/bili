@@ -259,7 +259,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get homeAllTabsHidden => 'All tabs are hidden';
 
   @override
-  String get homeAllTabsHiddenHint => 'Turn tabs back on in Home settings';
+  String get homeAllTabsHiddenHint =>
+      'Turn tabs back on in Settings, under Discovery';
+
+  @override
+  String get homeAllTabsHiddenAction => 'Open Discovery settings';
 
   @override
   String sectionLoadFailed(String p1) {
