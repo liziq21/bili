@@ -308,12 +308,18 @@ class _PlaylistNameDialogState() extends State<_PlaylistNameDialog> {
           onPressed: () => Navigator.of(context).pop(),
           child: Text(l10n.cancel),
         ),
-        FilledButton(
-          onPressed: () {
-            HapticFeedback.lightImpact();
-            _submit();
-          },
-          child: Text(l10n.create),
+        // 名称必填：空名称时按钮禁用，而不是点下去静默无反应。
+        ValueListenableBuilder<TextEditingValue>(
+          valueListenable: _controller,
+          builder: (context, value, _) => FilledButton(
+            onPressed: value.text.trim().isEmpty
+                ? null
+                : () {
+                    HapticFeedback.lightImpact();
+                    _submit();
+                  },
+            child: Text(l10n.create),
+          ),
         ),
       ],
     );

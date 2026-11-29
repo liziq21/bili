@@ -10,7 +10,7 @@ import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:app/providers/media_sources_provider.dart';
 import 'package:app/routing/navigation_callbacks.dart';
 import 'package:data/data.dart';
-import 'package:drift/drift.dart';
+import 'package:drift/drift.dart' hide isNotNull, isNull;
 import 'package:drift/native.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -213,6 +213,8 @@ void main() {
       await tester.tap(find.text('新建播放列表'));
       await pumpRoute(tester);
       await tester.enterText(find.byType(TextField), 'Watch later');
+      // The Create action enables on the frame after the name becomes valid.
+      await tester.pump();
       await tester.tap(find.text('创建'));
       await pumpLibrary(tester);
 
@@ -227,6 +229,55 @@ void main() {
 
       expect(find.text('Watch later'), findsNothing);
       expect(await repository.getPlaylists(), isEmpty);
+    },
+  );
+
+  testLibraryWidgets(
+    'keeps the create action disabled until the playlist name is filled',
+    (tester) async {
+      await tester.pumpWidget(app(screen()));
+      await pumpLibrary(tester);
+      await openTab(tester, '播放列表');
+
+      await tester.tap(find.text('新建播放列表'));
+      await pumpRoute(tester);
+
+      FilledButton createButton() =>
+          tester.widget<FilledButton>(find.widgetWithText(FilledButton, '创建'));
+
+      // 空名称时按钮禁用，不再出现「点下去静默无反应」。
+      expect(createButton().onPressed, isNull);
+
+      await tester.enterText(find.byType(TextField), '   ');
+      await tester.pump();
+      expect(createButton().onPressed, isNull);
+
+      await tester.enterText(find.byType(TextField), '  Watch later  ');
+      await tester.pump();
+      expect(createButton().onPressed, isNotNull);
+
+      await tester.tap(find.text('创建'));
+      await pumpLibrary(tester);
+
+      final playlists = await repository.getPlaylists();
+      expect(playlists, hasLength(1));
+      expect(playlists.single.name, 'Watch later');
+    },
+  );
+
+  testLibraryWidgets(
+    'the playlist menu adds favorites to the playlist rather than the reverse',
+    (tester) async {
+      await repository.createPlaylist('bilibili', 'Queue');
+
+      await tester.pumpWidget(app(screen()));
+      await pumpLibrary(tester);
+      await openTab(tester, '播放列表');
+      await openPlaylistMenu(tester);
+
+      // 菜单动作实际是「从收藏挑几条加入本歌单」，文案必须同向。
+      expect(find.text('从收藏添加'), findsOneWidget);
+      expect(find.text('添加收藏'), findsNothing);
     },
   );
 
@@ -368,7 +419,7 @@ void main() {
     await pumpLibrary(tester);
     await openTab(tester, '播放列表');
     await openPlaylistMenu(tester);
-    await tester.tap(find.text('添加收藏'));
+    await tester.tap(find.text('从收藏添加'));
     await pumpRoute(tester);
 
     expect(find.text('Saved A'), findsOneWidget);

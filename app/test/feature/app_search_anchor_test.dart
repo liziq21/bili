@@ -214,6 +214,64 @@ void main() {
     expect(navigated, ['Flutter']);
   });
 
+  testWidgets('a blank query is not submitted', (tester) async {
+    final suggest = FakeSuggestRepository(const ['Flutter 教程']);
+    final bloc = buildBloc(suggest);
+    addTearDown(bloc.close);
+    final submitted = <String>[];
+    final navigated = <String>[];
+
+    await tester.pumpWidget(
+      buildAnchor(
+        bloc: bloc,
+        onSearch: submitted.add,
+        onNavigate: navigated.add,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.search));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '   ');
+    await tester.pump(const Duration(milliseconds: 100));
+
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+
+    // 纯空白与空输入等价：不触发搜索、不导航、也不发建议请求。
+    expect(submitted, isEmpty);
+    expect(navigated, isEmpty);
+    expect(suggest.receivedQueries, isEmpty);
+  });
+
+  testWidgets('a padded query is submitted trimmed', (tester) async {
+    final suggest = FakeSuggestRepository(const ['nasa launch']);
+    final bloc = buildBloc(suggest);
+    addTearDown(bloc.close);
+    final submitted = <String>[];
+    final navigated = <String>[];
+
+    await tester.pumpWidget(
+      buildAnchor(
+        bloc: bloc,
+        onSearch: submitted.add,
+        onNavigate: navigated.add,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.search));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '  nasa  ');
+    await tester.pump(const Duration(milliseconds: 100));
+
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+
+    expect(submitted, ['nasa']);
+    expect(navigated, ['nasa']);
+  });
+
   testWidgets('submitting before the debounce skips the suggestion request', (
     tester,
   ) async {

@@ -204,7 +204,7 @@
   "@librarySearchHistoryRetentionForever": {
     "description": "Retention option - keep forever"
   },
-  "danmakuSettingsSubtitle": "不透明度、字号、停留时长，以及顶部与底部各固定几行",
+  "danmakuSettingsSubtitle": "不透明度、字号、停留时长与描边",
   "@danmakuSettingsSubtitle": {
     "description": "Settings - subtitle of the danmaku settings entry"
   },
@@ -632,10 +632,6 @@
   "playlistActions": "播放列表操作",
   "@playlistActions": {
     "description": "Local library playlist row - more-actions tooltip"
-  },
-  "addFavorite": "添加收藏",
-  "@addFavorite": {
-    "description": "Local library - action that adds the item to favorites"
   },
   "deletePlaylist": "删除播放列表",
   "@deletePlaylist": {
@@ -1983,5 +1979,9 @@
   "sleepTimerChannelDescription": "播放停止前一分钟提示",
   "@sleepTimerChannelDescription": {
     "description": "Android notification channel description for the sleep timer, shown in system settings"
+  },
+  "addFromFavorites": "从收藏添加",
+  "@addFromFavorites": {
+    "description": "Local library - action that opens the favorites picker to add them to this playlist"
   }
 }

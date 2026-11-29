@@ -991,7 +991,7 @@ class const _PlaylistCard({
                     PopupMenuItem(
                       value: _PlaylistAction.addBookmarks,
                       enabled: !busy,
-                      child: Text(l10n.addFavorite),
+                      child: Text(l10n.addFromFavorites),
                     ),
                     PopupMenuItem(
                       value: _PlaylistAction.rename,
@@ -1732,7 +1732,7 @@ class _BookmarkSelectionDialogState() extends State<_BookmarkSelectionDialog> {
     final dialogHeight = (viewport.height - 240).clamp(120.0, 360.0).toDouble();
 
     return AlertDialog(
-      title: Text(l10n.addFavorite),
+      title: Text(l10n.addFromFavorites),
       content: SizedBox(
         width: dialogWidth,
         height: dialogHeight,
@@ -1835,7 +1835,10 @@ class _CreatePlaylistDialogState() extends State<_CreatePlaylistDialog> {
             controller: _nameController,
             autofocus: true,
             maxLength: 60,
-            decoration: InputDecoration(labelText: l10n.name),
+            decoration: InputDecoration(
+              labelText: l10n.name,
+              hintText: l10n.playlistNameRequired,
+            ),
             onSubmitted: (_) => _submit(),
           ),
         ],
@@ -1845,7 +1848,14 @@ class _CreatePlaylistDialogState() extends State<_CreatePlaylistDialog> {
           onPressed: () => Navigator.of(context).pop(),
           child: Text(l10n.cancel),
         ),
-        FilledButton(onPressed: _submit, child: Text(l10n.create)),
+        // 名称必填：空名称时按钮禁用，而不是点下去静默无反应。
+        ValueListenableBuilder<TextEditingValue>(
+          valueListenable: _nameController,
+          builder: (context, value, _) => FilledButton(
+            onPressed: value.text.trim().isEmpty ? null : _submit,
+            child: Text(l10n.create),
+          ),
+        ),
       ],
     );
   }

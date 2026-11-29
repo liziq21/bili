@@ -3,6 +3,7 @@ import 'package:app/datastore/preferences_data_source.dart';
 import 'package:app/feature/setting/common_widgets/setting_tiles.dart';
 import 'package:app/feature/setting/notification_settings_screen.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
+import 'package:app/l10n/localization_file/app_localizations_en.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:model/model.dart';
@@ -40,6 +41,16 @@ void main() {
   tearDown(() => preferences.dispose());
 
   group('NotificationSettingsScreen', () {
+    test('threshold copy pluralizes in English', () {
+      // Given the English template.
+      final en = AppLocalizationsEn();
+
+      // Then a single item is not rendered as "1 items".
+      expect(en.feedUpdateThresholdOption(1), '1 item');
+      expect(en.feedUpdateThresholdOption(3), '3 items');
+      expect(en.feedUpdateThresholdOption(10), '10 items');
+    });
+
     testWidgets('shows the threshold as a value row, not a dropdown', (
       tester,
     ) async {

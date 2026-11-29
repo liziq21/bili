@@ -184,6 +184,21 @@ void main() {
     expect(subtitles(tester).where((text) => text.contains('null')), isEmpty);
   });
 
+  testWidgets('the history header names the items it loaded', (tester) async {
+    await addVideo('v1', sourceId: 'bilibili', minutesAgo: 1);
+
+    final cubit = MediaHistoryCubit(
+      mediaHistoryDao: db.mediaHistoryDao,
+      pageSize: 10,
+    );
+    registerHistoryCleanup(tester, cubit);
+    await settle(cubit);
+    await pumpLibrary(tester, cubit);
+
+    // `pumpLibrary` renders in English; the count needs a noun to be a label.
+    expect(find.text('Watch history · 1 items loaded'), findsOneWidget);
+  });
+
   testWidgets('load more stays available while the list is still empty', (
     tester,
   ) async {

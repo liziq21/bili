@@ -377,7 +377,7 @@ abstract class AppLocalizations {
   /// Settings - subtitle of the danmaku settings entry
   ///
   /// In en, this message translates to:
-  /// **'Opacity, font size, duration and how many rows pinned at the top and bottom'**
+  /// **'Opacity, font size, duration and stroke'**
   String get danmakuSettingsSubtitle;
 
   /// Settings - action that drops decoded images from memory
@@ -902,12 +902,6 @@ abstract class AppLocalizations {
   /// **'Playlist actions'**
   String get playlistActions;
 
-  /// Local library - action that adds the item to favorites
-  ///
-  /// In en, this message translates to:
-  /// **'Add to favorites'**
-  String get addFavorite;
-
   /// Local library - action that deletes a playlist
   ///
   /// In en, this message translates to:
@@ -1097,7 +1091,7 @@ abstract class AppLocalizations {
   /// Watch history header - how many entries are loaded; {p1} is the count
   ///
   /// In en, this message translates to:
-  /// **'Watch history · {p1} loaded'**
+  /// **'Watch history · {p1} items loaded'**
   String watchHistoryLoadedCount(String p1);
 
   /// Media library tab - error state; {p1} is the tab name
@@ -2285,7 +2279,7 @@ abstract class AppLocalizations {
   /// Threshold option with count
   ///
   /// In en, this message translates to:
-  /// **'{count} items'**
+  /// **'{count, plural, =1{1 item} other{{count} items}}'**
   String feedUpdateThresholdOption(int count);
 
   /// Threshold option to disable notifications
@@ -2437,6 +2431,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Warns one minute before playback stops'**
   String get sleepTimerChannelDescription;
+
+  /// Local library - action that opens the favorites picker to add them to this playlist
+  ///
+  /// In en, this message translates to:
+  /// **'Add from favorites'**
+  String get addFromFavorites;
 }
 
 class _AppLocalizationsDelegate
