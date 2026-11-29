@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:ui' show SemanticsAction;
+import 'dart:ui' show SemanticsAction, Tristate;
 
 import 'package:app/data/repository/app_live_room_repository.dart';
 
@@ -179,6 +179,60 @@ void main() {
     final titleX = tester.getTopLeft(find.text('Select quality')).dx;
     final optionX = tester.getTopLeft(find.text('FHD')).dx;
     expect((titleX - optionX).abs(), lessThan(0.5));
+  });
+
+  testWidgets('the current quality row is announced as selected', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final stream = MediaStream(
+      videoUrl: 'https://example.com/live_150.m3u8',
+      streamId: 150,
+      qualityLabel: 'HD',
+      alternatives: [MediaQualityOption(streamId: 400, label: 'FHD')],
+    );
+    final bloc = LiveBloc(
+      repository: AppLiveRoomRepository(_FakeLiveRoomDataSource()),
+    );
+    addTearDown(bloc.close);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: const [
+          ...AppLocalizations.localizationsDelegates,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('en'),
+        home: Scaffold(
+          body: BlocProvider.value(
+            value: bloc,
+            child: LiveQualityChip(stream: stream, roomId: 21144080),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('HD'));
+    await tester.pumpAndSettle();
+
+    expect(
+      tester
+          .getSemantics(find.text('HD').last)
+          .getSemanticsData()
+          .flagsCollection
+          .isSelected,
+      Tristate.isTrue,
+    );
+    expect(
+      tester
+          .getSemantics(find.text('FHD').last)
+          .getSemanticsData()
+          .flagsCollection
+          .isSelected,
+      Tristate.isFalse,
+    );
+    semantics.dispose();
   });
 
   testWidgets('the chip opens the picker from a screen-reader tap action', (

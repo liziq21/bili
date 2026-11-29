@@ -110,17 +110,10 @@ class _PlaybackSpeedChipState() extends State<PlaybackSpeedChip> {
                 ),
               ),
               for (final rate in kPlaybackRates)
-                ListTile(
-                  title: Text(rateLabel(rate)),
-                  trailing: rate == _rate
-                      ? Icon(AppIcons.check, color: $styles.colors.accentText)
-                      : null,
-                  onTap: () {
-                    HapticFeedback.selectionClick();
-                    widget.controller.setRate(rate);
-                    _persistRate(rate);
-                    Navigator.of(sheetContext).pop();
-                  },
+                _optionTile(
+                  sheetContext: sheetContext,
+                  rate: rate,
+                  selected: rate == _rate,
                 ),
             ],
           ),
@@ -130,6 +123,27 @@ class _PlaybackSpeedChipState() extends State<PlaybackSpeedChip> {
   }
 
   /// 把选中倍速记为默认。无 PreferencesDataSource 注入时跳过。
+  /// 一档倍速。选中态写进 [ListTile.selected]，读屏才能听出当前是哪一档；
+  /// 标题颜色钉回普通文本色，保持只有对勾高亮的既有视觉（LIZ-254）。
+  Widget _optionTile({
+    required BuildContext sheetContext,
+    required double rate,
+    required bool selected,
+  }) => ListTile(
+    title: Text(rateLabel(rate)),
+    selected: selected,
+    selectedColor: $styles.colors.onSurface,
+    trailing: selected
+        ? Icon(AppIcons.check, color: $styles.colors.accentText)
+        : null,
+    onTap: () {
+      HapticFeedback.selectionClick();
+      widget.controller.setRate(rate);
+      _persistRate(rate);
+      Navigator.of(sheetContext).pop();
+    },
+  );
+
   void _persistRate(double rate) {
     try {
       context.read<PreferencesDataSource>().set(

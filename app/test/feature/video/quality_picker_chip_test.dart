@@ -1,4 +1,4 @@
-import 'dart:ui' show SemanticsAction;
+import 'dart:ui' show SemanticsAction, Tristate;
 
 import 'package:app/data/repository/video_detail_repository.dart';
 import 'package:app/feature/video/bloc/video_bloc.dart';
@@ -270,6 +270,52 @@ void main() {
     final titleX = tester.getTopLeft(find.text('Select quality')).dx;
     final optionX = tester.getTopLeft(find.text('720P')).dx;
     expect((titleX - optionX).abs(), lessThan(0.5));
+  });
+
+  testWidgets('the current quality row is announced as selected', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await _pumpQualityPicker(
+      tester,
+      MediaStream(
+        videoUrl: 'https://cdn.example/high.m4s',
+        height: 1080,
+        bitrate: 4_000_000,
+        streamId: 80,
+        qualityLabel: '1080P',
+        alternatives: [
+          MediaQualityOption(
+            height: 720,
+            label: '720P',
+            streamId: 64,
+            bitrate: 2_000_000,
+          ),
+        ],
+      ),
+    );
+
+    await tester.tap(find.text('1080P'));
+    await tester.pumpAndSettle();
+
+    // 对勾图标对读屏不可见，选中状态必须写进语义树。
+    expect(
+      tester
+          .getSemantics(find.text('1080P').last)
+          .getSemanticsData()
+          .flagsCollection
+          .isSelected,
+      Tristate.isTrue,
+    );
+    expect(
+      tester
+          .getSemantics(find.text('720P').last)
+          .getSemanticsData()
+          .flagsCollection
+          .isSelected,
+      Tristate.isFalse,
+    );
+    semantics.dispose();
   });
 
   testWidgets('the chip opens the picker from a screen-reader tap action', (

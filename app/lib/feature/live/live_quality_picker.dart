@@ -121,16 +121,10 @@ class _LiveQualityChipState() extends State<LiveQualityChip> {
                   ),
                 ),
               for (final option in options)
-                ListTile(
-                  title: Text(option.label),
-                  trailing: option.streamId == stream.streamId
-                      ? Icon(AppIcons.check, color: $styles.colors.accentText)
-                      : null,
-                  onTap: () {
-                    HapticFeedback.selectionClick();
-                    Navigator.of(sheetContext).pop();
-                    _applyQuality(option);
-                  },
+                _optionTile(
+                  sheetContext: sheetContext,
+                  option: option,
+                  selected: option.streamId == stream.streamId,
                 ),
             ],
           ),
@@ -140,6 +134,26 @@ class _LiveQualityChipState() extends State<LiveQualityChip> {
   }
 
   /// 以目标 qn 重新请求流地址。与当前档相同则不发事件。
+  /// 一档直播画质。选中态写进 [ListTile.selected]，读屏才能听出当前是哪一档；
+  /// 标题颜色钉回普通文本色，保持只有对勾高亮的既有视觉（LIZ-254）。
+  Widget _optionTile({
+    required BuildContext sheetContext,
+    required MediaQualityOption option,
+    required bool selected,
+  }) => ListTile(
+    title: Text(option.label),
+    selected: selected,
+    selectedColor: $styles.colors.onSurface,
+    trailing: selected
+        ? Icon(AppIcons.check, color: $styles.colors.accentText)
+        : null,
+    onTap: () {
+      HapticFeedback.selectionClick();
+      Navigator.of(sheetContext).pop();
+      _applyQuality(option);
+    },
+  );
+
   void _applyQuality(MediaQualityOption option) {
     final targetQn = option.streamId;
     if (targetQn == null || targetQn == widget.stream.streamId) return;
