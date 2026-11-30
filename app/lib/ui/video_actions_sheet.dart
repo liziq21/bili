@@ -77,7 +77,12 @@ class _VideoActionsSheetState() extends State<VideoActionsSheet> {
               entry.sourceId == widget.sourceId &&
               entry.originalId == widget.video.id,
         );
-        setState(() => _saved = saved);
+        setState(() {
+          _saved = saved;
+          // 流在初次出错后又恢复时，新的数据才是权威状态：清掉重试视图，
+          // 否则面板会一直停在「加载失败」上。
+          _loadFailed = false;
+        });
       },
       onError: (Object error, StackTrace stackTrace) {
         _log.warning('Failed to read watch later', error, stackTrace);

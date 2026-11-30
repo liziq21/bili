@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:app/data/repository/local_library_repository.dart';
 import 'package:app/database/app_database.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
@@ -48,29 +50,30 @@ void main() {
 
   // Provider 放在 MaterialApp 之上：bottom sheet 挂在 Navigator 的 overlay 里，
   // 只包在 home 下面就读不到了（正式 App 也是这么放的）。
-  Widget app() => RepositoryProvider<LocalLibraryRepository>.value(
-    value: repository,
-    child: MaterialApp(
-      localizationsDelegates: const [
-        ...AppLocalizations.localizationsDelegates,
-        ...GlobalMaterialLocalizations.delegates,
-      ],
-      supportedLocales: AppLocalizations.supportedLocales,
-      locale: const Locale('zh'),
-      home: Builder(
-        builder: (context) => Scaffold(
-          body: FilledButton(
-            onPressed: () => VideoActionsSheet.show(
-              context,
-              sourceId: 'bilibili',
-              video: video,
+  Widget app([LocalLibraryRepository? repositoryOverride]) =>
+      RepositoryProvider<LocalLibraryRepository>.value(
+        value: repositoryOverride ?? repository,
+        child: MaterialApp(
+          localizationsDelegates: const [
+            ...AppLocalizations.localizationsDelegates,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('zh'),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: FilledButton(
+                onPressed: () => VideoActionsSheet.show(
+                  context,
+                  sourceId: 'bilibili',
+                  video: video,
+                ),
+                child: const Text('open'),
+              ),
             ),
-            child: const Text('open'),
           ),
         ),
-      ),
-    ),
-  );
+      );
 
   /// 帧推进之外还要让真实的数据库 I/O 跑完：`pump` 只清微任务，drift 的查询
   /// 完成得靠事件循环，否则断言可能早于写入完成。
@@ -163,6 +166,31 @@ void main() {
     },
   );
 
+  testSheet('leaves the retry view once the watch later stream recovers', (
+    tester,
+  ) async {
+    final recovering = _RecoveringWatchLaterRepository(
+      dao: database.localLibraryDao,
+    );
+    addTearDown(recovering.close);
+    await tester.pumpWidget(app(recovering));
+    await pumpSheet(tester);
+
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(ListTile).first),
+    )!;
+
+    recovering.emitError(Exception('boom'));
+    await settle(tester);
+    expect(find.text(l10n.loadFailedRetryLater), findsOneWidget);
+
+    // 同一个订阅恢复后，数据是权威状态，重试视图必须让位给真实条目。
+    recovering.emit(const []);
+    await settle(tester);
+    expect(find.text(l10n.loadFailedRetryLater), findsNothing);
+    expect(find.text(l10n.saveToWatchLater), findsOneWidget);
+  });
+
   testSheet('reports a failed read instead of offering save', (tester) async {
     await database.customStatement('DROP TABLE local_watch_later');
     await tester.pumpWidget(app());
@@ -196,4 +224,20 @@ void main() {
     expect(find.textContaining('no such table'), findsNothing);
     expect(find.textContaining('.sqlite'), findsNothing);
   });
+}
+
+/// 用可控流模拟「先出错、后恢复」的稍后观看订阅。
+class _RecoveringWatchLaterRepository({required super.dao})
+    extends LocalLibraryRepository {
+  final StreamController<List<LocalWatchLaterEntity>> _states =
+      StreamController<List<LocalWatchLaterEntity>>.broadcast();
+
+  @override
+  Stream<List<LocalWatchLaterEntity>> watchWatchLater() => _states.stream;
+
+  void emitError(Object error) => _states.addError(error);
+
+  void emit(List<LocalWatchLaterEntity> entries) => _states.add(entries);
+
+  Future<void> close() => _states.close();
 }
