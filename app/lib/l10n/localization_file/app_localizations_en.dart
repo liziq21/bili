@@ -838,23 +838,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get addToLocalPlaylist => 'Add to local playlist';
 
   @override
-  String get switchSource => 'Switch source';
-
-  @override
-  String get switchVideoSource => 'Switch video source';
-
-  @override
-  String get autoSwitchBestRoute =>
-      'Automatically switch to the best available route';
-
-  @override
   String get share => 'Share';
 
   @override
   String get shareVideo => 'Share video';
-
-  @override
-  String get shareMultiSourceLink => 'Share multi-source video link';
 
   @override
   String get danmakuStateOn => 'Danmaku on';

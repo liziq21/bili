@@ -6,6 +6,7 @@ import 'package:app/feature/video/bloc/video_bloc.dart';
 import 'package:app/feature/video/common_widgets/video_info_view.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:data/data.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -290,6 +291,72 @@ void main() {
 
       await mockBloc.close();
     });
+
+    testWidgets(
+      'tapping the share action copies the video link to the clipboard',
+      (tester) async {
+        // given: a fake clipboard channel records Clipboard.setData calls
+        final clipboardCalls = <MethodCall>[];
+        final messenger =
+            TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+        messenger.setMockMethodCallHandler(SystemChannels.platform, (
+          call,
+        ) async {
+          if (call.method == 'Clipboard.setData') clipboardCalls.add(call);
+          return null;
+        });
+        addTearDown(
+          () =>
+              messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+        );
+
+        final mockDetail = VideoDetail(
+          video: const VideoModel(
+            id: 'BV1share',
+            url: 'https://www.bilibili.com/video/BV1share',
+            title: '分享测试视频',
+            viewCount: 10000,
+          ),
+          shareCount: 42,
+          creator: const CreatorProfile(id: 'creator-1', name: '测试UP主'),
+        );
+        final mockBloc = MockVideoBloc(
+          VideoState(isLoading: false, videoDetail: mockDetail),
+        );
+        addTearDown(mockBloc.close);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            localizationsDelegates: const [
+              ...AppLocalizations.localizationsDelegates,
+              ...GlobalMaterialLocalizations.delegates,
+            ],
+            supportedLocales: AppLocalizations.supportedLocales,
+            locale: const Locale('zh'),
+            home: Scaffold(
+              body: BlocProvider<VideoBloc>.value(
+                value: mockBloc,
+                child: const VideoInfoView(),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // when: the share action is tapped
+        await tester.tap(find.byIcon(AppIcons.share));
+        await tester.pump();
+
+        // then: the current video link is written to the clipboard and the copy
+        // prompt is shown instead of a no-op snackbar
+        expect(clipboardCalls, hasLength(1));
+        expect(
+          (clipboardCalls.single.arguments as Map<Object?, Object?>)['text'],
+          'https://www.bilibili.com/video/BV1share',
+        );
+        expect(find.text('已复制到剪贴板'), findsOneWidget);
+      },
+    );
 
     testWidgets('a screen-reader tap on the like action toggles the like', (
       tester,
@@ -1099,7 +1166,7 @@ void main() {
       expect(find.text('弹幕开'), findsNothing);
       expect(find.text('弹幕关'), findsNothing);
       // 其余动作照常渲染
-      expect(find.byIcon(AppIcons.switchSource), findsOneWidget);
+      expect(find.byIcon(AppIcons.share), findsOneWidget);
     });
 
     testWidgets('keeps the toggle when the source declares danmaku', (

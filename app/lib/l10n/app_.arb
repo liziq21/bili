@@ -1199,18 +1199,6 @@
   "@addToLocalPlaylist": {
     "description": "Video info - tooltip of the add-to-playlist button"
   },
-  "switchSource": "Switch source",
-  "@switchSource": {
-    "description": "Video info - label of the switch-source action button"
-  },
-  "switchVideoSource": "Switch video source",
-  "@switchVideoSource": {
-    "description": "Video info - tooltip of the switch-source action button"
-  },
-  "autoSwitchBestRoute": "Automatically switch to the best available route",
-  "@autoSwitchBestRoute": {
-    "description": "Video info - snackbar shown when the switch-source action is tapped"
-  },
   "share": "Share",
   "@share": {
     "description": "Video info - action name of the share button"
@@ -1218,10 +1206,6 @@
   "shareVideo": "Share video",
   "@shareVideo": {
     "description": "Video info - tooltip of the share button"
-  },
-  "shareMultiSourceLink": "Share multi-source video link",
-  "@shareMultiSourceLink": {
-    "description": "Video info - snackbar shown when the share action is tapped"
   },
   "danmakuStateOn": "Danmaku on",
   "@danmakuStateOn": {

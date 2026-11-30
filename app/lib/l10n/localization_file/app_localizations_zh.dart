@@ -789,22 +789,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get addToLocalPlaylist => '加入本地播放列表';
 
   @override
-  String get switchSource => '多源换源';
-
-  @override
-  String get switchVideoSource => '切换视频数据源';
-
-  @override
-  String get autoSwitchBestRoute => '自动切换至最优可用的解析线路';
-
-  @override
   String get share => '分享';
 
   @override
   String get shareVideo => '分享视频';
-
-  @override
-  String get shareMultiSourceLink => '分享多源视频链接';
 
   @override
   String get danmakuStateOn => '弹幕开';
