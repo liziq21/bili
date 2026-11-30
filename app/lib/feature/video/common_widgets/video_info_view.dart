@@ -881,12 +881,15 @@ class const _ChaptersSection() extends StatelessWidget {
     final playbackController = context.read<MediaPlaybackController>();
     // 时长来自播放器，而不是 bloc；订阅 `states` 才能让「能否跳转」在源给出
     // 时长后翻转，避免把首帧的零时长一直当成不可跳转。
-    return StreamBuilder<PlaybackState>(
-      stream: playbackController.states,
-      initialData: playbackController.state,
+    // 只消费 `duration`：收窄并 `distinct()`，否则播放期间 position 每 tick
+    // 都会重建整段章节列表。
+    return StreamBuilder<Duration>(
+      stream: playbackController.states
+          .map((state) => state.duration)
+          .distinct(),
+      initialData: playbackController.state.duration,
       builder: (context, snapshot) {
-        final canSeek =
-            (snapshot.data?.duration ?? Duration.zero) > Duration.zero;
+        final canSeek = (snapshot.data ?? Duration.zero) > Duration.zero;
         return Container(
           margin: EdgeInsets.only(top: $styles.insets.md),
           padding: EdgeInsets.all($styles.insets.xs),

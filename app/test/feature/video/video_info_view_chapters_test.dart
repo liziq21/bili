@@ -69,6 +69,17 @@ class _RecordingPlaybackController([
     _states.add(_state);
   }
 
+  /// 模拟播放进度更新：duration 不变，只有 position 前进。
+  void emitPosition(Duration position) {
+    _state = PlaybackState(
+      isPlaying: true,
+      isBuffering: false,
+      position: position,
+      duration: _state.duration,
+    );
+    _states.add(_state);
+  }
+
   @override
   Future<void> dispose() => _states.close();
 
@@ -312,5 +323,65 @@ void main() {
 
     expect(controller.seekedTo, const Duration(seconds: 83));
     semantics.dispose();
+  });
+
+  testWidgets('position ticks do not rebuild the chapter list', (tester) async {
+    // Given chapters rendered with a known duration (so they are seekable).
+    final mockBloc = _MockVideoBloc(
+      VideoState(isLoading: false, videoDetail: detail),
+    );
+    addTearDown(mockBloc.close);
+    final controller = _RecordingPlaybackController();
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: const [
+          ...AppLocalizations.localizationsDelegates,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('zh'),
+        home: Scaffold(
+          body: MultiProvider(
+            providers: [
+              BlocProvider<VideoBloc>.value(value: mockBloc),
+              Provider<MediaPlaybackController>.value(value: controller),
+            ],
+            child: const VideoInfoView(),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    // `distinct()` always forwards its first value, so the first position tick
+    // still rebuilds once; settle that before measuring the steady state.
+    controller.emitPosition(const Duration(seconds: 1));
+    await tester.pump();
+    await tester.pump();
+    // The chapter title Text is recreated only when the section rebuilds.
+    final settledTitle = tester.widget<Text>(find.text('第一章'));
+
+    // When further position ticks arrive, the duration it depends on is unchanged.
+    controller.emitPosition(const Duration(seconds: 5));
+    // 广播流事件在后续帧才送达 StreamBuilder。
+    await tester.pump();
+    await tester.pump();
+
+    // Then the chapter list is not rebuilt: the Text instance is the same one.
+    expect(
+      identical(tester.widget<Text>(find.text('第一章')), settledTitle),
+      isTrue,
+    );
+
+    // And a real duration change still rebuilds it.
+    controller.emitDuration(const Duration(seconds: 999));
+    await tester.pump();
+    await tester.pump();
+    expect(
+      identical(tester.widget<Text>(find.text('第一章')), settledTitle),
+      isFalse,
+    );
   });
 }
