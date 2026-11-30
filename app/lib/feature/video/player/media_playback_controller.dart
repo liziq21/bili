@@ -203,6 +203,9 @@ class MediaPlaybackController([
   /// 自动重试配置。网络错误才会使用该策略，其他错误保留给用户手动处理。
   final PlaybackRetryPolicy _retryPolicy = retryPolicy;
 
+  /// 重试配置的只读入口：界面据此判断「重开同一地址」还是「重新解析地址」。
+  PlaybackRetryPolicy get playbackRetryPolicy => _retryPolicy;
+
   /// 原始播放器异常只写日志：它可能带签名 CDN 地址与时效参数，不能上屏。
   final _log = Logger('MediaPlaybackController');
 

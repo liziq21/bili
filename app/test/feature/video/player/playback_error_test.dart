@@ -78,6 +78,50 @@ void main() {
 
       expect(error.category, PlaybackErrorCategory.unknown);
     });
+
+    test('classifies mpv load failures without a URL as open failures', () {
+      const messages = [
+        'mpv: Loading failed.',
+        'Failed to load',
+        'Protocol not found.',
+        'Unsupported protocol',
+        'No such file or directory',
+        'stream open failed',
+      ];
+
+      for (final message in messages) {
+        expect(
+          MediaPlaybackException.fromMessage(message).category,
+          PlaybackErrorCategory.open,
+          reason: message,
+        );
+      }
+    });
+
+    test('classifies mpv demux and codec failures as decoder errors', () {
+      const messages = [
+        'Failed to recognize file format.',
+        'Could not open codec.',
+        'Failed to initialize a decoder.',
+        'No audio or video streams found',
+      ];
+
+      for (final message in messages) {
+        expect(
+          MediaPlaybackException.fromMessage(message).category,
+          PlaybackErrorCategory.decoder,
+          reason: message,
+        );
+      }
+    });
+
+    test('classifies an expired signature as an authorization failure', () {
+      final error = MediaPlaybackException.fromMessage(
+        'Failed to load: signature expired',
+      );
+
+      expect(error.category, PlaybackErrorCategory.authorization);
+    });
   });
 
   group('PlaybackRetryPolicy', () {
@@ -103,6 +147,20 @@ void main() {
       expect(
         policy.shouldAutomaticallyRetry(
           MediaPlaybackException.fromMessage('decoder failed'),
+        ),
+        isFalse,
+      );
+    });
+
+    test('asks for a fresh address on authorization failures', () {
+      final expired = MediaPlaybackException.fromMessage('HTTP 403 Forbidden');
+
+      // 重开同一个签名地址只会再被拒一次，必须让源重新签发。
+      expect(policy.shouldReResolve(expired), isTrue);
+      expect(policy.shouldAutomaticallyRetry(expired), isFalse);
+      expect(
+        policy.shouldReResolve(
+          MediaPlaybackException.fromMessage('connection reset'),
         ),
         isFalse,
       );

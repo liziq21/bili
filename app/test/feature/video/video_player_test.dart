@@ -26,6 +26,7 @@ void main() {
     required VideoBloc bloc,
     MediaPlaybackController? controller,
     VideoQueueResult? queue,
+    VoidCallback? onRetry,
   }) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -41,6 +42,7 @@ void main() {
             child: VideoPlayer(
               controller: controller,
               queue: queue,
+              onRetry: onRetry,
               // 真 Video 依赖原生 Texture，widget 测试里渲染会挂住 pump。
               surfaceBuilder: (_) => const SizedBox.expand(),
             ),
@@ -107,6 +109,108 @@ void main() {
       addTearDown(bloc.close);
     },
   );
+
+  group('expired playback signature', () {
+    testWidgets('automatically re-resolves the stream once', (tester) async {
+      final fake = FakePlatformPlayer();
+      final controller = MediaPlaybackController(fake);
+      addTearDown(controller.dispose);
+      final bloc = VideoBloc(repository: _ReadyStreamRepository());
+      addTearDown(bloc.close);
+      var retries = 0;
+
+      await pumpPlayer(
+        tester,
+        bloc: bloc,
+        controller: controller,
+        onRetry: () => retries++,
+      );
+      bloc.add(const LoadMediaStream('BV123'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 10));
+
+      fake.injectPlaybackError('HTTP 403 Forbidden');
+      await tester.pump();
+      await tester.pump();
+
+      expect(retries, 1);
+
+      // 同一条流再次被拒：不再自动解析，交给用户点 Retry。
+      fake.injectPlaybackError('401 Unauthorized');
+      await tester.pump();
+      await tester.pump();
+
+      expect(retries, 1);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('the retry button re-resolves instead of reopening', (
+      tester,
+    ) async {
+      final fake = FakePlatformPlayer();
+      final controller = MediaPlaybackController(fake);
+      addTearDown(controller.dispose);
+      final bloc = VideoBloc(repository: _ReadyStreamRepository());
+      addTearDown(bloc.close);
+      var retries = 0;
+
+      await pumpPlayer(
+        tester,
+        bloc: bloc,
+        controller: controller,
+        onRetry: () => retries++,
+      );
+      bloc.add(const LoadMediaStream('BV123'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 10));
+
+      fake.injectPlaybackError('403 Forbidden');
+      await tester.pump();
+      await tester.pump();
+      expect(retries, 1);
+
+      await tester.tap(find.text('Retry'));
+      await tester.pump();
+
+      expect(retries, 2);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('a decoder failure still reopens the current address', (
+      tester,
+    ) async {
+      final fake = FakePlatformPlayer();
+      final controller = MediaPlaybackController(fake);
+      addTearDown(controller.dispose);
+      final bloc = VideoBloc(repository: _ReadyStreamRepository());
+      addTearDown(bloc.close);
+      var retries = 0;
+
+      await pumpPlayer(
+        tester,
+        bloc: bloc,
+        controller: controller,
+        onRetry: () => retries++,
+      );
+      bloc.add(const LoadMediaStream('BV123'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 10));
+
+      fake.injectPlaybackError('decoder rejected the codec');
+      await tester.pump();
+      await tester.pump();
+      expect(retries, 0);
+
+      final opensBefore = fake.openCalls.length;
+      await tester.tap(find.text('Retry'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 10));
+
+      expect(retries, 0);
+      expect(fake.openCalls.length, greaterThan(opensBefore));
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  });
 
   group('queue control bar', () {
     testWidgets(
