@@ -79,7 +79,14 @@ final class NetworkYouTubeWatchNextResponse {
         ? primaryContents
         : _continuationItems(json);
 
-    String? videoId = requestedVideoId;
+    // Resolve the video id before reading the description: the description
+    // filter below needs it to tell this video's own links from link-preview
+    // cards for other videos.
+    final currentVideoEndpoint = _map(json['currentVideoEndpoint']);
+    final watchEndpoint = _map(currentVideoEndpoint?['watchEndpoint']);
+    final endpointVideoId = _string(watchEndpoint?['videoId']);
+    final videoId = endpointVideoId ?? requestedVideoId;
+
     String? title;
     String? viewCountText;
     String? publishedTimeText;
@@ -123,11 +130,11 @@ final class NetworkYouTubeWatchNextResponse {
         // simpleText 也不是 runs。只喂给 NetworkYouTubeText 会解析出 null，
         // 于是 `from_json_test.dart` 对真实 fixture 断言 description 非空直接
         // 失败（这条断言最初就是这么红的）。
+        final attributed = _map(secondary['attributedDescription']);
         final descText =
             NetworkYouTubeText.fromJson(secondary['description']).value ??
-            NetworkYouTubeText.fromJson(secondary['attributedDescription'])
-                .value ??
-            _string(_map(secondary['attributedDescription'])?['content']);
+            NetworkYouTubeText.fromJson(attributed).value ??
+            _descriptionBody(attributed, videoId);
         description ??= descText;
       }
 
@@ -156,13 +163,6 @@ final class NetworkYouTubeWatchNextResponse {
           }
         }
       }
-    }
-
-    final currentVideoEndpoint = _map(json['currentVideoEndpoint']);
-    final watchEndpoint = _map(currentVideoEndpoint?['watchEndpoint']);
-    final endpointVideoId = _string(watchEndpoint?['videoId']);
-    if (endpointVideoId != null) {
-      videoId = endpointVideoId;
     }
 
     if (videoId == null || videoId.isEmpty) {
@@ -224,6 +224,77 @@ List<dynamic> _continuationItems(Map<String, dynamic> json) {
     }
   }
   return const [];
+}
+
+/// Reads description text out of an `attributedDescription`, dropping the
+/// link-preview cards YouTube injects for *other* videos.
+///
+/// The rendered body mixes the video's own text with preview cards for linked
+/// videos, marked by `commandRuns` whose `watchEndpoint.videoId` is not this
+/// video. Reading `content` verbatim puts another video's title and snippet
+/// into the description — the `jNQXAC9IVRw` ("Me at the zoo") page renders
+/// microplastics videos' titles above its own chapters this way.
+///
+/// A preview that starts its own line is a standalone card: its line and the
+/// preceding title line are dropped whole. A preview appended to a line that
+/// already has text is an inline preview: only the preview span is removed so
+/// the surrounding prose survives.
+String? _descriptionBody(Map<String, dynamic>? attributed, String? videoId) {
+  final content = _string(attributed?['content']);
+  if (content == null) return null;
+  if (videoId == null || videoId.isEmpty) return content;
+
+  final foreign = <({int start, int end})>[];
+  for (final raw in _list(attributed?['commandRuns']).map(_map).nonNulls) {
+    final start = raw['startIndex'];
+    final length = raw['length'];
+    if (start is! int || length is! int || length <= 0) continue;
+    final command = _map(_map(raw['onTap'])?['innertubeCommand']);
+    final target = _string(_map(command?['watchEndpoint'])?['videoId']);
+    if (target == null || target == videoId) continue;
+    foreign.add((start: start, end: start + length));
+  }
+  if (foreign.isEmpty) return content;
+
+  final lines = content.split('\n');
+  final lineStarts = <int>[];
+  var offset = 0;
+  for (final line in lines) {
+    lineStarts.add(offset);
+    offset += line.length + 1;
+  }
+
+  final dropped = <int>{};
+  for (var i = 0; i < lines.length; i++) {
+    final lineStart = lineStarts[i];
+    final lineEnd = lineStart + lines[i].length;
+    final onLine = foreign
+        .where((run) => run.start < lineEnd && run.end > lineStart)
+        .toList();
+    if (onLine.isEmpty) continue;
+
+    final firstText =
+        lineStart + (lines[i].length - lines[i].trimLeft().length);
+    if (onLine.any((run) => run.start <= firstText)) {
+      dropped.add(i);
+      if (i > 0) dropped.add(i - 1);
+      continue;
+    }
+    var text = lines[i];
+    for (final run in onLine.toList().reversed) {
+      final from = (run.start - lineStart).clamp(0, text.length);
+      final to = (run.end - lineStart).clamp(0, text.length);
+      text = text.replaceRange(from, to, '');
+    }
+    lines[i] = text.trimRight();
+  }
+
+  final kept = <String>[
+    for (var i = 0; i < lines.length; i++)
+      if (!dropped.contains(i)) lines[i],
+  ];
+  final result = kept.join('\n').replaceAll(RegExp(r'\n{3,}'), '\n\n').trim();
+  return result.isEmpty ? null : result;
 }
 
 /// Turns an `alerts[]` ERROR block into a typed business error.
