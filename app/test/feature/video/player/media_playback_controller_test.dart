@@ -810,4 +810,70 @@ void main() {
       expect(recorder.last.rate, 2.0);
     });
   });
+
+  group('PlaybackStateStreamSelection', () {
+    PlaybackState state({
+      Duration position = Duration.zero,
+      double rate = 1.0,
+      int queueLength = 0,
+      int currentIndex = 0,
+      PlaybackQueueMode queueMode = PlaybackQueueMode.none,
+    }) => PlaybackState(
+      isPlaying: true,
+      isBuffering: false,
+      position: position,
+      duration: const Duration(minutes: 1),
+      rate: rate,
+      queueLength: queueLength,
+      currentIndex: currentIndex,
+      queueMode: queueMode,
+    );
+
+    test('drops updates where the selected field does not change', () async {
+      final source = StreamController<PlaybackState>.broadcast();
+      addTearDown(source.close);
+      final emitted = <double>[];
+      final subscription = source.stream
+          .select((state) => state.rate)
+          .listen(emitted.add);
+      addTearDown(subscription.cancel);
+
+      // Given a rate and then position-only ticks that keep it.
+      source.add(state(rate: 1.0));
+      source.add(state(rate: 1.0, position: const Duration(seconds: 1)));
+      source.add(state(rate: 1.0, position: const Duration(seconds: 2)));
+      await pumpEventQueue();
+
+      // Then only the initial rate was delivered.
+      expect(emitted, [1.0]);
+
+      // When the selected field actually changes it passes through.
+      source.add(state(rate: 1.5, position: const Duration(seconds: 2)));
+      await pumpEventQueue();
+      expect(emitted, [1.0, 1.5]);
+    });
+
+    test('a record selector dedups on the whole slice', () async {
+      final source = StreamController<PlaybackState>.broadcast();
+      addTearDown(source.close);
+      final emitted = <(PlaybackQueueMode, int)>[];
+      final subscription = source.stream
+          .select((state) => (state.queueMode, state.currentIndex))
+          .listen(emitted.add);
+      addTearDown(subscription.cancel);
+
+      source.add(state());
+      // Position-only change: same slice, so nothing new is delivered.
+      source.add(state(position: const Duration(seconds: 3)));
+      await pumpEventQueue();
+      expect(emitted, [(PlaybackQueueMode.none, 0)]);
+
+      source.add(state(currentIndex: 1));
+      await pumpEventQueue();
+      expect(emitted, [
+        (PlaybackQueueMode.none, 0),
+        (PlaybackQueueMode.none, 1),
+      ]);
+    });
+  });
 }

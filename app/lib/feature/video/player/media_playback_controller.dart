@@ -73,6 +73,21 @@ class const PlaybackState({
   ];
 }
 
+/// [PlaybackState] 流的字段级订阅。
+///
+/// [PlaybackState] 携带高频的 `position`：任一字段变化都会 `_emit` 一次完整
+/// 状态，播放中主要是位置 tick。直接监听整条流并在回调里 `setState` 的
+/// 订阅方，即使只消费 `rate`、`error` 等低频字段，也会被每个位置 tick 拖进
+/// 重建。用 [select] 把订阅收窄到实际消费的切片，位置 tick 就不再触发重建。
+extension PlaybackStateStreamSelection on Stream<PlaybackState> {
+  /// 只按 [selector] 选出的切片通知，切片不变时不下发。
+  ///
+  /// 选择器可返回 record：record 的结构相等让多字段切片也能去重。
+  Stream<T> select<T extends Object?>(
+    T Function(PlaybackState state) selector,
+  ) => map(selector).distinct();
+}
+
 /// 队列播放模式，语义对齐播放器库的 [PlaylistMode]。
 enum PlaybackQueueMode() {
   /// 播完队列即停。

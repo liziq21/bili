@@ -473,7 +473,7 @@ class const _TransportControls({
 }
 
 class _TransportControlsState() extends State<_TransportControls> {
-  StreamSubscription<PlaybackState>? _subscription;
+  StreamSubscription<(int, PlaybackQueueMode)>? _subscription;
   StreamSubscription<List<PlaybackQueueItem>>? _queueSubscription;
   PlaybackState? _state;
   List<PlaybackQueueItem> _queueItems = const [];
@@ -481,15 +481,19 @@ class _TransportControlsState() extends State<_TransportControls> {
   @override
   void initState() {
     super.initState();
+    _state = widget.controller.state;
     _queueItems = widget.controller.queueItems;
-    _subscription = widget.controller.states.listen((state) {
-      if (!mounted) return;
-      setState(() => _state = state);
-    });
     _queueSubscription = widget.controller.queueItemStates.listen((items) {
       if (!mounted) return;
       setState(() => _queueItems = items);
     });
+    // 只消费队列长度与循环模式；位置 tick 等无关字段变化不应重建控制条。
+    _subscription = widget.controller.states
+        .select((state) => (state.queueLength, state.queueMode))
+        .listen((_) {
+          if (!mounted) return;
+          setState(() => _state = widget.controller.state);
+        });
   }
 
   @override
@@ -634,7 +638,7 @@ class const _VideoSurface({
 }
 
 class _VideoSurfaceState() extends State<_VideoSurface> {
-  StreamSubscription<PlaybackState>? _subscription;
+  StreamSubscription<(MediaPlaybackException?, bool, int, int)>? _subscription;
   PlaybackState? _playbackState;
   GestureSettings _gestureSettings = const GestureSettings();
   late final BoostRateController _boost;
@@ -645,10 +649,21 @@ class _VideoSurfaceState() extends State<_VideoSurface> {
     super.initState();
     _boost = BoostRateController(widget.controller);
     _brightnessService = BrightnessService();
-    _subscription = widget.controller.states.listen((state) {
-      if (!mounted) return;
-      setState(() => _playbackState = state);
-    });
+    _playbackState = widget.controller.state;
+    // 只消费错误态与队列位置；位置 tick 等无关字段变化不应重建整个画面 Stack。
+    _subscription = widget.controller.states
+        .select(
+          (state) => (
+            state.error,
+            state.isRetrying,
+            state.queueLength,
+            state.currentIndex,
+          ),
+        )
+        .listen((_) {
+          if (!mounted) return;
+          setState(() => _playbackState = widget.controller.state);
+        });
     // 有队列时只开队列：先按单条 open 再被队列覆盖会让画面白闪一次，也会
     // 让首条进历史/进队列两次。
     if (!_openQueueIfNeeded()) {

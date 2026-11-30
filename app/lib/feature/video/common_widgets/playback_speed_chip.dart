@@ -34,16 +34,21 @@ class const PlaybackSpeedChip({
 }
 
 class _PlaybackSpeedChipState() extends State<PlaybackSpeedChip> {
-  StreamSubscription<PlaybackState>? _subscription;
+  StreamSubscription<double>? _subscription;
   double _rate = 1.0;
 
   @override
   void initState() {
     super.initState();
-    _subscription = widget.controller.states.listen((state) {
-      if (!mounted) return;
-      setState(() => _rate = state.rate);
-    });
+    // 订阅前先取一次当前倍速：挂载时播放器可能已经不在默认倍速上。
+    _rate = widget.controller.state.rate;
+    // 只消费倍速；位置 tick 等无关字段变化不应重建本 chip。
+    _subscription = widget.controller.states
+        .select((state) => state.rate)
+        .listen((rate) {
+          if (!mounted) return;
+          setState(() => _rate = rate);
+        });
   }
 
   @override

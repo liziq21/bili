@@ -1355,6 +1355,73 @@ void main() {
       semantics.dispose();
     });
   });
+
+  group('position ticks', () {
+    testWidgets('do not rebuild the video surface or the transport bar', (
+      tester,
+    ) async {
+      // Given a player whose surface counts how often it is built.
+      final fake = FakePlatformPlayer();
+      final controller = MediaPlaybackController(fake);
+      final bloc = VideoBloc(repository: _ReadyStreamRepository());
+      addTearDown(controller.dispose);
+      addTearDown(bloc.close);
+
+      var surfaceBuilds = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: const [
+            ...AppLocalizations.localizationsDelegates,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('en'),
+          home: Scaffold(
+            body: BlocProvider<VideoBloc>.value(
+              value: bloc,
+              child: VideoPlayer(
+                controller: controller,
+                surfaceBuilder: (_) {
+                  surfaceBuilds++;
+                  return const ColoredBox(color: Color(0xFF000000));
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+      bloc.add(const LoadMediaStream('BV123'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 10));
+      await tester.pump();
+
+      final surfaceBuildsBefore = surfaceBuilds;
+      final previousButton = tester.widget<Icon>(
+        find.byIcon(AppIcons.skipPrevious),
+      );
+
+      // When only the playback position moves.
+      fake.emitPosition(const Duration(seconds: 5));
+      await tester.pump();
+
+      // Then neither the surface nor the transport bar was rebuilt: the
+      // position is not part of what either of them renders.
+      expect(surfaceBuilds, surfaceBuildsBefore);
+      expect(
+        identical(
+          tester.widget<Icon>(find.byIcon(AppIcons.skipPrevious)),
+          previousButton,
+        ),
+        isTrue,
+      );
+
+      // And a field the surface does render still rebuilds it.
+      fake.injectPlaybackError('decoder rejected codec');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 10));
+      expect(surfaceBuilds, greaterThan(surfaceBuildsBefore));
+    });
+  });
 }
 
 /// 返回固定可播地址的仓库：让 bloc 在首次 pump 后就有 stream，便于断言
