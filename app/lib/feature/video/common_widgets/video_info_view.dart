@@ -829,18 +829,33 @@ class _SynopsisSectionState()
                     });
                   },
                   borderRadius: BorderRadius.circular($styles.corners.sm),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
-                      vertical: 2,
+                  // 文字视觉保持 12px；命中区撑到 44×44（WCAG 2.5.5，与
+                  // `_OverlayIconButton` 同口径）。InkWell 必须包住 ConstrainedBox，
+                  // 否则它只按文字大小命中，上下边缘点不到。
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      minWidth: 44,
+                      minHeight: 44,
                     ),
-                    child: ExcludeSemantics(
-                      child: Text(
-                        _isDescExpanded ? l10n.collapse : l10n.expandSynopsis,
-                        style: $styles.text.bodySmall.copyWith(
-                          color: $styles.colors.accentText,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
+                    child: Center(
+                      widthFactor: 1.0,
+                      heightFactor: 1.0,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
+                        child: ExcludeSemantics(
+                          child: Text(
+                            _isDescExpanded
+                                ? l10n.collapse
+                                : l10n.expandSynopsis,
+                            style: $styles.text.bodySmall.copyWith(
+                              color: $styles.colors.accentText,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
                         ),
                       ),
                     ),
