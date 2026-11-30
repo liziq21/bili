@@ -961,6 +961,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sourceUnavailable => 'Source unavailable';
 
   @override
+  String get sourceUnavailableBody => 'No media source available';
+
+  @override
   String countCompactMega(String p1) {
     return '${p1}M';
   }

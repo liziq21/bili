@@ -1760,6 +1760,12 @@ abstract class AppLocalizations {
   /// **'Source unavailable'**
   String get sourceUnavailable;
 
+  /// Not-found screen body shown when no data source can satisfy the route; the AppBar title uses sourceUnavailable. Callers may override it with a source-specific message.
+  ///
+  /// In en, this message translates to:
+  /// **'No media source available'**
+  String get sourceUnavailableBody;
+
   /// Compact count unit for values >= 1,000,000 in English (M) and >= 100,000,000 in Chinese (Yi). The call site chooses the divisor from the locale.
   ///
   /// In en, this message translates to:

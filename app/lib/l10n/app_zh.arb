@@ -1366,6 +1366,10 @@
   "@sourceUnavailable": {
     "description": "Not-found screen - no usable data source"
   },
+  "sourceUnavailableBody": "没有可用的数据源",
+  "@sourceUnavailableBody": {
+    "description": "Not-found screen body shown when no data source can satisfy the route; the AppBar title uses sourceUnavailable. Callers may override it with a source-specific message."
+  },
   "countCompactMega": "{p1}亿",
   "@countCompactMega": {
     "description": "Compact count unit for values >= 1,000,000 in English (M) and >= 100,000,000 in Chinese (Yi). The call site chooses the divisor from the locale.",
