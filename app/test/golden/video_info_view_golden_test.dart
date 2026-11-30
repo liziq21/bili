@@ -129,6 +129,11 @@ class const _NoCreatorRepository() implements VideoDetailRepository {
             title: '没有 UP 主信息的视频',
             url: 'https://www.bilibili.com/video/BV1noCreator',
           ),
+          // 计数显式给 0，让「无 creator」场景继续覆盖操作栏计数文字；
+          // 未知计数（null）隐藏计数的情况由 video_info_view_test 单独覆盖。
+          likeCount: 0,
+          favoriteCount: 0,
+          shareCount: 0,
         ),
       );
   @override

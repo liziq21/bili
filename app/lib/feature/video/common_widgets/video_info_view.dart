@@ -24,8 +24,9 @@ import '../../media_library/playlist_picker.dart';
 import 'video_description_text.dart';
 import 'video_failure_panel.dart';
 
-String _formatCount(int count, AppLocalizations l10n) =>
-    formatCompactCount(count, l10n);
+/// `null` 表示来源没有提供该计数（未知），渲染为空串，不伪造 0。
+String _formatCount(int? count, AppLocalizations l10n) =>
+    count == null ? '' : formatCompactCount(count, l10n);
 
 /// 把秒数格式化为 `mm:ss` 或 `h:mm:ss`。
 String _formatDuration(int? seconds) {
@@ -619,9 +620,9 @@ class _ActionButtonsSectionState()
         .select<
           VideoBloc,
           ({
-            int likeCount,
-            int favoriteCount,
-            int shareCount,
+            int? likeCount,
+            int? favoriteCount,
+            int? shareCount,
             bool isLiked,
             bool isFavorited,
           })?
@@ -1316,7 +1317,9 @@ class const _ActionButton({
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final semanticLabel = '$actionName $label';
+    // 计数未知时 label 为空串：不渲染计数文字，读屏也只念动作名。
+    final hasLabel = label.isNotEmpty;
+    final semanticLabel = hasLabel ? '$actionName $label' : actionName;
     final computedTooltip =
         tooltip ?? (isActive ? l10n.cancelAction(actionName) : actionName);
     // `excludeSemantics: true` drops the InkWell's tap action, so the same
@@ -1371,15 +1374,19 @@ class const _ActionButton({
                     ),
                   ),
                 ),
-                const Gap(4),
-                Text(
-                  label,
-                  style: $styles.text.bodySmall.copyWith(
-                    color: isActive ? color : $styles.colors.onSurfaceVariant,
-                    fontSize: 11,
-                    fontWeight: isActive ? FontWeight.bold : FontWeight.normal,
+                if (hasLabel) ...[
+                  const Gap(4),
+                  Text(
+                    label,
+                    style: $styles.text.bodySmall.copyWith(
+                      color: isActive ? color : $styles.colors.onSurfaceVariant,
+                      fontSize: 11,
+                      fontWeight: isActive
+                          ? FontWeight.bold
+                          : FontWeight.normal,
+                    ),
                   ),
-                ),
+                ],
               ],
             ),
           ),

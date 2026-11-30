@@ -27,9 +27,15 @@ final class const VideoDetail({
   required final VideoModel video,
   final CreatorProfile? creator,
   final VideoCopyright? copyright,
-  final int likeCount = 0,
-  final int favoriteCount = 0,
-  final int shareCount = 0,
+
+  /// 点赞数。`null` 表示来源没有提供这个计数（未知），不是 0。
+  final int? likeCount,
+
+  /// 收藏数。`null` 表示来源没有提供这个计数（未知），不是 0。
+  final int? favoriteCount,
+
+  /// 分享数。`null` 表示来源没有提供这个计数（未知），不是 0。
+  final int? shareCount,
   final bool isLiked = false,
   final bool isFavorited = false,
   final bool isSubscribed = false,
