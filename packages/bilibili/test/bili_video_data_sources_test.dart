@@ -290,6 +290,10 @@ void main() {
         // 「接口没给」不能折成 0，否则页头会显示编造的播放量。
         expect(detail.video.viewCount, isNull);
         expect(detail.video.danmakuCount, isNull);
+        // 互动计数同理：stat 缺失时是未知（null），不是 0。
+        expect(detail.likeCount, isNull);
+        expect(detail.favoriteCount, isNull);
+        expect(detail.shareCount, isNull);
       },
     );
 

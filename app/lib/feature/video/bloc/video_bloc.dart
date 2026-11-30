@@ -125,10 +125,14 @@ class VideoBloc({
     if (detail == null) return;
 
     final newIsLiked = !detail.isLiked;
-    final newCount = newIsLiked ? detail.likeCount + 1 : detail.likeCount - 1;
+    // 来源没给计数时保持 null（未知），不要用 +1/-1 编造一个数字。
+    final baseCount = detail.likeCount;
+    final newCount = baseCount == null
+        ? null
+        : (newIsLiked ? baseCount + 1 : baseCount - 1);
     final updatedDetail = detail.copyWith(
       isLiked: newIsLiked,
-      likeCount: newCount < 0 ? 0 : newCount,
+      likeCount: newCount == null ? null : (newCount < 0 ? 0 : newCount),
     );
 
     emit(state.copyWith(videoDetail: updatedDetail, actionError: null));
@@ -156,12 +160,14 @@ class VideoBloc({
     if (detail == null) return;
 
     final newIsFavorited = !detail.isFavorited;
-    final newCount = newIsFavorited
-        ? detail.favoriteCount + 1
-        : detail.favoriteCount - 1;
+    // 来源没给计数时保持 null（未知），不要用 +1/-1 编造一个数字。
+    final baseCount = detail.favoriteCount;
+    final newCount = baseCount == null
+        ? null
+        : (newIsFavorited ? baseCount + 1 : baseCount - 1);
     final updatedDetail = detail.copyWith(
       isFavorited: newIsFavorited,
-      favoriteCount: newCount < 0 ? 0 : newCount,
+      favoriteCount: newCount == null ? null : (newCount < 0 ? 0 : newCount),
     );
 
     emit(state.copyWith(videoDetail: updatedDetail, actionError: null));

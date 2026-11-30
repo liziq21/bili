@@ -15,6 +15,9 @@ class FakeVideoDetailRemoteDataSource() extends VideoDetailRemoteDataSource {
   /// 置为 true 时 [getVideoDetail] 返回失败，用于覆盖加载失败态。
   bool failDetail = false;
 
+  /// 置为 true 时详情不带互动计数（null），用于覆盖「未知计数」分支。
+  bool unknownCounts = false;
+
   /// 置为未完成的 Completer 时详情请求挂起，用于覆盖「新详情到达前」的中间态。
   Completer<void>? detailGate;
 
@@ -38,8 +41,8 @@ class FakeVideoDetailRemoteDataSource() extends VideoDetailRemoteDataSource {
     final detail = VideoDetail(
       video: video,
       creator: creator,
-      likeCount: 10,
-      favoriteCount: 5,
+      likeCount: unknownCounts ? null : 10,
+      favoriteCount: unknownCounts ? null : 5,
       isLiked: false,
       isFavorited: false,
       isSubscribed: false,
@@ -472,7 +475,7 @@ void main() {
           emits(
             predicate<VideoState>((state) {
               return state.videoDetail!.isLiked == true &&
-                  state.videoDetail!.likeCount == initialLikeCount + 1;
+                  state.videoDetail!.likeCount == initialLikeCount! + 1;
             }),
           ),
         );
@@ -512,7 +515,7 @@ void main() {
           emits(
             predicate<VideoState>((state) {
               return state.videoDetail!.isFavorited == true &&
-                  state.videoDetail!.favoriteCount == initialFavCount + 1;
+                  state.videoDetail!.favoriteCount == initialFavCount! + 1;
             }),
           ),
         );
@@ -535,6 +538,30 @@ void main() {
           fakeDataSource.favoriteCalls,
           equals([('test_id', true), ('test_id', false)]),
         );
+      },
+    );
+
+    test(
+      'toggling like and favorite keeps an unknown count null instead of 0',
+      () async {
+        // 来源不提供计数时（YouTube 详情不解析互动计数），点星标不能把 null
+        // 变成 +1 再显示 0；计数应保持未知。
+        fakeDataSource.unknownCounts = true;
+        videoBloc.add(const LoadVideoDetail('test_id'));
+        await videoBloc.stream.firstWhere((s) => !s.isLoading);
+        expect(videoBloc.state.videoDetail!.favoriteCount, isNull);
+
+        videoBloc.add(const ToggleVideoFavorite());
+        await videoBloc.stream.firstWhere(
+          (s) => s.videoDetail!.isFavorited == true,
+        );
+        expect(videoBloc.state.videoDetail!.favoriteCount, isNull);
+
+        videoBloc.add(const ToggleVideoLike());
+        await videoBloc.stream.firstWhere(
+          (s) => s.videoDetail!.isLiked == true,
+        );
+        expect(videoBloc.state.videoDetail!.likeCount, isNull);
       },
     );
 

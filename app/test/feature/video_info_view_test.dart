@@ -257,6 +257,56 @@ void main() {
       await mockBloc.close();
     });
 
+    testWidgets('unknown interaction counts render no number instead of 0', (
+      tester,
+    ) async {
+      // 来源不提供互动计数时（like/favorite/share 均为 null），操作栏不能把
+      // 「未知」渲染成 0：否则本地已收藏 + 远端计数 0 会显示成「选中却 0」。
+      final mockDetail = VideoDetail(
+        video: const VideoModel(
+          id: 'BV1unknown',
+          url: 'https://example.com/video',
+          title: '未知计数的视频',
+          viewCount: 10000,
+        ),
+        isLiked: false,
+        isFavorited: true,
+      );
+      final mockBloc = MockVideoBloc(
+        VideoState(isLoading: false, videoDetail: mockDetail),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: const [
+            ...AppLocalizations.localizationsDelegates,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('zh'),
+          home: Scaffold(
+            body: BlocProvider<VideoBloc>.value(
+              value: mockBloc,
+              child: const VideoInfoView(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('0'), findsNothing);
+      final favoriteSemantics = tester.widget<Semantics>(
+        find.byWidgetPredicate(
+          (widget) => widget is Semantics && widget.properties.label == '收藏',
+        ),
+      );
+      // 星标仍是选中（本地状态），但计数未知，标签里没有数字。
+      expect(favoriteSemantics.properties.selected, true);
+      expect(favoriteSemantics.properties.label, '收藏');
+
+      await mockBloc.close();
+    });
+
     testWidgets(
       'subscribed creator profile exposes updated semantics and tooltip',
       (tester) async {
