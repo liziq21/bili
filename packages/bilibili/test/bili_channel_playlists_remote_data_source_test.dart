@@ -40,6 +40,26 @@ void main() {
     );
   }
 
+  Map<String, dynamic> season(int id) => {
+    'meta': {'season_id': id, 'name': 'Season $id', 'total': 3},
+  };
+
+  Map<String, dynamic> series(int id) => {
+    'meta': {'series_id': id, 'name': 'Series $id'},
+  };
+
+  NetworkBiliPlaylistListData listData({
+    required int total,
+    List<Map<String, dynamic>> seasons = const [],
+    List<Map<String, dynamic>> seriesList = const [],
+  }) => NetworkBiliPlaylistListData.fromJson({
+    'items_lists': {
+      'page': {'page_num': 1, 'page_size': 20, 'total': total},
+      'seasons_list': seasons,
+      'series_list': seriesList,
+    },
+  });
+
   group('BiliChannelPlaylistsRemoteDataSource', () {
     test(
       'maps the real seasons_series_list fixture to season headers',
@@ -68,7 +88,7 @@ void main() {
         expect(season.items, isEmpty);
         expect(network.requestedMid, 517327498);
         expect(network.requestedPageNum, 1);
-        expect(network.requestedPageSize, 30);
+        expect(network.requestedPageSize, 20);
       },
     );
 
@@ -90,6 +110,51 @@ void main() {
         expect(page.totalPages, 3);
       },
     );
+
+    test('clamps the page size to the endpoint maximum of 20', () async {
+      final network = _FakeNetworkPlaylistDataSource(
+        response: listData(
+          total: 21,
+          seasons: [for (var id = 1; id <= 20; id++) season(id)],
+        ),
+      );
+      final source = BiliChannelPlaylistsRemoteDataSource(network: network);
+
+      final result = await source.fetchChannelPlaylists(
+        channelId: '517327498',
+        pageSize: 30,
+      );
+
+      final page = switch (result) {
+        Success(:final success) => success,
+        Error() => fail('expected a successful page'),
+      };
+      expect(network.requestedPageSize, 20);
+      expect(page.data, hasLength(20));
+      // 页码按实际发出的页大小换算：21 条 / 20 一页 = 2 页。若沿用请求的 30
+      // 会算成 1 页，第 21 条合集永远拿不到。
+      expect(page.totalPages, 2);
+    });
+
+    test('maps a series-only page to an empty success page', () async {
+      final network = _FakeNetworkPlaylistDataSource(
+        response: listData(
+          total: 2,
+          seriesList: [series(2229877), series(2229878)],
+        ),
+      );
+      final source = BiliChannelPlaylistsRemoteDataSource(network: network);
+
+      final result = await source.fetchChannelPlaylists(channelId: '517327498');
+
+      expect(result.isSuccess(), isTrue);
+      final page = switch (result) {
+        Success(:final success) => success,
+        Error() => fail('expected a successful page'),
+      };
+      expect(page.data, isEmpty);
+      expect(page.totalPages, 1);
+    });
 
     test('rejects a non-numeric channel id without a request', () async {
       final network = _FakeNetworkPlaylistDataSource(response: loadFixture());

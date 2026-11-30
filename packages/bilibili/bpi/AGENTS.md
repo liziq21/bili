@@ -48,6 +48,8 @@
 
 `getH5InfoByRoom` 和 `getRoomPlayInfo` 已完成真实请求、fixture 保存和来源记录；实现与测试必须以对应的 fixture 为准。
 
+`seasons_series_list` 的 `page_size` 上限是 20：21 及以上会被服务端回 `code: -400 请求错误`（2026-11-30 实测 21 / 25 / 30 全部失败，20 / 10 正常）。外层桥接按 20 夹取请求值并用同一值换算页码（`bili_channel_playlists_remote_data_source.dart`），不要在调用侧直接传更大的页大小。
+
 ### 未移植端点
 
 以下 PipePipe 使用的端点不进入本包。它们要么需要登录 Cookie，要么属于写操作，与「只读匿名客户端」的产品边界冲突；不是抓取失败，也不是待办缺口。
