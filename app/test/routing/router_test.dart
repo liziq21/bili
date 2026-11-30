@@ -357,6 +357,7 @@ class const _RouterTestWrapper({
   required final AppBloc appBloc,
   required final MediaSourceCatalog catalog,
   required final GoRouter router,
+  final Locale locale = const Locale('en'),
 }) extends StatefulWidget {
   @override
   State<_RouterTestWrapper> createState() => _RouterTestWrapperState();
@@ -383,7 +384,7 @@ class _RouterTestWrapperState() extends State<_RouterTestWrapper> {
             ...GlobalMaterialLocalizations.delegates,
           ],
           supportedLocales: AppLocalizations.supportedLocales,
-          locale: const Locale('en'),
+          locale: widget.locale,
         ),
       ),
     );
@@ -608,24 +609,26 @@ void main() {
       expect(find.textContaining('hasSearchBloc='), findsNothing);
     });
 
-    testWidgets('body copy comes from l10n, not a hardcoded English default', (
+    testWidgets('missing-source route branch renders the localized body', (
       tester,
     ) async {
+      final appBloc = AppBloc(userDataRepository: _EmptyUserDataRepository());
+      final catalog = MediaSourceCatalog(const []);
+      final testRouter = _twoBranchRouter(branchBuilder: _probeBuilder);
+
       await tester.pumpWidget(
-        MaterialApp(
-          localizationsDelegates: const [
-            ...AppLocalizations.localizationsDelegates,
-            ...GlobalMaterialLocalizations.delegates,
-          ],
-          supportedLocales: AppLocalizations.supportedLocales,
+        _RouterTestWrapper(
+          appBloc: appBloc,
+          catalog: catalog,
+          router: testRouter,
           locale: const Locale('zh'),
-          home: const NoMediaSourceScreen(),
         ),
       );
       await tester.pumpAndSettle();
 
-      // zh locale must render the translated body; the old English default
-      // ('No media source available') would still find its way here otherwise.
+      // The route branch (no resolvable source) must render the translated
+      // body, not the previous hardcoded English default.
+      expect(find.byType(NoMediaSourceScreen), findsOneWidget);
       expect(
         find.text(
           lookupAppLocalizations(const Locale('zh')).sourceUnavailableBody,
