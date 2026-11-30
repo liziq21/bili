@@ -20,6 +20,14 @@ import 'bili_result.dart';
 final class const BiliChannelPlaylistsRemoteDataSource({
   required final NetworkUserPlaylistDataSource network,
 }) extends ChannelPlaylistsRemoteDataSource with BiliRemoteDataSource {
+  /// `seasons_series_list` 的 `page_size` 上限。
+  ///
+  /// 服务端对 21 及以上的 `page_size` 直接回 `code: -400 请求错误`（2026-11-30
+  /// 实测 21 / 25 / 30 全部失败，20 及以下正常），而 30 是频道页默认页大小，
+  /// 不夹取会让每次请求都失败。夹取后的值同时用于页码换算，否则
+  /// `totalPages` 会按请求值算出比实际更少的页数并漏掉尾部合集。
+  static const _maxPageSize = 20;
+
   @override
   Future<Result<Page<PlaylistDetail>, Exception>> fetchChannelPlaylists({
     required String channelId,
@@ -40,9 +48,14 @@ final class const BiliChannelPlaylistsRemoteDataSource({
       );
     }
 
+    final requestPageSize = pageSize > _maxPageSize ? _maxPageSize : pageSize;
+
     return Future.sync(
-      () =>
-          network.getUserPlaylists(mid: mid, pageNum: page, pageSize: pageSize),
+      () => network.getUserPlaylists(
+        mid: mid,
+        pageNum: page,
+        pageSize: requestPageSize,
+      ),
     ).then((response) {
       final lists = response.itemsLists;
       final seasons = lists?.seasonsList ?? const <NetworkBiliPlaylistSeason>[];
@@ -51,8 +64,11 @@ final class const BiliChannelPlaylistsRemoteDataSource({
       // 页码以合集+系列的合并总数计算：过滤系列后单页可能没有合集，但后面
       // 的页仍可能有，不能用「本页合集数」判断是否还有下一页。
       final totalPages = total == null
-          ? (seasons.length + seriesCount < pageSize ? page : page + 1)
-          : ((total + pageSize - 1) ~/ pageSize).clamp(page, 1 << 30);
+          ? (seasons.length + seriesCount < requestPageSize ? page : page + 1)
+          : ((total + requestPageSize - 1) ~/ requestPageSize).clamp(
+              page,
+              1 << 30,
+            );
 
       return Page<PlaylistDetail>(
         number: page,

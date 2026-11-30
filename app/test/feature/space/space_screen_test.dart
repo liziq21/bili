@@ -775,6 +775,100 @@ void main() {
     expect(opened, ['creator-1:p1']);
   });
 
+  testWidgets(
+    'shows the playlists empty state when the creator has no seasons',
+    (tester) async {
+      const profile = CreatorProfile(id: 'creator-1', name: 'CodeCraft');
+      final profileRepository = _FakeCreatorProfileRepository(
+        Result.success(profile),
+      );
+      final playlistsRepository = _FakeChannelPlaylistsRepository({
+        1: Result.success(Page(number: 1, totalPages: 1, data: const [])),
+      });
+      final l10n = AppLocalizationsZh();
+
+      await tester.pumpWidget(
+        MultiRepositoryProvider(
+          providers: [
+            RepositoryProvider<CreatorProfileRepository>.value(
+              value: profileRepository,
+            ),
+            RepositoryProvider<ChannelPlaylistsRepository>.value(
+              value: playlistsRepository,
+            ),
+          ],
+          child: MaterialApp(
+            localizationsDelegates: const [
+              ...AppLocalizations.localizationsDelegates,
+              ...GlobalMaterialLocalizations.delegates,
+            ],
+            supportedLocales: AppLocalizations.supportedLocales,
+            locale: const Locale('zh'),
+            home: const SpaceScreen(mid: 'creator-1'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text(l10n.channelTabPlaylists));
+      await tester.pumpAndSettle();
+
+      expect(find.text(l10n.channelPlaylistsEmpty), findsOneWidget);
+      expect(find.text(l10n.loadFailedRetryLater), findsNothing);
+      expect(find.text(l10n.rateLimitedRetryLater), findsNothing);
+      expect(find.byType(RetryCooldownButton), findsNothing);
+    },
+  );
+
+  testWidgets('names rate limiting for the playlists tab and blocks retry', (
+    tester,
+  ) async {
+    const profile = CreatorProfile(id: 'creator-1', name: 'CodeCraft');
+    final profileRepository = _FakeCreatorProfileRepository(
+      Result.success(profile),
+    );
+    final playlistsRepository = _FakeChannelPlaylistsRepository({
+      1: Result.error(const _RateLimited()),
+    });
+    final l10n = AppLocalizationsZh();
+
+    await tester.pumpWidget(
+      MultiRepositoryProvider(
+        providers: [
+          RepositoryProvider<CreatorProfileRepository>.value(
+            value: profileRepository,
+          ),
+          RepositoryProvider<ChannelPlaylistsRepository>.value(
+            value: playlistsRepository,
+          ),
+        ],
+        child: MaterialApp(
+          localizationsDelegates: const [
+            ...AppLocalizations.localizationsDelegates,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('zh'),
+          home: const SpaceScreen(mid: 'creator-1'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text(l10n.channelTabPlaylists));
+    await tester.pumpAndSettle();
+
+    expect(find.text(l10n.rateLimitedRetryLater), findsOneWidget);
+    expect(find.text(l10n.loadFailedRetryLater), findsNothing);
+
+    final button = find.byType(FilledButton);
+    expect(tester.widget<FilledButton>(button).onPressed, null);
+    await tester.tap(button);
+    await tester.pump();
+
+    expect(playlistsRepository.requestedPages, [1]);
+  });
+
   testWidgets('does not show the playlists tab without a capability', (
     tester,
   ) async {
