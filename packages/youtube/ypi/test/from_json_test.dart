@@ -677,6 +677,78 @@ void main() {
     expect(response.description, 'Attributed body');
   });
 
+  test(
+    'watch next does not fall back when the attributed body is filtered',
+    () {
+      // The attributed body exists but is entirely preview cards. Falling back
+      // to the plain `description` would reintroduce the same foreign text.
+      const preview =
+          '\u00a0\u00a0\u00a0\u2022\u00a0Foreign\u00a0card\u00a0\u00a0';
+
+      final response = NetworkYouTubeWatchNextResponse.fromJson(
+        <String, dynamic>{
+          'contents': <String, dynamic>{
+            'twoColumnWatchNextResults': <String, dynamic>{
+              'results': <String, dynamic>{
+                'results': <String, dynamic>{
+                  'contents': <dynamic>[
+                    <String, dynamic>{
+                      'videoPrimaryInfoRenderer': <String, dynamic>{
+                        'title': <String, dynamic>{
+                          'runs': <dynamic>[
+                            <String, dynamic>{'text': 'Only cards'},
+                          ],
+                        },
+                      },
+                    },
+                    <String, dynamic>{
+                      'videoSecondaryInfoRenderer': <String, dynamic>{
+                        'description': <String, dynamic>{
+                          'simpleText': 'Foreign card',
+                        },
+                        'attributedDescription': <String, dynamic>{
+                          'content': preview,
+                          'commandRuns': <dynamic>[
+                            <String, dynamic>{
+                              'startIndex': 0,
+                              'length': preview.length,
+                              'onTap': <String, dynamic>{
+                                'innertubeCommand': <String, dynamic>{
+                                  'watchEndpoint': <String, dynamic>{
+                                    'videoId': 'otherVideo04',
+                                  },
+                                },
+                              },
+                            },
+                          ],
+                          'decorationRuns': <dynamic>[
+                            <String, dynamic>{
+                              'textDecorator': <String, dynamic>{
+                                'highlightTextDecorator': <String, dynamic>{
+                                  'startIndex': 0,
+                                  'length': preview.length,
+                                },
+                              },
+                            },
+                          ],
+                        },
+                      },
+                    },
+                  ],
+                },
+              },
+            },
+          },
+          'currentVideoEndpoint': <String, dynamic>{
+            'watchEndpoint': <String, dynamic>{'videoId': 'current0004'},
+          },
+        },
+      );
+
+      expect(response.description, isNull);
+    },
+  );
+
   test('watch next ignores unrelated renderers in the first screen', () {
     // A first screen can carry other videos' renderers beside the primary and
     // secondary ones. Only the renderers that describe this video may feed

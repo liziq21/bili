@@ -256,7 +256,7 @@ Future<void> main(List<String> args) async {
             Uri.parse('https://www.youtube.com/youtubei/v1/next'),
             headers: _headers,
             body: jsonEncode(<String, dynamic>{
-              'context': _clientContext,
+              'context': _watchNextForeignCardsContext,
               'videoId': _watchNextForeignCardsVideoId,
             }),
           )
@@ -649,6 +649,18 @@ const _clientContext = <String, dynamic>{
     'clientName': 'WEB',
     'clientVersion': '2.20230818.00.00',
     'hl': 'zh-CN',
+    'gl': 'US',
+  },
+};
+
+/// Context for `watch_next_foreign_cards.json`, captured with `hl=en`.
+/// Reusing `_clientContext` (`hl=zh-CN`) would overwrite that regression
+/// fixture with a different body on a forced recapture.
+const _watchNextForeignCardsContext = <String, dynamic>{
+  'client': {
+    'clientName': 'WEB',
+    'clientVersion': '2.20230818.00.00',
+    'hl': 'en',
     'gl': 'US',
   },
 };

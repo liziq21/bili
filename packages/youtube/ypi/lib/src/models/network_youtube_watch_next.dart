@@ -131,13 +131,15 @@ final class NetworkYouTubeWatchNextResponse {
         // 于是 `from_json_test.dart` 对真实 fixture 断言 description 非空直接
         // 失败（这条断言最初就是这么红的）。
         final attributed = _map(secondary['attributedDescription']);
-        // Prefer the filtered attributed body: a plain `description` carries
-        // no link runs, so preview cards for other videos could not be told
-        // apart from authored text there.
-        final descText =
-            _descriptionBody(attributed, videoId) ??
-            NetworkYouTubeText.fromJson(secondary['description']).value ??
-            NetworkYouTubeText.fromJson(attributed).value;
+        final attributedContent = _string(attributed?['content']);
+        // When an attributed body exists, its filtered result is authoritative
+        // even if filtering removed everything: falling back to the plain
+        // `description` could reintroduce the same preview-card text, and a
+        // plain `description` carries no link runs to filter it against.
+        final descText = attributedContent != null
+            ? _descriptionBody(attributed, videoId)
+            : NetworkYouTubeText.fromJson(secondary['description']).value ??
+                  NetworkYouTubeText.fromJson(attributed).value;
         description ??= descText;
       }
 
