@@ -97,20 +97,6 @@ class const MediaPlaybackException({
     }
 
     if (_containsAny(normalized, <String>[
-      'failed to open',
-      'could not open',
-      'cannot open',
-      'unable to open',
-      'error opening',
-      'failed to start',
-    ])) {
-      return MediaPlaybackException(
-        category: PlaybackErrorCategory.open,
-        message: redacted,
-      );
-    }
-
-    if (_containsAny(normalized, <String>[
       'decode',
       'decoder',
       'codec',
@@ -119,9 +105,42 @@ class const MediaPlaybackException({
       'invalid data',
       'avcodec',
       'ffmpeg',
+      'failed to recognize file format',
+      'unrecognized file format',
+      'failed to initialize a decoder',
+      'no audio or video streams',
+      'no video or audio streams',
     ])) {
       return MediaPlaybackException(
         category: PlaybackErrorCategory.decoder,
+        message: redacted,
+      );
+    }
+
+    if (_containsAny(normalized, <String>[
+      'failed to open',
+      'could not open',
+      'cannot open',
+      'unable to open',
+      'error opening',
+      'error while opening',
+      'failed to start',
+      'failed to load',
+      'cannot load',
+      'unable to load',
+      'error loading',
+      'error while loading',
+      'loading failed',
+      'load failed',
+      'open failed',
+      'stream open failed',
+      'protocol not found',
+      'unsupported protocol',
+      'invalid url',
+      'no such file',
+    ])) {
+      return MediaPlaybackException(
+        category: PlaybackErrorCategory.open,
         message: redacted,
       );
     }
@@ -197,6 +216,14 @@ class const PlaybackRetryPolicy({
   /// Only network failures are retried automatically.
   bool shouldAutomaticallyRetry(MediaPlaybackException error) =>
       error.category == PlaybackErrorCategory.network;
+
+  /// Whether a retry has to re-resolve the media URL instead of reopening it.
+  ///
+  /// An expired signature or a rejected token cannot be fixed by opening the
+  /// same address again: the source has to issue a fresh one. Network failures
+  /// stay on [shouldAutomaticallyRetry] because the same address may work.
+  bool shouldReResolve(MediaPlaybackException error) =>
+      error.category == PlaybackErrorCategory.authorization;
 
   @override
   List<Object?> get props => [

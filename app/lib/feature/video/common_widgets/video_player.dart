@@ -272,6 +272,7 @@ class _VideoPlayerState() extends State<VideoPlayer> {
             onMinimize: widget.onMinimize,
             onExit: widget.onExit,
             onTapSurface: _toggleControls,
+            onRetry: widget.onRetry,
             surfaceBuilder: widget.surfaceBuilder,
             queue: widget.queue,
             aspectRatio: _aspectRatio,
@@ -637,6 +638,12 @@ class const _VideoSurface({
   required final VoidCallback? onMinimize,
   final VoidCallback? onExit,
   required final VoidCallback onTapSurface,
+
+  /// 重新解析播放地址。
+  ///
+  /// 授权类失败（签名过期、token 被拒）重开同一地址不可能成功，必须让
+  /// 源重新签发地址；其他类别才走重开当前地址。
+  final VoidCallback? onRetry,
   required final Widget Function(MediaPlaybackController controller)?
   surfaceBuilder,
   final VideoQueueResult? queue,
@@ -653,6 +660,12 @@ class _VideoSurfaceState() extends State<_VideoSurface> {
   GestureSettings _gestureSettings = const GestureSettings();
   late final BoostRateController _boost;
   late final BrightnessService _brightnessService;
+
+  /// 已经自动重新解析过地址的那条流。
+  ///
+  /// 授权失败后重开同一地址必然再失败，只能让源重新签发；每条流最多自动
+  /// 解析一次，避免源持续返回被拒地址时无限重试。
+  MediaStream? _autoReResolvedFor;
 
   @override
   void initState() {
@@ -673,6 +686,7 @@ class _VideoSurfaceState() extends State<_VideoSurface> {
         .listen((_) {
           if (!mounted) return;
           setState(() => _playbackState = widget.controller.state);
+          _maybeReResolveExpiredStream();
         });
     // 有队列时只开队列：先按单条 open 再被队列覆盖会让画面白闪一次，也会
     // 让首条进历史/进队列两次。
@@ -688,6 +702,37 @@ class _VideoSurfaceState() extends State<_VideoSurface> {
     _restoreSavedRate();
     _applyPreferredQuality();
     _loadGestureSettings();
+  }
+
+  /// 授权失败（签名过期、token 被拒）自动让源重新解析一次播放地址。
+  ///
+  /// 重开同一地址只会拿到同一个拒绝结果，所以这里不复用播放器的自动重试；
+  /// 新地址到达后 [didUpdateWidget] 会打开它。每条流最多一次，源持续返回
+  /// 被拒地址时停下来交给用户。
+  void _maybeReResolveExpiredStream() {
+    // 队列模式的地址来自队列解析，`onRetry` 刷新的单条 stream 不会被打开，
+    // 自动解析只会白发一次请求；留给用户手动 Retry。
+    if (widget.queue != null) return;
+    final error = widget.controller.state.error;
+    final onRetry = widget.onRetry;
+    if (error == null || onRetry == null) return;
+    if (!widget.controller.playbackRetryPolicy.shouldReResolve(error)) return;
+    if (identical(_autoReResolvedFor, widget.stream)) return;
+    _autoReResolvedFor = widget.stream;
+    onRetry();
+  }
+
+  /// 播放器错误页的 Retry：授权类失败重新解析地址，其余重开当前地址。
+  void _retryPlayback() {
+    final error = widget.controller.state.error;
+    final onRetry = widget.onRetry;
+    if (error != null &&
+        onRetry != null &&
+        widget.controller.playbackRetryPolicy.shouldReResolve(error)) {
+      onRetry();
+      return;
+    }
+    widget.controller.retry(widget.controller.currentStream ?? widget.stream);
   }
 
   /// 把已解析的播放队列交给播放层，返回是否真的打开了队列。
@@ -922,9 +967,7 @@ class _VideoSurfaceState() extends State<_VideoSurface> {
             child: _ErrorView(
               error: state.error!,
               isRetrying: state.isRetrying,
-              onRetry: () => widget.controller.retry(
-                widget.controller.currentStream ?? widget.stream,
-              ),
+              onRetry: _retryPlayback,
               onSkip: _canSkip(state)
                   ? () => unawaited(widget.controller.next())
                   : null,
