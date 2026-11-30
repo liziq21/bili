@@ -247,6 +247,28 @@ Future<void> main(List<String> args) async {
       saveResponse('testing/watch_next.json', next);
     }
 
+    print('7b. Fetching watch next JSON with foreign link cards...');
+    if (!shouldFetch('testing/watch_next_foreign_cards.json')) {
+      skipNote('testing/watch_next_foreign_cards.json');
+    } else {
+      final foreignCardsResponse = await client
+          .post(
+            Uri.parse('https://www.youtube.com/youtubei/v1/next'),
+            headers: _headers,
+            body: jsonEncode(<String, dynamic>{
+              'context': _watchNextForeignCardsContext,
+              'videoId': _watchNextForeignCardsVideoId,
+            }),
+          )
+          .timeout(requestTimeout);
+      final foreignCards = _captureJson(
+        foreignCardsResponse,
+        'watch next foreign link cards',
+        _validateNextResponse,
+      );
+      saveResponse('testing/watch_next_foreign_cards.json', foreignCards);
+    }
+
     print('8. Fetching video comments JSON...');
     if (!shouldFetch('testing/comments.json')) {
       skipNote('testing/comments.json');
@@ -468,6 +490,10 @@ const _browseVideosParams = 'EgZ2aWRlb3PyBgQKAjoA';
 /// Sample video ID captured into `testing/watch_next.json`.
 const _watchNextVideoId = 'dQw4w9WgXcQ';
 
+/// Video whose description body mixes in link-preview cards for other videos
+/// (`testing/watch_next_foreign_cards.json`).
+const _watchNextForeignCardsVideoId = 'jNQXAC9IVRw';
+
 /// Rejects a browse capture the DTO cannot parse.
 ///
 /// Two shapes pass a naive "is `contents` an object" check and must not be
@@ -623,6 +649,18 @@ const _clientContext = <String, dynamic>{
     'clientName': 'WEB',
     'clientVersion': '2.20230818.00.00',
     'hl': 'zh-CN',
+    'gl': 'US',
+  },
+};
+
+/// Context for `watch_next_foreign_cards.json`, captured with `hl=en`.
+/// Reusing `_clientContext` (`hl=zh-CN`) would overwrite that regression
+/// fixture with a different body on a forced recapture.
+const _watchNextForeignCardsContext = <String, dynamic>{
+  'client': {
+    'clientName': 'WEB',
+    'clientVersion': '2.20230818.00.00',
+    'hl': 'en',
     'gl': 'US',
   },
 };

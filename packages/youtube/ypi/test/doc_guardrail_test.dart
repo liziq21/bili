@@ -34,8 +34,8 @@ const endpointSpecs = <EndpointSpec>[
   ),
   EndpointSpec(
     method: 'getWatchNext',
-    fixtures: ['watch_next.json'],
-    docCell: 'watch_next.json',
+    fixtures: ['watch_next.json', 'watch_next_foreign_cards.json'],
+    docCell: 'watch_next*.json',
   ),
   EndpointSpec(
     method: 'getComments',

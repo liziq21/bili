@@ -14,6 +14,7 @@
 | `browse_continuation.json` | `https://www.youtube.com/youtubei/v1/browse` | POST | 200 | continuation=取自 `browse.json` 的 richGrid 续页 token | [PipePipe / InnerTube](https://github.com/InfinityLoop1308/PipePipe) | WEB 2.20230818.00.00, hl=zh-CN | 2026-10-01 |
 | `browse_playlist.json` | `https://www.youtube.com/youtubei/v1/browse` | POST | 200 | browseId=`VLPL4cUxeGkcC9jLYyp2Aoh6hcWuxFDX6PBJ` | [PipePipe / InnerTube](https://github.com/InfinityLoop1308/PipePipe) | WEB 2.20230818.00.00, hl=zh-CN | 2026-09-30 |
 | `watch_next.json` | `https://www.youtube.com/youtubei/v1/next` | POST | 200 | videoId=`dQw4w9WgXcQ` | [PipePipe / InnerTube](https://github.com/InfinityLoop1308/PipePipe) | WEB 2.20230818.00.00, hl=zh-CN | 2026-10-02 |
+| `watch_next_foreign_cards.json` | `https://www.youtube.com/youtubei/v1/next` | POST | 200 | videoId=`jNQXAC9IVRw` | [PipePipe / InnerTube](https://github.com/InfinityLoop1308/PipePipe) | WEB 2.20230818.00.00, hl=en, gl=US | 2026-11-30（`attributedDescription.content` 混入指向 `0PT5c1z3LL8`、`RRBN_4L09Mg` 的链接预览卡片；用于简介过滤回归） |
 | `comments.json` | `https://www.youtube.com/youtubei/v1/next` | POST | 200 | continuation=取自 `watch_next.json` 的 comments-section 续页 token | [PipePipe / InnerTube](https://github.com/InfinityLoop1308/PipePipe) | WEB 2.20230818.00.00, hl=zh-CN | 2026-10-03 |
 | `player.json` | `https://www.youtube.com/youtubei/v1/player` | POST | 200 | videoId=`dQw4w9WgXcQ` | [PipePipe / InnerTube](https://github.com/InfinityLoop1308/PipePipe) | IOS 20.10.4（`X-YouTube-Client-Name: 5`），hl=zh-CN，视频播放器与流信息 | 2026-11-21（`status=OK`，27 条 `adaptiveFormats` 带直接 `url`，含 1080P/2160P，并返回 `hlsManifestUrl`） |
 | `home_feed.json`（negative） | `https://www.youtube.com/youtubei/v1/browse` | POST | 200 | browseId=`FEwhat_to_watch` | [PipePipe / InnerTube](https://github.com/InfinityLoop1308/PipePipe) | WEB 2.20230818.00.00, hl=zh-CN, 首页推荐 feed | 2026-10-04（匿名 session 登录门控：只有 `feedNudgeRenderer`，无视频条目；仅用于能力边界回归） |
@@ -21,6 +22,15 @@
 | `live_directory.json` | `https://www.youtube.com/youtubei/v1/browse` | POST | 200 | browseId=`UC4R8DWoMoI7CAwX8_LjQHig`（Live tab；`FEtrending` 对匿名客户端不可用） | [PipePipe / InnerTube](https://github.com/InfinityLoop1308/PipePipe) | WEB 2.20230818.00.00, hl=zh-CN | 2026-11-25（70 条 `videoRenderer`；与频道 grid 的 `lockupViewModel` 不同） |
 | `music_suggest.json` | `https://music.youtube.com/youtubei/v1/music/get_search_suggestions` | POST | 200 | input=`flut` | [PipePipe / InnerTube](https://github.com/InfinityLoop1308/PipePipe) | WEB_REMIX 1.20230818.01.00（`X-YouTube-Client-Name: 67`）, hl=zh-CN | 2026-11-25（16 条 `searchSuggestionRenderer`） |
 | `music_search.json` | `https://music.youtube.com/youtubei/v1/search` | POST | 200 | query=`Taylor Swift` | [PipePipe / InnerTube](https://github.com/InfinityLoop1308/PipePipe) | WEB_REMIX 1.20230818.01.00（`X-YouTube-Client-Name: 67`）, hl=zh-CN | 2026-11-25（18 条 `musicResponsiveListItemRenderer`；WEB client 对同一查询返回空目录） |
+
+## watch next 简介中的链接预览卡片
+
+`watch_next_foreign_cards.json` 的 `videoSecondaryInfoRenderer.attributedDescription`
+不是纯文本：`content` 里混入了指向其他视频的链接预览卡片（`commandRuns[].onTap.innertubeCommand.watchEndpoint.videoId` 不等于本视频），
+卡片区段同时带 `decorationRuns[].textDecorator.highlightTextDecorator` 高亮。
+解析器只把「目标为其他视频且被高亮」的 run 当作注入卡片：独立成行的卡片连同其标题行删除，
+行内预览只删预览区段；作者编写的普通链接（无高亮）保留。详见
+`_descriptionBody` 与 `from_json_test.dart` 中对应的解析测试。
 
 ## 频道搜索的 renderer 形态
 
