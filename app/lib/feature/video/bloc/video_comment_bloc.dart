@@ -41,6 +41,7 @@ class VideoCommentBloc({
       state.copyWith(
         isLoading: true,
         error: null,
+        failure: null,
         videoId: event.videoId,
         currentPage: 1,
         comments: const [],
@@ -70,6 +71,7 @@ class VideoCommentBloc({
         emit(
           state.copyWith(
             isLoading: false,
+            failure: null,
             comments: success.data,
             currentPage: 1,
             totalPages: success.totalPages,
@@ -79,7 +81,13 @@ class VideoCommentBloc({
         );
       case Error(:final error):
         _log.warning('Failed to load comments', error);
-        emit(state.copyWith(isLoading: false, error: error.toString()));
+        emit(
+          state.copyWith(
+            isLoading: false,
+            error: error.toString(),
+            failure: error,
+          ),
+        );
     }
   }
 

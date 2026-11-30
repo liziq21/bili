@@ -2,8 +2,11 @@ part of 'video_comment_bloc.dart';
 
 class const _VideoCommentErrorSentinel();
 
+class const _VideoCommentFailureSentinel();
+
 const _keepVideoCommentError = _VideoCommentErrorSentinel();
 const _keepVideoCommentReplyError = _VideoCommentErrorSentinel();
+const _keepVideoCommentFailure = _VideoCommentFailureSentinel();
 
 @immutable
 class const VideoCommentReplyState({
@@ -56,6 +59,13 @@ class const VideoCommentState({
   final bool isLoading = false,
   final bool isLoadingMore = false,
   final String? error,
+
+  /// 首屏评论加载失败时的原始异常对象。
+  ///
+  /// [error] 只保留脱敏后的文案，类型信息在字符串化时丢失；界面要靠这个原始
+  /// 对象区分「风控/限流」与普通失败（[RateLimitedFailure]），并把它作为冷却
+  /// 计数的失败身份。只用于分类与冷却，绝不直接展示。
+  final Object? failure,
   final List<VideoComment> comments = const [],
   final int currentPage = 1,
   final int totalPages = 1,
@@ -67,6 +77,7 @@ class const VideoCommentState({
     bool? isLoading,
     bool? isLoadingMore,
     Object? error = _keepVideoCommentError,
+    Object? failure = _keepVideoCommentFailure,
     List<VideoComment>? comments,
     int? currentPage,
     int? totalPages,
@@ -80,6 +91,9 @@ class const VideoCommentState({
       error: identical(error, _keepVideoCommentError)
           ? this.error
           : error as String?,
+      failure: identical(failure, _keepVideoCommentFailure)
+          ? this.failure
+          : failure,
       comments: comments ?? this.comments,
       currentPage: currentPage ?? this.currentPage,
       totalPages: totalPages ?? this.totalPages,
@@ -96,6 +110,7 @@ class const VideoCommentState({
     isLoading,
     isLoadingMore,
     error,
+    failure,
     comments,
     currentPage,
     totalPages,

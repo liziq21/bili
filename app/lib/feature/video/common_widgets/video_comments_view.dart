@@ -9,6 +9,7 @@ import '../../../design/design.dart';
 import '../../../l10n/compact_count.dart';
 import '../../../l10n/localization_file/app_localizations.dart';
 import '../../../main.dart';
+import '../../../ui/common/rate_limit_retry.dart';
 import '../bloc/video_comment_bloc.dart';
 import 'video_failure_panel.dart';
 
@@ -37,6 +38,7 @@ class const VideoCommentsView({super.key}) extends StatelessWidget {
       ({
         bool isLoading,
         Object? error,
+        Object? failure,
         int commentCount,
         bool hasMore,
         String videoId,
@@ -45,6 +47,7 @@ class const VideoCommentsView({super.key}) extends StatelessWidget {
       selector: (state) => (
         isLoading: state.isLoading,
         error: state.error,
+        failure: state.failure,
         commentCount: state.comments.length,
         hasMore: state.hasMore,
         videoId: state.videoId,
@@ -63,10 +66,18 @@ class const VideoCommentsView({super.key}) extends StatelessWidget {
 
         if (status.error != null) {
           final copy = AppLocalizations.of(context)!;
-          // 文案要求「稍后重试」，重试入口必须真的在页面上。
+          // 风控/限流拒绝时换成「稍后再试」并进入冷却，避免立刻重打同一个被拒
+          // 请求；普通失败仍是立即可点的重试。文案要求「稍后重试」，重试入口
+          // 必须真的在页面上。
+          final rateLimited = isRateLimited(status.failure);
           return VideoFailurePanel(
-            message: copy.commentsLoadFailed,
+            message: rateLimited
+                ? copy.rateLimitedRetryLater
+                : copy.commentsLoadFailed,
             retryLabel: copy.retry,
+            rateLimited: rateLimited,
+            scope: 'video.comments.${status.videoId}',
+            failure: status.failure,
             onRetry: status.videoId.isEmpty
                 ? null
                 : () {

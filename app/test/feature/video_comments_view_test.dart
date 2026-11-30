@@ -6,6 +6,7 @@ import 'package:app/design/design.dart';
 import 'package:app/feature/video/bloc/video_comment_bloc.dart';
 import 'package:app/feature/video/common_widgets/video_comments_view.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
+import 'package:app/ui/common/rate_limit_retry.dart';
 import 'package:data/data.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -154,6 +155,30 @@ class _NoReplyCapabilityRepository() implements VideoCommentRepository {
   }) async => Result.error(Exception('source does not support replies'));
 }
 
+/// 中立的限流拒绝，模拟源侧风控把评论请求拒掉。
+class _TestRateLimitedFailure() implements RateLimitedFailure;
+
+/// 首屏评论总是返回一次风控/限流拒绝，用来覆盖冷却态。
+class _RateLimitedVideoCommentRepository() implements VideoCommentRepository {
+  @override
+  bool get supportsReplies => true;
+
+  @override
+  Future<Result<Page<VideoComment>, Exception>> getVideoComments(
+    String videoId, {
+    int page = 1,
+    int pageSize = 20,
+  }) async => Result.error(_TestRateLimitedFailure());
+
+  @override
+  Future<Result<Page<VideoComment>, Exception>> getVideoCommentReplies(
+    String videoId,
+    String rootCommentId, {
+    int page = 1,
+    int pageSize = 20,
+  }) async => Result.error(Exception('offline'));
+}
+
 void main() {
   testWidgets('expands replies through an explicit control and keeps preview', (
     tester,
@@ -300,6 +325,65 @@ void main() {
 
     expect(repository.requestedVideoIds, ['video-1', 'video-1']);
   });
+
+  testWidgets(
+    'a rate-limited load shows the cooldown message and disables retry',
+    (tester) async {
+      resetAllRateLimitCooldowns();
+      addTearDown(resetAllRateLimitCooldowns);
+
+      final bloc = VideoCommentBloc(
+        repository: _RateLimitedVideoCommentRepository(),
+      );
+      addTearDown(bloc.close);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: appThemeData(AppColors(BrandPalette.of(Brightness.light))),
+          locale: const Locale('en'),
+          localizationsDelegates: const [
+            ...AppLocalizations.localizationsDelegates,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: AppScaffold(
+            child: Material(
+              child: SizedBox(
+                height: 600,
+                child: BlocProvider.value(
+                  value: bloc,
+                  child: const VideoCommentsView(),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      bloc.add(const LoadVideoComments('video-1'));
+      await tester.pump();
+      await tester.pump();
+
+      // 风控文案，而不是普通失败文案。
+      expect(
+        find.text('Too many requests. Please wait a moment and try again'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Failed to load comments. Try again later'),
+        findsNothing,
+      );
+
+      // 冷却期内重试入口存在但不可点，显示倒计时。
+      final retry = find.byType(OutlinedButton);
+      expect(retry, findsOneWidget);
+      expect(tester.widget<OutlinedButton>(retry).onPressed, isNull);
+      expect(find.text('Retry in 15s'), findsOneWidget);
+
+      // 卸载整棵树，让冷却计时器被 dispose 取消，避免遗留 Timer。
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 
   testWidgets('the comment like control carries a screen-reader tap action', (
     tester,

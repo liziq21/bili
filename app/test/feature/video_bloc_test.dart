@@ -275,6 +275,31 @@ class _SwitchingVideoCommentRepository() implements VideoCommentRepository {
   }) async => Result.error(Exception('unused'));
 }
 
+/// 中立的限流拒绝，用于验证 bloc 把原始失败对象透传到 state。
+class _TestRateLimitedFailure() implements RateLimitedFailure;
+
+/// 首屏评论总是返回一次风控/限流拒绝。
+class _RateLimitedVideoCommentRepository(final Exception failure)
+    implements VideoCommentRepository {
+  @override
+  bool get supportsReplies => true;
+
+  @override
+  Future<Result<Page<VideoComment>, Exception>> getVideoComments(
+    String videoId, {
+    int page = 1,
+    int pageSize = 20,
+  }) async => Result.error(failure);
+
+  @override
+  Future<Result<Page<VideoComment>, Exception>> getVideoCommentReplies(
+    String videoId,
+    String rootCommentId, {
+    int page = 1,
+    int pageSize = 20,
+  }) async => Result.error(failure);
+}
+
 void main() {
   group('VideoBloc Tests', () {
     late FakeVideoDetailRemoteDataSource fakeDataSource;
@@ -766,6 +791,24 @@ void main() {
         throwsA(isA<TypeError>()),
       );
     });
+
+    test(
+      'keeps the raw failure so the view can classify rate limiting',
+      () async {
+        final failure = _TestRateLimitedFailure();
+        final bloc = VideoCommentBloc(
+          repository: _RateLimitedVideoCommentRepository(failure),
+        );
+        addTearDown(bloc.close);
+
+        bloc.add(const LoadVideoComments('video-1'));
+
+        final failed = await bloc.stream.firstWhere((s) => s.error != null);
+        expect(failed.failure, same(failure));
+        expect(failed.isLoading, isFalse);
+        expect(failed.videoId, 'video-1');
+      },
+    );
 
     test('a comment request that never completes ends in an error', () async {
       final bloc = VideoCommentBloc(

@@ -7,6 +7,7 @@ import 'package:model/model.dart';
 
 import '../../bili_utils.dart';
 import 'bili_remote_data_source.dart';
+import 'bili_result.dart';
 
 final class BiliVideoCommentRemoteDataSource({
   required final NetworkVideoDataSource network,
@@ -20,13 +21,15 @@ final class BiliVideoCommentRemoteDataSource({
     String videoId, {
     int page = 1,
     int pageSize = 20,
-  }) async {
-    try {
-      final sanitizedVideoId = videoId.replaceAll(_controlChars, '').trim();
-      if (sanitizedVideoId.isEmpty) {
-        return Result.error(Exception('Video ID cannot be empty'));
-      }
+  }) {
+    final sanitizedVideoId = videoId.replaceAll(_controlChars, '').trim();
+    if (sanitizedVideoId.isEmpty) {
+      return Future.value(Result.error(Exception('Video ID cannot be empty')));
+    }
 
+    // toBiliResult() 把风控拒绝（-352 / HTTP 412 家族）适配成中立契约
+    // RateLimitedFailure，界面据此显示冷静期而不是立刻重打同一个被拒请求。
+    return Future.sync(() async {
       final oid = await _resolveObjectId(sanitizedVideoId);
 
       final replyData = await network.getReplyList(
@@ -40,16 +43,12 @@ final class BiliVideoCommentRemoteDataSource({
       final totalCount = replyData.cursor?.allCount ?? replies.length;
       final totalPages = totalCount > 0 ? (totalCount / pageSize).ceil() : 1;
 
-      return Result.success(
-        Page<VideoComment>(
-          number: page,
-          totalPages: totalPages > 0 ? totalPages : 1,
-          data: replies,
-        ),
+      return Page<VideoComment>(
+        number: page,
+        totalPages: totalPages > 0 ? totalPages : 1,
+        data: replies,
       );
-    } catch (e) {
-      return Result.error(e is Exception ? e : Exception(e.toString()));
-    }
+    }).toBiliResult();
   }
 
   @override
@@ -58,21 +57,21 @@ final class BiliVideoCommentRemoteDataSource({
     String rootCommentId, {
     int page = 1,
     int pageSize = 20,
-  }) async {
-    try {
-      final sanitizedVideoId = videoId.replaceAll(_controlChars, '').trim();
-      final sanitizedRootId = rootCommentId
-          .replaceAll(_controlChars, '')
-          .trim();
-      if (sanitizedVideoId.isEmpty) {
-        return Result.error(Exception('Video ID cannot be empty'));
-      }
+  }) {
+    final sanitizedVideoId = videoId.replaceAll(_controlChars, '').trim();
+    if (sanitizedVideoId.isEmpty) {
+      return Future.value(Result.error(Exception('Video ID cannot be empty')));
+    }
 
-      final root = int.tryParse(sanitizedRootId);
-      if (root == null || root <= 0) {
-        return Result.error(Exception('Root comment ID must be numeric'));
-      }
+    final sanitizedRootId = rootCommentId.replaceAll(_controlChars, '').trim();
+    final root = int.tryParse(sanitizedRootId);
+    if (root == null || root <= 0) {
+      return Future.value(
+        Result.error(Exception('Root comment ID must be numeric')),
+      );
+    }
 
+    return Future.sync(() async {
       final replyData = await network.getReplyReplyList(
         oid: await _resolveObjectId(sanitizedVideoId),
         root: root,
@@ -87,16 +86,12 @@ final class BiliVideoCommentRemoteDataSource({
           ? (totalCount / safePageSize).ceil()
           : 1;
 
-      return Result.success(
-        Page<VideoComment>(
-          number: page,
-          totalPages: totalPages > 0 ? totalPages : 1,
-          data: replies,
-        ),
+      return Page<VideoComment>(
+        number: page,
+        totalPages: totalPages > 0 ? totalPages : 1,
+        data: replies,
       );
-    } catch (e) {
-      return Result.error(e is Exception ? e : Exception(e.toString()));
-    }
+    }).toBiliResult();
   }
 
   Future<int> _resolveObjectId(String videoId) async {
