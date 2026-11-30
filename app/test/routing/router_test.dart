@@ -607,6 +607,33 @@ void main() {
       expect(find.byType(NoMediaSourceScreen), findsOneWidget);
       expect(find.textContaining('hasSearchBloc='), findsNothing);
     });
+
+    testWidgets('body copy comes from l10n, not a hardcoded English default', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: const [
+            ...AppLocalizations.localizationsDelegates,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('zh'),
+          home: const NoMediaSourceScreen(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // zh locale must render the translated body; the old English default
+      // ('No media source available') would still find its way here otherwise.
+      expect(
+        find.text(
+          lookupAppLocalizations(const Locale('zh')).sourceUnavailableBody,
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('No media source available'), findsNothing);
+    });
   });
 
   // -------------------------------------------------------------------------

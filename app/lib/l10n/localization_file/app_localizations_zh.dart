@@ -912,6 +912,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sourceUnavailable => '数据源不可用';
 
   @override
+  String get sourceUnavailableBody => '没有可用的数据源';
+
+  @override
   String countCompactMega(String p1) {
     return '$p1亿';
   }
