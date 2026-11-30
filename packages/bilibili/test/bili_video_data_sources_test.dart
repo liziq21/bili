@@ -17,6 +17,9 @@ class MockNetworkVideoDataSource({
   /// 让 reply/list 抛错，用来验证风控拒绝的分类。
   final Exception? replyListError,
 
+  /// 让 view 抛错，用来验证详情请求的风控拒绝分类。
+  final Exception? detailError,
+
   /// 章节来源（player/v2）的响应；为 null 时按原始响应构造。
   var Map<String, dynamic>? playerInfoJson,
 
@@ -53,6 +56,8 @@ class MockNetworkVideoDataSource({
 
   @override
   Future<VideoDetailData> getVideoDetail({required String bvid}) async {
+    final failure = detailError;
+    if (failure != null) throw failure;
     return VideoDetailData.fromJson(
       videoDetailJson['data'] as Map<String, dynamic>,
     );
@@ -499,6 +504,28 @@ void main() {
         expect((result as dynamic).success.playlist, isNull);
       },
     );
+
+    test('getVideoDetail projects a risk-control rejection onto RateLimitedFailure', () async {
+      final source = BiliVideoDetailRemoteDataSource(
+        network: MockNetworkVideoDataSource(
+          videoDetailJson:
+              loadJson('video_detail.json') as Map<String, dynamic>,
+          videoRelationJson:
+              loadJson('video_relation.json') as Map<String, dynamic>,
+          relatedVideosJson:
+              (loadJson('related_videos.json') as Map<String, dynamic>)['data']
+                  as List<dynamic>,
+          replyListJson: loadJson('reply_list.json') as Map<String, dynamic>,
+          replyReplyListJson:
+              loadJson('reply_reply_list.json') as Map<String, dynamic>,
+          detailError: const BiliRiskControlException('too many requests'),
+        ),
+      );
+
+      final result = await source.getVideoDetail('BV1GJ411x7vy');
+
+      expect(result.tryGetError(), isA<RateLimitedFailure>());
+    });
 
     test('getVideoComments maps reply list to VideoComment page', () async {
       final result = await commentDataSource.getVideoComments(

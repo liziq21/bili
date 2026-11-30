@@ -4,6 +4,7 @@ import 'package:model/model.dart';
 
 import '../../bili_utils.dart';
 import 'bili_remote_data_source.dart';
+import 'bili_result.dart';
 
 /// B站播放地址数据源
 ///
@@ -71,7 +72,9 @@ final class BiliMediaStreamRemoteDataSource({
 
       return Result.error(Exception('视频 $sanitizedVideoId 未返回可播放的流'));
     } catch (e) {
-      return Result.error(e is Exception ? e : Exception(e.toString()));
+      return Result.error(
+        neutralizeBiliFailure(e is Exception ? e : Exception(e.toString())),
+      );
     }
   }
 

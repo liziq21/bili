@@ -10,13 +10,20 @@ extension BiliResultX<T> on Future<T> {
   Future<Result<T, Exception>> toBiliResult() async =>
       switch (await toResult()) {
         Success(:final success) => Result.success(success),
-        Error(:final error) => Result.error(_neutralize(error)),
+        Error(:final error) => Result.error(neutralizeBiliFailure(error)),
       };
 }
 
 final _log = Logger('BiliResult');
 
-Exception _neutralize(Exception error) {
+/// Projects a platform exception onto the neutral contracts `app` understands.
+///
+/// Data sources that build their own [Result] instead of going through
+/// [BiliResultX.toBiliResult] must call this in their catch block: returning
+/// the raw [BiliRiskControlException] keeps its type, but the UI only
+/// recognises [RateLimitedFailure], so a risk-control rejection would surface
+/// as a generic failure and its retry would re-hit the same wall.
+Exception neutralizeBiliFailure(Exception error) {
   if (error case BiliRiskControlException()) {
     // 中立异常只保留 message，这里把 bpi 带上的 statusCode / biliCode / uri
     // 一起打进日志，线上才分得清是风控还是普通失败。

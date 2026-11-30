@@ -9,6 +9,8 @@ const _keepVideoDetail = _VideoErrorSentinel();
 const _keepMediaStream = _VideoErrorSentinel();
 const _keepActionError = _VideoErrorSentinel();
 const _keepStreamError = _VideoErrorSentinel();
+const _keepDetailFailure = _VideoErrorSentinel();
+const _keepStreamFailure = _VideoErrorSentinel();
 
 class const VideoState({
   final bool isLoading = false,
@@ -21,6 +23,12 @@ class const VideoState({
 
   /// 加载视频详情失败的原因。渲染侧据此把整页换成「加载失败，请重试」
   final String? error,
+
+  /// 详情加载失败的原始异常对象。
+  ///
+  /// [error] 是脱敏后的展示来源，`toString()` 之后类型已丢失；界面要区分
+  /// 风控/限流与普通失败时只能看这个字段（见 `RateLimitedFailure`）。
+  final Exception? detailFailure,
 
   /// 点赞/收藏/关注写失败的原因。
   ///
@@ -44,20 +52,28 @@ class const VideoState({
   /// 与 [error] 分开，理由同 [actionError]：播放地址失败只该影响播放器区域，
   /// 并入 [error] 会把已加载成功的简介与评论一起顶掉。
   final String? streamError,
+
+  /// 播放地址解析失败的原始异常对象，用途同 [detailFailure]。
+  final Exception? streamFailure,
 }) extends Equatable {
   VideoState copyWith({
     bool? isLoading,
     String? videoId,
     Object? error = _keepError,
+    Object? detailFailure = _keepDetailFailure,
     Object? actionError = _keepActionError,
     Object? videoDetail = _keepVideoDetail,
     Object? mediaStream = _keepMediaStream,
     Object? streamError = _keepStreamError,
+    Object? streamFailure = _keepStreamFailure,
   }) {
     return VideoState(
       isLoading: isLoading ?? this.isLoading,
       videoId: videoId ?? this.videoId,
       error: identical(error, _keepError) ? this.error : error as String?,
+      detailFailure: identical(detailFailure, _keepDetailFailure)
+          ? this.detailFailure
+          : detailFailure as Exception?,
       actionError: identical(actionError, _keepActionError)
           ? this.actionError
           : actionError as String?,
@@ -70,6 +86,9 @@ class const VideoState({
       streamError: identical(streamError, _keepStreamError)
           ? this.streamError
           : streamError as String?,
+      streamFailure: identical(streamFailure, _keepStreamFailure)
+          ? this.streamFailure
+          : streamFailure as Exception?,
     );
   }
 
@@ -78,9 +97,11 @@ class const VideoState({
     isLoading,
     videoId,
     error,
+    detailFailure,
     actionError,
     videoDetail,
     mediaStream,
     streamError,
+    streamFailure,
   ];
 }
