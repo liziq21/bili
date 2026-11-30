@@ -14,6 +14,9 @@ class MockNetworkVideoDataSource({
   required final Map<String, dynamic> replyListJson,
   required final Map<String, dynamic> replyReplyListJson,
 
+  /// 让 reply/list 抛错，用来验证风控拒绝的分类。
+  final Exception? replyListError,
+
   /// 章节来源（player/v2）的响应；为 null 时按原始响应构造。
   var Map<String, dynamic>? playerInfoJson,
 
@@ -79,6 +82,8 @@ class MockNetworkVideoDataSource({
     int sort = 1,
     String? nextOffset,
   }) async {
+    final failure = replyListError;
+    if (failure != null) throw failure;
     return NetworkReplyData.fromJson(
       replyListJson['data'] as Map<String, dynamic>,
     );
@@ -233,6 +238,21 @@ void main() {
       );
       danmakuDataSource = BiliDanmakuRemoteDataSource(network: mockNetwork);
     });
+
+    MockNetworkVideoDataSource networkWithReplyError(Exception error) =>
+        MockNetworkVideoDataSource(
+          videoDetailJson:
+              loadJson('video_detail.json') as Map<String, dynamic>,
+          videoRelationJson:
+              loadJson('video_relation.json') as Map<String, dynamic>,
+          relatedVideosJson:
+              (loadJson('related_videos.json') as Map<String, dynamic>)['data']
+                  as List<dynamic>,
+          replyListJson: loadJson('reply_list.json') as Map<String, dynamic>,
+          replyReplyListJson:
+              loadJson('reply_reply_list.json') as Map<String, dynamic>,
+          replyListError: error,
+        );
 
     test(
       'getVideoDetail maps detail, owner, relation, and related videos',
@@ -492,6 +512,34 @@ void main() {
       expect(page.data, isNotEmpty);
       expect(page.data.first.authorName, isNotEmpty);
     });
+
+    test('getVideoComments projects a risk-control rejection onto RateLimitedFailure', () async {
+      final source = BiliVideoCommentRemoteDataSource(
+        network: networkWithReplyError(
+          const BiliRiskControlException('too many requests'),
+        ),
+      );
+
+      final result = await source.getVideoComments('80431228');
+
+      expect(result.tryGetError(), isA<RateLimitedFailure>());
+    });
+
+    test(
+      'getVideoComments passes a non-risk failure through unchanged',
+      () async {
+        final failure = Exception('socket closed');
+        final source = BiliVideoCommentRemoteDataSource(
+          network: networkWithReplyError(failure),
+        );
+
+        final result = await source.getVideoComments('80431228');
+
+        final error = result.tryGetError();
+        expect(error, same(failure));
+        expect(error, isNot(isA<RateLimitedFailure>()));
+      },
+    );
 
     test('getDanmaku maps the XML DTO to neutral timed comments', () async {
       final result = await danmakuDataSource.getDanmaku('BV1GJ411x7vy');
