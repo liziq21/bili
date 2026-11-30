@@ -705,23 +705,9 @@ class _ActionButtonsSectionState()
                 );
               },
             ),
-            _ActionButton(
-              icon: AppIcons.switchSource,
-              activeIcon: AppIcons.switchSource,
-              label: l10n.switchSource,
-              actionName: l10n.switchSource,
-              tooltip: l10n.switchVideoSource,
-              isActive: true,
-              color: $styles.colors.accentFill,
-              onTap: () {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(l10n.autoSwitchBestRoute),
-                    duration: $styles.times.fast,
-                  ),
-                );
-              },
-            ),
+            // 分享 = 复制当前视频链接：只读客户端不拉起外部浏览器（没有
+            // url_launcher 依赖），与简介外链、UP 主主页链接走同一条路——写进
+            // 剪贴板，由用户自己粘到浏览器。
             _ActionButton(
               icon: AppIcons.share,
               activeIcon: AppIcons.shareSelected,
@@ -731,9 +717,11 @@ class _ActionButtonsSectionState()
               isActive: false,
               color: $styles.colors.accentFill,
               onTap: () {
-                ScaffoldMessenger.of(context).showSnackBar(
+                final messenger = ScaffoldMessenger.of(context);
+                unawaited(Clipboard.setData(ClipboardData(text: video.url)));
+                messenger.showSnackBar(
                   SnackBar(
-                    content: Text(l10n.shareMultiSourceLink),
+                    content: Text(l10n.trackCopiedToClipboard),
                     duration: $styles.times.fast,
                   ),
                 );

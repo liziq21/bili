@@ -1520,24 +1520,6 @@ abstract class AppLocalizations {
   /// **'Add to local playlist'**
   String get addToLocalPlaylist;
 
-  /// Video info - label of the switch-source action button
-  ///
-  /// In en, this message translates to:
-  /// **'Switch source'**
-  String get switchSource;
-
-  /// Video info - tooltip of the switch-source action button
-  ///
-  /// In en, this message translates to:
-  /// **'Switch video source'**
-  String get switchVideoSource;
-
-  /// Video info - snackbar shown when the switch-source action is tapped
-  ///
-  /// In en, this message translates to:
-  /// **'Automatically switch to the best available route'**
-  String get autoSwitchBestRoute;
-
   /// Video info - action name of the share button
   ///
   /// In en, this message translates to:
@@ -1549,12 +1531,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Share video'**
   String get shareVideo;
-
-  /// Video info - snackbar shown when the share action is tapped
-  ///
-  /// In en, this message translates to:
-  /// **'Share multi-source video link'**
-  String get shareMultiSourceLink;
 
   /// Video info - danmaku switch label when danmaku are on
   ///

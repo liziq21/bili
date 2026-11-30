@@ -1199,18 +1199,6 @@
   "@addToLocalPlaylist": {
     "description": "Video info - tooltip of the add-to-playlist button"
   },
-  "switchSource": "多源换源",
-  "@switchSource": {
-    "description": "Video info - label of the switch-source action button"
-  },
-  "switchVideoSource": "切换视频数据源",
-  "@switchVideoSource": {
-    "description": "Video info - tooltip of the switch-source action button"
-  },
-  "autoSwitchBestRoute": "自动切换至最优可用的解析线路",
-  "@autoSwitchBestRoute": {
-    "description": "Video info - snackbar shown when the switch-source action is tapped"
-  },
   "share": "分享",
   "@share": {
     "description": "Video info - action name of the share button"
@@ -1218,10 +1206,6 @@
   "shareVideo": "分享视频",
   "@shareVideo": {
     "description": "Video info - tooltip of the share button"
-  },
-  "shareMultiSourceLink": "分享多源视频链接",
-  "@shareMultiSourceLink": {
-    "description": "Video info - snackbar shown when the share action is tapped"
   },
   "danmakuStateOn": "弹幕开",
   "@danmakuStateOn": {
