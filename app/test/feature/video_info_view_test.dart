@@ -108,6 +108,87 @@ void main() {
       },
     );
 
+    testWidgets(
+      'synopsis toggle hit area is at least 44x44 and edge taps toggle it',
+      (tester) async {
+        final semanticsHandle = tester.ensureSemantics();
+        final mockDetail = VideoDetail(
+          video: const VideoModel(
+            id: 'BV1test',
+            url: 'https://example.com/video',
+            title: '测试视频标题',
+            desc: '这是一个用于测试的视频摘要说明文本，用于验证展开与收起交互',
+            viewCount: 10000,
+          ),
+          creator: const CreatorProfile(id: 'test_creator', name: '测试UP主'),
+        );
+
+        final mockBloc = MockVideoBloc(
+          VideoState(isLoading: false, videoDetail: mockDetail),
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            localizationsDelegates: const [
+              ...AppLocalizations.localizationsDelegates,
+              ...GlobalMaterialLocalizations.delegates,
+            ],
+            supportedLocales: AppLocalizations.supportedLocales,
+            locale: const Locale('zh'),
+            home: Scaffold(
+              body: BlocProvider<VideoBloc>.value(
+                value: mockBloc,
+                child: const VideoInfoView(),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final toggle = find.ancestor(
+          of: find.text('展开完整大纲'),
+          matching: find.byType(InkWell),
+        );
+        expect(toggle, findsOneWidget);
+
+        // 命中区必须达到 44×44；低于仓库既有 44×44 先例即为回归。
+        final size = tester.getSize(toggle);
+        expect(size.width, greaterThanOrEqualTo(44));
+        expect(size.height, greaterThanOrEqualTo(44));
+
+        // 在命中区上边缘（文字上方 2px）点击也要生效：只点文字中心
+        // 证明不了命中区已经扩大。
+        final rect = tester.getRect(toggle);
+        await tester.tapAt(Offset(rect.center.dx, rect.top + 2));
+        await tester.pumpAndSettle();
+        expect(find.text('收起'), findsOneWidget);
+
+        // 语义 expanded 标志跟随状态翻转为 true。
+        final expandedSemantics = tester.widget<Semantics>(
+          find.byWidgetPredicate(
+            (widget) =>
+                widget is Semantics && widget.properties.label == '收起摘要',
+          ),
+        );
+        expect(expandedSemantics.properties.expanded, isTrue);
+
+        // 收起态同样从边缘点回去。
+        final collapsedToggle = find.ancestor(
+          of: find.text('收起'),
+          matching: find.byType(InkWell),
+        );
+        final collapsedRect = tester.getRect(collapsedToggle);
+        await tester.tapAt(
+          Offset(collapsedRect.center.dx, collapsedRect.top + 2),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('展开完整大纲'), findsOneWidget);
+
+        await mockBloc.close();
+        semanticsHandle.dispose();
+      },
+    );
+
     testWidgets('action buttons expose semantic action names and tooltips', (
       tester,
     ) async {
