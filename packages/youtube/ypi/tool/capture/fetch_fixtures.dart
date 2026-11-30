@@ -247,6 +247,28 @@ Future<void> main(List<String> args) async {
       saveResponse('testing/watch_next.json', next);
     }
 
+    print('7b. Fetching watch next JSON with foreign link cards...');
+    if (!shouldFetch('testing/watch_next_foreign_cards.json')) {
+      skipNote('testing/watch_next_foreign_cards.json');
+    } else {
+      final foreignCardsResponse = await client
+          .post(
+            Uri.parse('https://www.youtube.com/youtubei/v1/next'),
+            headers: _headers,
+            body: jsonEncode(<String, dynamic>{
+              'context': _clientContext,
+              'videoId': _watchNextForeignCardsVideoId,
+            }),
+          )
+          .timeout(requestTimeout);
+      final foreignCards = _captureJson(
+        foreignCardsResponse,
+        'watch next foreign link cards',
+        _validateNextResponse,
+      );
+      saveResponse('testing/watch_next_foreign_cards.json', foreignCards);
+    }
+
     print('8. Fetching video comments JSON...');
     if (!shouldFetch('testing/comments.json')) {
       skipNote('testing/comments.json');
@@ -467,6 +489,10 @@ const _browseVideosParams = 'EgZ2aWRlb3PyBgQKAjoA';
 
 /// Sample video ID captured into `testing/watch_next.json`.
 const _watchNextVideoId = 'dQw4w9WgXcQ';
+
+/// Video whose description body mixes in link-preview cards for other videos
+/// (`testing/watch_next_foreign_cards.json`).
+const _watchNextForeignCardsVideoId = 'jNQXAC9IVRw';
 
 /// Rejects a browse capture the DTO cannot parse.
 ///

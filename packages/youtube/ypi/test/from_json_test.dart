@@ -332,6 +332,23 @@ void main() {
     expect(response.description, isNotNull);
   });
 
+  test('parses the real watch next fixture whose body carries foreign cards', () {
+    // `jNQXAC9IVRw` ("Me at the zoo") renders link-preview cards for other
+    // videos inside `attributedDescription`. The parsed description must match
+    // the requested video, not those cards.
+    final response = NetworkYouTubeWatchNextResponse.fromJson(
+      loadFixtureMap('watch_next_foreign_cards.json'),
+      requestedVideoId: 'jNQXAC9IVRw',
+    );
+    expect(response.videoId, 'jNQXAC9IVRw');
+    expect(response.description, isNot(contains('Microplastics')));
+    expect(response.description, isNot(contains('Nanoplastics')));
+    expect(
+      response.description,
+      '00:00 Intro\n00:05 The cool thing\n00:17 End',
+    );
+  });
+
   test('watch next drops link-preview cards for other videos', () {
     // Real shape of `videoId=jNQXAC9IVRw` ("Me at the zoo"): YouTube renders
     // link-preview cards for *other* videos above the video's own chapters
@@ -343,6 +360,7 @@ void main() {
         '\u00a0\u00a0\u00a0\u2022\u00a0\u201cNanoplastics\u00a0and\u00a0Human\u00a0Health\u201d\u00a0with\u00a0Matth...\u00a0\u00a0';
     const chapters = '00:00 Intro\n00:05 The cool thing\n00:17 End';
     const content =
+        'Genuine description line\n\n'
         'Microplastics are accumulating in human brains at an alarming rate\n'
         '$previewA\n\n'
         '\u201cNanoplastics and Human Health\u201d with Matthew J Campen, PhD, MSPH\n'
@@ -429,7 +447,8 @@ void main() {
     });
 
     expect(response.videoId, 'jNQXAC9IVRw');
-    expect(response.description, chapters);
+    // The video's own prose and chapters survive; only the cards go.
+    expect(response.description, 'Genuine description line\n\n$chapters');
   });
 
   test('watch next keeps prose around an inline foreign preview', () {
@@ -656,6 +675,53 @@ void main() {
     });
 
     expect(response.description, 'Attributed body');
+  });
+
+  test('watch next ignores unrelated renderers in the first screen', () {
+    // A first screen can carry other videos' renderers beside the primary and
+    // secondary ones. Only the renderers that describe this video may feed
+    // its title and description.
+    final response = NetworkYouTubeWatchNextResponse.fromJson(<String, dynamic>{
+      'contents': <String, dynamic>{
+        'twoColumnWatchNextResults': <String, dynamic>{
+          'results': <String, dynamic>{
+            'results': <String, dynamic>{
+              'contents': <dynamic>[
+                <String, dynamic>{
+                  'compactVideoRenderer': <String, dynamic>{
+                    'videoId': 'otherVideo03',
+                    'title': <String, dynamic>{'simpleText': 'Other video'},
+                  },
+                },
+                <String, dynamic>{
+                  'videoPrimaryInfoRenderer': <String, dynamic>{
+                    'title': <String, dynamic>{
+                      'runs': <dynamic>[
+                        <String, dynamic>{'text': 'Chosen video'},
+                      ],
+                    },
+                  },
+                },
+                <String, dynamic>{
+                  'videoSecondaryInfoRenderer': <String, dynamic>{
+                    'attributedDescription': <String, dynamic>{
+                      'content': 'Chosen body',
+                    },
+                  },
+                },
+              ],
+            },
+          },
+        },
+      },
+      'currentVideoEndpoint': <String, dynamic>{
+        'watchEndpoint': <String, dynamic>{'videoId': 'chosen0001'},
+      },
+    });
+
+    expect(response.videoId, 'chosen0001');
+    expect(response.title, 'Chosen video');
+    expect(response.description, 'Chosen body');
   });
 
   test('watch next missing videoId throws FormatException', () {
