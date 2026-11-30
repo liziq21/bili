@@ -131,10 +131,13 @@ final class NetworkYouTubeWatchNextResponse {
         // 于是 `from_json_test.dart` 对真实 fixture 断言 description 非空直接
         // 失败（这条断言最初就是这么红的）。
         final attributed = _map(secondary['attributedDescription']);
+        // Prefer the filtered attributed body: a plain `description` carries
+        // no link runs, so preview cards for other videos could not be told
+        // apart from authored text there.
         final descText =
+            _descriptionBody(attributed, videoId) ??
             NetworkYouTubeText.fromJson(secondary['description']).value ??
-            NetworkYouTubeText.fromJson(attributed).value ??
-            _descriptionBody(attributed, videoId);
+            NetworkYouTubeText.fromJson(attributed).value;
         description ??= descText;
       }
 
@@ -230,19 +233,34 @@ List<dynamic> _continuationItems(Map<String, dynamic> json) {
 /// link-preview cards YouTube injects for *other* videos.
 ///
 /// The rendered body mixes the video's own text with preview cards for linked
-/// videos, marked by `commandRuns` whose `watchEndpoint.videoId` is not this
-/// video. Reading `content` verbatim puts another video's title and snippet
+/// videos. Reading `content` verbatim puts another video's title and snippet
 /// into the description — the `jNQXAC9IVRw` ("Me at the zoo") page renders
 /// microplastics videos' titles above its own chapters this way.
 ///
-/// A preview that starts its own line is a standalone card: its line and the
-/// preceding title line are dropped whole. A preview appended to a line that
-/// already has text is an inline preview: only the preview span is removed so
-/// the surrounding prose survives.
+/// A preview card is a `commandRun` whose `watchEndpoint.videoId` is not this
+/// video *and* whose range is highlighted (`highlightTextDecorator`). The
+/// highlight is what separates an injected card from an ordinary authored
+/// link, which carries no highlight and must survive.
+///
+/// A highlighted preview that starts its own line is a standalone card: its
+/// line and the title line starting the same paragraph are dropped whole. A
+/// preview appended to a line that already has text is an inline preview:
+/// only the preview span is removed so the surrounding prose survives.
 String? _descriptionBody(Map<String, dynamic>? attributed, String? videoId) {
   final content = _string(attributed?['content']);
   if (content == null) return null;
   if (videoId == null || videoId.isEmpty) return content;
+
+  final highlighted = <({int start, int end})>[];
+  for (final raw in _list(attributed?['decorationRuns']).map(_map).nonNulls) {
+    final decorator = _map(
+      _map(raw['textDecorator'])?['highlightTextDecorator'],
+    );
+    final start = decorator?['startIndex'];
+    final length = decorator?['length'];
+    if (start is! int || length is! int || length <= 0) continue;
+    highlighted.add((start: start, end: start + length));
+  }
 
   final foreign = <({int start, int end})>[];
   for (final raw in _list(attributed?['commandRuns']).map(_map).nonNulls) {
@@ -252,7 +270,11 @@ String? _descriptionBody(Map<String, dynamic>? attributed, String? videoId) {
     final command = _map(_map(raw['onTap'])?['innertubeCommand']);
     final target = _string(_map(command?['watchEndpoint'])?['videoId']);
     if (target == null || target == videoId) continue;
-    foreign.add((start: start, end: start + length));
+    final end = start + length;
+    if (!highlighted.any((run) => run.start < end && run.end > start)) {
+      continue;
+    }
+    foreign.add((start: start, end: end));
   }
   if (foreign.isEmpty) return content;
 
@@ -277,7 +299,13 @@ String? _descriptionBody(Map<String, dynamic>? attributed, String? videoId) {
         lineStart + (lines[i].length - lines[i].trimLeft().length);
     if (onLine.any((run) => run.start <= firstText)) {
       dropped.add(i);
-      if (i > 0) dropped.add(i - 1);
+      // The card title is the line starting the same paragraph. Only drop it
+      // when it really is that line: prose that merely precedes the preview
+      // (a line that is not the paragraph's first) must survive.
+      final title = i - 1;
+      if (title >= 0 && (title == 0 || lines[title - 1].trim().isEmpty)) {
+        dropped.add(title);
+      }
       continue;
     }
     var text = lines[i];

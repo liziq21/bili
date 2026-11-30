@@ -341,12 +341,21 @@ void main() {
         '\u00a0\u00a0\u00a0\u2022\u00a0Microplastics\u00a0are\u00a0accumulating\u00a0in\u00a0human\u00a0br...\u00a0\u00a0';
     const previewB =
         '\u00a0\u00a0\u00a0\u2022\u00a0\u201cNanoplastics\u00a0and\u00a0Human\u00a0Health\u201d\u00a0with\u00a0Matth...\u00a0\u00a0';
+    const chapters = '00:00 Intro\n00:05 The cool thing\n00:17 End';
     const content =
         'Microplastics are accumulating in human brains at an alarming rate\n'
         '$previewA\n\n'
         '\u201cNanoplastics and Human Health\u201d with Matthew J Campen, PhD, MSPH\n'
         '$previewB\n\n'
-        '00:00 Intro\n00:05 The cool thing\n00:17 End';
+        '$chapters';
+
+    Map<String, dynamic> watch(String videoId) => <String, dynamic>{
+      'onTap': <String, dynamic>{
+        'innertubeCommand': <String, dynamic>{
+          'watchEndpoint': <String, dynamic>{'videoId': videoId},
+        },
+      },
+    };
 
     final response = NetworkYouTubeWatchNextResponse.fromJson(<String, dynamic>{
       'contents': <String, dynamic>{
@@ -380,25 +389,31 @@ void main() {
                         <String, dynamic>{
                           'startIndex': content.indexOf(previewA),
                           'length': previewA.length,
-                          'onTap': <String, dynamic>{
-                            'innertubeCommand': <String, dynamic>{
-                              'watchEndpoint': <String, dynamic>{
-                                'videoId': '0PT5c1z3LL8',
-                              },
-                            },
-                          },
+                          ...watch('0PT5c1z3LL8'),
                         },
                         <String, dynamic>{
                           'startIndex': content.indexOf(previewB),
                           'length': previewB.length,
-                          'onTap': <String, dynamic>{
-                            'innertubeCommand': <String, dynamic>{
-                              'watchEndpoint': <String, dynamic>{
-                                'videoId': 'RRBN_4L09Mg',
+                          ...watch('RRBN_4L09Mg'),
+                        },
+                        // Chapters link back to this video and must survive.
+                        for (final stamp in <String>['00:00', '00:05', '00:17'])
+                          <String, dynamic>{
+                            'startIndex': content.indexOf(stamp),
+                            'length': stamp.length,
+                            ...watch('jNQXAC9IVRw'),
+                          },
+                      ],
+                      'decorationRuns': <dynamic>[
+                        for (final preview in <String>[previewA, previewB])
+                          <String, dynamic>{
+                            'textDecorator': <String, dynamic>{
+                              'highlightTextDecorator': <String, dynamic>{
+                                'startIndex': content.indexOf(preview),
+                                'length': preview.length,
                               },
                             },
                           },
-                        },
                       ],
                     },
                   },
@@ -414,10 +429,7 @@ void main() {
     });
 
     expect(response.videoId, 'jNQXAC9IVRw');
-    expect(response.description, isNot(contains('Microplastics')));
-    expect(response.description, isNot(contains('Nanoplastics')));
-    // The video's own chapters stay: they link back to this same video.
-    expect(response.description, contains('00:00 Intro'));
+    expect(response.description, chapters);
   });
 
   test('watch next keeps prose around an inline foreign preview', () {
@@ -462,6 +474,16 @@ void main() {
                           },
                         },
                       ],
+                      'decorationRuns': <dynamic>[
+                        <String, dynamic>{
+                          'textDecorator': <String, dynamic>{
+                            'highlightTextDecorator': <String, dynamic>{
+                              'startIndex': prose.length,
+                              'length': preview.length,
+                            },
+                          },
+                        },
+                      ],
                     },
                   },
                 },
@@ -475,9 +497,165 @@ void main() {
       },
     }, requestedVideoId: '9bZkp7q19f0');
 
-    expect(response.description, contains(prose));
-    expect(response.description, contains('PSY - 8TH ALBUM on iTunes'));
-    expect(response.description, isNot(contains('\u2022')));
+    expect(response.description, '$prose\nPSY - 8TH ALBUM on iTunes');
+  });
+
+  test('watch next keeps prose that precedes a standalone foreign preview', () {
+    // A standalone preview card is `title\npreview`. When the preview instead
+    // follows ordinary prose inside the same paragraph, only the preview line
+    // is a card line; the prose above it must survive.
+    const preview =
+        '\u00a0\u00a0\u00a0\u2022\u00a0Foreign\u00a0video\u00a0title\u00a0\u00a0';
+    const content = 'Genuine line one\nGenuine line two\n$preview';
+
+    final response = NetworkYouTubeWatchNextResponse.fromJson(<String, dynamic>{
+      'contents': <String, dynamic>{
+        'twoColumnWatchNextResults': <String, dynamic>{
+          'results': <String, dynamic>{
+            'results': <String, dynamic>{
+              'contents': <dynamic>[
+                <String, dynamic>{
+                  'videoPrimaryInfoRenderer': <String, dynamic>{
+                    'title': <String, dynamic>{
+                      'runs': <dynamic>[
+                        <String, dynamic>{'text': 'Prose video'},
+                      ],
+                    },
+                  },
+                },
+                <String, dynamic>{
+                  'videoSecondaryInfoRenderer': <String, dynamic>{
+                    'attributedDescription': <String, dynamic>{
+                      'content': content,
+                      'commandRuns': <dynamic>[
+                        <String, dynamic>{
+                          'startIndex': content.indexOf(preview),
+                          'length': preview.length,
+                          'onTap': <String, dynamic>{
+                            'innertubeCommand': <String, dynamic>{
+                              'watchEndpoint': <String, dynamic>{
+                                'videoId': 'otherVideo01',
+                              },
+                            },
+                          },
+                        },
+                      ],
+                      'decorationRuns': <dynamic>[
+                        <String, dynamic>{
+                          'textDecorator': <String, dynamic>{
+                            'highlightTextDecorator': <String, dynamic>{
+                              'startIndex': content.indexOf(preview),
+                              'length': preview.length,
+                            },
+                          },
+                        },
+                      ],
+                    },
+                  },
+                },
+              ],
+            },
+          },
+        },
+      },
+      'currentVideoEndpoint': <String, dynamic>{
+        'watchEndpoint': <String, dynamic>{'videoId': 'current0001'},
+      },
+    });
+
+    expect(response.description, 'Genuine line one\nGenuine line two');
+  });
+
+  test('watch next keeps an ordinary foreign video link', () {
+    // Only highlighted runs are injected preview cards. An authored link to
+    // another video carries no highlight and must not be stripped.
+    const content = 'Check out this video, it is great';
+
+    final response = NetworkYouTubeWatchNextResponse.fromJson(<String, dynamic>{
+      'contents': <String, dynamic>{
+        'twoColumnWatchNextResults': <String, dynamic>{
+          'results': <String, dynamic>{
+            'results': <String, dynamic>{
+              'contents': <dynamic>[
+                <String, dynamic>{
+                  'videoPrimaryInfoRenderer': <String, dynamic>{
+                    'title': <String, dynamic>{
+                      'runs': <dynamic>[
+                        <String, dynamic>{'text': 'Link video'},
+                      ],
+                    },
+                  },
+                },
+                <String, dynamic>{
+                  'videoSecondaryInfoRenderer': <String, dynamic>{
+                    'attributedDescription': <String, dynamic>{
+                      'content': content,
+                      'commandRuns': <dynamic>[
+                        <String, dynamic>{
+                          'startIndex': 0,
+                          'length': 20,
+                          'onTap': <String, dynamic>{
+                            'innertubeCommand': <String, dynamic>{
+                              'watchEndpoint': <String, dynamic>{
+                                'videoId': 'otherVideo02',
+                              },
+                            },
+                          },
+                        },
+                      ],
+                    },
+                  },
+                },
+              ],
+            },
+          },
+        },
+      },
+      'currentVideoEndpoint': <String, dynamic>{
+        'watchEndpoint': <String, dynamic>{'videoId': 'current0002'},
+      },
+    });
+
+    expect(response.description, content);
+  });
+
+  test('watch next prefers the attributed body over a plain description', () {
+    final response = NetworkYouTubeWatchNextResponse.fromJson(<String, dynamic>{
+      'contents': <String, dynamic>{
+        'twoColumnWatchNextResults': <String, dynamic>{
+          'results': <String, dynamic>{
+            'results': <String, dynamic>{
+              'contents': <dynamic>[
+                <String, dynamic>{
+                  'videoPrimaryInfoRenderer': <String, dynamic>{
+                    'title': <String, dynamic>{
+                      'runs': <dynamic>[
+                        <String, dynamic>{'text': 'Both descriptions'},
+                      ],
+                    },
+                  },
+                },
+                <String, dynamic>{
+                  'videoSecondaryInfoRenderer': <String, dynamic>{
+                    'description': <String, dynamic>{
+                      'simpleText': 'Plain description',
+                    },
+                    'attributedDescription': <String, dynamic>{
+                      'content': 'Attributed body',
+                    },
+                  },
+                },
+              ],
+            },
+          },
+        },
+      },
+      'currentVideoEndpoint': <String, dynamic>{
+        'watchEndpoint': <String, dynamic>{'videoId': 'current0003'},
+      },
+    });
+
+    expect(response.description, 'Attributed body');
   });
 
   test('watch next missing videoId throws FormatException', () {
