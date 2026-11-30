@@ -11,6 +11,7 @@ import 'fake_platform_player.dart';
 
 import 'package:app/feature/video/video_queue_request.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
+import 'package:app/ui/common/rate_limit_retry.dart';
 import 'package:data/data.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -81,6 +82,31 @@ void main() {
 
     addTearDown(bloc.close);
   });
+
+  testWidgets(
+    'a rate-limited stream error replaces the unknown playback error',
+    (tester) async {
+      rateLimitNow = () => DateTime(2026, 1, 1);
+      addTearDown(resetAllRateLimitCooldowns);
+
+      final bloc = VideoBloc(repository: _RateLimitedStreamRepository());
+
+      await pumpPlayer(tester, bloc: bloc);
+      bloc.add(const LoadMediaStream('BV123'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 10));
+
+      expect(
+        find.text('Too many requests. Please wait a moment and try again'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Unknown playback error'), findsNothing);
+      expect(find.textContaining('Failed to load video'), findsNothing);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      addTearDown(bloc.close);
+    },
+  );
 
   group('queue control bar', () {
     testWidgets(
@@ -1498,6 +1524,9 @@ class _HangingStreamRepository() implements VideoDetailRepository {
   }
 }
 
+/// 风控/限流的测试替身。
+class const _RateLimited() implements RateLimitedFailure;
+
 class _FailingStreamRepository() implements VideoDetailRepository {
   @override
   Future<Result<VideoDetail, Exception>> getVideoDetail(String id) async =>
@@ -1525,6 +1554,17 @@ class _FailingStreamRepository() implements VideoDetailRepository {
     int? preferHeight,
     int? preferStreamId,
   }) async => Result.error(Exception('签名过期'));
+}
+
+/// 地址解析被风控拒绝：播放器应显示限流文案，而不是把它当成 mpv 报文
+/// 分类成「未知播放错误」。
+class _RateLimitedStreamRepository() extends _NoStreamRepository {
+  @override
+  Future<Result<MediaStream, Exception>> getMediaStream(
+    String id, {
+    int? preferHeight,
+    int? preferStreamId,
+  }) async => Result.error(const _RateLimited());
 }
 
 /// 立即返回可播流：让画面本体（含浮层控制）渲染出来。

@@ -16,6 +16,7 @@ import '../../../l10n/localization_file/app_localizations.dart';
 import '../../../main.dart';
 import '../../../routing/router.dart';
 import '../../../ui/common/horizontal_wheel_scroll.dart';
+import '../../../ui/common/rate_limit_retry.dart';
 import '../../../ui/video_card.dart';
 import '../../../utils/text.dart';
 import '../bloc/video_bloc.dart';
@@ -76,11 +77,18 @@ class const VideoInfoView({super.key}) extends StatelessWidget {
     return BlocSelector<
       VideoBloc,
       VideoState,
-      ({bool isLoading, Object? error, bool hasDetail, String videoId})
+      ({
+        bool isLoading,
+        Object? error,
+        Exception? detailFailure,
+        bool hasDetail,
+        String videoId,
+      })
     >(
       selector: (state) => (
         isLoading: state.isLoading,
         error: state.error,
+        detailFailure: state.detailFailure,
         hasDetail: state.videoDetail != null,
         videoId: state.videoId,
       ),
@@ -99,9 +107,17 @@ class const VideoInfoView({super.key}) extends StatelessWidget {
         if (status.error != null) {
           // 文案写着「请重试」，就必须给出重试入口；videoId 由
           // LoadVideoDetail 写入，缺失时不渲染一个点了也没用的按钮。
+          // 风控/限流与普通失败要分开：前者换文案并先冷静一段时间，
+          // 否则重试只是立刻再撞一次同一堵墙。
+          final rateLimited = isRateLimited(status.detailFailure);
           return VideoFailurePanel(
-            message: l10n.videoLoadFailed,
+            message: rateLimited
+                ? l10n.rateLimitedRetryLater
+                : l10n.videoLoadFailed,
             retryLabel: l10n.retry,
+            rateLimited: rateLimited,
+            failure: status.detailFailure,
+            scope: 'video.detail',
             onRetry: status.videoId.isEmpty
                 ? null
                 : () {

@@ -27,6 +27,7 @@ import 'sleep_timer_chip.dart';
 import '../danmaku/danmaku_overlay.dart';
 import '../../../l10n/localization_file/app_localizations.dart';
 import '../../../main.dart';
+import '../../../ui/common/rate_limit_retry.dart';
 import '../bloc/video_bloc.dart';
 import '../video_queue_request.dart';
 import '../player/playback_error_label.dart';
@@ -210,6 +211,7 @@ class _VideoPlayerState() extends State<VideoPlayer> {
         ({
           MediaStream? stream,
           String? streamError,
+          Exception? streamFailure,
           String? videoId,
           String? title,
           String? creatorName,
@@ -221,6 +223,7 @@ class _VideoPlayerState() extends State<VideoPlayer> {
           return (
             stream: state.mediaStream,
             streamError: state.streamError,
+            streamFailure: state.streamFailure,
             videoId: video?.id,
             title: video?.title,
             creatorName: video?.creatorProfileName,
@@ -229,8 +232,15 @@ class _VideoPlayerState() extends State<VideoPlayer> {
         },
         builder: (context, data) {
           if (data.streamError != null) {
+            // 播放地址解析失败也要区分风控/限流：把 `BiliRateLimitedException`
+            // 当成普通 mpv 报文再分类，只会落到 unknown，界面就显示
+            // 「未知播放错误」，重试还会立刻重打同一个被拒请求。
+            final rateLimited = isRateLimited(data.streamFailure);
             final errorView = _ErrorView(
               error: MediaPlaybackException.fromMessage(data.streamError!),
+              rateLimited: rateLimited,
+              failure: data.streamFailure,
+              scope: 'video.stream',
               onRetry: widget.onRetry,
             );
             return widget.fullscreen
@@ -1183,11 +1193,22 @@ class const _ErrorView({
   final VoidCallback? onRetry,
   final VoidCallback? onSkip,
   final bool isRetrying = false,
+
+  /// 这次失败是否由源侧风控/限流引起（见 [RateLimitedFailure]）。
+  final bool rateLimited = false,
+
+  /// 这次失败的原始对象，换了对象就放大重试冷却。
+  final Object? failure,
+
+  /// 冷却计数的分组。
+  final String scope = 'video.playback',
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final category = playbackErrorCategoryLabel(l10n, error.category);
+    final category = rateLimited
+        ? (l10n?.rateLimitedRetryLater ?? 'Too many requests')
+        : playbackErrorCategoryLabel(l10n, error.category);
     return Container(
       color: $styles.colors.scrim,
       child: LayoutBuilder(
@@ -1220,13 +1241,14 @@ class const _ErrorView({
                       ),
                     ),
                     const Gap(4),
-                    Text(
-                      l10n?.videoLoadFailed ?? 'Playback failed',
-                      textAlign: TextAlign.center,
-                      style: $styles.text.bodySmall.copyWith(
-                        color: $styles.colors.onScrim,
+                    if (!rateLimited)
+                      Text(
+                        l10n?.videoLoadFailed ?? 'Playback failed',
+                        textAlign: TextAlign.center,
+                        style: $styles.text.bodySmall.copyWith(
+                          color: $styles.colors.onScrim,
+                        ),
                       ),
-                    ),
                     if (isRetrying) ...[
                       const Gap(8),
                       Text(
@@ -1243,15 +1265,32 @@ class const _ErrorView({
                         alignment: WrapAlignment.center,
                         children: [
                           if (onRetry != null)
-                            TextButton(
-                              onPressed: onRetry,
-                              child: Text(
-                                l10n?.retry ?? 'Retry',
-                                style: $styles.text.bodySmall.copyWith(
-                                  color: $styles.colors.accentText,
+                            if (rateLimited)
+                              RetryCooldownBuilder(
+                                rateLimited: true,
+                                scope: scope,
+                                failure: failure,
+                                onRetry: onRetry!,
+                                builder: (_, label, _, onPressed) => TextButton(
+                                  onPressed: onPressed,
+                                  child: Text(
+                                    label,
+                                    style: $styles.text.bodySmall.copyWith(
+                                      color: $styles.colors.accentText,
+                                    ),
+                                  ),
+                                ),
+                              )
+                            else
+                              TextButton(
+                                onPressed: onRetry,
+                                child: Text(
+                                  l10n?.retry ?? 'Retry',
+                                  style: $styles.text.bodySmall.copyWith(
+                                    color: $styles.colors.accentText,
+                                  ),
                                 ),
                               ),
-                            ),
                           if (onSkip != null)
                             TextButton(
                               onPressed: onSkip,

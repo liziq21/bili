@@ -15,6 +15,9 @@ class FakeVideoDetailRemoteDataSource() extends VideoDetailRemoteDataSource {
   /// 置为 true 时 [getVideoDetail] 返回失败，用于覆盖加载失败态。
   bool failDetail = false;
 
+  /// 详情失败对象；为 null 时用默认的 offline 异常。
+  Exception? detailFailure;
+
   /// 置为 true 时详情不带互动计数（null），用于覆盖「未知计数」分支。
   bool unknownCounts = false;
 
@@ -30,7 +33,7 @@ class FakeVideoDetailRemoteDataSource() extends VideoDetailRemoteDataSource {
     final gate = detailGate;
     if (gate != null) await gate.future;
     if (failDetail) {
-      return Result.error(Exception('offline'));
+      return Result.error(detailFailure ?? Exception('offline'));
     }
     final video = VideoModel(
       id: id,
@@ -74,6 +77,9 @@ class FakeVideoDetailRemoteDataSource() extends VideoDetailRemoteDataSource {
     return Result.success(isSubscribed);
   }
 }
+
+/// 风控/限流的测试替身。
+class const _RateLimited() implements RateLimitedFailure;
 
 class _FailingStreamDataSource() extends MediaStreamRemoteDataSource {
   @override
@@ -348,6 +354,23 @@ void main() {
       );
     });
 
+    test(
+      'preserves the detail failure object for rate-limit detection',
+      () async {
+        final failure = _RateLimited();
+        fakeDataSource
+          ..failDetail = true
+          ..detailFailure = failure;
+
+        videoBloc.add(const LoadVideoDetail('BV1limited'));
+
+        final failed = await videoBloc.stream.firstWhere(
+          (s) => s.error != null,
+        );
+        expect(failed.detailFailure, same(failure));
+      },
+    );
+
     test('LoadVideoDetail loads video detail successfully', () async {
       videoBloc.add(const LoadVideoDetail('test_id'));
 
@@ -392,6 +415,37 @@ void main() {
         expect(seen.last.videoDetail?.video.id, 'second');
       },
     );
+
+    test('switching videos drops the previous stream failure', () async {
+      // 换视频时若保留上一个视频的 streamError/streamFailure，播放器会继续
+      // 显示旧错误（甚至旧的风控倒计时），新视频的详情还没回来就无路可走。
+      final bloc = VideoBloc(
+        repository: AppVideoDetailRepository(
+          fakeDataSource,
+          _FailingStreamDataSource(),
+        ),
+      );
+      addTearDown(bloc.close);
+
+      bloc.add(const LoadVideoDetail('BV1old'));
+      await bloc.stream.firstWhere((s) => s.videoDetail != null);
+
+      bloc.add(const LoadMediaStream('BV1old'));
+      await bloc.stream.firstWhere((s) => s.streamError != null);
+      expect(bloc.state.streamFailure, isNotNull);
+
+      final gate = Completer<void>();
+      fakeDataSource.detailGate = gate;
+      bloc.add(const LoadVideoDetail('BV1new'));
+      await pumpEventQueue();
+
+      expect(bloc.state.streamError, isNull);
+      expect(bloc.state.streamFailure, isNull);
+
+      gate.complete();
+      await pumpEventQueue();
+      fakeDataSource.detailGate = null;
+    });
 
     test(
       'a detail retry keeps the stream error so the player keeps its retry',

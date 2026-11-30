@@ -43,14 +43,20 @@ class VideoBloc({
   ) async {
     // 换视频时先清掉上一条的详情与播放地址：新请求回来之前，页头否则会继续
     // 显示上一个视频的标题、播放量与版权。同一 id 的重试保留已加载内容。
-    final switching = state.videoDetail?.video.id != event.id;
+    // 用 `videoId` 而不是 `videoDetail` 判断：详情失败时 videoDetail 为 null，
+    // 按它比较会把「同一 id 的重试」误判成换视频，连已解析成功的播放地址和
+    // 它的错误一起清掉。空串表示还没加载过任何视频，不算换视频。
+    final switching = state.videoId.isNotEmpty && state.videoId != event.id;
     emit(
       state.copyWith(
         isLoading: true,
         error: null,
+        detailFailure: null,
         videoId: event.id,
         videoDetail: switching ? null : _keepVideoDetail,
         mediaStream: switching ? null : _keepMediaStream,
+        streamError: switching ? null : _keepStreamError,
+        streamFailure: switching ? null : _keepStreamFailure,
       ),
     );
     _log.info('Loading video detail for id: ${event.id}');
@@ -80,11 +86,22 @@ class VideoBloc({
         }
         if (emit.isDone || state.videoId != event.id) return;
         emit(
-          state.copyWith(isLoading: false, error: null, videoDetail: detail),
+          state.copyWith(
+            isLoading: false,
+            error: null,
+            detailFailure: null,
+            videoDetail: detail,
+          ),
         );
       case Error(:final error):
         _log.warning('Failed to load video detail', error);
-        emit(state.copyWith(isLoading: false, error: error.toString()));
+        emit(
+          state.copyWith(
+            isLoading: false,
+            error: error.toString(),
+            detailFailure: error,
+          ),
+        );
     }
   }
 
@@ -104,16 +121,18 @@ class VideoBloc({
     LoadMediaStream event,
     Emitter<VideoState> emit,
   ) async {
-    emit(state.copyWith(streamError: null));
+    emit(state.copyWith(streamError: null, streamFailure: null));
     _log.info('Loading media stream for id: ${event.id}');
 
     final result = await _repository.getMediaStream(event.id);
     switch (result) {
       case Success(:final success):
-        emit(state.copyWith(mediaStream: success));
+        emit(state.copyWith(mediaStream: success, streamFailure: null));
       case Error(:final error):
         _log.warning('Failed to load media stream', error);
-        emit(state.copyWith(streamError: error.toString()));
+        emit(
+          state.copyWith(streamError: error.toString(), streamFailure: error),
+        );
     }
   }
 
@@ -227,7 +246,13 @@ class VideoBloc({
     MediaStreamChanged event,
     Emitter<VideoState> emit,
   ) {
-    emit(state.copyWith(mediaStream: event.stream, streamError: null));
+    emit(
+      state.copyWith(
+        mediaStream: event.stream,
+        streamError: null,
+        streamFailure: null,
+      ),
+    );
   }
 
   Future<Result<void, Exception>> _setLocalBookmark(

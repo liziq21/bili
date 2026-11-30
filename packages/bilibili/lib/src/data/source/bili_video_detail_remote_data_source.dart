@@ -7,6 +7,7 @@ import 'package:model/model.dart';
 import '../../bili_utils.dart';
 import 'bili_playlist_content_remote_data_source.dart';
 import 'bili_remote_data_source.dart';
+import 'bili_result.dart';
 
 final class BiliVideoDetailRemoteDataSource({
   required final NetworkVideoDataSource network,
@@ -102,7 +103,9 @@ final class BiliVideoDetailRemoteDataSource({
 
       return Result.success(detail);
     } catch (e) {
-      return Result.error(e is Exception ? e : Exception(e.toString()));
+      return Result.error(
+        neutralizeBiliFailure(e is Exception ? e : Exception(e.toString())),
+      );
     }
   }
 

@@ -5,6 +5,7 @@ import 'package:app/design/design.dart';
 import 'package:app/feature/video/bloc/video_bloc.dart';
 import 'package:app/feature/video/common_widgets/video_info_view.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
+import 'package:app/ui/common/rate_limit_retry.dart';
 import 'package:data/data.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -41,6 +42,8 @@ class MockVideoBloc(super.initialState)
   @override
   void onTransition(Transition<VideoEvent, VideoState> transition) {}
 }
+
+class const _RateLimited() implements RateLimitedFailure;
 
 void main() {
   group('VideoInfoView Synopsis Micro-UX Tests', () {
@@ -705,6 +708,41 @@ void main() {
       // Without a video id there is nothing to retry, so no dead button.
       expect(find.byType(OutlinedButton), findsNothing);
     });
+
+    testWidgets(
+      'a rate-limited load error shows the rate-limit copy and a cooling-down retry',
+      (tester) async {
+        rateLimitNow = () => DateTime(2026, 1, 1);
+        addTearDown(resetAllRateLimitCooldowns);
+
+        final bloc = MockVideoBloc(
+          VideoState(
+            error: 'too many requests',
+            videoId: 'BV1limited',
+            detailFailure: const _RateLimited(),
+          ),
+        );
+        addTearDown(bloc.close);
+
+        await tester.pumpWidget(mountWith(bloc));
+        await tester.pump();
+
+        // 断言取 l10n 的值而不是中文字面量：golden 字体子集只保证已被使用的
+        // 字符有字形，新增字面量会要求同步重切字体。
+        final l10n = AppLocalizations.of(
+          tester.element(find.byType(VideoInfoView)),
+        )!;
+        expect(find.text(l10n.rateLimitedRetryLater), findsOneWidget);
+        expect(find.text(l10n.videoLoadFailed), findsNothing);
+        // 冷静期内按钮不可点，否则重试只是立刻再撞一次同一堵墙。
+        final retry = tester.widget<OutlinedButton>(
+          find.byType(OutlinedButton),
+        );
+        expect(retry.onPressed, isNull);
+
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
 
     testWidgets('load error retry reloads the same video', (tester) async {
       final bloc = MockVideoBloc(

@@ -14,6 +14,9 @@ class MockMediaStreamNetwork({
 
   /// 为 true 时 `getVideoDetail` 抛异常，用于验证异常收敛路径。
   final bool failDetailRequest = false,
+
+  /// 指定时 `getVideoDetail` 抛出该异常，用于验证风控拒绝的分类。
+  final Exception? detailError,
 }) implements NetworkVideoDataSource {
   @override
   Future<NetworkBangumiPlayUrlV2> getBangumiPlayUrlV2({
@@ -43,6 +46,8 @@ class MockMediaStreamNetwork({
 
   @override
   Future<VideoDetailData> getVideoDetail({required String bvid}) async {
+    final failure = detailError;
+    if (failure != null) throw failure;
     if (failDetailRequest) throw Exception('network down');
     return VideoDetailData.fromJson(
       videoDetailJson['data'] as Map<String, dynamic>,
@@ -791,6 +796,21 @@ void main() {
 
       final result = await source.getMediaStream('BV1GJ411x7vy');
       expect(result.isError(), isTrue);
+    });
+
+    test('风控拒绝投影为 RateLimitedFailure', () async {
+      final source = BiliMediaStreamRemoteDataSource(
+        network: MockMediaStreamNetwork(
+          videoDetailJson: videoDetailJson as Map<String, dynamic>,
+          playUrlJson: playUrlJson,
+          detailError: const BiliRiskControlException('too many requests'),
+        ),
+        browserUserAgent: 'Mozilla/5.0 Test UA',
+      );
+
+      final result = await source.getMediaStream('BV1GJ411x7vy');
+
+      expect(result.tryGetError(), isA<RateLimitedFailure>());
     });
 
     test('getMediaStream 清理控制字符并针对空 videoId 返回 Result.error', () async {

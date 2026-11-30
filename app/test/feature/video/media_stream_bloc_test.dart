@@ -18,6 +18,9 @@ class FakeMediaStreamRemoteDataSource() extends MediaStreamRemoteDataSource {
   /// 是否对下一次请求返回失败。
   bool failNext = false;
 
+  /// 指定下一次请求返回的失败对象；为 null 时按 [failNext] 决定。
+  Exception? nextFailure;
+
   @override
   Future<Result<MediaStream, Exception>> getMediaStream(
     String videoId, {
@@ -25,6 +28,10 @@ class FakeMediaStreamRemoteDataSource() extends MediaStreamRemoteDataSource {
     int? preferStreamId,
   }) async {
     requests.add((videoId, preferHeight));
+    final failure = nextFailure;
+    if (failure != null) {
+      return Result.error(failure);
+    }
     if (failNext) {
       return Result.error(Exception('签名过期'));
     }
@@ -36,6 +43,9 @@ class FakeMediaStreamRemoteDataSource() extends MediaStreamRemoteDataSource {
     );
   }
 }
+
+/// 风控/限流的测试替身。
+class const _RateLimited() implements RateLimitedFailure;
 
 void main() {
   group('VideoBloc LoadMediaStream', () {
@@ -118,6 +128,21 @@ void main() {
         // 关键判据：地址失败没有污染整页错误通道。
         expect(videoBloc.state.error, isNull);
         expect(videoBloc.state.isLoading, isFalse);
+      },
+    );
+
+    test(
+      'preserves the stream failure object for rate-limit detection',
+      () async {
+        final failure = _RateLimited();
+        fakeStreamSource.nextFailure = failure;
+        videoBloc.add(const LoadMediaStream('BV123'));
+
+        final failed = await videoBloc.stream.firstWhere(
+          (state) => state.streamError != null,
+        );
+
+        expect(failed.streamFailure, same(failure));
       },
     );
 
