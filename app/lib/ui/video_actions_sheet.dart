@@ -7,6 +7,7 @@ import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/repository/local_library_repository.dart';
+import '../database/app_database.dart' show LocalWatchLaterEntity;
 import '../design/design.dart';
 import '../l10n/localization_file/app_localizations.dart';
 import '../main.dart';
@@ -38,6 +39,8 @@ class const VideoActionsSheet({
 class _VideoActionsSheetState() extends State<VideoActionsSheet> {
   final _log = Logger('VideoActionsSheet');
 
+  StreamSubscription<List<LocalWatchLaterEntity>>? _watchLaterSub;
+
   /// null 表示还在读本地状态：读出来之前不给点，免得把「已在列表里」显示成
   /// 「保存」。
   bool? _saved;
@@ -47,25 +50,43 @@ class _VideoActionsSheetState() extends State<VideoActionsSheet> {
   @override
   void initState() {
     super.initState();
-    unawaited(_load());
+    _subscribe();
   }
 
-  Future<void> _load() async {
+  @override
+  void dispose() {
+    unawaited(_watchLaterSub?.cancel());
+    super.dispose();
+  }
+
+  /// 订阅整张稍后观看表，让面板在别的页面改动后自动跟随。
+  ///
+  /// 面板是常驻路由（切换底部 tab 不会关掉它），只在打开时读一次会让它停在旧
+  /// 状态：条目在「稍后观看」里被移除后，面板仍显示「从稍后观看移除」，再点一次
+  /// 只是重复一次成功的移除并给出假成功提示。改成订阅后，条目被移除时面板会翻转
+  /// 成「保存到稍后观看」，不会再对已移除的条目发起移除。
+  void _subscribe() {
     final repository = context.read<LocalLibraryRepository>();
     if (_loadFailed) setState(() => _loadFailed = false);
-    try {
-      final saved = await repository.isInWatchLater(
-        widget.sourceId,
-        widget.video.id,
-      );
-      if (!mounted) return;
-      setState(() => _saved = saved);
-    } on Object {
-      // 读不出来就不能假装「还没保存」：否则已保存的条目会显示「保存」，
-      // 点下去只是刷新保存时间，用户以为存了第二份。
-      if (!mounted) return;
-      setState(() => _loadFailed = true);
-    }
+    unawaited(_watchLaterSub?.cancel());
+    _watchLaterSub = repository.watchWatchLater().listen(
+      (entries) {
+        if (!mounted) return;
+        final saved = entries.any(
+          (entry) =>
+              entry.sourceId == widget.sourceId &&
+              entry.originalId == widget.video.id,
+        );
+        setState(() => _saved = saved);
+      },
+      onError: (Object error, StackTrace stackTrace) {
+        _log.warning('Failed to read watch later', error, stackTrace);
+        if (!mounted) return;
+        // 已经读到过值时不要因为一次流错误退回重试视图：那样会盖掉当前条目，
+        // 写失败时的错误提示也就没机会显示。只有从未读到值才展示重试。
+        if (_saved == null) setState(() => _loadFailed = true);
+      },
+    );
   }
 
   Future<void> _toggle() async {
@@ -126,7 +147,10 @@ class _VideoActionsSheetState() extends State<VideoActionsSheet> {
             ListTile(
               leading: const Icon(AppIcons.error),
               title: Text(l10n.loadFailedRetryLater),
-              trailing: TextButton(onPressed: _load, child: Text(l10n.retry)),
+              trailing: TextButton(
+                onPressed: _subscribe,
+                child: Text(l10n.retry),
+              ),
             )
           else
             ListTile(

@@ -126,6 +126,43 @@ void main() {
     expect(find.text(l10n.removedFromWatchLater), findsOneWidget);
   });
 
+  testSheet(
+    'reflects a removal made on another screen instead of removing again',
+    (tester) async {
+      await repository.setWatchLater(
+        sourceId: 'bilibili',
+        video: video,
+        saved: true,
+      );
+      await tester.pumpWidget(app());
+      await pumpSheet(tester);
+
+      final l10n = AppLocalizations.of(
+        tester.element(find.byType(ListTile).first),
+      )!;
+      expect(find.text(l10n.removeFromWatchLater), findsOneWidget);
+
+      // 面板保持打开时，在「稍后观看」里移除同一条目（另一条路由）。
+      await repository.setWatchLater(
+        sourceId: 'bilibili',
+        video: video,
+        saved: false,
+      );
+      await settle(tester);
+
+      // 打开的面板跟随数据库翻转成「保存」，不再对已移除条目提供「移除」。
+      expect(find.text(l10n.removeFromWatchLater), findsNothing);
+      expect(find.text(l10n.saveToWatchLater), findsOneWidget);
+
+      await tester.tap(find.text(l10n.saveToWatchLater));
+      await settle(tester);
+
+      // 第二次交互是一次真正的保存，而不是又一次「移除成功」的假提示。
+      expect(find.text(l10n.removedFromWatchLater), findsNothing);
+      expect(await repository.isInWatchLater('bilibili', 'video-1'), isTrue);
+    },
+  );
+
   testSheet('reports a failed read instead of offering save', (tester) async {
     await database.customStatement('DROP TABLE local_watch_later');
     await tester.pumpWidget(app());
