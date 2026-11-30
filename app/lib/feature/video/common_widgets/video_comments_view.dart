@@ -17,6 +17,10 @@ class const VideoCommentsView({super.key}) extends StatelessWidget {
   static String _formatCount(int count, AppLocalizations? l10n) =>
       l10n == null ? '$count' : formatCompactCount(count, l10n);
 
+  /// 评论重试的冷却分组。限流是按客户端计的，跨视频共用一个分组：既能跨视频
+  /// 累积连击，也避免每个视频在进程级冷却表里各留一份记录。
+  static const _rateLimitScope = 'video.comments';
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -32,101 +36,44 @@ class const VideoCommentsView({super.key}) extends StatelessWidget {
     // (loading, error, comment count, hasMore) from individual comment item updates.
     // Toggling likes or sub-reply states on a single comment will not force re-evaluating
     // or re-instantiating the whole comment list viewport layout.
-    return BlocSelector<
-      VideoCommentBloc,
-      VideoCommentState,
-      ({
-        bool isLoading,
-        Object? error,
-        Object? failure,
-        int commentCount,
-        bool hasMore,
-        String videoId,
-      })
-    >(
-      selector: (state) => (
-        isLoading: state.isLoading,
-        error: state.error,
-        failure: state.failure,
-        commentCount: state.comments.length,
-        hasMore: state.hasMore,
-        videoId: state.videoId,
-      ),
-      builder: (context, status) {
-        if (status.isLoading) {
-          return Center(
-            child: Padding(
-              padding: EdgeInsets.all($styles.insets.lg),
-              child: CircularProgressIndicator(
-                color: $styles.colors.accentFill,
-              ),
+    return BlocListener<VideoCommentBloc, VideoCommentState>(
+      // 成功加载或换成普通失败时清零冷却连击；限流失败保留连击以逐次放大退避。
+      // 重试时的 loading 态不算恢复（此时 comments 已清空、isLoading 为真），
+      // 否则连击永远回到 1、退避失效。
+      listenWhen: (_, next) {
+        final recovered =
+            next.error == null && !next.isLoading && next.comments.isNotEmpty;
+        final ordinaryFailure =
+            next.error != null && !isRateLimited(next.failure);
+        return recovered || ordinaryFailure;
+      },
+      listener: (context, state) => resetRateLimitCooldown(_rateLimitScope),
+      child:
+          BlocSelector<
+            VideoCommentBloc,
+            VideoCommentState,
+            ({
+              bool isLoading,
+              Object? error,
+              Object? failure,
+              int commentCount,
+              bool hasMore,
+              String videoId,
+            })
+          >(
+            selector: (state) => (
+              isLoading: state.isLoading,
+              error: state.error,
+              failure: state.failure,
+              commentCount: state.comments.length,
+              hasMore: state.hasMore,
+              videoId: state.videoId,
             ),
-          );
-        }
-
-        if (status.error != null) {
-          final copy = AppLocalizations.of(context)!;
-          // 风控/限流拒绝时换成「稍后再试」并进入冷却，避免立刻重打同一个被拒
-          // 请求；普通失败仍是立即可点的重试。文案要求「稍后重试」，重试入口
-          // 必须真的在页面上。
-          final rateLimited = isRateLimited(status.failure);
-          return VideoFailurePanel(
-            message: rateLimited
-                ? copy.rateLimitedRetryLater
-                : copy.commentsLoadFailed,
-            retryLabel: copy.retry,
-            rateLimited: rateLimited,
-            scope: 'video.comments.${status.videoId}',
-            failure: status.failure,
-            onRetry: status.videoId.isEmpty
-                ? null
-                : () {
-                    HapticFeedback.lightImpact();
-                    context.read<VideoCommentBloc>().add(
-                      LoadVideoComments(status.videoId),
-                    );
-                  },
-          );
-        }
-
-        if (status.commentCount == 0) {
-          return Center(
-            child: Padding(
-              padding: EdgeInsets.all($styles.insets.lg),
-              child: Text(
-                l10n?.noComments ?? 'No comments yet',
-                style: $styles.text.body.copyWith(
-                  color: $styles.colors.onSurfaceVariant,
-                ),
-              ),
-            ),
-          );
-        }
-
-        return NotificationListener<ScrollNotification>(
-          onNotification: (ScrollNotification scrollInfo) {
-            if (scrollInfo.metrics.pixels >=
-                scrollInfo.metrics.maxScrollExtent - 200) {
-              if (scrollInfo.depth == 0) {
-                context.read<VideoCommentBloc>().add(
-                  const FetchNextCommentPage(),
-                );
-              }
-            }
-            return false;
-          },
-          child: ListView.separated(
-            padding: EdgeInsets.all($styles.insets.sm),
-            itemCount: status.commentCount + (status.hasMore ? 1 : 0),
-            separatorBuilder: (_, _) => Divider(
-              height: 20,
-              color: $styles.colors.outline.withValues(alpha: 0.15),
-            ),
-            itemBuilder: (context, index) {
-              if (index >= status.commentCount) {
+            builder: (context, status) {
+              if (status.isLoading) {
                 return Center(
                   child: Padding(
-                    padding: EdgeInsets.symmetric(vertical: $styles.insets.xs),
+                    padding: EdgeInsets.all($styles.insets.lg),
                     child: CircularProgressIndicator(
                       color: $styles.colors.accentFill,
                     ),
@@ -134,11 +81,86 @@ class const VideoCommentsView({super.key}) extends StatelessWidget {
                 );
               }
 
-              return _CommentItem(index: index);
+              if (status.error != null) {
+                final copy = AppLocalizations.of(context)!;
+                // 风控/限流拒绝时换成「稍后再试」并进入冷却，避免立刻重打同一个被拒
+                // 请求；普通失败仍是立即可点的重试。文案要求「稍后重试」，重试入口
+                // 必须真的在页面上。
+                final rateLimited = isRateLimited(status.failure);
+                return VideoFailurePanel(
+                  message: rateLimited
+                      ? copy.rateLimitedRetryLater
+                      : copy.commentsLoadFailed,
+                  retryLabel: copy.retry,
+                  rateLimited: rateLimited,
+                  scope: _rateLimitScope,
+                  failure: status.failure,
+                  onRetry: status.videoId.isEmpty
+                      ? null
+                      : () {
+                          // 限流分支的触觉反馈由 RetryCooldownBuilder 负责，这里只在
+                          // 普通失败（面板直接调回调）时补一次，避免重复反馈。
+                          if (!rateLimited) HapticFeedback.lightImpact();
+                          context.read<VideoCommentBloc>().add(
+                            LoadVideoComments(status.videoId),
+                          );
+                        },
+                );
+              }
+
+              if (status.commentCount == 0) {
+                return Center(
+                  child: Padding(
+                    padding: EdgeInsets.all($styles.insets.lg),
+                    child: Text(
+                      l10n?.noComments ?? 'No comments yet',
+                      style: $styles.text.body.copyWith(
+                        color: $styles.colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                );
+              }
+
+              return NotificationListener<ScrollNotification>(
+                onNotification: (ScrollNotification scrollInfo) {
+                  if (scrollInfo.metrics.pixels >=
+                      scrollInfo.metrics.maxScrollExtent - 200) {
+                    if (scrollInfo.depth == 0) {
+                      context.read<VideoCommentBloc>().add(
+                        const FetchNextCommentPage(),
+                      );
+                    }
+                  }
+                  return false;
+                },
+                child: ListView.separated(
+                  padding: EdgeInsets.all($styles.insets.sm),
+                  itemCount: status.commentCount + (status.hasMore ? 1 : 0),
+                  separatorBuilder: (_, _) => Divider(
+                    height: 20,
+                    color: $styles.colors.outline.withValues(alpha: 0.15),
+                  ),
+                  itemBuilder: (context, index) {
+                    if (index >= status.commentCount) {
+                      return Center(
+                        child: Padding(
+                          padding: EdgeInsets.symmetric(
+                            vertical: $styles.insets.xs,
+                          ),
+                          child: CircularProgressIndicator(
+                            color: $styles.colors.accentFill,
+                          ),
+                        ),
+                      );
+                    }
+
+                    return _CommentItem(index: index);
+                  },
+                ),
+              );
             },
           ),
-        );
-      },
     );
   }
 }

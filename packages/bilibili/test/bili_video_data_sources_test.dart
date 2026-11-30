@@ -526,16 +526,17 @@ void main() {
     });
 
     test(
-      'getVideoComments keeps a non-risk failure as a plain exception',
+      'getVideoComments passes a non-risk failure through unchanged',
       () async {
+        final failure = Exception('socket closed');
         final source = BiliVideoCommentRemoteDataSource(
-          network: networkWithReplyError(Exception('socket closed')),
+          network: networkWithReplyError(failure),
         );
 
         final result = await source.getVideoComments('80431228');
 
         final error = result.tryGetError();
-        expect(error, isA<Exception>());
+        expect(error, same(failure));
         expect(error, isNot(isA<RateLimitedFailure>()));
       },
     );
