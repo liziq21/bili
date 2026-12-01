@@ -5,6 +5,7 @@ import 'package:ypi/ypi.dart';
 import 'data/source/search/youtube_creator_profile_search_remote_data_source.dart';
 import 'data/source/search/youtube_search_suggest_remote_data_source.dart';
 import 'data/source/search/youtube_video_search_remote_data_source.dart';
+import 'data/source/youtube_discovery_video_feed_remote_data_source.dart';
 import 'data/source/youtube_media_stream_remote_data_source.dart';
 import 'data/source/youtube_playlist_content_remote_data_source.dart';
 import 'data/source/youtube_user_videos_remote_data_source.dart';
@@ -81,7 +82,11 @@ class YouTube({YoutubeService? youtubeService, http.Client? httpClient})
   LiveRoomDetailRemoteDataSource? get liveRoomDetailDataSource => null;
 
   @override
-  List<VideoFeedRemoteDataSource> get videoFeedDataSources => const [];
+  List<VideoFeedRemoteDataSource> get videoFeedDataSources => [
+    YouTubeLiveDirectoryVideoFeedRemoteDataSource(_youtubeService),
+    YouTubeTrendingGamingVideoFeedRemoteDataSource(_youtubeService),
+    YouTubeTrendingPodcastEpisodesVideoFeedRemoteDataSource(_youtubeService),
+  ];
 
   @override
   List<LiveRoomFeedRemoteDataSource> get liveRoomFeedDataSources => const [];

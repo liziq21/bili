@@ -268,6 +268,24 @@ abstract class YoutubeLocalizations {
   /// In zh, this message translates to:
   /// **'电影'**
   String get contentTypeMovie;
+
+  /// Home feed tab - YouTube live streams
+  ///
+  /// In zh, this message translates to:
+  /// **'直播'**
+  String get feedTitleLive;
+
+  /// Home feed tab - YouTube trending gaming videos
+  ///
+  /// In zh, this message translates to:
+  /// **'游戏'**
+  String get feedTitleGaming;
+
+  /// Home feed tab - YouTube popular podcast episodes
+  ///
+  /// In zh, this message translates to:
+  /// **'播客'**
+  String get feedTitlePodcasts;
 }
 
 class _YoutubeLocalizationsDelegate

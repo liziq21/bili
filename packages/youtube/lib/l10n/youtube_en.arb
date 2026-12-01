@@ -27,5 +27,8 @@
   "contentTypeVideo": "Video",
   "contentTypeChannel": "Channel",
   "contentTypePlaylist": "Playlist",
-  "contentTypeMovie": "Movie"
+  "contentTypeMovie": "Movie",
+  "feedTitleLive": "Live",
+  "feedTitleGaming": "Gaming",
+  "feedTitlePodcasts": "Podcasts"
 }

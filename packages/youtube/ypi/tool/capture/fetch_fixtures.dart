@@ -439,6 +439,52 @@ Future<void> main(List<String> args) async {
       saveResponse('testing/music_suggest.json', musicSuggest);
     }
 
+    print('14b. Fetching trending gaming JSON...');
+    if (!shouldFetch('testing/trending_gaming.json')) {
+      skipNote('testing/trending_gaming.json');
+    } else {
+      final trendingGamingResponse = await client
+          .post(
+            Uri.parse('https://www.youtube.com/youtubei/v1/browse'),
+            headers: _headers,
+            body: jsonEncode(<String, dynamic>{
+              'context': _clientContext,
+              'browseId': 'UCOpNcN46UbXVtpKMrmU4Abg',
+              'params': 'Egh0cmVuZGluZw==',
+            }),
+          )
+          .timeout(requestTimeout);
+      final trendingGaming = _captureJson(
+        trendingGamingResponse,
+        'trending_gaming',
+        _validateTrendingGamingResponse,
+      );
+      saveResponse('testing/trending_gaming.json', trendingGaming);
+    }
+
+    print('14c. Fetching trending podcasts JSON...');
+    if (!shouldFetch('testing/trending_podcasts.json')) {
+      skipNote('testing/trending_podcasts.json');
+    } else {
+      final trendingPodcastsResponse = await client
+          .post(
+            Uri.parse('https://www.youtube.com/youtubei/v1/browse'),
+            headers: _headers,
+            body: jsonEncode(<String, dynamic>{
+              'context': _clientContext,
+              'browseId': 'FEpodcasts_destination',
+              'params': 'qgcCCAM=',
+            }),
+          )
+          .timeout(requestTimeout);
+      final trendingPodcasts = _captureJson(
+        trendingPodcastsResponse,
+        'trending_podcasts',
+        _validateTrendingPodcastsResponse,
+      );
+      saveResponse('testing/trending_podcasts.json', trendingPodcasts);
+    }
+
     print('15. Fetching music search JSON...');
     if (!shouldFetch('testing/music_search.json')) {
       skipNote('testing/music_search.json');
@@ -724,9 +770,29 @@ void _validateLiveDirectoryResponse(dynamic json) {
   if (json is! Map<String, dynamic>) {
     throw const FormatException('live directory response is not an object');
   }
-  final response = NetworkYouTubeLiveDirectoryResponse.fromJson(json);
+  final response = NetworkYouTubeVideoListResponse.fromJson(json);
   if (response.videos.isEmpty) {
     throw const FormatException('live directory response yields no videos');
+  }
+}
+
+void _validateTrendingGamingResponse(dynamic json) {
+  if (json is! Map<String, dynamic>) {
+    throw const FormatException('trending gaming response is not an object');
+  }
+  final response = NetworkYouTubeVideoListResponse.fromJson(json);
+  if (response.videos.isEmpty) {
+    throw const FormatException('trending gaming response yields no videos');
+  }
+}
+
+void _validateTrendingPodcastsResponse(dynamic json) {
+  if (json is! Map<String, dynamic>) {
+    throw const FormatException('trending podcasts response is not an object');
+  }
+  final response = NetworkYouTubeVideoListResponse.fromJson(json);
+  if (response.videos.isEmpty) {
+    throw const FormatException('trending podcasts response yields no videos');
   }
 }
 

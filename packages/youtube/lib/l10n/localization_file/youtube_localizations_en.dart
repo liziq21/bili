@@ -92,4 +92,13 @@ class YoutubeLocalizationsEn extends YoutubeLocalizations {
 
   @override
   String get contentTypeMovie => 'Movie';
+
+  @override
+  String get feedTitleLive => 'Live';
+
+  @override
+  String get feedTitleGaming => 'Gaming';
+
+  @override
+  String get feedTitlePodcasts => 'Podcasts';
 }

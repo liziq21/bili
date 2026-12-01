@@ -109,6 +109,18 @@
     "description": "Content type filter - playlist"
   },
   "contentTypeMovie": "电影",
+  "feedTitleLive": "直播",
+  "@feedTitleLive": {
+    "description": "Home feed tab - YouTube live streams"
+  },
+  "feedTitleGaming": "游戏",
+  "@feedTitleGaming": {
+    "description": "Home feed tab - YouTube trending gaming videos"
+  },
+  "feedTitlePodcasts": "播客",
+  "@feedTitlePodcasts": {
+    "description": "Home feed tab - YouTube popular podcast episodes"
+  },
   "@contentTypeMovie": {
     "description": "Content type filter - movie"
   }

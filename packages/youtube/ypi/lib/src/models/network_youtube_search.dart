@@ -182,7 +182,12 @@ final class NetworkYouTubeVideoRenderer {
       viewCountText: NetworkYouTubeText.fromJson(json['viewCountText']),
       publishedTimeText: NetworkYouTubeText.fromJson(json['publishedTimeText']),
       lengthText: NetworkYouTubeText.fromJson(json['lengthText']),
-      owner: NetworkYouTubeOwner.fromJson(json['ownerText']),
+      // `ownerText` is the search renderer's field; the grid and list
+      // renderers used by discovery feeds name the same byline
+      // `shortBylineText` / `longBylineText` instead.
+      owner: NetworkYouTubeOwner.fromJson(
+        json['ownerText'] ?? json['shortBylineText'] ?? json['longBylineText'],
+      ),
       descriptionSnippet: NetworkYouTubeText.fromJson(
         json['descriptionSnippet'],
       ),

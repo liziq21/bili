@@ -78,6 +78,16 @@ const endpointSpecs = <EndpointSpec>[
     docCell: 'live_directory.json',
   ),
   EndpointSpec(
+    method: 'browseTrendingGamingVideos',
+    fixtures: ['trending_gaming.json'],
+    docCell: 'trending_gaming.json',
+  ),
+  EndpointSpec(
+    method: 'browseTrendingPodcastEpisodes',
+    fixtures: ['trending_podcasts.json'],
+    docCell: 'trending_podcasts.json',
+  ),
+  EndpointSpec(
     method: 'getMusicSearchSuggestions',
     fixtures: ['music_suggest.json'],
     docCell: 'music_suggest.json',

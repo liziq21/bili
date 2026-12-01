@@ -13,7 +13,7 @@ import '../models/network_youtube_player.dart';
 import '../models/network_youtube_playlist_browse.dart';
 import '../models/network_youtube_resolve_url.dart';
 import '../models/network_youtube_search.dart';
-import '../models/network_youtube_live_directory.dart';
+import '../models/network_youtube_video_list.dart';
 import '../models/network_youtube_watch_next.dart';
 import '../models/network_youtube_music.dart';
 
@@ -354,7 +354,7 @@ final class YoutubeService {
   /// The general Trending page is not available to anonymous clients, so this
   /// browses `browseId=UC4R8DWoMoI7CAwX8_LjQHig` instead. Its entries are
   /// `videoRenderer` items, unlike a channel grid's `lockupViewModel`.
-  Future<NetworkYouTubeLiveDirectoryResponse> browseLiveDirectory({
+  Future<NetworkYouTubeVideoListResponse> browseLiveDirectory({
     String? continuation,
   }) async {
     final body = <String, dynamic>{};
@@ -365,10 +365,54 @@ final class YoutubeService {
       body['browseId'] = 'UC4R8DWoMoI7CAwX8_LjQHig';
     }
     final response = await _send(_api.browse, body);
-    return _parseResponse(
-      response,
-      NetworkYouTubeLiveDirectoryResponse.fromJson,
-    );
+    return _parseResponse(response, NetworkYouTubeVideoListResponse.fromJson);
+  }
+
+  /// Fetches the trending gaming videos grid, or the next page of it.
+  ///
+  /// Views `browseId=UCOpNcN46UbXVtpKMrmU4Abg` with the `params` that select
+  /// the trending tab. Entries are `gridVideoRenderer`s inside a
+  /// `gridRenderer`, unlike the live directory's flat `videoRenderer`s.
+  Future<NetworkYouTubeVideoListResponse> browseTrendingGamingVideos({
+    String? continuation,
+  }) => _browseVideoList(
+    browseId: 'UCOpNcN46UbXVtpKMrmU4Abg',
+    params: 'Egh0cmVuZGluZw==',
+    continuation: continuation,
+  );
+
+  /// Fetches the popular podcast episodes list, or the next page of it.
+  ///
+  /// Views `browseId=FEpodcasts_destination` with the `params` that select the
+  /// popular-episodes tab. Entries are `videoRenderer`s inside a
+  /// `richGridRenderer`.
+  Future<NetworkYouTubeVideoListResponse> browseTrendingPodcastEpisodes({
+    String? continuation,
+  }) => _browseVideoList(
+    browseId: 'FEpodcasts_destination',
+    params: 'qgcCCAM=',
+    continuation: continuation,
+  );
+
+  /// Browses a discovery feed that lists playable videos.
+  ///
+  /// A [continuation] from a previous response replaces the browse id and
+  /// params, because the endpoint pages those feeds by token only.
+  Future<NetworkYouTubeVideoListResponse> _browseVideoList({
+    required String browseId,
+    required String params,
+    String? continuation,
+  }) async {
+    final body = <String, dynamic>{};
+    final sanitizedContinuation = continuation?.replaceAll(_controlChars, '');
+    if (sanitizedContinuation != null && sanitizedContinuation.isNotEmpty) {
+      body['continuation'] = sanitizedContinuation;
+    } else {
+      body['browseId'] = browseId;
+      body['params'] = params;
+    }
+    final response = await _send(_api.browse, body);
+    return _parseResponse(response, NetworkYouTubeVideoListResponse.fromJson);
   }
 
   /// Fetches YouTube Music search suggestions for [query].

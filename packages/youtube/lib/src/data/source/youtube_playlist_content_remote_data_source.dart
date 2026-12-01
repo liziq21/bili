@@ -110,7 +110,7 @@ final class YouTubePlaylistContentRemoteDataSource(
       ),
       viewCount: _viewCountOf(item.metadataRows),
       uploadDate: _uploadDateOf(item.metadataRows),
-      duration: _durationOf(item.lengthText),
+      duration: parseYoutubeDuration(item.lengthText),
       creatorProfileName: item.author?.text.value ?? channelName,
       creatorProfileId: item.author?.browseId ?? channelId,
     );
@@ -131,20 +131,6 @@ final class YouTubePlaylistContentRemoteDataSource(
       if (row.contains('前') || row.toLowerCase().contains('ago')) {
         return parseYoutubeRelativeDate(row);
       }
-    }
-    return null;
-  }
-
-  int? _durationOf(String? lengthText) {
-    if (lengthText == null || lengthText.isEmpty) return null;
-    final parts = lengthText.split(':');
-    if (parts.length == 2) {
-      return (int.tryParse(parts[0]) ?? 0) * 60 + (int.tryParse(parts[1]) ?? 0);
-    }
-    if (parts.length == 3) {
-      return (int.tryParse(parts[0]) ?? 0) * 3600 +
-          (int.tryParse(parts[1]) ?? 0) * 60 +
-          (int.tryParse(parts[2]) ?? 0);
     }
     return null;
   }

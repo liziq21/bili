@@ -18,6 +18,19 @@ extension YoutubeBuildContextX on BuildContext {
   }
 }
 
+extension YoutubeFeedTitleX on YoutubeLocalizations {
+  /// 首页 Feed 的本地化标题；未知 Feed id 返回 null，由调用方回退。
+  ///
+  /// 标题不放在数据源里：`FeedRemoteDataSource.title` 是中性回退文案，显示
+  /// 给用户的版本必须跟随当前 locale（见 #778）。
+  String? feedTitle(String feedId) => switch (feedId) {
+    'live' => feedTitleLive,
+    'gaming' => feedTitleGaming,
+    'podcasts' => feedTitlePodcasts,
+    _ => null,
+  };
+}
+
 extension YouTubeSourceX on YouTube {
   /// The source's display name in the active locale.
   String localizedSourceName(BuildContext context) =>

@@ -32,7 +32,10 @@ void main() {
 
       expect(videoDS.filters, isNotEmpty);
       expect(videoDS.filters.length, equals(3));
-      expect(youtube.videoFeedDataSources, isEmpty);
+      expect(
+        youtube.videoFeedDataSources.map((feed) => feed.id),
+        equals(['live', 'gaming', 'podcasts']),
+      );
 
       unawaited(youtube.close());
     });
