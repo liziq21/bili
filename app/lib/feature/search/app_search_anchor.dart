@@ -331,12 +331,10 @@ class _AppSearchAnchorState() extends State<AppSearchAnchor> {
             viewOnChanged: _handleViewChanged,
           );
 
-    // bar 模式自带一个 TextField，用 descendantsAreFocusable: false 避免
-    // 它参与外层 Tab 序列。图标模式相反——那个 IconButton 必须能被键盘
-    // 聚焦，否则纯键盘用户根本打不开搜索。
-    return widget.builder == null
-        ? FocusScope(descendantsAreFocusable: false, child: anchor)
-        : anchor;
+    // bar 模式自带的 TextField 必须留在 Tab 序列里：搜索结果页是顶层路由，
+    // 底栏被整页替换，键盘用户只能靠它改词后回车重新搜索。禁用子节点聚焦
+    // 会让这个页面成为导航陷阱（#836）。
+    return anchor;
   }
 
   Future<Iterable<Widget>> _getSuggestions(
