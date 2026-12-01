@@ -23,7 +23,9 @@ final class const HomeFilter({
 }
 
 @immutable
-class const HomeState({
+// 派生值必须按实例惰性缓存（见下方 late final 字段），构造器因此无法是 const。
+// ignore: prefer_const_constructors_in_immutables
+class HomeState({
   required final String sourceId,
   required final HomeConfig homeConfig,
   final String? filterId,
@@ -31,16 +33,39 @@ class const HomeState({
   final List<FeedSectionState<VideoModel>> videoSections = const [],
   final List<FeedSectionState<LiveRoomModel>> liveSections = const [],
 }) extends Equatable {
-  static String videoFilterId(String feedId) => 'video:$feedId';
-
-  static String liveFilterId(String feedId) => 'live:$feedId';
+  // 派生值按实例惰性缓存：同一次 build 里 `filters` / `activeFilter` 会被读
+  // 5–7 次，而翻页、加载更多、刷新每次都会 emit 新 state 触发整屏重建。
+  // 缓存字段不能进 `props`：它的取值随读取时机变化，不是 state 的身份。
 
   /// 当前可用的筛选项：只列数据源真实提供的 Feed
   ///
   /// 本地功能（收藏 / 下载 / 订阅 / 历史）不作为筛选项出现：它们没有对应的
   /// 数据源实现，点开只能得到「暂未开放」。观看历史走底部导航的「我的」页，
   /// 收藏与下载在仓内连表都没有，等真有实现了再往这里加。
-  List<HomeFilter> get filters {
+  late final List<HomeFilter> filters = _computeFilters();
+
+  /// 当前生效的筛选项
+  ///
+  /// [filterId] 可空且会在数据源切换后失效（各源的 Feed id 不同），此时回退到
+  /// 配置的主 tab，再回退到首个可见 Feed。没有可用 Feed 时返回 null，由界面
+  /// 表达「该数据源未提供首页 Feed」，不假装有第一项。
+  late final HomeFilter? activeFilter = _computeActiveFilter();
+
+  /// 当前筛选下应展示的视频区块
+  ///
+  /// 一次只展示一个 Feed：筛选项即 Feed 本身，不存在「一次看全部」的聚合态。
+  late final List<FeedSectionState<VideoModel>> visibleVideoSections =
+      _computeVisibleVideoSections();
+
+  /// 当前筛选下应展示的直播区块
+  late final List<FeedSectionState<LiveRoomModel>> visibleLiveSections =
+      _computeVisibleLiveSections();
+
+  static String videoFilterId(String feedId) => 'video:$feedId';
+
+  static String liveFilterId(String feedId) => 'live:$feedId';
+
+  List<HomeFilter> _computeFilters() {
     final sourceConfig = homeConfig.sources[sourceId];
     if (sourceConfig == null) return _defaultFilters;
 
@@ -140,12 +165,7 @@ class const HomeState({
     return result;
   }
 
-  /// 当前生效的筛选项
-  ///
-  /// [filterId] 可空且会在数据源切换后失效（各源的 Feed id 不同），此时回退到
-  /// 配置的主 tab，再回退到首个可见 Feed。没有可用 Feed 时返回 null，由界面
-  /// 表达「该数据源未提供首页 Feed」，不假装有第一项。
-  HomeFilter? get activeFilter {
+  HomeFilter? _computeActiveFilter() {
     final all = filters;
     if (all.isEmpty) return null;
     final id = filterId;
@@ -166,10 +186,7 @@ class const HomeState({
     return all.first;
   }
 
-  /// 当前筛选下应展示的视频区块
-  ///
-  /// 一次只展示一个 Feed：筛选项即 Feed 本身，不存在「一次看全部」的聚合态。
-  List<FeedSectionState<VideoModel>> get visibleVideoSections {
+  List<FeedSectionState<VideoModel>> _computeVisibleVideoSections() {
     final filter = activeFilter;
     if (filter == null || filter.kind != HomeFilterKind.videoFeed) {
       return const [];
@@ -180,8 +197,7 @@ class const HomeState({
     ];
   }
 
-  /// 当前筛选下应展示的直播区块
-  List<FeedSectionState<LiveRoomModel>> get visibleLiveSections {
+  List<FeedSectionState<LiveRoomModel>> _computeVisibleLiveSections() {
     final filter = activeFilter;
     if (filter == null || filter.kind != HomeFilterKind.liveFeed) {
       return const [];
