@@ -1334,6 +1334,26 @@
   "@playbackRetrying": {
     "description": "Playback status shown while retrying a network failure"
   },
+  "playbackRetryingAttempt": "Retrying... ({attempt}/{max})",
+  "@playbackRetryingAttempt": {
+    "description": "Playback status shown while automatically retrying a network failure, with the current attempt number",
+    "placeholders": {
+      "attempt": {
+        "type": "int",
+        "example": "2",
+        "description": "Current automatic retry attempt, one-based"
+      },
+      "max": {
+        "type": "int",
+        "example": "3",
+        "description": "Maximum number of automatic retries allowed"
+      }
+    }
+  },
+  "playbackErrorUnrecoverable": "This video can't be played here. Try another one.",
+  "@playbackErrorUnrecoverable": {
+    "description": "Playback error guidance for categories that retrying cannot fix, such as decoder or DRM failures"
+  },
   "skip": "Skip",
   "@skip": {
     "description": "Player error action - skip the current queue item"

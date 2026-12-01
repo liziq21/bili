@@ -888,6 +888,14 @@ class AppLocalizationsZh extends AppLocalizations {
   String get playbackRetrying => '正在重试...';
 
   @override
+  String playbackRetryingAttempt(int attempt, int max) {
+    return '正在重试…（$attempt/$max）';
+  }
+
+  @override
+  String get playbackErrorUnrecoverable => '该视频无法在此播放，请换一个视频。';
+
+  @override
   String get skip => '跳过';
 
   @override

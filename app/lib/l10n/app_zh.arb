@@ -1334,6 +1334,26 @@
   "@playbackRetrying": {
     "description": "Playback status shown while retrying a network failure"
   },
+  "playbackRetryingAttempt": "正在重试…（{attempt}/{max}）",
+  "@playbackRetryingAttempt": {
+    "description": "自动重试网络错误时显示的进度，含当前重试次数",
+    "placeholders": {
+      "attempt": {
+        "type": "int",
+        "example": "2",
+        "description": "Current automatic retry attempt, one-based"
+      },
+      "max": {
+        "type": "int",
+        "example": "3",
+        "description": "Maximum number of automatic retries allowed"
+      }
+    }
+  },
+  "playbackErrorUnrecoverable": "该视频无法在此播放，请换一个视频。",
+  "@playbackErrorUnrecoverable": {
+    "description": "重试无法修复的播放失败（解码/DRM）时的可操作提示"
+  },
   "skip": "跳过",
   "@skip": {
     "description": "Player error action - skip the current queue item"

@@ -1712,6 +1712,18 @@ abstract class AppLocalizations {
   /// **'Retrying...'**
   String get playbackRetrying;
 
+  /// Playback status shown while automatically retrying a network failure, with the current attempt number
+  ///
+  /// In en, this message translates to:
+  /// **'Retrying... ({attempt}/{max})'**
+  String playbackRetryingAttempt(int attempt, int max);
+
+  /// Playback error guidance for categories that retrying cannot fix, such as decoder or DRM failures
+  ///
+  /// In en, this message translates to:
+  /// **'This video can\'t be played here. Try another one.'**
+  String get playbackErrorUnrecoverable;
+
   /// Player error action - skip the current queue item
   ///
   /// In en, this message translates to:
