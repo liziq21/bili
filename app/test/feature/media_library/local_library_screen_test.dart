@@ -921,6 +921,122 @@ void main() {
   });
 
   testLibraryWidgets(
+    'builds only the visible playlist rows instead of the whole list',
+    (tester) async {
+      final playlistId = await repository.createPlaylist('bilibili', 'Queue');
+      for (var index = 0; index < 60; index++) {
+        await repository.addToPlaylist(
+          playlistId: playlistId,
+          sourceId: 'bilibili',
+          video: VideoModel(
+            id: 'v$index',
+            title: 'Item ${index.toString().padLeft(2, '0')}',
+            url: 'https://example.com/$index',
+          ),
+        );
+      }
+
+      await tester.pumpWidget(app(screen()));
+      await pumpLibrary(tester);
+      await openTab(tester, '播放列表');
+
+      // Given 60 条条目，全量构建会把 60 个 ListTile 全部挂到树上。
+      expect(find.widgetWithText(ListTile, 'Item 00'), findsOneWidget);
+      expect(find.widgetWithText(ListTile, 'Item 59'), findsNothing);
+      expect(find.byType(ListTile).evaluate().length, lessThan(60));
+
+      // When 搜索最后一条，只有匹配的行需要构建。
+      await tester.enterText(find.byType(TextField), 'Item 59');
+      await pumpLibrary(tester);
+
+      expect(find.widgetWithText(ListTile, 'Item 59'), findsOneWidget);
+      expect(find.byType(ListTile).evaluate().length, lessThan(5));
+    },
+  );
+
+  testLibraryWidgets('mounts only the visible playlist cards', (tester) async {
+    for (var index = 0; index < 30; index++) {
+      await repository.createPlaylist(
+        'bilibili',
+        'Playlist ${index.toString().padLeft(2, '0')}',
+      );
+    }
+
+    await tester.pumpWidget(app(screen()));
+    await pumpLibrary(tester);
+    await openTab(tester, '播放列表');
+
+    // Given 30 张卡片（按 updatedAt 倒序），视口外的卡片不应挂载，
+    // 也就不应订阅各自的条目流。
+    expect(find.text('Playlist 29'), findsOneWidget);
+    expect(find.text('Playlist 00'), findsNothing);
+    expect(find.byType(TextField).evaluate().length, lessThan(30));
+  });
+
+  testLibraryWidgets(
+    'keeps an active playlist search when the card is scrolled away',
+    (tester) async {
+      for (var index = 0; index < 15; index++) {
+        await repository.createPlaylist('bilibili', 'Filler $index');
+      }
+      await repository.createPlaylist('bilibili', 'Alpha');
+      final beta = await repository.createPlaylist('bilibili', 'Beta');
+      for (var index = 0; index < 10; index++) {
+        await repository.addToPlaylist(
+          playlistId: beta,
+          sourceId: 'bilibili',
+          video: VideoModel(
+            id: 'beta$index',
+            title: 'Beta $index',
+            url: 'https://example.com/beta$index',
+          ),
+        );
+      }
+
+      await tester.pumpWidget(app(screen()));
+      await pumpLibrary(tester);
+      await openTab(tester, '播放列表');
+
+      // Beta 是最新创建的播放列表，排在第一位。
+      final searchField = find.byType(TextField).first;
+      final controller = tester.widget<TextField>(searchField).controller;
+      await tester.enterText(searchField, 'Beta 9');
+      await pumpLibrary(tester);
+      expect(find.widgetWithText(ListTile, 'Beta 9'), findsOneWidget);
+      expect(find.widgetWithText(ListTile, 'Beta 0'), findsNothing);
+
+      // 搜索框失焦后 EditableText 不再自带保活，卡片的去留只由本组件决定。
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pump();
+
+      final position = tester
+          .state<ScrollableState>(
+            find
+                .descendant(
+                  of: find.byType(ListView).first,
+                  matching: find.byType(Scrollable),
+                )
+                .first,
+          )
+          .position;
+      position.jumpTo(position.maxScrollExtent);
+      await tester.pump();
+      position.jumpTo(0);
+      await tester.pump();
+
+      // 同一个 controller 仍在，搜索词和过滤结果都保留；
+      // 状态被重建时 controller 会换新，Beta 0 也会重新出现。
+      final restored = tester
+          .widget<TextField>(find.byType(TextField).first)
+          .controller;
+      expect(identical(restored, controller), isTrue);
+      expect(restored!.text, 'Beta 9');
+      expect(find.widgetWithText(ListTile, 'Beta 9'), findsOneWidget);
+      expect(find.widgetWithText(ListTile, 'Beta 0'), findsNothing);
+    },
+  );
+
+  testLibraryWidgets(
     'plays the whole playlist in stored order when Play all is tapped',
     (tester) async {
       final playlistId = await repository.createPlaylist('bilibili', 'Queue');
