@@ -130,7 +130,7 @@ class const VideoCard({
         creatorName: creatorName,
         subtitleText: feedSubtitle,
         metadataParts: [
-          MetadataPart(creatorName, priority: 2),
+          MetadataPart(creatorName, priority: 2, truncatable: true),
           if (formattedViews.isNotEmpty)
             MetadataPart(formattedViews, icon: AppIcons.play, priority: 3),
           if (displayDate.isNotEmpty) MetadataPart(displayDate, priority: 1),
@@ -164,7 +164,7 @@ class const VideoCard({
         ? [MetadataPart(subtitleText)]
         : [
             if (creatorName != null && creatorName.isNotEmpty)
-              MetadataPart(creatorName, priority: 2),
+              MetadataPart(creatorName, priority: 2, truncatable: true),
             if (formattedViews.isNotEmpty)
               MetadataPart(formattedViews, icon: AppIcons.play, priority: 3),
             if (displayDate.isNotEmpty) MetadataPart(displayDate, priority: 1),

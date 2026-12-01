@@ -199,6 +199,13 @@ class HomeConfig(
     return defaults;
   }
 
+  /// 当前屏幕方向下的网格列数。
+  ///
+  /// 首页的视频网格与「直播是唯一内容」时的直播网格共用这一份列数，两种
+  /// 区块的卡片才会对齐。
+  int gridColumnsFor({required bool portrait}) =>
+      portrait ? gridColumnsPortrait : gridColumnsLandscape;
+
   Future<Result<void, Exception>> save(PreferencesDataSource preferences) {
     return preferences.set(PreferencesKey.homeConfig, jsonEncode(toJson()));
   }

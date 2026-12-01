@@ -1,6 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Theme applied to the Android Window while the process is starting when the OS's Dark Mode setting is off -->
+    <!-- Theme applied to the Android Window while the process is starting when the OS's Dark Mode setting is off.
+
+         Android 12+ replaces the window background with its own splash screen and
+         draws it from windowSplashScreenBackground / windowSplashScreenAnimatedIcon.
+         Leaving the icon unset makes the system fall back to the launcher icon, whose
+         full-bleed background layer is masked into the launcher shape and shows up as
+         a plate behind the mark. The foreground-only vector keeps the splash to the
+         mark itself, matching the pre-12 launch_background drawable. -->
     <style name="LaunchTheme" parent="@android:style/Theme.Light.NoTitleBar">
         <item name="android:defaultFocusHighlightEnabled">false</item>
         <item name="android:forceDarkAllowed">false</item>
@@ -8,6 +15,7 @@
         <item name="android:windowDrawsSystemBarBackgrounds">false</item>
         <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
         <item name="android:windowSplashScreenBackground">#ffffff</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
     </style>
     <!-- Theme applied to the Android Window as soon as the process has started.
          This theme determines the color of the Android Window while your
