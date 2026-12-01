@@ -501,6 +501,47 @@ void main() {
     expect(find.byType(TextField), findsWidgets, reason: '回车应打开搜索浮层');
   });
 
+  testWidgets('bar mode search field is keyboard focusable', (tester) async {
+    final suggest = FakeSuggestRepository(const []);
+    final bloc = buildBloc(suggest);
+    addTearDown(bloc.close);
+    final submitted = <String>[];
+
+    await tester.pumpWidget(
+      buildAnchor(bloc: bloc, onSearch: submitted.add, useBar: true),
+    );
+    await tester.pumpAndSettle();
+
+    // 搜索结果页只有这条 bar，没有底栏的重开入口；禁用子节点聚焦会让键盘
+    // 用户无法改词（#836）。
+    final blockingScopes = tester
+        .widgetList<FocusScope>(find.byType(FocusScope))
+        .where((scope) => scope.descendantsAreFocusable == false);
+    expect(blockingScopes, isEmpty, reason: 'bar 模式不应禁用子节点聚焦');
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pumpAndSettle();
+
+    final focus = FocusManager.instance.primaryFocus;
+    expect(focus, isNotNull);
+    final fieldElement = tester.element(find.byType(TextField));
+    var focusInsideField = false;
+    focus!.context?.visitAncestorElements((element) {
+      if (element == fieldElement) {
+        focusInsideField = true;
+        return false;
+      }
+      return true;
+    });
+    expect(focusInsideField, isTrue, reason: 'Tab 后焦点应落在搜索输入框上');
+
+    await tester.enterText(find.byType(TextField), 'keyboard query');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await pumpPastDebounce(tester);
+
+    expect(submitted, contains('keyboard query'));
+  });
+
   testWidgets('bar mode view also truncates to maxQueryLength', (tester) async {
     final suggest = FakeSuggestRepository(const ['Flutter 教程']);
     final bloc = buildBloc(suggest);
