@@ -10,7 +10,7 @@ extension NetworkVideoSearchResultX on NetworkVideoSearchResult {
     url: normalizeBiliUrl(arcurl) ?? buildBiliWatchUrl(bvid),
     thumbnailUrl: normalizeBiliUrl(pic),
     viewCount: play,
-    uploadDate: DateTime.fromMillisecondsSinceEpoch(pubdate * 1000),
+    uploadDate: uploadDateFromEpochSeconds(pubdate),
     // 搜索接口的时长是 `mm:ss` 字符串，`int.tryParse` 会得到 null，
     // 卡片上的时长角标因此从来不显示。
     duration: _parseDuration(duration),
@@ -26,7 +26,7 @@ extension NetworkBiliUserResX on NetworkBiliUserRes {
     url: normalizeBiliUrl(arcurl) ?? buildBiliWatchUrl(bvid),
     thumbnailUrl: normalizeBiliUrl(pic),
     viewCount: int.tryParse(play),
-    uploadDate: DateTime.fromMillisecondsSinceEpoch(pubdate * 1000),
+    uploadDate: uploadDateFromEpochSeconds(pubdate),
     duration: _parseDuration(duration),
     desc: desc,
   );
@@ -39,9 +39,7 @@ extension NetworkBiliPopularVideoX on NetworkBiliPopularVideo {
     url: buildBiliWatchUrl(bvid),
     thumbnailUrl: normalizeBiliUrl(pic),
     viewCount: stat?.view,
-    uploadDate: pubdate == null
-        ? null
-        : DateTime.fromMillisecondsSinceEpoch(pubdate! * 1000),
+    uploadDate: uploadDateFromEpochSeconds(pubdate),
     duration: duration,
     creatorProfileName: owner?.name,
     creatorProfileId: owner?.mid?.toString(),
@@ -55,9 +53,7 @@ extension NetworkBiliUserVideoItemX on NetworkBiliUserVideoItem {
     url: buildBiliWatchUrl(bvid),
     thumbnailUrl: normalizeBiliUrl(pic),
     viewCount: play,
-    uploadDate: created == null
-        ? null
-        : DateTime.fromMillisecondsSinceEpoch(created! * 1000),
+    uploadDate: uploadDateFromEpochSeconds(created),
     duration: _parseDuration(length),
     desc: description,
     creatorProfileName: author,
@@ -74,10 +70,7 @@ extension NetworkBiliPlaylistVideoItemX on NetworkBiliPlaylistVideoItem {
     // 合集详情端点的条目把播放量放在顶层 `stat.view`，且用秒数 `duration`
     // 而非 `mm:ss` 的 `length`；列表端点则可能给出 `play`/`length`。
     viewCount: play ?? stat?.view ?? meta?.stat?.view,
-    uploadDate: switch (pubdate ?? created) {
-      final timestamp? => DateTime.fromMillisecondsSinceEpoch(timestamp * 1000),
-      null => null,
-    },
+    uploadDate: uploadDateFromEpochSeconds(pubdate ?? created),
     duration: _parseDuration(length) ?? duration,
     desc: description,
     creatorProfileName: author,
