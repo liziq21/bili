@@ -17,6 +17,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
+import 'package:media_kit_video/media_kit_video.dart' show VideoController;
 import 'package:model/model.dart';
 import 'package:app/design/design.dart';
 
@@ -52,6 +53,15 @@ void main() {
     );
     await tester.pump();
   }
+
+  test('the media_kit surface keeps the app as the only control layer', () {
+    // media_kit 自带控制层会并排多出一条进度条，并在手势竞技场里吃掉
+    // 外层的单击 / 双击 / 滑动 / 长按；null 即 NoVideoControls。
+    final surface = buildMediaKitVideoSurface(_FakeVideoController());
+
+    expect(surface.controls, isNull);
+    expect(surface.fit, BoxFit.contain);
+  });
 
   testWidgets('shows the loading view before the stream resolves', (
     WidgetTester tester,
@@ -1765,3 +1775,5 @@ class _ReadyStreamRepository() implements VideoDetailRepository {
     ),
   );
 }
+
+class _FakeVideoController() extends Fake implements VideoController;
