@@ -884,6 +884,57 @@ void main() {
     expect(tester.getSize(cards.first).width, greaterThan(230));
   });
 
+  testWidgets('video grid cells are as tall as the cards need', (tester) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final video = VideoModel(
+      id: 'video-0',
+      title: 'Video 0',
+      url: 'https://example.com/0',
+      viewCount: 1000,
+      creatorProfileName: 'creator',
+      uploadDate: DateTime.now(),
+    );
+    final videoBloc = SearchResultBloc<VideoModel>(
+      searchContentsRepository: FakeVideoSearchRepository(items: [video]),
+      query: 'keyword',
+    );
+    addTearDown(videoBloc.close);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: const [
+          ...AppLocalizations.localizationsDelegates,
+          ...GlobalMaterialLocalizations.delegates,
+          YoutubeLocalizations.delegate,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('en'),
+        home: BlocProvider<SearchResultBloc<VideoModel>>.value(
+          value: videoBloc,
+          child: const SearchResultScreen(query: 'keyword'),
+        ),
+      ),
+    );
+    await _pumpUntil(
+      tester,
+      () => find.byType(VideoCard).evaluate().isNotEmpty,
+    );
+
+    final card = find.byType(VideoCard).first;
+    final size = tester.getSize(card);
+    // 旧的 0.8 固定比例让格子比卡片高，卡片下方留下空白。格子高度应等于
+    // 卡片自己按内容量出的 [videoCardExtent]。
+    expect(
+      size.height,
+      closeTo(videoCardExtent(tester.element(card), size.width), 0.01),
+    );
+    expect(size.height, lessThan(size.width / 0.8));
+  });
+
   testWidgets('the result-page search bar fills the title area', (
     tester,
   ) async {
