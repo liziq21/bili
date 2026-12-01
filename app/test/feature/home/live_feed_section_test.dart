@@ -175,6 +175,92 @@ void main() {
     },
   );
 
+  group('grid layout', () {
+    FeedSectionState<LiveRoomModel> sectionWith(int count) =>
+        FeedSectionState<LiveRoomModel>(
+          id: 'live_section',
+          title: '推荐直播',
+          status: FeedStatus.success,
+          items: [
+            for (var i = 0; i < count; i++)
+              LiveRoomModel(
+                id: 1000 + i,
+                title: '直播标题 $i',
+                url: 'https://live.bilibili.com/${1000 + i}',
+                creatorProfileName: '主播 $i',
+                isLive: true,
+              ),
+          ],
+        );
+
+    Future<void> pumpSection(
+      WidgetTester tester, {
+      required int columns,
+      required double width,
+    }) async {
+      tester.view.physicalSize = Size(width, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: const [
+            ...AppLocalizations.localizationsDelegates,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('zh'),
+          home: Scaffold(
+            body: CustomScrollView(
+              slivers: [
+                LiveFeedSection(
+                  section: sectionWith(4),
+                  gridColumns: columns,
+                  onLiveTap: (_) {},
+                  onRetry: () {},
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+    }
+
+    testWidgets('stacks cards into rows instead of one horizontal strip', (
+      WidgetTester tester,
+    ) async {
+      // 直播是页面唯一内容时，单行横向列表下面留一整屏空白：改成纵向网格后
+      // 第 3 张卡应该换到下一行。
+      await pumpSection(tester, columns: 2, width: 380);
+
+      expect(find.byType(ListView), findsNothing);
+      final cards = find.byType(InkWell);
+      expect(cards, findsNWidgets(4));
+
+      final first = tester.getTopLeft(cards.at(0));
+      final second = tester.getTopLeft(cards.at(1));
+      final third = tester.getTopLeft(cards.at(2));
+      expect(second.dy, first.dy);
+      expect(second.dx, greaterThan(first.dx));
+      expect(third.dy, greaterThan(first.dy));
+      expect(third.dx, first.dx);
+    });
+
+    testWidgets('keeps every card inside the viewport', (
+      WidgetTester tester,
+    ) async {
+      await pumpSection(tester, columns: 3, width: 320);
+
+      for (final element in find.byType(InkWell).evaluate()) {
+        final box = element.renderObject! as RenderBox;
+        final left = box.localToGlobal(Offset.zero).dx;
+        expect(left, greaterThanOrEqualTo(0));
+        expect(left + box.size.width, lessThanOrEqualTo(320));
+      }
+    });
+  });
+
   group('adaptive columns', () {
     // 回归：#644 在 1280 宽桌面上一屏 4 张时最右一张整体溢出，1000 宽时
     // 第四张被裁掉一截。列数必须由可用宽度算出，且卡片宽度精确铺满，

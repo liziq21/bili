@@ -767,30 +767,70 @@ void main() {
           ),
         );
 
-    testWidgets(
-      'drops the date and the creator so the view count stays readable',
-      (WidgetTester tester) async {
-        // #682：360 宽两列网格的卡片只有 164 宽。三个字段拼成一串再省略时，
-        // 被吃掉的正是播放量；改成按优先级丢字段后，播放量必须完整留在行内。
-        await pumpCard(tester, width: 164);
-
-        final line = metadataLine(tester);
-        expect(line.renderedText, viewsLabel);
-        expect(line.textWasClipped, isFalse);
-
-        await clearImageCacheDuringTest(tester);
-      },
-    );
-
-    testWidgets('keeps the view count whole before the creator fits', (
+    testWidgets('drops the date and the creator on the narrowest card', (
       WidgetTester tester,
     ) async {
-      await pumpCard(tester, width: 200);
+      // 360 宽两列网格的卡片只有 164 宽：一行放不下播放量与时间，只能留
+      // 播放量。三个字段拼成一串再省略时被吃掉的正是播放量，所以这里按
+      // 优先级丢字段（#682）。
+      await pumpCard(tester, width: 164);
 
       final line = metadataLine(tester);
       expect(line.renderedText, viewsLabel);
       expect(line.textWasClipped, isFalse);
 
+      await clearImageCacheDuringTest(tester);
+    });
+
+    testWidgets('keeps the date and the view count, giving up the creator', (
+      WidgetTester tester,
+    ) async {
+      // 名字再长也不该挤掉时间：先丢名字，剩下的两个数字才完整。
+      await pumpCard(tester, width: 200);
+
+      final line = metadataLine(tester);
+      expect(line.renderedText, '$viewsLabel$gap$dateText');
+      expect(line.textWasClipped, isFalse);
+
+      await clearImageCacheDuringTest(tester);
+    });
+
+    testWidgets('truncates a long creator name and keeps the date', (
+      WidgetTester tester,
+    ) async {
+      await pumpCard(tester, width: 240);
+
+      final line = metadataLine(tester);
+      expect(line.renderedText, contains(viewsLabel));
+      expect(line.renderedText, contains(dateText));
+      expect(line.textWasTruncated, isTrue);
+      expect(line.textWasClipped, isFalse);
+      // 显示的只是前缀，绝不能把截断后的文字当成作者名。
+      expect(line.renderedText, isNot(contains(creator)));
+      final shown = line.renderedText.split(gap).first;
+      expect(creator.startsWith(shown), isTrue, reason: 'shown: $shown');
+
+      await clearImageCacheDuringTest(tester);
+    });
+
+    testWidgets('keeps the full creator name in the semantics label', (
+      WidgetTester tester,
+    ) async {
+      final handle = tester.ensureSemantics();
+      await pumpCard(tester, width: 240);
+
+      expect(metadataLine(tester).textWasTruncated, isTrue);
+      // 卡片的语义标签由完整字段拼成，截断只影响绘制。
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is Semantics &&
+              (widget.properties.label ?? '').contains(creator),
+        ),
+        findsOneWidget,
+      );
+
+      handle.dispose();
       await clearImageCacheDuringTest(tester);
     });
 
@@ -826,15 +866,17 @@ void main() {
       await clearImageCacheDuringTest(tester);
     });
 
-    testWidgets('drops the creator before the view count on a default card', (
+    testWidgets('truncates the creator on a default card and keeps the date', (
       WidgetTester tester,
     ) async {
-      // 搜索结果的两列网格用的也是这个变体：作者名比播放量长得多时，先让
-      // 作者名让位（#682）。
+      // 搜索结果的两列网格用的也是这个变体：作者名放不下时截断它，播放量
+      // 与时间留在行内（#682）。
       await pumpCard(tester, width: 164, variant: VideoCardVariant.defaultCard);
 
       final line = metadataLine(tester);
-      expect(line.renderedText, viewsLabel);
+      expect(line.renderedText, contains(viewsLabel));
+      expect(line.renderedText, contains(dateText));
+      expect(line.textWasTruncated, isTrue);
       expect(line.textWasClipped, isFalse);
 
       await clearImageCacheDuringTest(tester);

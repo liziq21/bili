@@ -35,18 +35,26 @@ class const SearchScreen({
   Widget build(BuildContext context) {
     return Scaffold(
       body: SafeArea(
-        child: CustomScrollView(
-          slivers: [
-            SliverPadding(
+        // 搜索框固定在页首，不进滚动区：Android 的 Material 3 拉伸回弹会把
+        // 滚动区里的内容整体拉长，搜索框跟着变高变扁，松手再缩回去。
+        child: Column(
+          children: [
+            Padding(
               padding: EdgeInsets.fromLTRB(
                 $styles.insets.sm,
                 $styles.insets.sm,
                 $styles.insets.sm,
                 0,
               ),
-              sliver: SliverToBoxAdapter(child: _searchField(context)),
+              child: _searchField(context),
             ),
-            _RecentSearches(limit: recentQueryLimit, onSearch: onSearch),
+            Expanded(
+              child: CustomScrollView(
+                slivers: [
+                  _RecentSearches(limit: recentQueryLimit, onSearch: onSearch),
+                ],
+              ),
+            ),
           ],
         ),
       ),

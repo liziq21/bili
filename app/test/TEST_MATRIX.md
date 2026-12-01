@@ -9,10 +9,10 @@
 | unit | 108 |
 | widget | 72 |
 | golden | 8 |
-| contract | 14 |
+| contract | 15 |
 | integration | 2 |
 | performance | 0 |
-| **合计** | **204** |
+| **合计** | **205** |
 
 ## 分类定义
 
@@ -221,7 +221,7 @@
 - `app/test/golden/video_feed_section_golden_test.dart`
 - `app/test/golden/video_info_view_golden_test.dart`
 
-## contract（14）
+## contract（15）
 
 - `app/test/golden/golden_font_contract_test.dart`
 - `app/test/golden/hardcoded_copy_test.dart`
@@ -233,6 +233,7 @@
 - `app/test/design/palette_test.dart`
 - `app/test/design/theme_wrapper_test.dart`
 - `app/test/design/token_wiring_test.dart`
+- `app/test/platform/android_splash_contract_test.dart`
 - `app/test/routing/router_security_test.dart`
 - `app/test/routing/router_structure_test.dart`
 - `packages/bilibili/bpi/test/doc_guardrail_test.dart`

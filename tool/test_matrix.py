@@ -63,6 +63,7 @@ TEST_MATRIX = {
         'app/test/design/palette_test.dart',
         'app/test/design/theme_wrapper_test.dart',
         'app/test/design/token_wiring_test.dart',
+        'app/test/platform/android_splash_contract_test.dart',
         'app/test/routing/router_security_test.dart',
         'app/test/routing/router_structure_test.dart',
         'packages/bilibili/bpi/test/doc_guardrail_test.dart',

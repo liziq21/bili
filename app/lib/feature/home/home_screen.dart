@@ -55,7 +55,6 @@ class const HomeScreen({
   Widget build(BuildContext context) {
     final sources = context.mediaSourceDefinitions;
     final activeSource = context.read<MediaSource>();
-    final colorScheme = Theme.of(context).colorScheme;
 
     // ⚡ Bolt Optimization: Isolate Scaffold and AppBar rebuild passes from HomeState feed updates.
     // By scoping BlocSelector to sourceId for the AppBar and moving BlocBuilder inside body,
@@ -75,19 +74,19 @@ class const HomeScreen({
               ),
               // 应用栏右侧只留设置入口。搜索走底栏第二项，直播间与创作者
               // 空间直达是按 ID 跳的调试入口，日常路径里没有使用价值。
+              //
+              // 末尾不加任何占位：应用栏最右一个动作自带 8px 内边距，就是它
+              // 与屏幕右缘的距离。订阅页的刷新按钮同样没有额外占位，多出来的
+              // 一个 SizedBox 会让两个页面的图标错开 8px，切换时看得出来。
               actions: [
                 IconButton(
-                  icon: Icon(
-                    AppIcons.settings,
-                    color: colorScheme.onSurfaceVariant,
-                  ),
+                  icon: const Icon(AppIcons.settings),
                   tooltip: AppLocalizations.of(context)!.navSettings,
                   onPressed: () {
                     HapticFeedback.lightImpact();
                     onSettings?.call();
                   },
                 ),
-                SizedBox(width: $styles.insets.xs),
               ],
             );
           },
@@ -216,6 +215,15 @@ class const HomeScreen({
         LiveFeedSection(
           key: ValueKey(section.id),
           section: section,
+          // 直播是页面唯一内容时排成纵向网格：单行横向列表下面会留下一整屏
+          // 空白，得横向滑动才看得到更多。和视频区块同时出现时仍是横向一条，
+          // 不然一屏里两种网格会互相争高度。
+          gridColumns: videoSections.isEmpty
+              ? state.homeConfig.gridColumnsFor(
+                  portrait:
+                      MediaQuery.orientationOf(context) == Orientation.portrait,
+                )
+              : null,
           onLiveTap: (liveRoom) => onLive?.call('${liveRoom.id}'),
           onRetry: () => context.read<HomeBloc>().add(FeedsRequested()),
         ),

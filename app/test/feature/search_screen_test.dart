@@ -92,6 +92,25 @@ void main() {
     expect(recent.written, isEmpty);
   });
 
+  testWidgets('pins the search field outside the scroll view', (tester) async {
+    final recent = RecordingRecentSearchRepository();
+
+    await tester.pumpWidget(buildScreen(recent: recent, onSearch: (_) {}));
+    await tester.pumpAndSettle();
+
+    // Android 的 Material 3 拉伸回弹会把滚动区内容整体拉长，搜索框在里面时
+    // 跟着变高变扁；固定在页首才不会随滚动变形。
+    expect(
+      find.ancestor(
+        of: find.byType(TextField).first,
+        matching: find.byType(Scrollable),
+      ),
+      findsNothing,
+    );
+    // 历史列表本身仍然可滚动。
+    expect(find.byType(Scrollable), findsWidgets);
+  });
+
   testWidgets('records history without suggestion support', (tester) async {
     // 数据源不支持建议时 router.dart 不注入 SearchBloc；提交仍要能记录历史。
     // 记录已下沉到结果页，这条路径不再经过 bloc。

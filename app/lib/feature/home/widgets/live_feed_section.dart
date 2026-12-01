@@ -13,12 +13,18 @@ import '../../../ui/common/utils/layout_breakpoints.dart';
 import '../bloc/home_bloc.dart';
 import 'feed_status_view.dart';
 
-/// 单个直播 Feed 区块（横向卡片列表）
+/// 单个直播 Feed 区块。
+///
+/// 默认是横向卡片列表：直播通常只是首页里的一条推荐，下面还接着视频区块。
+/// 传了 [LiveFeedSection.gridColumns] 则改用与视频网格同列数的纵向网格——
+/// 直播是页面唯一内容时（例如只保留了直播标签），单行横向列表下面会留下一整
+/// 屏空白，要横向滑动才能看到更多卡片。
 class const LiveFeedSection({
   super.key,
   required final FeedSectionState<LiveRoomModel> section,
   required final ValueChanged<LiveRoomModel> onLiveTap,
   required final VoidCallback onRetry,
+  final int? gridColumns,
 }) extends StatelessWidget {
   /// 直播卡片高度：封面 16:9 + 两行文字，随字体缩放而变化
   ///
@@ -64,6 +70,8 @@ class const LiveFeedSection({
         child: FeedStatusView.empty(title: section.title),
       );
     }
+    final columns = gridColumns;
+    if (columns != null) return _buildGrid(context, columns);
     return SliverLayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.crossAxisExtent;
@@ -103,6 +111,52 @@ class const LiveFeedSection({
           ),
         );
       },
+    );
+  }
+
+  /// 纵向网格的列数下限与视频网格一致，两种区块切换时卡片对齐；宽度足够时
+  /// 按 [_gridTargetCardWidth] 继续加列，直播卡片不会被拉成一面封面墙。
+  static const double _gridTargetCardWidth = 320;
+
+  Widget _buildGrid(BuildContext context, int minColumns) {
+    final spacing = $styles.insets.sm;
+    return SliverPadding(
+      padding: EdgeInsets.symmetric(
+        horizontal: spacing,
+        vertical: $styles.insets.xs,
+      ),
+      sliver: SliverLayoutBuilder(
+        builder: (context, constraints) {
+          final available = math.max(0.0, constraints.crossAxisExtent);
+          final columns = math.max(
+            minColumns,
+            math.max(1, (available / _gridTargetCardWidth).ceil()),
+          );
+          final cardWidth = math.max(
+            0.0,
+            (available - spacing * (columns - 1)) / columns,
+          );
+          return SliverGrid(
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: columns,
+              mainAxisSpacing: spacing,
+              crossAxisSpacing: spacing,
+              mainAxisExtent: cardExtent(context, cardWidth),
+            ),
+            delegate: SliverChildBuilderDelegate(
+              (context, index) => section.isInitialLoading
+                  ? const FeedSkeletonCard()
+                  : _LiveRoomCard(
+                      liveRoom: section.items[index],
+                      onTap: () => onLiveTap(section.items[index]),
+                    ),
+              childCount: section.isInitialLoading
+                  ? columns * 2
+                  : section.items.length,
+            ),
+          );
+        },
+      ),
     );
   }
 }

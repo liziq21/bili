@@ -27,8 +27,11 @@ class const VideoFeedSection({
     return SliverMainAxisGroup(
       slivers: [
         SliverPadding(
+          // 横向只留 [insets.xs]：卡片自己还有一圈同宽的内缩，两者相加才是页面
+          // 留白（16），与筛选项、标题行对齐。间距若和卡片内缩各算一份，相邻
+          // 两张卡之间会空出 32——封面之间、上下两行之间都太散。
           padding: EdgeInsets.symmetric(
-            horizontal: $styles.insets.sm,
+            horizontal: $styles.insets.xs,
             vertical: $styles.insets.xs,
           ),
           sliver: SliverLayoutBuilder(
@@ -50,18 +53,19 @@ class const VideoFeedSection({
               }
 
               final width = constraints.crossAxisExtent;
-              final spacing = $styles.insets.sm;
-              final columns = switch (MediaQuery.orientationOf(context)) {
-                Orientation.portrait => homeConfig.gridColumnsPortrait,
-                Orientation.landscape => homeConfig.gridColumnsLandscape,
-              };
-              final cardWidth = (width - spacing * (columns - 1)) / columns;
+              final columns = homeConfig.gridColumnsFor(
+                portrait:
+                    MediaQuery.orientationOf(context) == Orientation.portrait,
+              );
+              final cardWidth = width / columns;
 
               return SliverGrid(
                 gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: columns,
-                  mainAxisSpacing: spacing,
-                  crossAxisSpacing: spacing,
+                  // 格子之间不再另留间距：每张卡片自己四周内缩 [insets.xs]，
+                  // 两张相邻卡片的封面之间自然就是 16。
+                  mainAxisSpacing: 0,
+                  crossAxisSpacing: 0,
                   mainAxisExtent: videoCardExtent(
                     context,
                     cardWidth,
@@ -71,7 +75,11 @@ class const VideoFeedSection({
                 delegate: SliverChildBuilderDelegate(
                   (context, index) {
                     if (section.isInitialLoading) {
-                      return const FeedSkeletonCard();
+                      // 骨架与真卡片占同一个盒子，加载态换成内容时不会跳。
+                      return Padding(
+                        padding: EdgeInsets.all($styles.insets.xs),
+                        child: const FeedSkeletonCard(),
+                      );
                     }
                     final video = section.items[index];
                     return VideoCard(

@@ -161,6 +161,74 @@ void main() {
     expect(renderObject(tester).textWasClipped, isTrue);
   });
 
+  testWidgets('truncates the truncatable field instead of dropping the date', (
+    WidgetTester tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+
+    // 10 个字符的创作者名 + 播放量 + 时间共 190dp，可用宽度 130dp：
+    // 创作者名被截到 3 个字符，播放量与时间完整留下——这正是读者要扫的
+    // 数字，不该因为名字长就消失。
+    await pumpLine(
+      tester,
+      width: 130,
+      parts: const [
+        MetadataPart('aaaaaaaaaa', priority: 2, truncatable: true),
+        MetadataPart('bbbb', priority: 3),
+        MetadataPart('ccc', priority: 1),
+      ],
+    );
+
+    expect(rendered(tester), 'aaa|bbbb|ccc');
+    expect(renderObject(tester).textWasTruncated, isTrue);
+    expect(renderObject(tester).textWasClipped, isFalse);
+    // 截断只影响绘制：读屏仍拿到完整的名字。
+    expect(
+      tester.getSemantics(find.byType(MetadataLine)).getSemanticsData().label,
+      'aaaaaaaaaa|bbbb|ccc',
+    );
+    handle.dispose();
+  });
+
+  testWidgets('drops the truncatable field when it cannot stay readable', (
+    WidgetTester tester,
+  ) async {
+    // 可用宽度只够播放量与时间（80dp）：创作者名截到 20dp 也认不出是谁，
+    // 整条让位，而不是连带把时间挤掉。
+    await pumpLine(
+      tester,
+      width: 100,
+      parts: const [
+        MetadataPart('aaaaaaaaaa', priority: 2, truncatable: true),
+        MetadataPart('bbbb', priority: 3),
+        MetadataPart('ccc', priority: 1),
+      ],
+    );
+
+    expect(rendered(tester), 'bbbb|ccc');
+    expect(renderObject(tester).textWasTruncated, isFalse);
+  });
+
+  testWidgets('aligns a field icon with the text it introduces', (
+    WidgetTester tester,
+  ) async {
+    await pumpLine(
+      tester,
+      width: 200,
+      parts: const [
+        MetadataPart('21', icon: AppIcons.play, priority: 3),
+        MetadataPart('4d', priority: 1),
+      ],
+    );
+
+    final rects = renderObject(tester).fieldRects(0);
+    expect(rects.icon, isNotNull);
+    // 图标与正文的垂直中心重合；作为字形参与整段排版时它只能落在基线上，
+    // 会比文字高出 2dp 左右。
+    expect(rects.icon!.center.dy, closeTo(rects.text.center.dy, 0.5));
+    expect(rects.icon!.height, greaterThan(rects.text.height * 0.6));
+  });
+
   testWidgets('skips empty fields and renders nothing when all are empty', (
     WidgetTester tester,
   ) async {

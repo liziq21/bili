@@ -1,11 +1,20 @@
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
 import 'package:flutter/semantics.dart' show SemanticsConfiguration;
 import 'package:material_ui/material_ui.dart';
 
 /// 一行元信息里的一个字段。
 ///
-/// [priority] 越高越重要。一行放不下时，[MetadataLine] 丢掉分值最低的字段，
-/// 而不是把整串文字交给省略号：多个字段拼成一个字符串再截断，被吃掉的总是
-/// 排在末尾的那几个，而它们常常正是读者最需要的数字（#682）。
+/// [priority] 越高越重要。一行放不下时，[MetadataLine] 先截断 [truncatable]
+/// 的字段，再丢掉分值最低的字段，而不是把整串文字交给省略号：多个字段拼成
+/// 一个字符串再截断，被吃掉的总是排在末尾的那几个，而它们常常正是读者最需要
+/// 的数字（#682）。
+///
+/// [truncatable] 标出长度不受控、信息量又最低的字段（创作者名）。放不下时它
+/// 先被截断并在结尾渐隐；连最小宽度都留不出时它整个退出，把位置让给排在它后面
+/// 的播放量与时间。截断只影响绘制：语义标签始终是完整文字，读屏不会读到半截
+/// 名字。
 ///
 /// [icon] 是可选的字段前置图标，用 Material 图标字体绘制在 [text] 之前。它只
 /// 参与排版与绘制，不进入语义标签——屏幕阅读器读的是字段文字本身。
@@ -14,14 +23,17 @@ class const MetadataPart(
   final String text, {
   final IconData? icon,
   final int priority = 0,
+  final bool truncatable = false,
 });
 
-/// 单行元信息：字段按给定顺序排列，宽度不够时按 [MetadataPart.priority]
-/// 从低到高逐个丢弃，直到剩下的字段能完整排下。
+/// 单行元信息：字段按给定顺序排列，宽度不够时先截断 [MetadataPart.truncatable]
+/// 字段，再按 [MetadataPart.priority] 从低到高逐个丢弃，直到剩下的字段能完整
+/// 排下。
 ///
-/// 保留的字段拼成一行交给省略号兜底——只剩一个字段仍放不下时（例如卡片宽度
-/// 小于一个播放量），那一个字段本身才允许被截断，而不是连带前面已经排下的
-/// 字段一起消失。
+/// 保留的字段各自排版、依次绘制：图标要落在正文的光学中心上，被截断的字段要在
+/// 结尾做透明度渐隐，这两件事只有分开画才做得到。只剩一个字段仍放不下时
+/// （例如卡片宽度小于一个播放量），那一个字段本身才允许被省略号截断，而不是
+/// 连带前面已经排下的字段一起消失。
 ///
 /// 之所以不用 `LayoutBuilder` 取宽度：这些卡片也会出现在按固有尺寸测量的
 /// 容器里（golden 用例的 `Table`、`IntrinsicHeight`），而 `LayoutBuilder`
@@ -72,7 +84,30 @@ class const MetadataLine({
   }
 }
 
-/// [MetadataLine] 的渲染对象：先按优先级挑出放得下的字段，再按一行排版。
+/// 排版后的一个字段：图标（可选）与正文各自一个 painter，宽度是两者之和。
+final class _Segment(
+  final MetadataPart part,
+
+  /// 实际排版的文字。截断发生时它是原文的前缀。
+  final String text, {
+  required final TextPainter painter,
+  required final TextPainter? iconPainter,
+
+  /// 结尾做了渐隐（只影响绘制，语义标签仍是完整文字）。
+  required final bool truncated,
+}) {
+  double get iconWidth => iconPainter?.width ?? 0;
+
+  double get width => iconWidth + painter.width;
+
+  void dispose() {
+    painter.dispose();
+    iconPainter?.dispose();
+  }
+}
+
+/// [MetadataLine] 的渲染对象：先按「截断 → 丢字段」的顺序挑出放得下的字段，
+/// 再把它们各自排版、依次绘制。
 class RenderMetadataLine extends RenderBox {
   // 字段要在 `updateRenderObject` 里改写，primary constructor 只能生成 final
   // 字段，所以这个构造函数只能是普通构造函数（同 `_VerticalDrag` 的处理）。
@@ -93,13 +128,22 @@ class RenderMetadataLine extends RenderBox {
   // 构造，和 `app/lib/utils/text.dart` 的做法一致。
   static final String _ellipsis = String.fromCharCode(0x2026);
 
-  /// 只用于最终排版与绘制；固有尺寸和逐字段量测都走 [_scratch]，否则一次
-  /// 固有尺寸查询会把已经排好的这一行换成「全部字段」，下一次 paint 就画错。
-  final TextPainter _painter = TextPainter(maxLines: 1);
+  /// 截断后的正文至少要留下的宽度：再短就认不出是谁，不如整条让位给播放量
+  /// 与时间。
+  static const double _minTruncatedTextWidth = 32;
+
+  /// 结尾渐隐的长度。
+  static const double _fadeWidth = 16;
+
   final TextPainter _scratch = TextPainter(maxLines: 1);
 
-  List<MetadataPart> _visible;
+  List<_Segment> _segments = const [];
   String _rendered = '';
+  bool _textWasClipped = false;
+  double _lineHeightValue = 0;
+  double _baselineValue = 0;
+
+  List<MetadataPart> _visible;
   String _separator;
   TextStyle _style;
   TextScaler _textScaler;
@@ -146,169 +190,388 @@ class RenderMetadataLine extends RenderBox {
     markNeedsLayout();
   }
 
-  /// 能完整排进 [maxWidth] 的字段子集，保持原有顺序。
-  List<MetadataPart> _fit(double maxWidth) {
-    if (_visible.length < 2 || !maxWidth.isFinite) return _visible;
-
-    final kept = [..._visible];
-    while (kept.length > 1 && _measureFields(kept) > maxWidth) {
-      // 同分时丢靠后的字段：阅读顺序上靠前的字段更重要。
-      var dropIndex = 0;
-      for (var i = 1; i < kept.length; i++) {
-        if (kept[i].priority <= kept[dropIndex].priority) dropIndex = i;
-      }
-      kept.removeAt(dropIndex);
-    }
-    return kept;
-  }
-
-  String _join(List<MetadataPart> fields) =>
-      fields.map((part) => part.text).join(_separator);
-
-  /// 把字段拼成一行富文本：带 [MetadataPart.icon] 的字段先画图标字形，再跟
-  /// 一个空格和正文。图标走 Material 图标字体，与 `Icon` 组件同源，不需要
-  /// 额外字形资源；`height: 1` 保证它不会把行高撑过正文。
-  InlineSpan _spanFor(List<MetadataPart> fields) {
-    final children = <InlineSpan>[];
-    for (var i = 0; i < fields.length; i++) {
-      if (i > 0) children.add(TextSpan(text: _separator));
-      final icon = fields[i].icon;
-      if (icon != null) {
-        children
-          ..add(
-            TextSpan(
-              text: String.fromCharCode(icon.codePoint),
-              style: TextStyle(
-                fontFamily: icon.fontFamily,
-                package: icon.fontPackage,
-                // 图标字体里的图形只占 em 方框的一小部分，按正文原尺寸画会
-                // 比旁边的文字小一圈，略微放大后才能与字面高度对齐。
-                fontSize: (_style.fontSize ?? 14) * 1.2,
-                height: 1,
-                color: _style.color,
-              ),
-            ),
-          )
-          ..add(const TextSpan(text: ' '));
-      }
-      children.add(TextSpan(text: fields[i].text));
-    }
-    return TextSpan(style: _style, children: children);
-  }
-
-  void _layout(
-    TextPainter painter,
-    InlineSpan span, {
-    required double maxWidth,
-  }) {
-    painter
-      ..text = span
-      ..textDirection = _textDirection
-      ..textScaler = _textScaler
-      ..locale = _locale
-      ..ellipsis = _ellipsis
-      ..layout(maxWidth: maxWidth);
-  }
-
-  double _measureFields(List<MetadataPart> fields) {
-    _layout(_scratch, _spanFor(fields), maxWidth: double.infinity);
-    return _scratch.width;
-  }
-
-  /// 实际排进这一行的文字：宽度不够时它是丢掉低分字段后的结果。
+  /// 实际排进这一行的文字：宽度不够时它是截断 / 丢掉低分字段后的结果。
   @visibleForTesting
   String get renderedText => _rendered;
 
-  /// 这一行的文字是否被省略号截断（丢字段之后仍放不下才会发生）。
+  /// 这一行的文字是否被省略号截断（只剩一个字段仍放不下才会发生）。
   @visibleForTesting
-  bool get textWasClipped => _painter.didExceedMaxLines;
+  bool get textWasClipped => _textWasClipped;
+
+  /// 是否有字段被截断并以渐隐结尾。
+  @visibleForTesting
+  bool get textWasTruncated => _segments.any((segment) => segment.truncated);
+
+  double _measure(String text) {
+    _scratch
+      ..text = TextSpan(text: text, style: _style)
+      ..textDirection = _textDirection
+      ..textScaler = _textScaler
+      ..locale = _locale
+      ..maxLines = 1
+      ..ellipsis = null;
+    _scratch.layout();
+    return _scratch.width;
+  }
+
+  /// 一行文字在真实字体下的高度。样本同时含拉丁与 CJK 字形：行高由该行实际
+  /// 用到的字体决定，只量 `M` 会漏掉更高的 CJK 回退字体。
+  double _measureLineHeight() {
+    _measure('${String.fromCharCode(0x4E2D)}M');
+    return _scratch.height;
+  }
+
+  _Segment _buildSegment(
+    MetadataPart part, {
+    String? text,
+    double maxWidth = double.infinity,
+    bool ellipsis = false,
+    bool truncated = false,
+  }) {
+    final content = text ?? part.text;
+    final painter = TextPainter(
+      text: TextSpan(text: content, style: _style),
+      textDirection: _textDirection,
+      textScaler: _textScaler,
+      locale: _locale,
+      maxLines: 1,
+      ellipsis: ellipsis ? _ellipsis : null,
+    )..layout(maxWidth: maxWidth);
+    final icon = part.icon;
+    return _Segment(
+      part,
+      content,
+      painter: painter,
+      iconPainter: icon == null ? null : _buildIconPainter(icon),
+      truncated: truncated,
+    );
+  }
+
+  /// 图标字形 + 一个空格：宽度与正文的「图标 + 间隔」一致，不需要另设间距
+  /// 常量，也随字号一起缩放。
+  TextPainter _buildIconPainter(IconData icon) {
+    return TextPainter(
+      text: TextSpan(
+        text: '${String.fromCharCode(icon.codePoint)} ',
+        style: TextStyle(
+          fontFamily: icon.fontFamily,
+          package: icon.fontPackage,
+          fontSize: (_style.fontSize ?? 14) * 1.2,
+          height: 1,
+          color: _style.color,
+        ),
+      ),
+      textDirection: _textDirection,
+      textScaler: _textScaler,
+      locale: _locale,
+      maxLines: 1,
+    )..layout();
+  }
+
+  double _totalWidthOf(List<_Segment> segments, double separatorWidth) {
+    if (segments.isEmpty) return 0;
+    var total = separatorWidth * (segments.length - 1);
+    for (final segment in segments) {
+      total += segment.width;
+    }
+    return total;
+  }
+
+  /// 能完整排进 [maxWidth] 的字段子集，保持原有顺序。
+  List<_Segment> _fit(List<_Segment> segments, double maxWidth) {
+    if (!maxWidth.isFinite || segments.length < 2) return segments;
+
+    final separatorWidth = _measure(_separator);
+    var total = _totalWidthOf(segments, separatorWidth);
+    while (total > maxWidth && segments.length > 1) {
+      final flexible = _flexibleIndex(segments);
+      if (flexible != null) {
+        final target = segments[flexible];
+        final available = maxWidth - (total - target.width) - target.iconWidth;
+        final text = available < _textScaler.scale(_minTruncatedTextWidth)
+            ? ''
+            : _truncate(target.part.text, available);
+        if (text.isNotEmpty) {
+          final replacement = _buildSegment(
+            target.part,
+            text: text,
+            truncated: true,
+          );
+          target.dispose();
+          segments[flexible] = replacement;
+          break;
+        }
+        // 截断也留不出可读的宽度：这个字段整个退出，把位置让给排在它后面的
+        // 播放量与时间。
+        target.dispose();
+        segments.removeAt(flexible);
+      } else {
+        // 没有可截断字段：丢掉分值最低的一个。同分时丢靠后的字段，阅读顺序
+        // 上靠前的字段更重要。
+        var dropIndex = 0;
+        for (var i = 1; i < segments.length; i++) {
+          if (segments[i].part.priority <= segments[dropIndex].part.priority) {
+            dropIndex = i;
+          }
+        }
+        segments[dropIndex].dispose();
+        segments.removeAt(dropIndex);
+      }
+      total = _totalWidthOf(segments, separatorWidth);
+    }
+    return segments;
+  }
+
+  /// 当前还能让位的可截断字段；同分时取靠后的那个。
+  int? _flexibleIndex(List<_Segment> segments) {
+    int? index;
+    for (var i = 0; i < segments.length; i++) {
+      final part = segments[i].part;
+      if (!part.truncatable) continue;
+      if (index == null || part.priority <= segments[index].part.priority) {
+        index = i;
+      }
+    }
+    return index;
+  }
+
+  /// [text] 能放进 [maxWidth] 的最长前缀。按字形簇切，避免劈开 emoji 的
+  /// 代理对。
+  String _truncate(String text, double maxWidth) {
+    final characters = text.characters;
+    var low = 0;
+    var high = characters.length;
+    while (low < high) {
+      final middle = (low + high + 1) ~/ 2;
+      if (_measure(characters.take(middle).toString()) <= maxWidth) {
+        low = middle;
+      } else {
+        high = middle - 1;
+      }
+    }
+    return low == 0 ? '' : characters.take(low).toString();
+  }
+
+  void _disposeSegments() {
+    for (final segment in _segments) {
+      segment.dispose();
+    }
+    _segments = const [];
+  }
 
   @override
   void performLayout() {
-    final visible = _fit(constraints.maxWidth);
-    _rendered = _join(visible);
-    _layout(
-      _painter,
-      _spanFor(visible),
-      maxWidth: constraints.hasBoundedWidth
-          ? constraints.maxWidth
-          : double.infinity,
+    _disposeSegments();
+    _textWasClipped = false;
+    _lineHeightValue = _measureLineHeight();
+
+    if (_visible.isEmpty) {
+      _rendered = '';
+      _baselineValue = _lineHeightValue;
+      size = constraints.constrain(Size(0, _lineHeightValue));
+      return;
+    }
+
+    final maxWidth = constraints.hasBoundedWidth
+        ? constraints.maxWidth
+        : double.infinity;
+    final separatorWidth = _measure(_separator);
+    var segments = _fit([
+      for (final part in _visible) _buildSegment(part),
+    ], maxWidth);
+
+    if (segments.length == 1 &&
+        _totalWidthOf(segments, separatorWidth) > maxWidth) {
+      // 只剩一个字段仍放不下：省略号是唯一还能表达「这里还有内容」的手段。
+      final single = _buildSegment(
+        segments.single.part,
+        maxWidth: maxWidth,
+        ellipsis: true,
+      );
+      _textWasClipped = single.painter.didExceedMaxLines;
+      segments.single.dispose();
+      segments = [single];
+    }
+
+    _segments = segments;
+    _rendered = segments.map((segment) => segment.text).join(_separator);
+    _baselineValue = segments.first.painter.computeDistanceToActualBaseline(
+      TextBaseline.alphabetic,
     );
-    size = constraints.constrain(Size(_painter.width, _painter.height));
+    size = constraints.constrain(
+      Size(_totalWidthOf(segments, separatorWidth), _lineHeightValue),
+    );
   }
 
   @override
   Size computeDryLayout(BoxConstraints constraints) {
-    final painter =
-        TextPainter(
-          text: _spanFor(_fit(constraints.maxWidth)),
-          textDirection: _textDirection,
-          textScaler: _textScaler,
-          locale: _locale,
-          maxLines: 1,
-          ellipsis: _ellipsis,
-        )..layout(
-          maxWidth: constraints.hasBoundedWidth
-              ? constraints.maxWidth
-              : double.infinity,
-        );
-    final size = constraints.constrain(Size(painter.width, painter.height));
-    painter.dispose();
-    return size;
+    final maxWidth = constraints.hasBoundedWidth
+        ? constraints.maxWidth
+        : double.infinity;
+    final lineHeight = _measureLineHeight();
+    if (_visible.isEmpty) return constraints.constrain(Size(0, lineHeight));
+
+    final separatorWidth = _measure(_separator);
+    final segments = [for (final part in _visible) _buildSegment(part)];
+    var width = _totalWidthOf(segments, separatorWidth);
+    for (final segment in segments) {
+      segment.dispose();
+    }
+    if (width > maxWidth) width = maxWidth;
+    return constraints.constrain(Size(width, lineHeight));
   }
 
   @override
   double computeMinIntrinsicWidth(double height) {
-    final visible = _visible;
-    if (visible.isEmpty) return 0;
+    if (_visible.isEmpty) return 0;
     // 一行至少要有最高分那个字段的宽度，否则它也只能显示成省略号。
-    final best = visible.reduce((a, b) => b.priority > a.priority ? b : a);
-    return _measureFields([best]);
+    final best = _visible.reduce((a, b) => b.priority > a.priority ? b : a);
+    final segment = _buildSegment(best);
+    final width = segment.width;
+    segment.dispose();
+    return width;
   }
 
   @override
-  double computeMaxIntrinsicWidth(double height) => _measureFields(_visible);
-
-  @override
-  double computeMinIntrinsicHeight(double width) => _lineHeight();
-
-  @override
-  double computeMaxIntrinsicHeight(double width) => _lineHeight();
-
-  double _lineHeight() {
-    _layout(
-      _scratch,
-      _spanFor(_visible.isEmpty ? [MetadataPart(_ellipsis)] : _visible),
-      maxWidth: double.infinity,
-    );
-    return _scratch.height;
+  double computeMaxIntrinsicWidth(double height) {
+    if (_visible.isEmpty) return 0;
+    final segments = [for (final part in _visible) _buildSegment(part)];
+    final width = _totalWidthOf(segments, _measure(_separator));
+    for (final segment in segments) {
+      segment.dispose();
+    }
+    return width;
   }
 
   @override
-  double computeDistanceToActualBaseline(TextBaseline baseline) {
-    _layout(_scratch, _spanFor(_visible), maxWidth: double.infinity);
-    return _scratch.computeDistanceToActualBaseline(baseline);
-  }
+  double computeMinIntrinsicHeight(double width) => _measureLineHeight();
+
+  @override
+  double computeMaxIntrinsicHeight(double width) => _measureLineHeight();
+
+  @override
+  double computeDistanceToActualBaseline(TextBaseline baseline) =>
+      _baselineValue;
 
   @override
   bool hitTestSelf(Offset position) => true;
 
+  /// 第 [index] 个字段里图标与正文各自的绘制矩形（本地坐标）。
+  ///
+  /// 图标与正文分开定位，才谈得上「对齐」：断言两者的垂直中心重合，比断言
+  /// 某个具体偏移更能说明这条规则。
+  @visibleForTesting
+  ({Rect? icon, Rect text}) fieldRects(int index) {
+    final placed = _place(_segments[index], 0);
+    return (icon: placed.icon, text: placed.text);
+  }
+
+  /// 字段在游标 [cursor] 处的图标 / 正文矩形，以及下一个字段的起始位置。
+  ({Rect? icon, Rect text, double next}) _place(
+    _Segment segment,
+    double cursor,
+  ) {
+    final rtl = _textDirection == TextDirection.rtl;
+    final left = rtl ? cursor - segment.width : cursor;
+    final iconPainter = segment.iconPainter;
+    final textTop =
+        _baselineValue -
+        segment.painter.computeDistanceToActualBaseline(
+          TextBaseline.alphabetic,
+        );
+    final textLeft = rtl ? left : left + segment.iconWidth;
+    final iconLeft = rtl ? left + segment.painter.width : left;
+    return (
+      icon: iconPainter == null
+          ? null
+          // 图标与正文的光学中心对齐：作为字形参与整段排版时它只能落在基线
+          // 上，视觉上会整体偏高。
+          : Rect.fromLTWH(
+              iconLeft,
+              (size.height - iconPainter.height) / 2,
+              iconPainter.width,
+              iconPainter.height,
+            ),
+      text: Rect.fromLTWH(
+        textLeft,
+        textTop,
+        segment.painter.width,
+        segment.painter.height,
+      ),
+      next: rtl ? left : cursor + segment.width,
+    );
+  }
+
   @override
   void paint(PaintingContext context, Offset offset) {
-    _painter.paint(context.canvas, offset);
+    final canvas = context.canvas;
+    var cursor = _textDirection == TextDirection.rtl ? size.width : 0.0;
+
+    for (final segment in _segments) {
+      final placed = _place(segment, cursor);
+      final iconRect = placed.icon;
+      if (iconRect != null) {
+        segment.iconPainter!.paint(canvas, offset + iconRect.topLeft);
+      }
+      final textOffset = offset + placed.text.topLeft;
+      if (segment.truncated) {
+        _paintFaded(canvas, segment.painter, textOffset);
+      } else {
+        segment.painter.paint(canvas, textOffset);
+      }
+      cursor = placed.next;
+    }
+  }
+
+  /// 画被截断的字段：整段按正常颜色画进一层，再用一张「不透明 → 透明」的
+  /// 渐变遮罩把它在结尾吃掉，切口的硬边就不会露出来。
+  void _paintFaded(Canvas canvas, TextPainter painter, Offset offset) {
+    final color = _style.color;
+    final textWidth = painter.width;
+    final fade = math.min(_textScaler.scale(_fadeWidth), textWidth);
+    if (color == null || fade <= 0) {
+      painter.paint(canvas, offset);
+      return;
+    }
+
+    final rtl = _textDirection == TextDirection.rtl;
+    final from = offset + Offset(rtl ? fade : textWidth - fade, 0);
+    final to = offset + Offset(rtl ? 0 : textWidth, 0);
+    final bounds = Rect.fromLTWH(
+      offset.dx,
+      offset.dy,
+      textWidth,
+      painter.height,
+    );
+
+    canvas.saveLayer(bounds, Paint());
+    painter.paint(canvas, offset);
+    canvas.drawRect(
+      bounds,
+      Paint()
+        ..blendMode = BlendMode.dstIn
+        ..shader = ui.Gradient.linear(
+          from,
+          to,
+          [color, color.withValues(alpha: 0)],
+          const [0, 1],
+          ui.TileMode.clamp,
+        ),
+    );
+    canvas.restore();
   }
 
   @override
   void describeSemanticsConfiguration(SemanticsConfiguration config) {
     super.describeSemanticsConfiguration(config);
-    // 屏幕阅读器读完整的字段：丢字段只是宽度不够时的视觉取舍。
-    config.label = _join(_visible);
+    // 屏幕阅读器读完整的字段：截断与丢字段都只是宽度不够时的视觉取舍。
+    config.label = _visible.map((part) => part.text).join(_separator);
     config.textDirection = _textDirection;
   }
 
   @override
   void dispose() {
-    _painter.dispose();
+    _disposeSegments();
     _scratch.dispose();
     super.dispose();
   }
