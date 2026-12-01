@@ -70,6 +70,52 @@ void main() {
     await tester.pump();
   });
 
+  testWidgets('toggling fullscreen does not reopen the media', (tester) async {
+    tester.view.physicalSize = const Size(800, 1200);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    final fake = FakePlatformPlayer();
+    final controller = MediaPlaybackController(fake);
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(
+      Provider<MediaSource>.value(
+        value: const _TestMediaSource(),
+        child: RepositoryProvider<VideoDetailRepository>.value(
+          value: const _ReadyStreamRepository(),
+          child: MaterialApp(
+            localizationsDelegates: const [
+              ...AppLocalizations.localizationsDelegates,
+              ...GlobalMaterialLocalizations.delegates,
+            ],
+            supportedLocales: AppLocalizations.supportedLocales,
+            locale: const Locale('en'),
+            home: VideoScreen(
+              playbackController: controller,
+              surfaceBuilder: (_) => const SizedBox.expand(),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 10));
+    await tester.pump();
+
+    final opensBefore = fake.openCalls.length;
+    expect(opensBefore, 1);
+    expect(find.byTooltip('Fullscreen'), findsOneWidget);
+
+    // 全屏把播放器移到另一个父节点：没有 GlobalKey 会被卸载重建并重新 open。
+    await tester.tap(find.byTooltip('Fullscreen'));
+    await tester.pump();
+    expect(fake.openCalls, hasLength(opensBefore));
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
   group('responsive layout', () {
     /// 按指定视口尺寸 pump 整个页面，并保证测试结束时卸载页面释放播放器。
     Future<void> pumpAt(
