@@ -432,6 +432,10 @@ class const _VideoContent({
 class _VideoContentState() extends State<_VideoContent> {
   bool _fullscreen = false;
 
+  /// 全屏时播放器从内嵌布局移到全屏 Stack：没有这个 key，元素会被卸载后
+  /// 重建，[_VideoSurface] 随即重新 open 媒体并丢掉播放位置与弹幕开关。
+  final _playerKey = GlobalKey();
+
   /// 进入 / 退出全屏：横屏 + 沉浸系统 UI，退出恢复竖屏与边缘到边缘。
   Future<void> _toggleFullscreen() async {
     setState(() => _fullscreen = !_fullscreen);
@@ -536,6 +540,7 @@ class _VideoContentState() extends State<_VideoContent> {
     // layout tree (DefaultTabController, TabBar, TabBarView, VideoCommentsView).
     // Saves ~2-4ms per frame emission during video detail state changes.
     final player = VideoPlayer(
+      key: _playerKey,
       controller: widget.playbackController,
       fullscreen: _fullscreen,
       onToggleFullscreen: _toggleFullscreen,

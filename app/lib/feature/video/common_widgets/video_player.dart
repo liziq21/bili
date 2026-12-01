@@ -103,6 +103,9 @@ class const VideoPlayer({
 class _VideoPlayerState() extends State<VideoPlayer> {
   MediaPlaybackController? _playback;
 
+  /// 全屏与内嵌两套布局共用同一个画面 State，切换全屏不会重新 open 媒体。
+  final _surfaceKey = GlobalKey();
+
   /// 播放器解出的视频比例；未知时为 null。
   double? _videoAspectRatio;
   StreamSubscription<double?>? _aspectRatioSubscription;
@@ -258,6 +261,7 @@ class _VideoPlayerState() extends State<VideoPlayer> {
 
           _ensurePlaybackCreated();
           final surface = _VideoSurface(
+            key: _surfaceKey,
             controller: _playback!,
             stream: stream,
             videoId: data.videoId,
@@ -624,6 +628,7 @@ class _TransportControlsState() extends State<_TransportControls> {
 /// 独立为 [StatefulWidget] 是为了让 `open` 只在 [MediaStream] 变化时触发，
 /// 而不是随父级 [BlocSelector] 的每次重建重放。
 class const _VideoSurface({
+  super.key,
   required final MediaPlaybackController controller,
   required final MediaStream stream,
   final String? videoId,

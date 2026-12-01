@@ -1388,6 +1388,62 @@ void main() {
       expect(find.byTooltip('Back'), findsOneWidget);
     });
 
+    testWidgets('toggling fullscreen keeps the open media and its state', (
+      tester,
+    ) async {
+      final fake = FakePlatformPlayer();
+      final controller = MediaPlaybackController(fake);
+      final bloc = VideoBloc(repository: _ReadyStreamRepository());
+      final fullscreen = ValueNotifier(false);
+      addTearDown(controller.dispose);
+      addTearDown(bloc.close);
+      addTearDown(fullscreen.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: const [
+            ...AppLocalizations.localizationsDelegates,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('en'),
+          home: Scaffold(
+            body: BlocProvider<VideoBloc>.value(
+              value: bloc,
+              child: ValueListenableBuilder<bool>(
+                valueListenable: fullscreen,
+                builder: (context, isFullscreen, _) => SizedBox(
+                  width: 400,
+                  height: 400,
+                  child: VideoPlayer(
+                    controller: controller,
+                    fullscreen: isFullscreen,
+                    surfaceBuilder: (_) =>
+                        const ColoredBox(color: Color(0xFF000000)),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      bloc.add(const LoadMediaStream('BV123'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 10));
+      await tester.pump();
+
+      final opensBefore = fake.openCalls.length;
+      expect(opensBefore, 1);
+
+      fullscreen.value = true;
+      await tester.pump();
+      expect(fake.openCalls, hasLength(opensBefore));
+
+      fullscreen.value = false;
+      await tester.pump();
+      expect(fake.openCalls, hasLength(opensBefore));
+    });
+
     testWidgets('restores the controls when leaving fullscreen', (
       tester,
     ) async {
