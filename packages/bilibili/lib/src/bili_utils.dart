@@ -25,6 +25,17 @@ String? normalizeBiliUrl(String? url) {
   return null;
 }
 
+/// Converts a Bilibili second-precision upload timestamp into a [DateTime].
+///
+/// The API uses `null` for "unknown", but search and user-video endpoints also
+/// return `0` (or negative values) for items without a publish time. Treating
+/// `0` as an epoch would render 1970-01-01 as "56 years ago" on the card, so
+/// every non-positive value maps to `null`.
+DateTime? uploadDateFromEpochSeconds(int? seconds) =>
+    seconds == null || seconds <= 0
+    ? null
+    : DateTime.fromMillisecondsSinceEpoch(seconds * 1000);
+
 /// Constructs a secure Bilibili video watch URL from a BV id.
 ///
 /// Strips non-printable ASCII control characters and the URI delimiters

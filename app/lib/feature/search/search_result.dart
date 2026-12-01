@@ -21,6 +21,14 @@ class const SearchResult<T>({
   final double itemAspectRatio = 1.0,
   final double maxCrossAxisExtent = 200.0,
 
+  /// 由格子宽度计算主轴高度；为 null 时按 [itemAspectRatio] 计算。
+  ///
+  /// `childAspectRatio` 只能表达固定比例。卡片的高度由封面与文字共同决定，
+  /// 没有固定比例：窄格子按比例算会偏高，卡片下方留下一条空白。已知卡片
+  /// 布局的调用方应传这个回调，让格子高度贴合内容。
+  final double Function(BuildContext context, double itemWidth)?
+  itemExtentBuilder,
+
   /// 宽屏下允许的最大列数。为 null 时不限制，列数完全由
   /// [maxCrossAxisExtent] 决定。
   ///
@@ -55,6 +63,14 @@ class _SearchResultState<T>() extends State<SearchResult<T>> {
         : extent;
   }
 
+  /// [SliverGridDelegateWithMaxCrossAxisExtent] 实际分给每个格子的宽度。
+  double _itemWidth(double availableWidth, double maxExtent) {
+    if (!availableWidth.isFinite) return maxExtent;
+    final crossAxisCount = (availableWidth / (maxExtent + _gridSpacing)).ceil();
+    final usable = availableWidth - _gridSpacing * (crossAxisCount - 1);
+    return usable / crossAxisCount;
+  }
+
   @override
   Widget build(BuildContext context) {
     return BlocListener<SearchResultBloc<T>, SearchResultState<T>>(
@@ -82,41 +98,46 @@ class _SearchResultState<T>() extends State<SearchResult<T>> {
             builder: (context, data) {
               final state = data.pagingState;
               return LayoutBuilder(
-                builder: (context, constraints) => CustomScrollView(
-                  slivers: [
-                    PagedSliverGrid<int, T>(
-                      state: state,
-                      fetchNextPage: () => context
-                          .read<SearchResultBloc<T>>()
-                          .add(const FetchNextPage()),
-                      builderDelegate: PagedChildBuilderDelegate(
-                        itemBuilder: widget.itemBuilder,
-                        firstPageErrorIndicatorBuilder: (context, error) =>
-                            _SearchErrorView<T>(
-                              error: error,
-                              scope: _firstPageScope,
-                            ),
-                        newPageErrorIndicatorBuilder: (context, error) =>
-                            _NewPageErrorIndicator<T>(
-                              error: error,
-                              scope: _nextPageScope,
-                              refreshing: data.refreshing,
-                            ),
-                        noItemsFoundIndicatorBuilder: (context) =>
-                            const _EmptySearchIndicator(),
-                      ),
-                      gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-                        maxCrossAxisExtent: _effectiveMaxExtent(
-                          constraints.maxWidth,
+                builder: (context, constraints) {
+                  final maxExtent = _effectiveMaxExtent(constraints.maxWidth);
+                  final mainAxisExtent = widget.itemExtentBuilder?.call(
+                    context,
+                    _itemWidth(constraints.maxWidth, maxExtent),
+                  );
+                  return CustomScrollView(
+                    slivers: [
+                      PagedSliverGrid<int, T>(
+                        state: state,
+                        fetchNextPage: () => context
+                            .read<SearchResultBloc<T>>()
+                            .add(const FetchNextPage()),
+                        builderDelegate: PagedChildBuilderDelegate(
+                          itemBuilder: widget.itemBuilder,
+                          firstPageErrorIndicatorBuilder: (context, error) =>
+                              _SearchErrorView<T>(
+                                error: error,
+                                scope: _firstPageScope,
+                              ),
+                          newPageErrorIndicatorBuilder: (context, error) =>
+                              _NewPageErrorIndicator<T>(
+                                error: error,
+                                scope: _nextPageScope,
+                                refreshing: data.refreshing,
+                              ),
+                          noItemsFoundIndicatorBuilder: (context) =>
+                              const _EmptySearchIndicator(),
                         ),
-                        mainAxisSpacing: _gridSpacing,
-                        crossAxisSpacing: _gridSpacing,
-                        // 💡 放弃固定 mainAxisExtent，改用自适应比例
-                        childAspectRatio: widget.itemAspectRatio,
+                        gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+                          maxCrossAxisExtent: maxExtent,
+                          mainAxisSpacing: _gridSpacing,
+                          crossAxisSpacing: _gridSpacing,
+                          mainAxisExtent: mainAxisExtent,
+                          childAspectRatio: widget.itemAspectRatio,
+                        ),
                       ),
-                    ),
-                  ],
-                ),
+                    ],
+                  );
+                },
               );
             },
           ),

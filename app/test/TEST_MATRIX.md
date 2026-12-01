@@ -125,6 +125,7 @@
 - `packages/bilibili/test/l10n_test.dart`
 - `packages/bilibili/test/network/model/network_search_result_test.dart`
 - `packages/bilibili/test/network/model/network_search_suggest_test.dart`
+- `packages/bilibili/test/video_model_test.dart`
 - `packages/data/test/danmaku_test.dart`
 - `packages/data/test/full_playlist_fetcher_test.dart`
 - `packages/data/test/remote_data_source_test.dart`

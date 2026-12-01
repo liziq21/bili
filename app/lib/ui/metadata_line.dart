@@ -137,6 +137,10 @@ class RenderMetadataLine extends RenderBox {
 
   final TextPainter _scratch = TextPainter(maxLines: 1);
 
+  /// 字段之间的分隔符。排版时按 [_separator] 建一次，绘制时复用它，
+  /// 保证绘制宽度与 `_totalWidthOf` 计入的宽度一致。
+  TextPainter? _separatorPainter;
+
   List<_Segment> _segments = const [];
   String _rendered = '';
   bool _textWasClipped = false;
@@ -359,9 +363,22 @@ class RenderMetadataLine extends RenderBox {
     _segments = const [];
   }
 
+  TextPainter? _buildSeparatorPainter() {
+    if (_separator.isEmpty) return null;
+    return TextPainter(
+      text: TextSpan(text: _separator, style: _style),
+      textDirection: _textDirection,
+      textScaler: _textScaler,
+      locale: _locale,
+      maxLines: 1,
+    )..layout();
+  }
+
   @override
   void performLayout() {
     _disposeSegments();
+    _separatorPainter?.dispose();
+    _separatorPainter = _buildSeparatorPainter();
     _textWasClipped = false;
     _lineHeightValue = _measureLineHeight();
 
@@ -502,12 +519,43 @@ class RenderMetadataLine extends RenderBox {
     );
   }
 
+  /// 分隔符的绘制矩形（本地坐标），按字段之间的顺序。
+  @visibleForTesting
+  List<Rect> get separatorRects {
+    final result = <Rect>[];
+    final painter = _separatorPainter;
+    if (painter == null) return result;
+    var cursor = _textDirection == TextDirection.rtl ? size.width : 0.0;
+    for (var i = 0; i < _segments.length; i++) {
+      cursor = _place(_segments[i], cursor).next;
+      if (i == _segments.length - 1) break;
+      result.add(_separatorRect(painter, cursor));
+      cursor += _advanceBy(painter.width);
+    }
+    return result;
+  }
+
+  Rect _separatorRect(TextPainter painter, double cursor) {
+    final left = _textDirection == TextDirection.rtl
+        ? cursor - painter.width
+        : cursor;
+    final top =
+        _baselineValue -
+        painter.computeDistanceToActualBaseline(TextBaseline.alphabetic);
+    return Rect.fromLTWH(left, top, painter.width, painter.height);
+  }
+
+  double _advanceBy(double width) =>
+      _textDirection == TextDirection.rtl ? -width : width;
+
   @override
   void paint(PaintingContext context, Offset offset) {
     final canvas = context.canvas;
+    final separatorPainter = _separatorPainter;
     var cursor = _textDirection == TextDirection.rtl ? size.width : 0.0;
 
-    for (final segment in _segments) {
+    for (var i = 0; i < _segments.length; i++) {
+      final segment = _segments[i];
       final placed = _place(segment, cursor);
       final iconRect = placed.icon;
       if (iconRect != null) {
@@ -520,6 +568,10 @@ class RenderMetadataLine extends RenderBox {
         segment.painter.paint(canvas, textOffset);
       }
       cursor = placed.next;
+      if (i == _segments.length - 1 || separatorPainter == null) continue;
+      final separatorRect = _separatorRect(separatorPainter, cursor);
+      separatorPainter.paint(canvas, offset + separatorRect.topLeft);
+      cursor += _advanceBy(separatorPainter.width);
     }
   }
 
@@ -572,6 +624,7 @@ class RenderMetadataLine extends RenderBox {
   @override
   void dispose() {
     _disposeSegments();
+    _separatorPainter?.dispose();
     _scratch.dispose();
     super.dispose();
   }

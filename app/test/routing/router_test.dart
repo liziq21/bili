@@ -9,6 +9,7 @@ import 'package:app/data/repository/user_data/user_data_repository.dart';
 import 'package:app/datastore/preferences_data_source.dart';
 import 'package:app/datastore/preferences_key_set.dart';
 import 'package:app/data/repository/app_search_suggest_repository.dart';
+import 'package:app/design/app_icons.dart';
 import 'package:app/domain/get_recent_search_queries_use_case.dart';
 import 'package:app/feature/not_found/no_media_source_screen.dart';
 import 'package:app/feature/search/bloc/search_bloc.dart';
@@ -506,6 +507,65 @@ void main() {
   // 结果页内细化搜索
   // -------------------------------------------------------------------------
   group('search result navigation', () {
+    testWidgets('back from results returns to the search entry', (
+      tester,
+    ) async {
+      final appBloc = AppBloc(userDataRepository: FakeUserDataRepository());
+      final catalog = MediaSourceCatalog([
+        MediaSourceDefinition(
+          id: 'source_a',
+          name: 'A',
+          create: () => FakeMediaSource('source_a'),
+        ),
+      ]);
+      final testRouter = GoRouter(
+        initialLocation: '/search_entry',
+        routes: [
+          GoRoute(
+            path: '/search_entry',
+            builder: (context, _) => Scaffold(
+              body: Center(
+                child: TextButton(
+                  onPressed: () => context.navigateToSearchResult(
+                    'alpha',
+                    source: 'source_a',
+                  ),
+                  child: const Text('open results'),
+                ),
+              ),
+            ),
+          ),
+          $searchRouteData,
+        ],
+      );
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            Provider<VideoSearchRepository>.value(
+              value: _EmptyVideoSearchRepository(),
+            ),
+          ],
+          child: _RouterTestWrapper(
+            appBloc: appBloc,
+            catalog: catalog,
+            router: testRouter,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('open results'));
+      await tester.pumpAndSettle();
+      expect(find.byType(SearchResultScreen), findsOneWidget);
+
+      // 结果页的返回按钮必须真的退栈，而不是静默失败（#842）。
+      await tester.tap(find.byIcon(AppIcons.back));
+      await tester.pumpAndSettle();
+      expect(find.byType(SearchResultScreen), findsNothing);
+      expect(find.text('open results'), findsOneWidget);
+    });
+
     testWidgets('refining a search replaces the results page', (tester) async {
       final appBloc = AppBloc(userDataRepository: FakeUserDataRepository());
       final catalog = MediaSourceCatalog([
