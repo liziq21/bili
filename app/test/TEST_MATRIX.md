@@ -6,13 +6,13 @@
 
 | 分类 | 文件数 |
 |------|--------|
-| unit | 108 |
+| unit | 109 |
 | widget | 72 |
 | golden | 8 |
 | contract | 15 |
 | integration | 2 |
 | performance | 0 |
-| **合计** | **205** |
+| **合计** | **206** |
 
 ## 分类定义
 
@@ -24,7 +24,7 @@
 - **integration**：跨层组合（app 启动接线、全壳冒烟）
 - **performance**：帧率/耗时基准（当前无文件）
 
-## unit（108）
+## unit（109）
 
 - `app/test/data/local_library_repository_test.dart`
 - `app/test/data/repository/creator_profile_repository_test.dart`
@@ -125,6 +125,7 @@
 - `packages/bilibili/test/l10n_test.dart`
 - `packages/bilibili/test/network/model/network_search_result_test.dart`
 - `packages/bilibili/test/network/model/network_search_suggest_test.dart`
+- `packages/bilibili/test/video_model_test.dart`
 - `packages/data/test/danmaku_test.dart`
 - `packages/data/test/full_playlist_fetcher_test.dart`
 - `packages/data/test/remote_data_source_test.dart`

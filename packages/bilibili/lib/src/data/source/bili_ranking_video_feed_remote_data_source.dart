@@ -36,9 +36,7 @@ extension NetworkBiliRankingVideoX on NetworkBiliRankingVideo {
     url: buildBiliWatchUrl(bvid),
     thumbnailUrl: normalizeBiliUrl(pic),
     viewCount: stat?.view,
-    uploadDate: pubdate == null
-        ? null
-        : DateTime.fromMillisecondsSinceEpoch(pubdate! * 1000),
+    uploadDate: uploadDateFromEpochSeconds(pubdate),
     duration: duration,
     creatorProfileName: owner?.name,
     creatorProfileId: owner?.mid?.toString(),

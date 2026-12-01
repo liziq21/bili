@@ -47,9 +47,7 @@ final class BiliVideoDetailRemoteDataSource({
         // 折成 0 会显示一个编造的播放量。
         viewCount: detailData.stat?.view,
         danmakuCount: detailData.stat?.danmaku,
-        uploadDate: DateTime.fromMillisecondsSinceEpoch(
-          detailData.pubdate * 1000,
-        ),
+        uploadDate: uploadDateFromEpochSeconds(detailData.pubdate),
         duration: detailData.duration,
         desc: detailData.desc,
         creatorProfileName: detailData.owner?.name,
@@ -72,9 +70,7 @@ final class BiliVideoDetailRemoteDataSource({
               url: buildBiliWatchUrl(item.bvid),
               thumbnailUrl: normalizeBiliUrl(item.pic),
               viewCount: item.stat?.view,
-              uploadDate: item.pubdate != null
-                  ? DateTime.fromMillisecondsSinceEpoch(item.pubdate! * 1000)
-                  : null,
+              uploadDate: uploadDateFromEpochSeconds(item.pubdate),
               duration: item.duration,
               desc: item.desc,
               creatorProfileName: item.owner?.name,
