@@ -309,7 +309,7 @@ class _SearchResultScreenState() extends State<SearchResultScreen> {
           scope: _resultScope(SearchResultType.video),
           maxCrossAxisExtent: 240.0,
           maxColumns: 5,
-          itemAspectRatio: 0.8,
+          itemExtentBuilder: videoCardExtent,
           itemBuilder: _buildVideoItem,
         ),
       ),
