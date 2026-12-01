@@ -176,6 +176,7 @@ TEST_MATRIX = {
         'app/test/domain/get_search_contents_use_case_test.dart',
         'app/test/feature/feed/feed_cubit_test.dart',
         'app/test/feature/home/home_config_test.dart',
+        'app/test/feature/home/home_state_test.dart',
         'app/test/feature/media_library/media_history_cubit_test.dart',
         'app/test/feature/notification/feed_opened_routing_test.dart',
         'app/test/feature/notification/feed_update_notifier_test.dart',
