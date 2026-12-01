@@ -619,6 +619,20 @@ class _TransportControlsState() extends State<_TransportControls> {
   }
 }
 
+/// 默认画面：关闭 media_kit 内置控制层。
+///
+/// media_kit 的控制层自带单击、双击、滑动与长按手势，会与外层
+/// [PlayerGestureLayer] 争抢手势竞技场，并多出一条进度条。应用只保留
+/// 自己的控制层与手势，这里显式传入 [NoVideoControls]。
+///
+/// 画面按 contain 铺满容器：容器比例已跟随视频尺寸，这里显式声明避免库的
+/// 默认行为与容器比例打架。
+Video buildMediaKitVideoSurface(VideoController controller) => Video(
+  controller: controller,
+  controls: NoVideoControls,
+  fit: BoxFit.contain,
+);
+
 /// 持有播放器并驱动单条媒体打开。
 ///
 /// 独立为 [StatefulWidget] 是为了让 `open` 只在 [MediaStream] 变化时触发，
@@ -922,12 +936,7 @@ class _VideoSurfaceState() extends State<_VideoSurface> {
               onToggleFullscreen: widget.onToggleFullscreen,
               child:
                   widget.surfaceBuilder?.call(widget.controller) ??
-                  Video(
-                    controller: widget.controller.videoController,
-                    // 画面按 contain 铺满容器：容器比例已跟随视频尺寸，
-                    // 这里显式声明避免库的默认行为与容器比例打架。
-                    fit: BoxFit.contain,
-                  ),
+                  buildMediaKitVideoSurface(widget.controller.videoController),
             ),
           ),
         ),
