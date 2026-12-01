@@ -31,7 +31,3 @@ class const VideoDurationFilter() extends SingleFilterGroup {
         selection: VideoDurationFilterOption.allDuration,
       );
 }
-
-class const BiliDateRangeFilterGroup() extends DateRangeFilterGroup {
-  this : super(key: 'pubdate', label: '发布时间');
-}
