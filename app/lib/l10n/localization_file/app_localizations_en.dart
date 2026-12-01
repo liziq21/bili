@@ -937,6 +937,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get playbackRetrying => 'Retrying...';
 
   @override
+  String playbackRetryingAttempt(int attempt, int max) {
+    return 'Retrying... ($attempt/$max)';
+  }
+
+  @override
+  String get playbackErrorUnrecoverable =>
+      'This video can\'t be played here. Try another one.';
+
+  @override
   String get skip => 'Skip';
 
   @override

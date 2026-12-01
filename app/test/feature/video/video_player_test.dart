@@ -1272,6 +1272,65 @@ void main() {
       expect(find.textContaining('Decoder error'), findsNothing);
     });
 
+    testWidgets('shows the automatic retry attempt count while retrying', (
+      tester,
+    ) async {
+      final fake = FakePlatformPlayer();
+      final controller = MediaPlaybackController(fake);
+      final bloc = VideoBloc(repository: _ReadyStreamRepository());
+      addTearDown(controller.dispose);
+      addTearDown(bloc.close);
+
+      await pumpSurface(
+        tester,
+        bloc: bloc,
+        controller: controller,
+        fullscreen: false,
+      );
+
+      fake.injectPlaybackError('network timeout');
+      await tester.pump();
+
+      expect(controller.state.isRetrying, isTrue);
+      expect(find.textContaining('Retrying... (1/3)'), findsOneWidget);
+
+      // 推进到自动重试触发：重开会投喂 playing，状态清空并取消计时器，
+      // 测试结束时不会残留待触发的 Timer。
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(milliseconds: 10));
+    });
+
+    testWidgets('shows actionable guidance instead of a bare retry', (
+      tester,
+    ) async {
+      final fake = FakePlatformPlayer();
+      final controller = MediaPlaybackController(fake);
+      final bloc = VideoBloc(repository: _ReadyStreamRepository());
+      addTearDown(controller.dispose);
+      addTearDown(bloc.close);
+
+      await pumpSurface(
+        tester,
+        bloc: bloc,
+        controller: controller,
+        fullscreen: false,
+      );
+
+      fake.injectPlaybackError('decoder rejected codec');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 10));
+
+      // 解码失败重开同一地址不会成功，提示换一个视频而不是「再试一次」。
+      expect(find.textContaining('Decoder error'), findsOneWidget);
+      expect(
+        find.text("This video can't be played here. Try another one."),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Failed to load video'), findsNothing);
+      // 手动重试仍然可用。
+      expect(find.text('Retry'), findsOneWidget);
+    });
+
     testWidgets('offers skip when a later queue item is available', (
       tester,
     ) async {
