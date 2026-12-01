@@ -154,6 +154,46 @@ void main() {
     expect(restored, original);
   });
 
+  test('fills in tabs for a source that gained feeds after the save', () async {
+    await HomeConfig({
+      'bilibili': HomeSourceConfig(const [
+        HomeTabConfig(id: 'popular', label: 'popular'),
+      ], mainTabId: 'popular'),
+      // 保存时 YouTube 还没有任何 Feed，因此写下了空标签列表。
+      'youtube': HomeSourceConfig(const []),
+    }, gridColumnsPortrait: 3).save(preferences);
+
+    final restored = await HomeConfig.load(
+      preferences,
+      sources: [
+        _FakeSource(
+          'bilibili',
+          'Bilibili',
+          videoFeeds: [
+            _FakeVideoFeed('popular', '热门视频'),
+            _FakeVideoFeed('ranking', '排行榜'),
+          ],
+        ),
+        _FakeSource(
+          'youtube',
+          'YouTube',
+          videoFeeds: [_FakeVideoFeed('live', '直播')],
+        ),
+      ],
+    );
+
+    expect(
+      restored.sources['bilibili']!.tabs.map((tab) => tab.id),
+      equals(['popular']),
+    );
+    expect(
+      restored.sources['youtube']!.tabs.map((tab) => tab.id),
+      equals(['live']),
+    );
+    expect(restored.sources['youtube']!.mainTabId, equals('live'));
+    expect(restored.gridColumnsPortrait, equals(3));
+  });
+
   test('loads defaults when the persisted JSON is invalid', () async {
     await preferences.set(PreferencesKey.homeConfig, '{invalid-json');
 

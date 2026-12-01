@@ -189,7 +189,10 @@ class HomeConfig(
     final result = await preferences.get(PreferencesKey.homeConfig);
     if (result case Success<String, Exception>(:final success)) {
       try {
-        return fromJsonOrDefault(jsonDecode(success), fallback: defaults);
+        return _withTabsForSourcesThatGainedFeeds(
+          fromJsonOrDefault(jsonDecode(success), fallback: defaults),
+          defaults,
+        );
       } on FormatException {
         return defaults;
       } on Object {
@@ -197,6 +200,25 @@ class HomeConfig(
       }
     }
     return defaults;
+  }
+
+  /// Gives a stored source the default tabs when it has none at all.
+  ///
+  /// A source that exposed no feed when the user saved the home settings is
+  /// persisted with an empty tab list, so feeds added in a later release would
+  /// never reach the home screen. The editor has no way to empty a non-empty
+  /// list, so an empty list can only mean "there was nothing to configure".
+  static HomeConfig _withTabsForSourcesThatGainedFeeds(
+    HomeConfig stored,
+    HomeConfig defaults,
+  ) {
+    var result = stored;
+    for (final entry in defaults.sources.entries) {
+      if (stored.sources[entry.key]?.tabs.isEmpty ?? false) {
+        result = result.withSource(entry.key, entry.value);
+      }
+    }
+    return result;
   }
 
   /// 当前屏幕方向下的网格列数。

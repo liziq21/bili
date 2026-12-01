@@ -186,6 +186,73 @@ void main() {
       await youtube.close();
     });
 
+    test('a refresh drops the tokens of the pages it replaced', () async {
+      var pageOneCalls = 0;
+      final requests = <String?>[];
+      final youtube = YouTube(
+        httpClient: MockClient((request) async {
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          final continuation = body['continuation'] as String?;
+          requests.add(continuation);
+          if (continuation == null) {
+            pageOneCalls++;
+            return _jsonResponse(
+              jsonEncode({
+                'contents': {
+                  'videoRenderer': {
+                    'videoId': 'firstVideo',
+                    'title': {
+                      'runs': [
+                        {'text': 'First page'},
+                      ],
+                    },
+                  },
+                  // Second load of page one has no next page.
+                  if (pageOneCalls == 1)
+                    'continuationItemRenderer': {
+                      'continuationEndpoint': {
+                        'continuationCommand': {'token': 'PAGE_2'},
+                      },
+                    },
+                },
+              }),
+            );
+          }
+          return _jsonResponse(
+            jsonEncode({
+              'contents': {
+                'videoRenderer': {
+                  'videoId': 'staleVideo',
+                  'title': {
+                    'runs': [
+                      {'text': 'Stale page'},
+                    ],
+                  },
+                },
+              },
+            }),
+          );
+        }),
+      );
+
+      final feed = youtube.videoFeedDataSources.singleWhere(
+        (feed) => feed.id == 'podcasts',
+      );
+
+      await feed.fetchFeed(pageKey: 1);
+      final refreshed = _pageOf(await feed.fetchFeed(pageKey: 1));
+      expect(refreshed.totalPages, 1);
+
+      final afterRefresh = _pageOf(await feed.fetchFeed(pageKey: 2));
+      expect(afterRefresh.data, isEmpty);
+      expect(requests, [
+        null,
+        null,
+      ], reason: 'the token of the replaced page must not be requested');
+
+      await youtube.close();
+    });
+
     test('returns an error instead of an empty page on failure', () async {
       final youtube = YouTube(
         httpClient: MockClient(

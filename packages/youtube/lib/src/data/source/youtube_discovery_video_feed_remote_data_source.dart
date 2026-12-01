@@ -40,6 +40,10 @@ mixin _YouTubeDiscoveryFeed on VideoFeedRemoteDataSource {
     try {
       final pageData = await _fetchPage(continuation: continuation);
       final next = pageData.continuationToken;
+      // A refresh can return a different token or none at all; drop the tokens
+      // of this page and everything after it so a later request never follows
+      // a token that belongs to the replaced page.
+      _pageTokens.removeWhere((cachedPage, _) => cachedPage >= page);
       if (next != null && next.isNotEmpty) _pageTokens[page] = next;
       return Result.success(
         Page<VideoModel>(
