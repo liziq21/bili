@@ -36,6 +36,13 @@ void main() {
         youtube.videoFeedDataSources.map((feed) => feed.id),
         equals(['live', 'gaming', 'podcasts']),
       );
+      expect(
+        youtube.videoFeedDataSources,
+        same(youtube.videoFeedDataSources),
+        reason:
+            'the discovery feeds keep the next-page continuation token in '
+            'memory, so a second read must not build fresh instances',
+      );
 
       unawaited(youtube.close());
     });
@@ -347,6 +354,17 @@ void main() {
       expect(parseYoutubeCount('1,2K'), 1200);
       expect(parseYoutubeCount('No views'), isNull);
       expect(parseYoutubeCount(null), isNull);
+    });
+
+    test('parseYoutubeDuration reads m:ss and h:mm:ss', () {
+      expect(parseYoutubeDuration('3:21'), 201);
+      expect(parseYoutubeDuration('2:44:25'), 9865);
+      expect(parseYoutubeDuration(' 12:05 '), 725);
+      expect(parseYoutubeDuration(null), isNull);
+      expect(parseYoutubeDuration(''), isNull);
+      expect(parseYoutubeDuration('LIVE'), isNull);
+      expect(parseYoutubeDuration('3:xx'), isNull);
+      expect(parseYoutubeDuration('1:2:3:4'), isNull);
     });
 
     test('normalizeYoutubeUrl and buildYoutubeWatchUrl tests', () {

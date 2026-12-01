@@ -148,9 +148,9 @@ void main() {
     });
   });
 
-  group('NetworkYouTubeVideoListResponse', () {
+  group('discovery video list DTOs', () {
     test('parses the captured live directory fixture', () {
-      final response = NetworkYouTubeVideoListResponse.fromJson(
+      final response = NetworkYouTubeLiveDirectoryResponse.fromJson(
         _loadFixture('live_directory.json'),
       );
 
@@ -173,7 +173,7 @@ void main() {
 
     test('rejects a browse response without videoRenderer entries', () {
       expect(
-        () => NetworkYouTubeVideoListResponse.fromJson({
+        () => NetworkYouTubeLiveDirectoryResponse.fromJson({
           'contents': {
             'twoColumnBrowseResultsRenderer': {
               'tabs': [
@@ -201,7 +201,7 @@ void main() {
     });
 
     test('extracts a continuation token from a continuation item', () {
-      final response = NetworkYouTubeVideoListResponse.fromJson({
+      final response = NetworkYouTubeLiveDirectoryResponse.fromJson({
         'contents': {
           'videoRenderer': {'videoId': 'abc123'},
           'continuationItemRenderer': {
@@ -352,7 +352,7 @@ void main() {
     });
   });
 
-  group('YoutubeService.browseTrendingPodcastEpisodes', () {
+  group('YoutubeService.browseTrendingPodcasts', () {
     test('browses the podcast popular tab and parses videoRenderer', () async {
       final requests = <http.Request>[];
       final client = MockClient((request) async {
@@ -366,7 +366,7 @@ void main() {
       final service = YoutubeService(httpClient: client);
       addTearDown(service.close);
 
-      final response = await service.browseTrendingPodcastEpisodes();
+      final response = await service.browseTrendingPodcasts();
 
       expect(requests.single.url.path, '/youtubei/v1/browse');
       final body = jsonDecode(requests.single.body) as Map<String, dynamic>;
@@ -390,9 +390,7 @@ void main() {
       final service = YoutubeService(httpClient: client);
       addTearDown(service.close);
 
-      await service.browseTrendingPodcastEpisodes(
-        continuation: 'PODCAST_TOKEN',
-      );
+      await service.browseTrendingPodcasts(continuation: 'PODCAST_TOKEN');
 
       final body = jsonDecode(requests.single.body) as Map<String, dynamic>;
       expect(body['continuation'], 'PODCAST_TOKEN');
@@ -407,7 +405,7 @@ void main() {
       addTearDown(service.close);
 
       expect(
-        service.browseTrendingPodcastEpisodes(),
+        service.browseTrendingPodcasts(),
         throwsA(
           isA<YpiHttpException>().having(
             (error) => error.statusCode,

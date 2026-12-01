@@ -81,12 +81,18 @@ class YouTube({YoutubeService? youtubeService, http.Client? httpClient})
   @override
   LiveRoomDetailRemoteDataSource? get liveRoomDetailDataSource => null;
 
-  @override
-  List<VideoFeedRemoteDataSource> get videoFeedDataSources => [
+  // The discovery feeds keep the next-page continuation token per page, so the
+  // instances must outlive a single `videoFeedDataSources` call: the home bloc
+  // reads the list again when it asks for page 2.
+  late final List<VideoFeedRemoteDataSource> _videoFeedDataSources = [
     YouTubeLiveDirectoryVideoFeedRemoteDataSource(_youtubeService),
     YouTubeTrendingGamingVideoFeedRemoteDataSource(_youtubeService),
     YouTubeTrendingPodcastEpisodesVideoFeedRemoteDataSource(_youtubeService),
   ];
+
+  @override
+  List<VideoFeedRemoteDataSource> get videoFeedDataSources =>
+      _videoFeedDataSources;
 
   @override
   List<LiveRoomFeedRemoteDataSource> get liveRoomFeedDataSources => const [];

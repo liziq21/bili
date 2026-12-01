@@ -7,16 +7,19 @@ import 'package:ypi/ypi.dart';
 import '../../youtube_utils.dart';
 import 'youtube_remote_data_source.dart';
 
-/// 拉取一页发现页数据；[continuation] 为 null 时请求首屏。
-typedef YouTubeDiscoveryPageFetcher =
-    Future<NetworkYouTubeVideoListResponse> Function({String? continuation});
+/// 一页发现页数据：可播放的视频，加上续页令牌（没有下一页时为 null）。
+typedef YouTubeDiscoveryPage = ({
+  List<NetworkYouTubeVideoRenderer> videos,
+  String? continuationToken,
+});
 
 /// YouTube 发现页 Feed 的公共骨架。
 ///
 /// 这些 `browse` 端点只认 continuation token，不认页码；本 mixin 按页码记住
 /// 上一页返回的令牌，子类只需提供端点自己的取页函数。
 mixin _YouTubeDiscoveryFeed on VideoFeedRemoteDataSource {
-  YouTubeDiscoveryPageFetcher get _fetchPage;
+  /// 拉取一页；[continuation] 为 null 时请求首屏。
+  Future<YouTubeDiscoveryPage> _fetchPage({String? continuation});
 
   final Map<int, String> _pageTokens = {};
 
@@ -35,14 +38,14 @@ mixin _YouTubeDiscoveryFeed on VideoFeedRemoteDataSource {
     }
 
     try {
-      final response = await _fetchPage(continuation: continuation);
-      final next = response.continuationToken;
+      final pageData = await _fetchPage(continuation: continuation);
+      final next = pageData.continuationToken;
       if (next != null && next.isNotEmpty) _pageTokens[page] = next;
       return Result.success(
         Page<VideoModel>(
           number: page,
           totalPages: next == null || next.isEmpty ? page : page + 1,
-          data: [for (final video in response.videos) video.asFeedModel()],
+          data: [for (final video in pageData.videos) video.asFeedModel()],
         ),
       );
     } catch (error) {
@@ -65,7 +68,15 @@ final class YouTubeLiveDirectoryVideoFeedRemoteDataSource(
   String get title => '直播';
 
   @override
-  YouTubeDiscoveryPageFetcher get _fetchPage => service.browseLiveDirectory;
+  Future<YouTubeDiscoveryPage> _fetchPage({String? continuation}) async {
+    final response = await service.browseLiveDirectory(
+      continuation: continuation,
+    );
+    return (
+      videos: response.videos,
+      continuationToken: response.continuationToken,
+    );
+  }
 }
 
 /// YouTube 游戏热门（`browseId=UCOpNcN46UbXVtpKMrmU4Abg` 的 trending tab）。
@@ -80,8 +91,15 @@ final class YouTubeTrendingGamingVideoFeedRemoteDataSource(
   String get title => '游戏';
 
   @override
-  YouTubeDiscoveryPageFetcher get _fetchPage =>
-      service.browseTrendingGamingVideos;
+  Future<YouTubeDiscoveryPage> _fetchPage({String? continuation}) async {
+    final response = await service.browseTrendingGamingVideos(
+      continuation: continuation,
+    );
+    return (
+      videos: response.videos,
+      continuationToken: response.continuationToken,
+    );
+  }
 }
 
 /// YouTube 热门播客单集（`browseId=FEpodcasts_destination` 的 popular 页）。
@@ -96,8 +114,15 @@ final class YouTubeTrendingPodcastEpisodesVideoFeedRemoteDataSource(
   String get title => '播客';
 
   @override
-  YouTubeDiscoveryPageFetcher get _fetchPage =>
-      service.browseTrendingPodcastEpisodes;
+  Future<YouTubeDiscoveryPage> _fetchPage({String? continuation}) async {
+    final response = await service.browseTrendingPodcasts(
+      continuation: continuation,
+    );
+    return (
+      videos: response.videos,
+      continuationToken: response.continuationToken,
+    );
+  }
 }
 
 extension _VideoRendererFeedX on NetworkYouTubeVideoRenderer {

@@ -9,18 +9,38 @@ import 'network_youtube_search.dart';
 /// collector reads either shape.
 const _videoRendererKeys = ['videoRenderer', 'gridVideoRenderer'];
 
-/// Throws when the response carries a top-level InnerTube error envelope.
+/// A parsed discovery page: the playable videos plus the next-page token.
+typedef DiscoveryVideoPage = ({
+  List<NetworkYouTubeVideoRenderer> videos,
+  String? continuationToken,
+});
+
+/// Parses a discovery `browse` response body shared by the per-endpoint DTOs.
 ///
-/// A discovery `browse` can answer HTTP 200 with an `error` object instead of
-/// content; without this check the collector would report an empty list and
-/// hide a real failure.
-void throwOnInnerTubeError(Map<String, dynamic> json) {
+/// Throws [YpiInnerTubeException] for a top-level InnerTube `error` envelope:
+/// These endpoints can answer HTTP 200 with an error object instead of
+/// content, and reporting an empty list would hide a real failure.
+///
+/// Throws [FormatException] when no video renderer is present.
+DiscoveryVideoPage parseDiscoveryVideoPage(Map<String, dynamic> json) {
   final error = _map(json['error']);
-  if (error == null) return;
-  throw YpiInnerTubeException(
-    code: error['code'] is int ? error['code'] as int : null,
-    continuation: null,
-    reason: _string(error['message']) ?? _string(error['status']),
+  if (error != null) {
+    throw YpiInnerTubeException(
+      code: error['code'] is int ? error['code'] as int : null,
+      continuation: null,
+      reason: _string(error['message']) ?? _string(error['status']),
+    );
+  }
+
+  final videos = <NetworkYouTubeVideoRenderer>[];
+  _collectVideoRenderers(json, videos, <String>{});
+  if (videos.isEmpty) {
+    throw const FormatException('discovery response carries no video entries');
+  }
+
+  return (
+    videos: List.unmodifiable(videos),
+    continuationToken: _findContinuationToken(json),
   );
 }
 
@@ -28,7 +48,7 @@ void throwOnInnerTubeError(Map<String, dynamic> json) {
 /// dropping duplicate IDs.
 ///
 /// Entries without a `videoId` cannot be opened and are skipped.
-void collectVideoRenderers(
+void _collectVideoRenderers(
   Object? value,
   List<NetworkYouTubeVideoRenderer> videos,
   Set<String> seen,
@@ -45,17 +65,17 @@ void collectVideoRenderers(
       }
     }
     for (final child in value.values) {
-      collectVideoRenderers(child, videos, seen);
+      _collectVideoRenderers(child, videos, seen);
     }
   } else if (value is List) {
     for (final child in value) {
-      collectVideoRenderers(child, videos, seen);
+      _collectVideoRenderers(child, videos, seen);
     }
   }
 }
 
 /// Finds the first continuation token anywhere in [value].
-String? findContinuationToken(Object? value) {
+String? _findContinuationToken(Object? value) {
   if (value is Map) {
     final renderer = _map(value['continuationItemRenderer']);
     final endpoint = _map(renderer?['continuationEndpoint']);
@@ -63,12 +83,12 @@ String? findContinuationToken(Object? value) {
     final token = _string(command?['token']);
     if (token != null) return token;
     for (final child in value.values) {
-      final token = findContinuationToken(child);
+      final token = _findContinuationToken(child);
       if (token != null) return token;
     }
   } else if (value is List) {
     for (final child in value) {
-      final token = findContinuationToken(child);
+      final token = _findContinuationToken(child);
       if (token != null) return token;
     }
   }

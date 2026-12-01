@@ -770,7 +770,7 @@ void _validateLiveDirectoryResponse(dynamic json) {
   if (json is! Map<String, dynamic>) {
     throw const FormatException('live directory response is not an object');
   }
-  final response = NetworkYouTubeVideoListResponse.fromJson(json);
+  final response = NetworkYouTubeLiveDirectoryResponse.fromJson(json);
   if (response.videos.isEmpty) {
     throw const FormatException('live directory response yields no videos');
   }
@@ -780,7 +780,7 @@ void _validateTrendingGamingResponse(dynamic json) {
   if (json is! Map<String, dynamic>) {
     throw const FormatException('trending gaming response is not an object');
   }
-  final response = NetworkYouTubeVideoListResponse.fromJson(json);
+  final response = NetworkYouTubeTrendingGamingResponse.fromJson(json);
   if (response.videos.isEmpty) {
     throw const FormatException('trending gaming response yields no videos');
   }
@@ -790,7 +790,7 @@ void _validateTrendingPodcastsResponse(dynamic json) {
   if (json is! Map<String, dynamic>) {
     throw const FormatException('trending podcasts response is not an object');
   }
-  final response = NetworkYouTubeVideoListResponse.fromJson(json);
+  final response = NetworkYouTubeTrendingPodcastsResponse.fromJson(json);
   if (response.videos.isEmpty) {
     throw const FormatException('trending podcasts response yields no videos');
   }
