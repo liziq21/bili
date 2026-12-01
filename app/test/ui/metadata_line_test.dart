@@ -1,6 +1,9 @@
+import 'dart:ui' as ui;
+
 import 'package:app/design/design.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:app/ui/metadata_line.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -90,6 +93,68 @@ void main() {
     );
 
     handle.dispose();
+  });
+
+  testWidgets('paints the separator between adjacent fields', (
+    WidgetTester tester,
+  ) async {
+    final boundaryKey = GlobalKey();
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: const [
+          ...AppLocalizations.localizationsDelegates,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('en'),
+        home: Scaffold(
+          backgroundColor: const Color(0xFFFFFFFF),
+          body: Center(
+            child: RepaintBoundary(
+              key: boundaryKey,
+              // RepaintBoundary 只截取自己的图层；白色背景必须画在它内部，
+              // 否则未绘制处是透明黑，无法与画出来的字形区分。
+              child: const ColoredBox(
+                color: Color(0xFFFFFFFF),
+                child: SizedBox(
+                  width: 200,
+                  child: MetadataLine(
+                    parts: [
+                      MetadataPart('aaaa', priority: 2),
+                      MetadataPart('bbbb', priority: 1),
+                    ],
+                    separator: _separator,
+                    style: TextStyle(fontSize: 10, color: Color(0xFF000000)),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final render = renderObject(tester);
+    final first = render.fieldRects(0).text;
+    final separator = render.separatorRects.single;
+    // 分隔符紧接在第一个字段之后，且占用真实宽度；字段不再粘连。
+    expect(separator.left, closeTo(first.right, 0.01));
+    expect(separator.width, greaterThan(0));
+
+    final boundary =
+        boundaryKey.currentContext!.findRenderObject()!
+            as RenderRepaintBoundary;
+    final image = await tester.runAsync(() => boundary.toImage(pixelRatio: 1));
+    final bytes = await tester.runAsync(
+      () => image!.toByteData(format: ui.ImageByteFormat.rawRgba),
+    );
+    final x = separator.center.dx.round().clamp(0, image!.width - 1);
+    final y = separator.center.dy.round().clamp(0, image.height - 1);
+    final offset = (y * image.width + x) * 4;
+    // Ahem 把每个字形画成实心方块；分隔符位置若不是背景白，说明它真的被
+    // 绘制出来了，而不是只在宽度预算里占位。
+    expect(bytes!.getUint8(offset), lessThan(128));
+    image.dispose();
   });
 
   testWidgets('drops the lowest-priority field first', (
