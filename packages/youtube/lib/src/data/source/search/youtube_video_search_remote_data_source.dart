@@ -133,7 +133,7 @@ final class const YouTubeVideoSearchRemoteDataSource(
       ),
       viewCount: _parseInt(video.viewCountText?.value),
       uploadDate: _parseUploadDate(video.publishedTimeText?.value),
-      duration: _parseDuration(video.lengthText?.value),
+      duration: parseYoutubeDuration(video.lengthText?.value),
       desc: video.descriptionSnippet?.value,
       creatorProfileName: video.owner?.text.value,
       creatorProfileId: video.owner?.browseId,
@@ -195,22 +195,6 @@ final class const YouTubeVideoSearchRemoteDataSource(
     }
     if (lower.contains('year') || lower.contains('年')) {
       return DateTime.now().subtract(Duration(days: amount * 365));
-    }
-    return null;
-  }
-
-  int? _parseDuration(String? text) {
-    if (text == null || text.isEmpty) {
-      return null;
-    }
-    final parts = text.split(':');
-    if (parts.length == 2) {
-      return (int.tryParse(parts[0]) ?? 0) * 60 + (int.tryParse(parts[1]) ?? 0);
-    }
-    if (parts.length == 3) {
-      return (int.tryParse(parts[0]) ?? 0) * 3600 +
-          (int.tryParse(parts[1]) ?? 0) * 60 +
-          (int.tryParse(parts[2]) ?? 0);
     }
     return null;
   }

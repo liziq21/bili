@@ -78,6 +78,16 @@ const endpointSpecs = <EndpointSpec>[
     docCell: 'live_directory.json',
   ),
   EndpointSpec(
+    method: 'browseTrendingGamingVideos',
+    fixtures: ['trending_gaming.json'],
+    docCell: 'trending_gaming.json',
+  ),
+  EndpointSpec(
+    method: 'browseTrendingPodcasts',
+    fixtures: ['trending_podcasts.json'],
+    docCell: 'trending_podcasts.json',
+  ),
+  EndpointSpec(
     method: 'getMusicSearchSuggestions',
     fixtures: ['music_suggest.json'],
     docCell: 'music_suggest.json',
@@ -89,8 +99,12 @@ const endpointSpecs = <EndpointSpec>[
   ),
 ];
 
+// The return type and the method name may sit on different lines when the
+// signature is too long for one: `dart format` wraps at the space between them,
+// and a single-line pattern would silently skip such a method in both
+// directions of the spec check.
 final RegExp _methodDeclaration = RegExp(
-  r'^[ \t]*Future<(.+?)>[ \t]+([A-Za-z]\w*)[ \t]*\(',
+  r'^[ \t]*Future<(.+?)>[ \t\r\n]+([A-Za-z]\w*)[ \t]*[(<]',
   multiLine: true,
 );
 
@@ -356,6 +370,18 @@ void main() {
         _assertDocumentationTableCoversSpec('testing/README.md');
       },
     );
+
+    test('a wrapped method signature is still parsed', () {
+      final declared = _methodDeclaration
+          .allMatches(
+            '  Future<VeryLongResponse>\n'
+            '  fetchVeryLongNamedEndpoint({String? continuation}) {\n',
+          )
+          .map((m) => m.group(2))
+          .toList();
+
+      expect(declared, equals(['fetchVeryLongNamedEndpoint']));
+    });
 
     test('every fixture can be written again by the capture script', () {
       final script = File('tool/capture/fetch_fixtures.dart');

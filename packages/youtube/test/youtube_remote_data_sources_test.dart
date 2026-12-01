@@ -396,7 +396,14 @@ void main() {
         expect(youtube.userVideosDataSource.sourceId, 'youtube');
         expect(youtube.playlistContentDataSource.sourceId, 'youtube');
         expect(youtube.videoCommentRepliesDataSource, isNull);
-        expect(youtube.videoFeedDataSources, isEmpty);
+        expect(
+          youtube.videoFeedDataSources.map((feed) => feed.id),
+          equals(['live', 'gaming', 'podcasts']),
+        );
+        expect(
+          youtube.videoFeedDataSources.map((feed) => feed.sourceId),
+          everyElement('youtube'),
+        );
 
         await youtube.close();
       },

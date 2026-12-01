@@ -19,6 +19,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+import 'package:youtube/youtube.dart';
 
 // 数据层标题故意用中文：这正是 #778 的场景，英文界面下不能再渲染它们。
 class _FakeVideoFeed({
@@ -300,6 +301,43 @@ void main() {
   });
 
   group('MediaSourceFeedTitleResolver', () {
+    testWidgets('localizes YouTube discovery feed titles by locale', (
+      tester,
+    ) async {
+      final zhLocalizations = lookupYoutubeLocalizations(const Locale('zh'));
+      final resolved = <String, String>{};
+      for (final locale in [const Locale('en'), const Locale('zh')]) {
+        await tester.pumpWidget(
+          _app(
+            locale,
+            Builder(
+              builder: (context) {
+                for (final feedId in ['live', 'gaming', 'podcasts']) {
+                  resolved['${locale.languageCode}:$feedId'] = feedTitleResolver
+                      .resolve(
+                        context,
+                        sourceId: 'youtube',
+                        feedId: feedId,
+                        fallback: 'Fallback',
+                      );
+                }
+                return const SizedBox.shrink();
+              },
+            ),
+          ),
+        );
+      }
+
+      expect(resolved['en:live'], 'Live');
+      expect(resolved['en:gaming'], 'Gaming');
+      expect(resolved['en:podcasts'], 'Podcasts');
+      for (final feedId in ['live', 'gaming', 'podcasts']) {
+        expect(resolved['zh:$feedId'], isNot('Fallback'));
+        expect(resolved['zh:$feedId'], isNot(resolved['en:$feedId']));
+        expect(resolved['zh:$feedId'], zhLocalizations.feedTitle(feedId));
+      }
+    });
+
     testWidgets('falls back to the data title for unknown feeds', (
       tester,
     ) async {

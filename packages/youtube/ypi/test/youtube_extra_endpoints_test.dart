@@ -148,7 +148,7 @@ void main() {
     });
   });
 
-  group('NetworkYouTubeLiveDirectoryResponse', () {
+  group('discovery video list DTOs', () {
     test('parses the captured live directory fixture', () {
       final response = NetworkYouTubeLiveDirectoryResponse.fromJson(
         _loadFixture('live_directory.json'),
@@ -273,6 +273,144 @@ void main() {
             (error) => error.statusCode,
             'statusCode',
             503,
+          ),
+        ),
+      );
+    });
+  });
+
+  group('YoutubeService.browseTrendingGamingVideos', () {
+    test(
+      'browses the gaming trending tab and parses gridVideoRenderer',
+      () async {
+        final requests = <http.Request>[];
+        final client = MockClient((request) async {
+          requests.add(request);
+          return http.Response(
+            jsonEncode(_loadFixture('trending_gaming.json')),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        });
+        final service = YoutubeService(httpClient: client);
+        addTearDown(service.close);
+
+        final response = await service.browseTrendingGamingVideos();
+
+        expect(requests.single.url.path, '/youtubei/v1/browse');
+        final body = jsonDecode(requests.single.body) as Map<String, dynamic>;
+        expect(body['browseId'], 'UCOpNcN46UbXVtpKMrmU4Abg');
+        expect(body['params'], 'Egh0cmVuZGluZw==');
+        expect(body['continuation'], isNull);
+        expect(response.videos, isNotEmpty);
+        expect(response.videos.first.videoId, isNotEmpty);
+        expect(
+          response.videos.first.owner?.text.value,
+          isNotNull,
+          reason: 'gridVideoRenderer carries its byline in shortBylineText',
+        );
+      },
+    );
+
+    test('sends a continuation token instead of browseId and params', () async {
+      final requests = <http.Request>[];
+      final client = MockClient((request) async {
+        requests.add(request);
+        return http.Response(
+          jsonEncode(_loadFixture('trending_gaming.json')),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      });
+      final service = YoutubeService(httpClient: client);
+      addTearDown(service.close);
+
+      await service.browseTrendingGamingVideos(continuation: 'GAMING_TOKEN');
+
+      final body = jsonDecode(requests.single.body) as Map<String, dynamic>;
+      expect(body['continuation'], 'GAMING_TOKEN');
+      expect(body['browseId'], isNull);
+      expect(body['params'], isNull);
+    });
+
+    test('maps a non-2xx response to YpiHttpException', () async {
+      final service = YoutubeService(
+        httpClient: MockClient((_) async => http.Response('{}', 502)),
+      );
+      addTearDown(service.close);
+
+      expect(
+        service.browseTrendingGamingVideos(),
+        throwsA(
+          isA<YpiHttpException>().having(
+            (error) => error.statusCode,
+            'statusCode',
+            502,
+          ),
+        ),
+      );
+    });
+  });
+
+  group('YoutubeService.browseTrendingPodcasts', () {
+    test('browses the podcast popular tab and parses videoRenderer', () async {
+      final requests = <http.Request>[];
+      final client = MockClient((request) async {
+        requests.add(request);
+        return http.Response(
+          jsonEncode(_loadFixture('trending_podcasts.json')),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      });
+      final service = YoutubeService(httpClient: client);
+      addTearDown(service.close);
+
+      final response = await service.browseTrendingPodcasts();
+
+      expect(requests.single.url.path, '/youtubei/v1/browse');
+      final body = jsonDecode(requests.single.body) as Map<String, dynamic>;
+      expect(body['browseId'], 'FEpodcasts_destination');
+      expect(body['params'], 'qgcCCAM=');
+      expect(response.videos, isNotEmpty);
+      expect(response.videos.first.title?.value, isNotNull);
+      expect(response.videos.first.lengthText?.value, isNotNull);
+    });
+
+    test('sends a continuation token instead of browseId and params', () async {
+      final requests = <http.Request>[];
+      final client = MockClient((request) async {
+        requests.add(request);
+        return http.Response(
+          jsonEncode(_loadFixture('trending_podcasts.json')),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      });
+      final service = YoutubeService(httpClient: client);
+      addTearDown(service.close);
+
+      await service.browseTrendingPodcasts(continuation: 'PODCAST_TOKEN');
+
+      final body = jsonDecode(requests.single.body) as Map<String, dynamic>;
+      expect(body['continuation'], 'PODCAST_TOKEN');
+      expect(body['browseId'], isNull);
+      expect(body['params'], isNull);
+    });
+
+    test('maps a non-2xx response to YpiHttpException', () async {
+      final service = YoutubeService(
+        httpClient: MockClient((_) async => http.Response('{}', 500)),
+      );
+      addTearDown(service.close);
+
+      expect(
+        service.browseTrendingPodcasts(),
+        throwsA(
+          isA<YpiHttpException>().having(
+            (error) => error.statusCode,
+            'statusCode',
+            500,
           ),
         ),
       );

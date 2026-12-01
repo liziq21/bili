@@ -262,6 +262,7 @@ TEST_MATRIX = {
         'packages/data/test/full_playlist_fetcher_test.dart',
         'packages/data/test/remote_data_source_test.dart',
         'packages/youtube/test/youtube_test.dart',
+        'packages/youtube/test/youtube_discovery_video_feed_test.dart',
         'packages/youtube/test/youtube_remote_data_sources_test.dart',
         'packages/youtube/ypi/test/from_json_test.dart',
         'packages/youtube/ypi/test/youtube_extra_endpoints_test.dart',

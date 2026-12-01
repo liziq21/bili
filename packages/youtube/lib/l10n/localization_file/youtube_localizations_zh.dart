@@ -92,4 +92,13 @@ class YoutubeLocalizationsZh extends YoutubeLocalizations {
 
   @override
   String get contentTypeMovie => '电影';
+
+  @override
+  String get feedTitleLive => '直播';
+
+  @override
+  String get feedTitleGaming => '游戏';
+
+  @override
+  String get feedTitlePodcasts => '播客';
 }

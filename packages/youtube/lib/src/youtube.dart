@@ -5,6 +5,7 @@ import 'package:ypi/ypi.dart';
 import 'data/source/search/youtube_creator_profile_search_remote_data_source.dart';
 import 'data/source/search/youtube_search_suggest_remote_data_source.dart';
 import 'data/source/search/youtube_video_search_remote_data_source.dart';
+import 'data/source/youtube_discovery_video_feed_remote_data_source.dart';
 import 'data/source/youtube_media_stream_remote_data_source.dart';
 import 'data/source/youtube_playlist_content_remote_data_source.dart';
 import 'data/source/youtube_user_videos_remote_data_source.dart';
@@ -80,8 +81,18 @@ class YouTube({YoutubeService? youtubeService, http.Client? httpClient})
   @override
   LiveRoomDetailRemoteDataSource? get liveRoomDetailDataSource => null;
 
+  // The discovery feeds keep the next-page continuation token per page, so the
+  // instances must outlive a single `videoFeedDataSources` call: the home bloc
+  // reads the list again when it asks for page 2.
+  late final List<VideoFeedRemoteDataSource> _videoFeedDataSources = [
+    YouTubeLiveDirectoryVideoFeedRemoteDataSource(_youtubeService),
+    YouTubeTrendingGamingVideoFeedRemoteDataSource(_youtubeService),
+    YouTubeTrendingPodcastEpisodesVideoFeedRemoteDataSource(_youtubeService),
+  ];
+
   @override
-  List<VideoFeedRemoteDataSource> get videoFeedDataSources => const [];
+  List<VideoFeedRemoteDataSource> get videoFeedDataSources =>
+      _videoFeedDataSources;
 
   @override
   List<LiveRoomFeedRemoteDataSource> get liveRoomFeedDataSources => const [];

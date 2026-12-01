@@ -81,6 +81,22 @@ int? parseYoutubeCount(String? text) {
   return (value * multiplier).round();
 }
 
+/// Parses a YouTube `lengthText` such as `3:21` or `2:44:25` into seconds.
+///
+/// Returns null for an empty value, a shape other than two or three
+/// colon-separated parts, or any part that is not a number, which the model
+/// treats as "unknown duration" rather than a partial or zero duration.
+int? parseYoutubeDuration(String? lengthText) {
+  if (lengthText == null || lengthText.isEmpty) return null;
+  final parts = lengthText.split(':');
+  if (parts.length < 2 || parts.length > 3) return null;
+  final seconds = [for (final part in parts) int.tryParse(part.trim())];
+  if (seconds.any((value) => value == null)) return null;
+  return seconds.length == 2
+      ? seconds[0]! * 60 + seconds[1]!
+      : seconds[0]! * 3600 + seconds[1]! * 60 + seconds[2]!;
+}
+
 /// Parses YouTube's relative timestamp text into an absolute [DateTime].
 ///
 /// Handles the English (`3 months ago`) and Chinese (`3个月前`) forms plus the

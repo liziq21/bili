@@ -1,5 +1,6 @@
 import 'package:bilibili/bilibili.dart';
 import 'package:flutter/widgets.dart';
+import 'package:youtube/youtube.dart';
 
 import '../feature/home/feed_title_resolver.dart';
 
@@ -17,6 +18,7 @@ class const MediaSourceFeedTitleResolver() implements FeedTitleResolver {
     required String fallback,
   }) => switch (sourceId) {
     'bilibili' => context.biliL10n.feedTitle(feedId) ?? fallback,
+    'youtube' => context.youtubeL10n.feedTitle(feedId) ?? fallback,
     _ => fallback,
   };
 }
