@@ -885,43 +885,48 @@ class const _PlaylistsTab({
             onAction: onCreate,
           );
         }
-        return ListView(
+        // 卡片本身也懒挂载：播放列表很多时，视口外的卡片不会创建
+        // _PlaylistItemsView，也就不会订阅各自的条目流。
+        return ListView.builder(
           padding: EdgeInsets.only(bottom: $styles.insets.md),
-          children: [
-            Padding(
-              padding: EdgeInsets.fromLTRB(
-                $styles.insets.sm,
-                $styles.insets.xs,
-                $styles.insets.sm,
-                0,
-              ),
-              child: Align(
-                alignment: Alignment.centerRight,
-                child: OutlinedButton.icon(
-                  onPressed: busy ? null : onCreate,
-                  icon: const Icon(AppIcons.add),
-                  label: Text(l10n.newPlaylist),
+          itemCount: playlists.length + 1,
+          itemBuilder: (context, index) {
+            if (index == 0) {
+              return Padding(
+                padding: EdgeInsets.fromLTRB(
+                  $styles.insets.sm,
+                  $styles.insets.xs,
+                  $styles.insets.sm,
+                  0,
                 ),
-              ),
-            ),
-            for (final playlist in playlists)
-              _PlaylistCard(
-                key: ValueKey(playlist.internalId),
-                repository: repository,
-                playlist: playlist,
-                sourceName: sourceName(playlist.sourceId),
-                sourceId: playlist.sourceId,
-                onVideoTap: onVideoTap,
-                onPlayPlaylist: onPlayPlaylist,
-                onRetry: onRetry,
-                busy: busy,
-                onDelete: () => onDelete(playlist),
-                onRename: () => onRename(playlist),
-                onAddBookmarks: () => onAddBookmarks(playlist),
-                onRemoveItem: onRemoveItem,
-                onMoveItem: onMoveItem,
-              ),
-          ],
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: OutlinedButton.icon(
+                    onPressed: busy ? null : onCreate,
+                    icon: const Icon(AppIcons.add),
+                    label: Text(l10n.newPlaylist),
+                  ),
+                ),
+              );
+            }
+            final playlist = playlists[index - 1];
+            return _PlaylistCard(
+              key: ValueKey(playlist.internalId),
+              repository: repository,
+              playlist: playlist,
+              sourceName: sourceName(playlist.sourceId),
+              sourceId: playlist.sourceId,
+              onVideoTap: onVideoTap,
+              onPlayPlaylist: onPlayPlaylist,
+              onRetry: onRetry,
+              busy: busy,
+              onDelete: () => onDelete(playlist),
+              onRename: () => onRename(playlist),
+              onAddBookmarks: () => onAddBookmarks(playlist),
+              onRemoveItem: onRemoveItem,
+              onMoveItem: onMoveItem,
+            );
+          },
         );
       },
     );
@@ -1073,11 +1078,21 @@ class const _PlaylistItemsView({
   State<_PlaylistItemsView> createState() => _PlaylistItemsViewState();
 }
 
-class _PlaylistItemsViewState() extends State<_PlaylistItemsView> {
+class _PlaylistItemsViewState()
+    extends State<_PlaylistItemsView>
+    with AutomaticKeepAliveClientMixin {
   late final Stream<List<LocalPlaylistItemEntity>> _items;
   final TextEditingController _searchController = TextEditingController();
   bool _isEditing = false;
   final Set<int> _selectedItems = <int>{};
+
+  /// 外层列表会回收视口外的卡片。正在搜索或编辑的卡片必须保活，
+  /// 否则滚回来时搜索词、编辑态和勾选会丢失；未交互的卡片照常回收。
+  @override
+  bool get wantKeepAlive =>
+      _isEditing ||
+      _selectedItems.isNotEmpty ||
+      _searchController.text.trim().isNotEmpty;
 
   @override
   void initState() {
@@ -1085,6 +1100,7 @@ class _PlaylistItemsViewState() extends State<_PlaylistItemsView> {
     _items = widget.repository.watchPlaylistItems(widget.playlistId);
     _searchController.addListener(() {
       setState(() {});
+      updateKeepAlive();
     });
   }
 
@@ -1102,6 +1118,7 @@ class _PlaylistItemsViewState() extends State<_PlaylistItemsView> {
         _selectedItems.add(itemId);
       }
     });
+    updateKeepAlive();
   }
 
   /// 从第一条开始播放整个播放列表。
@@ -1149,6 +1166,7 @@ class _PlaylistItemsViewState() extends State<_PlaylistItemsView> {
         _selectedItems.clear();
         _isEditing = false;
       });
+      updateKeepAlive();
     }
   }
 
@@ -1156,6 +1174,12 @@ class _PlaylistItemsViewState() extends State<_PlaylistItemsView> {
   /// 因此这两种状态下不挂拖拽，避免把过滤结果或误触写回 `position`。
   bool get _canReorder =>
       !_isEditing && !widget.busy && _searchController.text.trim().isEmpty;
+
+  /// 条目区最大高度：超出后卡片内独立滚动。
+  ///
+  /// 内层列表必须是有限高度：无界的 shrinkWrap 视口会一次性布局全部条目，
+  /// 回到全量构建；有界时只构建视口与 cache extent 内的行。
+  static const double _itemsViewportMaxHeight = 480;
 
   Widget _list({
     required List<LocalPlaylistItemEntity> allItems,
@@ -1166,35 +1190,39 @@ class _PlaylistItemsViewState() extends State<_PlaylistItemsView> {
     final indexById = {
       for (var i = 0; i < allItems.length; i++) allItems[i].internalId: i,
     };
+    final Widget list;
     if (!_canReorder) {
-      return Column(
-        children: [
-          for (var index = 0; index < items.length; index++)
-            _row(
-              items: items,
-              index: index,
-              actualIndex: indexById[items[index].internalId] ?? -1,
-            ),
-        ],
+      list = ListView.builder(
+        shrinkWrap: true,
+        itemCount: items.length,
+        itemBuilder: (context, index) => _row(
+          items: items,
+          index: index,
+          actualIndex: indexById[items[index].internalId] ?? -1,
+        ),
+      );
+    } else {
+      list = ReorderableListView.builder(
+        shrinkWrap: true,
+        buildDefaultDragHandles: false,
+        itemCount: items.length,
+        onReorderItem: (oldIndex, newIndex) => _reorder(
+          allItems: allItems,
+          items: items,
+          oldIndex: oldIndex,
+          newIndex: newIndex,
+        ),
+        itemBuilder: (context, index) => _row(
+          items: items,
+          index: index,
+          actualIndex: indexById[items[index].internalId] ?? -1,
+          dragIndex: index,
+        ),
       );
     }
-    return ReorderableListView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      buildDefaultDragHandles: false,
-      itemCount: items.length,
-      onReorderItem: (oldIndex, newIndex) => _reorder(
-        allItems: allItems,
-        items: items,
-        oldIndex: oldIndex,
-        newIndex: newIndex,
-      ),
-      itemBuilder: (context, index) => _row(
-        items: items,
-        index: index,
-        actualIndex: indexById[items[index].internalId] ?? -1,
-        dragIndex: index,
-      ),
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxHeight: _itemsViewportMaxHeight),
+      child: list,
     );
   }
 
@@ -1268,6 +1296,7 @@ class _PlaylistItemsViewState() extends State<_PlaylistItemsView> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final l10n = AppLocalizations.of(context)!;
     return Column(
       children: [
@@ -1292,10 +1321,13 @@ class _PlaylistItemsViewState() extends State<_PlaylistItemsView> {
               SizedBox(width: $styles.insets.xs),
               if (_isEditing) ...[
                 TextButton(
-                  onPressed: () => setState(() {
-                    _isEditing = false;
-                    _selectedItems.clear();
-                  }),
+                  onPressed: () {
+                    setState(() {
+                      _isEditing = false;
+                      _selectedItems.clear();
+                    });
+                    updateKeepAlive();
+                  },
                   child: Text(l10n.done),
                 ),
                 if (_selectedItems.isNotEmpty)
@@ -1305,7 +1337,10 @@ class _PlaylistItemsViewState() extends State<_PlaylistItemsView> {
                   ),
               ] else
                 OutlinedButton(
-                  onPressed: () => setState(() => _isEditing = true),
+                  onPressed: () {
+                    setState(() => _isEditing = true);
+                    updateKeepAlive();
+                  },
                   child: Text(l10n.editMode),
                 ),
             ],
