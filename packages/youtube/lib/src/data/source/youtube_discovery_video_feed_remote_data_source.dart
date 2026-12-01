@@ -21,13 +21,23 @@ mixin _YouTubeDiscoveryFeed on VideoFeedRemoteDataSource {
   /// 拉取一页；[continuation] 为 null 时请求首屏。
   Future<YouTubeDiscoveryPage> _fetchPage({String? continuation});
 
+  /// 每页的续页令牌：`_pageTokens[page]` 用来取第 `page + 1` 页。
   final Map<int, String> _pageTokens = {};
+
+  /// 每次请求首屏就自增。响应回来时若序号已变，说明期间刷新过，它手里的
+  /// 令牌属于已被替换的分页链，不能再写回去。
+  int _epoch = 0;
 
   @override
   Future<Result<Page<VideoModel>, Exception>> fetchFeed({int? pageKey}) async {
     final page = pageKey ?? 1;
     if (page < 1) {
       return Result.error(Exception('pageKey must be positive'));
+    }
+
+    if (page == 1) {
+      _epoch++;
+      _pageTokens.clear();
     }
 
     final continuation = page > 1 ? _pageTokens[page - 1] : null;
@@ -37,18 +47,22 @@ mixin _YouTubeDiscoveryFeed on VideoFeedRemoteDataSource {
       );
     }
 
+    final epoch = _epoch;
     try {
       final pageData = await _fetchPage(continuation: continuation);
       final next = pageData.continuationToken;
-      // A refresh can return a different token or none at all; drop the tokens
-      // of this page and everything after it so a later request never follows
-      // a token that belongs to the replaced page.
-      _pageTokens.removeWhere((cachedPage, _) => cachedPage >= page);
-      if (next != null && next.isNotEmpty) _pageTokens[page] = next;
+      final hasNext = next != null && next.isNotEmpty;
+      final isCurrent = epoch == _epoch;
+      if (isCurrent) {
+        // A fetch of this page replaces this page and everything after it, so
+        // drop their tokens before storing the one this response brought.
+        _pageTokens.removeWhere((cachedPage, _) => cachedPage >= page);
+        if (hasNext) _pageTokens[page] = next;
+      }
       return Result.success(
         Page<VideoModel>(
           number: page,
-          totalPages: next == null || next.isEmpty ? page : page + 1,
+          totalPages: hasNext && isCurrent ? page + 1 : page,
           data: [for (final video in pageData.videos) video.asFeedModel()],
         ),
       );

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -252,6 +253,79 @@ void main() {
 
       await youtube.close();
     });
+
+    test(
+      'a page in flight during a refresh does not restore its token',
+      () async {
+        final requests = <String?>[];
+        final releasePageTwo = Completer<void>();
+        final youtube = YouTube(
+          httpClient: MockClient((request) async {
+            final body = jsonDecode(request.body) as Map<String, dynamic>;
+            final continuation = body['continuation'] as String?;
+            requests.add(continuation);
+            if (continuation == 'PAGE_2') {
+              await releasePageTwo.future;
+              return _jsonResponse(
+                jsonEncode({
+                  'contents': {
+                    'videoRenderer': {
+                      'videoId': 'secondVideo',
+                      'title': {
+                        'runs': [
+                          {'text': 'Second page'},
+                        ],
+                      },
+                    },
+                    'continuationItemRenderer': {
+                      'continuationEndpoint': {
+                        'continuationCommand': {'token': 'STALE_3'},
+                      },
+                    },
+                  },
+                }),
+              );
+            }
+            return _jsonResponse(
+              jsonEncode({
+                'contents': {
+                  'videoRenderer': {
+                    'videoId': 'firstVideo',
+                    'title': {
+                      'runs': [
+                        {'text': 'First page'},
+                      ],
+                    },
+                  },
+                  if (requests.length == 1)
+                    'continuationItemRenderer': {
+                      'continuationEndpoint': {
+                        'continuationCommand': {'token': 'PAGE_2'},
+                      },
+                    },
+                },
+              }),
+            );
+          }),
+        );
+
+        final feed = youtube.videoFeedDataSources.singleWhere(
+          (feed) => feed.id == 'podcasts',
+        );
+
+        await feed.fetchFeed(pageKey: 1);
+        final secondPage = feed.fetchFeed(pageKey: 2);
+        await feed.fetchFeed(pageKey: 1);
+        releasePageTwo.complete();
+        await secondPage;
+
+        final third = _pageOf(await feed.fetchFeed(pageKey: 3));
+        expect(third.data, isEmpty);
+        expect(requests, isNot(contains('STALE_3')));
+
+        await youtube.close();
+      },
+    );
 
     test('returns an error instead of an empty page on failure', () async {
       final youtube = YouTube(
