@@ -1,8 +1,13 @@
 part of '../router.dart';
 
 extension BuildContextSearch on BuildContext {
+  /// 从搜索入口压入结果页。
+  ///
+  /// 用 `push` 而不是 `pushReplacement`：结果页的返回按钮走 `context.pop()`，
+  /// 入口被替换掉后栈里没有可退的路由，返回就成了死键（#842）。结果页本身是
+  /// 根级路由，压在搜索分支之上，退栈后回到搜索入口。
   void navigateToSearchResult(String keyword, {String? source}) {
-    SearchRouteData(keyword: keyword, source: source).pushReplacement(this);
+    SearchRouteData(keyword: keyword, source: source).push(this);
   }
 
   /// 在结果页里再次提交搜索：替换当前结果页，不再压一层。
