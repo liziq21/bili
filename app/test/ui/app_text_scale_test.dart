@@ -12,6 +12,29 @@ final class const _StepTextScaler() extends TextScaler {
   double get textScaleFactor => 1;
 }
 
+const _textKey = ValueKey('scaled-text');
+
+/// Pumps a fixed-size [Text] under [AppTextScale] and returns its rendered
+/// width, so assertions measure layout rather than only the scaler object.
+Future<double> _renderTextWidth(
+  WidgetTester tester, {
+  required double fontScale,
+}) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      localizationsDelegates: const [...GlobalMaterialLocalizations.delegates],
+      builder: (context, child) => AppTextScale(
+        fontScale: fontScale,
+        child: child ?? const SizedBox.shrink(),
+      ),
+      home: const Center(
+        child: Text('MMMM', key: _textKey, style: TextStyle(fontSize: 10)),
+      ),
+    ),
+  );
+  return tester.getSize(find.byKey(_textKey)).width;
+}
+
 void main() {
   group('resolveAppTextScaler', () {
     test('returns the platform scaler unchanged at 1.0', () {
@@ -49,54 +72,20 @@ void main() {
   });
 
   group('AppTextScale', () {
-    testWidgets('combines the platform scale with the app preference', (
+    testWidgets('renders text at the platform scale times the app preference', (
       tester,
     ) async {
-      tester.platformDispatcher.textScaleFactorTestValue = 1.5;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
 
-      late TextScaler scaler;
-      await tester.pumpWidget(
-        MaterialApp(
-          builder: (context, child) => AppTextScale(
-            fontScale: 1.3,
-            child: child ?? const SizedBox.shrink(),
-          ),
-          home: Builder(
-            builder: (context) {
-              scaler = MediaQuery.textScalerOf(context);
-              return const Text('x');
-            },
-          ),
-        ),
-      );
+      tester.platformDispatcher.textScaleFactorTestValue = 1.0;
+      final base = await _renderTextWidth(tester, fontScale: 1.0);
 
-      expect(scaler.scale(10), closeTo(19.5, 1e-9));
-    });
-
-    testWidgets('keeps the platform scale when the preference is 1.0', (
-      tester,
-    ) async {
       tester.platformDispatcher.textScaleFactorTestValue = 1.5;
-      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final platformScaled = await _renderTextWidth(tester, fontScale: 1.0);
+      expect(platformScaled, closeTo(base * 1.5, 0.5));
 
-      late TextScaler scaler;
-      await tester.pumpWidget(
-        MaterialApp(
-          builder: (context, child) => AppTextScale(
-            fontScale: 1.0,
-            child: child ?? const SizedBox.shrink(),
-          ),
-          home: Builder(
-            builder: (context) {
-              scaler = MediaQuery.textScalerOf(context);
-              return const Text('x');
-            },
-          ),
-        ),
-      );
-
-      expect(scaler.scale(10), closeTo(15, 1e-9));
+      final appScaled = await _renderTextWidth(tester, fontScale: 1.3);
+      expect(appScaled, closeTo(platformScaled * 1.3, 0.5));
     });
   });
 }

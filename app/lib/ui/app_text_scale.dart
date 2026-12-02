@@ -11,6 +11,7 @@ TextScaler resolveAppTextScaler(TextScaler platformScaler, double fontScale) {
   return _MultipliedTextScaler(platformScaler, fontScale);
 }
 
+@immutable
 final class const _MultipliedTextScaler(
   final TextScaler _platformScaler,
   final double _fontScale,
