@@ -1,5 +1,3 @@
-import 'dart:ui' show SemanticsAction;
-
 import 'package:app/app_scaffold.dart';
 import 'package:app/data/repository/video_comment_repository.dart';
 import 'package:app/design/design.dart';
@@ -511,49 +509,6 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
-
-  testWidgets('the comment like control carries a screen-reader tap action', (
-    tester,
-  ) async {
-    final semantics = tester.ensureSemantics();
-    final bloc = VideoCommentBloc(repository: _FakeVideoCommentRepository());
-    addTearDown(bloc.close);
-
-    await tester.pumpWidget(
-      MaterialApp(
-        localizationsDelegates: const [
-          ...AppLocalizations.localizationsDelegates,
-          ...GlobalMaterialLocalizations.delegates,
-        ],
-        supportedLocales: AppLocalizations.supportedLocales,
-        locale: const Locale('en'),
-        theme: appThemeData(AppColors(BrandPalette.of(Brightness.light))),
-        home: AppScaffold(
-          child: Material(
-            child: SizedBox(
-              height: 600,
-              child: BlocProvider.value(
-                value: bloc,
-                child: const VideoCommentsView(),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-    bloc.add(const LoadVideoComments('video'));
-    await tester.pump();
-    await tester.pump();
-
-    final node = tester.getSemantics(find.bySemanticsLabel('Like comment 0'));
-    expect(node.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
-
-    node.owner!.performAction(node.id, SemanticsAction.tap);
-    await tester.pump();
-
-    expect(bloc.state.comments.single.isLiked, isTrue);
-    semantics.dispose();
-  });
 
   testWidgets('hides the replies entry when the source cannot load replies', (
     tester,

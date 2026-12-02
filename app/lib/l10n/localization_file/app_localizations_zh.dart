@@ -708,17 +708,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get noComments => '暂无评论';
 
   @override
-  String likeCommentCount(String p1) {
-    return '点赞评论 $p1';
-  }
-
-  @override
-  String get unlikeComment => '取消点赞';
-
-  @override
-  String get likeComment => '点赞评论';
-
-  @override
   String get collapseReplies => '收起回复';
 
   @override

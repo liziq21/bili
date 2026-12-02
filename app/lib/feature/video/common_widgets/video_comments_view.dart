@@ -203,12 +203,6 @@ class const _CommentItem({required final int index}) extends StatelessWidget {
     final replyCount = comment.replyCount > 0
         ? comment.replyCount
         : effectiveReplyState.replies.length;
-    // `excludeSemantics: true` drops the InkWell's tap action, so the same
-    // callback has to be declared on the Semantics node as well.
-    void toggleLike() {
-      HapticFeedback.lightImpact();
-      context.read<VideoCommentBloc>().add(ToggleCommentLike(comment.id));
-    }
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -265,60 +259,6 @@ class const _CommentItem({required final int index}) extends StatelessWidget {
                   fontSize: 13,
                   height: 1.35,
                 ),
-              ),
-              const Gap(6),
-              Row(
-                children: [
-                  Semantics(
-                    button: true,
-                    enabled: true,
-                    selected: comment.isLiked,
-                    excludeSemantics: true,
-                    label: l10n?.likeCommentCount(
-                      VideoCommentsView._formatCount(comment.likeCount, l10n),
-                    ),
-                    tooltip: comment.isLiked
-                        ? (l10n?.unlikeComment ?? 'Unlike')
-                        : (l10n?.likeComment ?? 'Like'),
-                    onTap: toggleLike,
-                    child: InkWell(
-                      onTap: toggleLike,
-                      borderRadius: BorderRadius.circular($styles.corners.sm),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 2,
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(
-                              comment.isLiked
-                                  ? AppIcons.likeSelected
-                                  : AppIcons.like,
-                              size: 14,
-                              color: comment.isLiked
-                                  ? $styles.colors.accentFill
-                                  : $styles.colors.onSurfaceVariant,
-                            ),
-                            const Gap(4),
-                            Text(
-                              VideoCommentsView._formatCount(
-                                comment.likeCount,
-                                l10n,
-                              ),
-                              style: $styles.text.bodySmall.copyWith(
-                                fontSize: 11,
-                                color: comment.isLiked
-                                    ? $styles.colors.accentText
-                                    : $styles.colors.onSurfaceVariant,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
               ),
               if (hasReplies && canOpenReplies) ...[
                 const Gap(2),

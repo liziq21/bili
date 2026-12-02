@@ -1065,25 +1065,6 @@
   "@noComments": {
     "description": "Comments section - empty state"
   },
-  "likeCommentCount": "点赞评论 {p1}",
-  "@likeCommentCount": {
-    "description": "Comment row - like action carrying the like count; {p1} is the count",
-    "placeholders": {
-      "p1": {
-        "type": "String",
-        "example": "12",
-        "description": "Number of likes"
-      }
-    }
-  },
-  "unlikeComment": "取消点赞",
-  "@unlikeComment": {
-    "description": "Comment row - removes the like"
-  },
-  "likeComment": "点赞评论",
-  "@likeComment": {
-    "description": "Comment row - likes the comment"
-  },
   "collapseReplies": "收起回复",
   "@collapseReplies": {
     "description": "Comment thread - hides the replies"

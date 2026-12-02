@@ -757,17 +757,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get noComments => 'No comments yet';
 
   @override
-  String likeCommentCount(String p1) {
-    return 'Like comment $p1';
-  }
-
-  @override
-  String get unlikeComment => 'Unlike comment';
-
-  @override
-  String get likeComment => 'Like comment';
-
-  @override
   String get collapseReplies => 'Collapse replies';
 
   @override

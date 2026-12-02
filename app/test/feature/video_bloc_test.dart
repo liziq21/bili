@@ -931,26 +931,6 @@ void main() {
       expect(bloc.state.comments.single.id, 'new-comment');
     });
 
-    test('ToggleCommentLike updates comment like status', () async {
-      commentBloc.add(const LoadVideoComments('test_id'));
-      await commentBloc.stream.firstWhere((s) => !s.isLoading);
-
-      final targetCommentId = commentBloc.state.comments.first.id;
-      commentBloc.add(ToggleCommentLike(targetCommentId));
-
-      await expectLater(
-        commentBloc.stream,
-        emits(
-          predicate<VideoCommentState>((s) {
-            final target = s.comments.firstWhere(
-              (c) => c.id == targetCommentId,
-            );
-            return target.isLiked == true;
-          }),
-        ),
-      );
-    });
-
     test(
       'expanding replies keeps the preview and loads the first page',
       () async {
