@@ -1370,20 +1370,24 @@ void main() {
       return bloc;
     }
 
-    testWidgets('未关注时头像不画订阅角标', (tester) async {
+    testWidgets('hides the subscription badge when not subscribed', (
+      tester,
+    ) async {
       // 未关注也画「✓」会和右侧「+ 关注」按钮自相矛盾。
       await pumpCreatorRow(tester, isSubscribed: false);
 
       expect(find.byKey(const Key('creatorSubscriptionBadge')), findsNothing);
     });
 
-    testWidgets('已关注时头像出现订阅角标', (tester) async {
+    testWidgets('shows the subscription badge when subscribed', (tester) async {
       await pumpCreatorRow(tester, isSubscribed: true);
 
       expect(find.byKey(const Key('creatorSubscriptionBadge')), findsOneWidget);
     });
 
-    testWidgets('深色主题下未关注按钮用 onAccentFill 且达到 AA 对比度', (tester) async {
+    testWidgets('dark-theme follow button uses onAccentFill and clears AA', (
+      tester,
+    ) async {
       // 回归守卫：此处曾误用恒白的 onScrim，深色主题下 accentFill 是浅色
       // primary，白字压浅蓝约 1.6:1。断言前景是配对角色而非裸色值。
       await pumpCreatorRow(tester, isSubscribed: false, mode: ThemeMode.dark);
@@ -1401,7 +1405,7 @@ void main() {
         Contrast.ratio(foreground, background),
         greaterThanOrEqualTo(Contrast.aaText),
         reason:
-            '深色关注按钮实际 '
+            'dark follow button contrast '
             '${Contrast.ratio(foreground, background).toStringAsFixed(2)}:1',
       );
 
