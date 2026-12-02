@@ -66,12 +66,6 @@ const Duration _suggestionTimeout = Duration(seconds: 5);
 /// 窗口；但建议接口卡住时不能连带把搜索结果页也卡住。
 const Duration _pendingSuggestsWait = Duration(seconds: 1);
 
-/// 提交搜索后等待建议浮层 pop 完成的兜底上限。
-///
-/// 浮层收起动画是几百毫秒，正常远早于此；超时说明浮层路由状态异常，
-/// 此时宁可继续提交，也不能把搜索页永久卡住。
-const Duration _viewCloseWait = Duration(seconds: 2);
-
 /// 把建议词与历史记录合并成一份去重后的建议列表。
 ///
 /// 历史记在 [history] 里（通常按时间倒序），建议词来自远端按相关度排序。
@@ -154,6 +148,9 @@ class _AppSearchAnchorState() extends State<AppSearchAnchor> {
   /// [SearchController]（宿主路由被替换时发生），浮层仍会用已销毁的 controller
   /// 重建（#853）。[suggestionsBuilder] 拿到的 context 位于浮层路由内，在这里
   /// 记住路由，提交时等它真正 pop 完再导航。
+  ///
+  /// 浮层收起过程中保留该引用：收起动画没结束时又收到一次提交，也必须拿到
+  /// 同一条路由继续等，不能因为 `onClose` 已触发就当成已经收好。
   ModalRoute<Object?>? _viewRoute;
 
   @override
@@ -272,27 +269,49 @@ class _AppSearchAnchorState() extends State<AppSearchAnchor> {
   ///
   /// `Route.popped` 在 pop 开始时就已经完成，早于收起动画结束，不能用来判断
   /// 浮层是否已经从 overlay 上消失；动画进入 `dismissed` 才是真正的终点。
+  ///
+  /// 这里刻意不加超时：超时后继续导航会在浮层仍可能重建时 dispose 掉
+  /// [SearchController]，正是 #853 的崩溃路径。动画销毁（路由被强制移除）
+  /// 时会被视为已收起——那种情况下 host 子树也在一起销毁，提交不会再落地。
   Future<void> _waitForRouteDismissed(Animation<double>? animation) {
-    if (animation == null || animation.isDismissed) return Future<void>.value();
+    if (animation == null) return Future<void>.value();
+    try {
+      if (animation.isDismissed) return Future<void>.value();
+    } catch (_) {
+      return Future<void>.value();
+    }
+
     final completer = Completer<void>();
     late final void Function(AnimationStatus) listener;
     listener = (status) {
       if (status != AnimationStatus.dismissed) return;
-      animation.removeStatusListener(listener);
+      try {
+        animation.removeStatusListener(listener);
+      } catch (_) {
+        // 路由可能已连同动画一起销毁。
+      }
       if (!completer.isCompleted) completer.complete();
     };
 
-    animation.addStatusListener(listener);
-    return completer.future.timeout(
-      _viewCloseWait,
-      onTimeout: () {
-        _log.warning('Search view did not finish closing before the deadline');
-        try {
-          animation.removeStatusListener(listener);
-        } catch (_) {
-          // 路由可能已经连同动画一起销毁，此时无需再摘监听。
-        }
-      },
+    try {
+      animation.addStatusListener(listener);
+    } catch (_) {
+      return Future<void>.value();
+    }
+    return completer.future;
+  }
+
+  /// 浮层收起完成后释放路由引用。
+  ///
+  /// 不能在 `onClose`（pop 开始）时立刻置空：收起动画期间若又收到一次提交，
+  /// 必须还能拿到这条路由继续等它真正 dismissed。
+  void _handleViewClosed() {
+    final route = _viewRoute;
+    if (route == null) return;
+    unawaited(
+      _waitForRouteDismissed(route.animation).then((_) {
+        if (identical(_viewRoute, route)) _viewRoute = null;
+      }),
     );
   }
 
@@ -407,9 +426,6 @@ class _AppSearchAnchorState() extends State<AppSearchAnchor> {
     // 会让这个页面成为导航陷阱（#836）。
     return anchor;
   }
-
-  /// 浮层收起时清掉路由引用，避免后续从 bar 直接提交时拿到已销毁的路由。
-  void _handleViewClosed() => _viewRoute = null;
 
   Future<Iterable<Widget>> _getSuggestions(
     BuildContext context,
