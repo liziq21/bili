@@ -10,6 +10,7 @@ import '../../../l10n/compact_count.dart';
 import '../../../l10n/localization_file/app_localizations.dart';
 import '../../../main.dart';
 import '../../../ui/common/rate_limit_retry.dart';
+import '../../../ui/video_card.dart';
 import '../bloc/video_comment_bloc.dart';
 import 'video_failure_panel.dart';
 
@@ -248,7 +249,7 @@ class const _CommentItem({required final int index}) extends StatelessWidget {
                   ),
                   if (comment.createdAt != null)
                     Text(
-                      '${comment.createdAt!.hour.toString().padLeft(2, '0')}:${comment.createdAt!.minute.toString().padLeft(2, '0')}',
+                      VideoCard.formatRelativeDate(comment.createdAt, l10n),
                       style: $styles.text.bodySmall.copyWith(
                         color: $styles.colors.onSurfaceVariant,
                         fontSize: 11,

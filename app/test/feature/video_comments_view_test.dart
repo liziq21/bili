@@ -214,6 +214,40 @@ class _SwitchableVideoCommentRepository() implements VideoCommentRepository {
   }) async => Result.error(Exception('n/a'));
 }
 
+/// 返回一条固定「3 天前」发布的评论，用于验证时间显示不再是裸 HH:mm。
+class _DatedVideoCommentRepository() implements VideoCommentRepository {
+  @override
+  bool get supportsReplies => true;
+
+  @override
+  Future<Result<Page<VideoComment>, Exception>> getVideoComments(
+    String videoId, {
+    int page = 1,
+    int pageSize = 20,
+  }) async => Result.success(
+    Page(
+      number: page,
+      totalPages: 1,
+      data: [
+        VideoComment(
+          id: 'c-dated',
+          authorName: 'Commenter',
+          content: 'Dated comment',
+          createdAt: DateTime.now().subtract(const Duration(days: 3)),
+        ),
+      ],
+    ),
+  );
+
+  @override
+  Future<Result<Page<VideoComment>, Exception>> getVideoCommentReplies(
+    String videoId,
+    String rootCommentId, {
+    int page = 1,
+    int pageSize = 20,
+  }) async => Result.success(Page(number: page, totalPages: 1, data: const []));
+}
+
 void main() {
   testWidgets('expands replies through an explicit control and keeps preview', (
     tester,
@@ -605,5 +639,40 @@ void main() {
       find.textContaining('Preview reply', findRichText: true),
       findsOneWidget,
     );
+  });
+
+  testWidgets('renders a relative publish time instead of a bare HH:mm', (
+    tester,
+  ) async {
+    final bloc = VideoCommentBloc(repository: _DatedVideoCommentRepository());
+    addTearDown(bloc.close);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: const [
+          ...AppLocalizations.localizationsDelegates,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('en'),
+        theme: appThemeData(AppColors(BrandPalette.of(Brightness.light))),
+        home: AppScaffold(
+          child: Material(
+            child: SizedBox(
+              height: 600,
+              child: BlocProvider.value(
+                value: bloc,
+                child: const VideoCommentsView(),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    bloc.add(const LoadVideoComments('video'));
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text('3 days ago'), findsOneWidget);
   });
 }
