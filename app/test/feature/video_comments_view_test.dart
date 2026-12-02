@@ -266,7 +266,7 @@ class _EmoteVideoCommentRepository() implements VideoCommentRepository {
         VideoComment(
           id: 'c-emote',
           authorName: 'Commenter',
-          content: 'Hello [smile] world',
+          content: 'Hello [smile] world [doge]',
           emotes: const [
             VideoCommentEmote(
               token: '[smile]',
@@ -709,6 +709,8 @@ void main() {
       expect(find.textContaining('Hello', findRichText: true), findsOneWidget);
       expect(find.textContaining('world', findRichText: true), findsOneWidget);
       expect(find.textContaining('[smile]', findRichText: true), findsNothing);
+      // A token the platform did not map is not an emote: keep it as text.
+      expect(find.textContaining('[doge]', findRichText: true), findsOneWidget);
 
       final emoteImage = tester.widget<Image>(
         find.byWidgetPredicate(

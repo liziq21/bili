@@ -502,8 +502,13 @@ class const _InlineCommentEmote({
       height: size,
       fit: BoxFit.contain,
       // The token itself leaves the text flow, so read it out here.
-      semanticLabel: token.replaceAll(RegExp(r'^\[|\]$'), ''),
+      semanticLabel: _emoteLabel(token),
       errorBuilder: (context, error, stackTrace) => Text(token, style: style),
     );
   }
 }
+
+String _emoteLabel(String token) =>
+    token.length > 2 && token.startsWith('[') && token.endsWith(']')
+    ? token.substring(1, token.length - 1)
+    : token;
