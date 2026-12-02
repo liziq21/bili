@@ -10,7 +10,7 @@ import '../../main.dart';
 import 'app_settings.dart';
 import 'common_widgets/setting_tiles.dart';
 
-/// 字体缩放可选档位。
+/// 字体缩放可选档位（系统字号的倍率）。
 const List<double> kFontScaleOptions = [0.85, 1.0, 1.15, 1.3];
 
 class const AppearanceSettingsScreen({super.key}) extends StatefulWidget {

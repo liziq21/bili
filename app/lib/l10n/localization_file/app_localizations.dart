@@ -449,7 +449,7 @@ abstract class AppLocalizations {
   /// Subtitle for font size setting
   ///
   /// In en, this message translates to:
-  /// **'Adjust text size across the app'**
+  /// **'Adjust text size relative to the system setting'**
   String get appearanceFontSizeSubtitle;
 
   /// Font size option: Small

@@ -254,7 +254,7 @@
     "description": "Font size setting label",
     "type": "String"
   },
-  "appearanceFontSizeSubtitle": "调整应用内文字大小",
+  "appearanceFontSizeSubtitle": "跟随系统字号调整应用内文字大小",
   "@appearanceFontSizeSubtitle": {
     "description": "Subtitle for font size setting",
     "type": "String"
