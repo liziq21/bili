@@ -5,11 +5,13 @@ import 'package:app/feature/video/bloc/video_comment_bloc.dart';
 import 'package:app/feature/video/common_widgets/video_comments_view.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:app/ui/common/rate_limit_retry.dart';
+import 'package:cached_network_image_ce/cached_network_image.dart';
 import 'package:data/data.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide Page;
 import 'package:model/model.dart';
+import 'package:network_image_mock/network_image_mock.dart';
 
 class _FakeVideoCommentRepository() implements VideoCommentRepository {
   @override
@@ -232,6 +234,45 @@ class _DatedVideoCommentRepository() implements VideoCommentRepository {
           authorName: 'Commenter',
           content: 'Dated comment',
           createdAt: DateTime.now().subtract(const Duration(days: 3)),
+        ),
+      ],
+    ),
+  );
+
+  @override
+  Future<Result<Page<VideoComment>, Exception>> getVideoCommentReplies(
+    String videoId,
+    String rootCommentId, {
+    int page = 1,
+    int pageSize = 20,
+  }) async => Result.success(Page(number: page, totalPages: 1, data: const []));
+}
+
+/// 返回一条带表情 token 与 emote 映射的评论。
+class _EmoteVideoCommentRepository() implements VideoCommentRepository {
+  @override
+  bool get supportsReplies => true;
+
+  @override
+  Future<Result<Page<VideoComment>, Exception>> getVideoComments(
+    String videoId, {
+    int page = 1,
+    int pageSize = 20,
+  }) async => Result.success(
+    Page(
+      number: page,
+      totalPages: 1,
+      data: [
+        VideoComment(
+          id: 'c-emote',
+          authorName: 'Commenter',
+          content: 'Hello [smile] world [doge]',
+          emotes: const [
+            VideoCommentEmote(
+              token: '[smile]',
+              url: 'https://example.com/emote.png',
+            ),
+          ],
         ),
       ],
     ),
@@ -629,5 +670,109 @@ void main() {
     await tester.pump();
 
     expect(find.text('3 days ago'), findsOneWidget);
+  });
+
+  testWidgets('renders a mapped emote token as an inline image', (
+    tester,
+  ) async {
+    final bloc = VideoCommentBloc(repository: _EmoteVideoCommentRepository());
+    addTearDown(bloc.close);
+
+    await mockNetworkImagesFor(() async {
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: const [
+            ...AppLocalizations.localizationsDelegates,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('en'),
+          theme: appThemeData(AppColors(BrandPalette.of(Brightness.light))),
+          home: AppScaffold(
+            child: Material(
+              child: SizedBox(
+                height: 600,
+                child: BlocProvider.value(
+                  value: bloc,
+                  child: const VideoCommentsView(),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      bloc.add(const LoadVideoComments('video'));
+      await tester.pump();
+      await tester.pump();
+
+      // The token leaves the text flow; only the surrounding words remain.
+      expect(find.textContaining('Hello', findRichText: true), findsOneWidget);
+      expect(find.textContaining('world', findRichText: true), findsOneWidget);
+      expect(find.textContaining('[smile]', findRichText: true), findsNothing);
+      // A token the platform did not map is not an emote: keep it as text.
+      expect(find.textContaining('[doge]', findRichText: true), findsOneWidget);
+
+      final emoteImage = tester.widget<Image>(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is Image && widget.image is CachedNetworkImageProvider,
+        ),
+      );
+      expect(
+        (emoteImage.image as CachedNetworkImageProvider).url,
+        'https://example.com/emote.png',
+      );
+    });
+  });
+
+  testWidgets('scales an inline emote with the ambient text scaler', (
+    tester,
+  ) async {
+    final bloc = VideoCommentBloc(repository: _EmoteVideoCommentRepository());
+    addTearDown(bloc.close);
+
+    await mockNetworkImagesFor(() async {
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: const [
+            ...AppLocalizations.localizationsDelegates,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('en'),
+          theme: appThemeData(AppColors(BrandPalette.of(Brightness.light))),
+          home: Builder(
+            builder: (context) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(2)),
+              child: AppScaffold(
+                child: Material(
+                  child: SizedBox(
+                    height: 600,
+                    child: BlocProvider.value(
+                      value: bloc,
+                      child: const VideoCommentsView(),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      bloc.add(const LoadVideoComments('video'));
+      await tester.pump();
+      await tester.pump();
+
+      final emoteImage = tester.widget<Image>(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is Image && widget.image is CachedNetworkImageProvider,
+        ),
+      );
+      // 13pt body * 1.5 * 2x ambient scale.
+      expect(emoteImage.width, 39);
+      expect(emoteImage.height, 39);
+    });
   });
 }

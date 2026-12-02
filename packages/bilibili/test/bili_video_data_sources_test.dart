@@ -540,6 +540,105 @@ void main() {
       expect(page.data.first.authorName, isNotEmpty);
     });
 
+    test(
+      'getVideoComments maps the reply emote map to VideoCommentEmote',
+      () async {
+        final source = BiliVideoCommentRemoteDataSource(
+          network: MockNetworkVideoDataSource(
+            videoDetailJson:
+                loadJson('video_detail.json') as Map<String, dynamic>,
+            videoRelationJson:
+                loadJson('video_relation.json') as Map<String, dynamic>,
+            relatedVideosJson:
+                (loadJson('related_videos.json')
+                        as Map<String, dynamic>)['data']
+                    as List<dynamic>,
+            replyListJson: {
+              'data': {
+                'replies': [
+                  {
+                    'rpid': 1,
+                    'oid': 2,
+                    'type': 1,
+                    'mid': 3,
+                    'member': {
+                      'mid': '3',
+                      'uname': 'A',
+                      'sex': '',
+                      'sign': '',
+                      'avatar': '//i1.hdslb.com/bfs/face/a.jpg',
+                    },
+                    'content': {
+                      'message': 'hello [smile]',
+                      'emote': {
+                        '[smile]': {
+                          'text': '[smile]',
+                          'url': '//i0.hdslb.com/bfs/emote/smile.png',
+                        },
+                        '[evil]': {
+                          'text': '[evil]',
+                          'url': 'https://evil.example/tracker.png',
+                        },
+                      },
+                    },
+                    'replies': [
+                      {
+                        'rpid': 2,
+                        'oid': 2,
+                        'type': 1,
+                        'mid': 4,
+                        'root': 1,
+                        'member': {
+                          'mid': '4',
+                          'uname': 'B',
+                          'sex': '',
+                          'sign': '',
+                          'avatar': '//i1.hdslb.com/bfs/face/b.jpg',
+                        },
+                        'content': {
+                          'message': 'reply [smile2]',
+                          'emote': {
+                            '[smile2]': {
+                              'text': '[smile2]',
+                              'url': '//i1.hdslb.com/bfs/emote/smile2.png',
+                            },
+                          },
+                        },
+                      },
+                    ],
+                  },
+                ],
+              },
+            },
+            replyReplyListJson: {
+              'data': {'replies': <dynamic>[]},
+            },
+          ),
+        );
+
+        final result = await source.getVideoComments('2');
+
+        expect(result.isSuccess(), isTrue);
+        final page = (result as dynamic).success;
+        final comment = page.data.single;
+        expect(comment.content, 'hello [smile]');
+        // The arbitrary host in the emote map is dropped; only the CDN stays.
+        expect(comment.emotes, hasLength(1));
+        expect(comment.emotes.single.token, '[smile]');
+        expect(
+          comment.emotes.single.url,
+          'https://i0.hdslb.com/bfs/emote/smile.png',
+        );
+        final nested = comment.replies.single;
+        expect(nested.emotes, hasLength(1));
+        expect(nested.emotes.single.token, '[smile2]');
+        expect(
+          nested.emotes.single.url,
+          'https://i1.hdslb.com/bfs/emote/smile2.png',
+        );
+      },
+    );
+
     test('getVideoComments projects a risk-control rejection onto RateLimitedFailure', () async {
       final source = BiliVideoCommentRemoteDataSource(
         network: networkWithReplyError(
