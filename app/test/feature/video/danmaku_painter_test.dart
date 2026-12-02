@@ -469,7 +469,7 @@ void main() {
         // Given a cache that can hold two layouts.
         final cache = DanmakuTextPainterCache(maxEntries: 2);
         addTearDown(cache.dispose);
-        TextPainter obtain(String content) => cache.obtain(
+        DanmakuTextPainters obtain(String content) => cache.obtain(
           content: content,
           fontSize: 18,
           opacity: .9,
@@ -485,12 +485,12 @@ void main() {
         final again = obtain('a');
 
         // Then each content has its own layout, and the repeat is a hit.
-        expect(first.text!.toPlainText(), 'a');
-        expect(second.text!.toPlainText(), 'b');
+        expect(first.fill.text!.toPlainText(), 'a');
+        expect(second.fill.text!.toPlainText(), 'b');
         expect(cache.missCount, 2);
         expect(cache.hitCount, 1);
         expect(identical(again, first), isTrue);
-        expect(again.text!.toPlainText(), 'a');
+        expect(again.fill.text!.toPlainText(), 'a');
 
         // And a third distinct entry evicts the least recently used one.
         obtain('c');
@@ -502,5 +502,36 @@ void main() {
         expect(cache.missCount, 4);
       },
     );
+
+    test('renders the outline as a solid stroke, not a blurred shadow', () {
+      // Given a cache with the default outline radius.
+      final cache = DanmakuTextPainterCache();
+      addTearDown(cache.dispose);
+      DanmakuTextPainters obtain(String content, double radius) => cache.obtain(
+        content: content,
+        fontSize: 18,
+        opacity: .9,
+        outlineRadius: radius,
+        onScrim: _colors.onScrim,
+        outline: _colors.outline,
+        maxWidth: _size.width * 1.5,
+      );
+
+      // When laying out a comment with an outline.
+      final painters = obtain('outline', 2);
+
+      // Then the outline is a stroke twice the radius wide, and the fill has
+      // no blurred shadow.
+      final stroke = painters.outline!.text!.style!.foreground!;
+      expect(stroke.style, PaintingStyle.stroke);
+      expect(stroke.strokeWidth, 4);
+      expect(stroke.strokeJoin, StrokeJoin.round);
+      expect(stroke.color.a, closeTo(.9, 1 / 255));
+      expect(stroke.color.toARGB32() & 0xFFFFFF, 0x000000);
+      expect(painters.fill.text!.style!.shadows, isNull);
+
+      // And a zero radius turns the outline off entirely.
+      expect(obtain('no outline', 0).outline, isNull);
+    });
   });
 }

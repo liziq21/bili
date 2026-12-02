@@ -40,6 +40,13 @@ typedef _TextPainterKey = ({
   double maxWidth,
 });
 
+/// 一条弹幕的填充与描边排版结果。
+///
+/// 描边为 null 表示不画轮廓（`outlineRadius <= 0`）。描边与填充分开排版是
+/// 因为 `TextStyle` 不能同时持有 `color` 与 `foreground`，而实心描边必须用
+/// `Paint..style = PaintingStyle.stroke` 再叠一层。
+typedef DanmakuTextPainters = ({TextPainter fill, TextPainter? outline});
+
 /// 给当前时间点仍在画面上的弹幕分配轨道，按开始时间升序返回。
 ///
 /// 所有弹幕一律按滚动处理：来源里的顶/底/逆向标记只保留在数据层，不再影响
@@ -273,7 +280,7 @@ final class DanmakuLayoutCache() {
 final class DanmakuTextPainterCache({
   final int maxEntries = _defaultTextPainterCacheSize,
 }) {
-  final Map<_TextPainterKey, TextPainter> _painters = {};
+  final Map<_TextPainterKey, DanmakuTextPainters> _painters = {};
   int _hits = 0;
   int _misses = 0;
 
@@ -288,7 +295,7 @@ final class DanmakuTextPainterCache({
 
   int get _limit => math.max(1, maxEntries);
 
-  TextPainter obtain({
+  DanmakuTextPainters obtain({
     required String content,
     required double fontSize,
     required double opacity,
@@ -315,7 +322,7 @@ final class DanmakuTextPainterCache({
     }
 
     _misses++;
-    final painter = _layoutTextPainter(
+    final painters = _layoutTextPainters(
       content: content,
       fontSize: fontSize,
       opacity: opacity,
@@ -324,17 +331,21 @@ final class DanmakuTextPainterCache({
       outline: outline,
       maxWidth: maxWidth,
     );
-    _painters[key] = painter;
+    _painters[key] = painters;
     if (_painters.length > _limit) {
-      final oldest = _painters.keys.first;
-      _painters.remove(oldest)?.dispose();
+      final oldest = _painters.remove(_painters.keys.first);
+      if (oldest != null) {
+        oldest.fill.dispose();
+        oldest.outline?.dispose();
+      }
     }
-    return painter;
+    return painters;
   }
 
   void dispose() {
-    for (final painter in _painters.values) {
-      painter.dispose();
+    for (final painters in _painters.values) {
+      painters.fill.dispose();
+      painters.outline?.dispose();
     }
     _painters.clear();
   }
@@ -355,7 +366,7 @@ final class DanmakuRenderCache({
   void dispose() => textPainters.dispose();
 }
 
-TextPainter _layoutTextPainter({
+DanmakuTextPainters _layoutTextPainters({
   required String content,
   required double fontSize,
   required double opacity,
@@ -363,24 +374,38 @@ TextPainter _layoutTextPainter({
   required Color onScrim,
   required Color outline,
   required double maxWidth,
-}) => TextPainter(
-  text: TextSpan(
-    text: content,
-    style: TextStyle(
+}) {
+  TextPainter layout(TextStyle style) => TextPainter(
+    text: TextSpan(text: content, style: style),
+    textDirection: TextDirection.ltr,
+    maxLines: 1,
+  )..layout(maxWidth: maxWidth);
+
+  final fill = layout(
+    TextStyle(
       color: onScrim.withValues(alpha: opacity),
       fontSize: fontSize,
       fontWeight: FontWeight.w500,
-      shadows: [
-        Shadow(
-          color: outline.withValues(alpha: opacity),
-          blurRadius: outlineRadius,
-        ),
-      ],
     ),
-  ),
-  textDirection: TextDirection.ltr,
-  maxLines: 1,
-)..layout(maxWidth: maxWidth);
+  );
+
+  final strokeWidth = outlineRadius * 2;
+  final stroke = strokeWidth <= 0
+      ? null
+      : layout(
+          TextStyle(
+            foreground: Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = strokeWidth
+              ..strokeJoin = StrokeJoin.round
+              ..color = outline.withValues(alpha: opacity),
+            fontSize: fontSize,
+            fontWeight: FontWeight.w500,
+          ),
+        );
+
+  return (fill: fill, outline: stroke);
+}
 
 /// 单条弹幕在画面上的落点。
 ///
@@ -454,7 +479,7 @@ final class DanmakuPainter({
     double currentSeconds,
   ) {
     final textCache = cache?.textPainters;
-    final painter =
+    final painters =
         textCache?.obtain(
           content: comment.content,
           fontSize: fontSize,
@@ -464,7 +489,7 @@ final class DanmakuPainter({
           outline: colors.outline,
           maxWidth: size.width * 1.5,
         ) ??
-        _layoutTextPainter(
+        _layoutTextPainters(
           content: comment.content,
           fontSize: fontSize,
           opacity: settings.opacity,
@@ -478,14 +503,18 @@ final class DanmakuPainter({
     final progress = (elapsed / settings.regularDuration).clamp(0.0, 1.0);
     final offset = danmakuTextOffset(
       size: size,
-      textWidth: painter.width,
+      textWidth: painters.fill.width,
       lane: lane,
       lineHeight: lineHeight,
       progress: progress,
     );
 
-    painter.paint(canvas, offset);
-    if (textCache == null) painter.dispose();
+    painters.outline?.paint(canvas, offset);
+    painters.fill.paint(canvas, offset);
+    if (textCache == null) {
+      painters.fill.dispose();
+      painters.outline?.dispose();
+    }
   }
 
   @override
