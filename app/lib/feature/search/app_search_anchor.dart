@@ -66,6 +66,12 @@ const Duration _suggestionTimeout = Duration(seconds: 5);
 /// 窗口；但建议接口卡住时不能连带把搜索结果页也卡住。
 const Duration _pendingSuggestsWait = Duration(seconds: 1);
 
+/// 提交搜索后等待建议浮层 pop 完成的兜底上限。
+///
+/// 浮层收起动画是几百毫秒，正常远早于此；超时说明浮层路由状态异常，
+/// 此时宁可继续提交，也不能把搜索页永久卡住。
+const Duration _viewCloseWait = Duration(seconds: 2);
+
 /// 把建议词与历史记录合并成一份去重后的建议列表。
 ///
 /// 历史记在 [history] 里（通常按时间倒序），建议词来自远端按相关度排序。
@@ -141,6 +147,15 @@ class _AppSearchAnchorState() extends State<AppSearchAnchor> {
   /// 供浮层回调使用。
   SearchBloc? _searchBloc;
 
+  /// 当前建议浮层的路由。
+  ///
+  /// 浮层由 `SearchAnchor` 推成一条 popup 路由，`SearchController.closeView`
+  /// 只是发起一次带收起动画的 pop。提交搜索后若在动画结束前就 dispose 掉
+  /// [SearchController]（宿主路由被替换时发生），浮层仍会用已销毁的 controller
+  /// 重建（#853）。[suggestionsBuilder] 拿到的 context 位于浮层路由内，在这里
+  /// 记住路由，提交时等它真正 pop 完再导航。
+  ModalRoute<Object?>? _viewRoute;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -215,23 +230,77 @@ class _AppSearchAnchorState() extends State<AppSearchAnchor> {
     final normalized = query.trim();
     if (normalized.isEmpty) return;
     final bloc = _searchBloc;
+    final viewRoute = _viewRoute;
     _controller.closeView(normalized); // 搜索后关闭建议视图
+    // 必须在此时（动画还活着）就挂上监听：后面的建议等待可能比收起动画更久，
+    // 等到那时路由已销毁，再读 `viewRoute.animation` 会撞上 disposed 断言。
+    final viewClosed = _waitForRouteDismissed(viewRoute?.animation);
 
     // 建议请求与首个结果请求落在同一风控窗口时，结果请求会被判「操作过快」。
     // 先把没发出去的建议请求作废，再等在途的那些落地，之后才让页面去建
     // 结果 bloc。等待有上限：建议接口卡住时不能让搜索页永远打不开。
     if (bloc == null || bloc.isClosed) {
-      _submit(normalized, submitId);
+      unawaited(_submitAfterViewClosed(viewClosed, normalized, submitId));
       return;
     }
     bloc.skipPendingSuggests();
-    unawaited(_submitAfterPendingSuggests(bloc, normalized, submitId));
+    unawaited(
+      _submitAfterPendingSuggests(bloc, normalized, submitId, viewClosed),
+    );
+  }
+
+  /// 等建议浮层真正收起后再提交。
+  ///
+  /// 建议浮层是压在宿主路由之上的一条 popup 路由，`closeView` 只发起一次带
+  /// 收起动画的 pop。搜索结果页提交时会 `pushReplacement` 掉宿主路由，
+  /// `SearchAnchor` 随之 dispose 掉 [SearchController]；若浮层收起动画还没
+  /// 结束，它会继续拿这个已销毁的 controller 重建，抛
+  /// `SearchController was used after being disposed`，紧跟着整棵子树
+  /// deactivate 时断言 `_dependents.isEmpty` 失败（#853）。所以先等浮层路由
+  /// pop 完成再导航。
+  Future<void> _submitAfterViewClosed(
+    Future<void> viewClosed,
+    String query,
+    int submitId,
+  ) async {
+    await viewClosed;
+    if (!mounted) return;
+    _submit(query, submitId);
+  }
+
+  /// 等 [animation] 反向播放到完全收起。
+  ///
+  /// `Route.popped` 在 pop 开始时就已经完成，早于收起动画结束，不能用来判断
+  /// 浮层是否已经从 overlay 上消失；动画进入 `dismissed` 才是真正的终点。
+  Future<void> _waitForRouteDismissed(Animation<double>? animation) {
+    if (animation == null || animation.isDismissed) return Future<void>.value();
+    final completer = Completer<void>();
+    late final void Function(AnimationStatus) listener;
+    listener = (status) {
+      if (status != AnimationStatus.dismissed) return;
+      animation.removeStatusListener(listener);
+      if (!completer.isCompleted) completer.complete();
+    };
+
+    animation.addStatusListener(listener);
+    return completer.future.timeout(
+      _viewCloseWait,
+      onTimeout: () {
+        _log.warning('Search view did not finish closing before the deadline');
+        try {
+          animation.removeStatusListener(listener);
+        } catch (_) {
+          // 路由可能已经连同动画一起销毁，此时无需再摘监听。
+        }
+      },
+    );
   }
 
   Future<void> _submitAfterPendingSuggests(
     SearchBloc bloc,
     String query,
     int submitId,
+    Future<void> viewClosed,
   ) async {
     final pending = bloc.pendingSuggests;
     if (pending != null) {
@@ -244,7 +313,7 @@ class _AppSearchAnchorState() extends State<AppSearchAnchor> {
       }
     }
     if (!mounted) return;
-    _submit(query, submitId);
+    await _submitAfterViewClosed(viewClosed, query, submitId);
   }
 
   /// 只有最新一次提交能落地：连按两次回车时，先排队的等待结束时不能把旧
@@ -321,6 +390,7 @@ class _AppSearchAnchorState() extends State<AppSearchAnchor> {
             textInputAction: .search,
             onSubmitted: _handleSearch,
             onChanged: _handleViewChanged,
+            onClose: _handleViewClosed,
           )
         : SearchAnchor(
             searchController: _controller,
@@ -329,6 +399,7 @@ class _AppSearchAnchorState() extends State<AppSearchAnchor> {
             textInputAction: .search,
             viewOnSubmitted: _handleSearch,
             viewOnChanged: _handleViewChanged,
+            viewOnClose: _handleViewClosed,
           );
 
     // bar 模式自带的 TextField 必须留在 Tab 序列里：搜索结果页是顶层路由，
@@ -337,10 +408,15 @@ class _AppSearchAnchorState() extends State<AppSearchAnchor> {
     return anchor;
   }
 
+  /// 浮层收起时清掉路由引用，避免后续从 bar 直接提交时拿到已销毁的路由。
+  void _handleViewClosed() => _viewRoute = null;
+
   Future<Iterable<Widget>> _getSuggestions(
     BuildContext context,
     SearchController controller,
   ) async {
+    // 浮层的 context 位于浮层路由内部：记住这条路由，提交时据此等浮层收起。
+    _viewRoute = ModalRoute.of(context) ?? _viewRoute;
     // SearchAnchor.bar 没有 viewOnChanged（material_ui 1.4.0 的 API 缺口），
     // 它打开的浮层是另一个 TextField，只接 bar 自己的 onChanged 拦不住。
     // suggestionsBuilder 是两种模式浮层输入的共同路径，所以在这里兜底。
