@@ -284,6 +284,28 @@ void main() {
     expect(bloc.state.pagingState.error, isNull);
     expect(bloc.state.pagingState.pages, hasLength(1));
   });
+
+  test('deduplicates creators that repeat on a later page', () async {
+    // YouTube channel search can return the same channel twice; without
+    // dedupe the grid shows identical cards (#867).
+    final repository = _PagedCreatorRepository();
+    final bloc = SearchResultBloc<CreatorProfile>(
+      searchContentsRepository: repository,
+      query: 'lofi',
+    );
+    addTearDown(bloc.close);
+
+    bloc.add(const FetchNextPage());
+    await _settle();
+    bloc.add(const FetchNextPage());
+    await _settle();
+
+    final ids = bloc.state.pagingState.pages
+        .expand((page) => page)
+        .map((creator) => creator.id)
+        .toList();
+    expect(ids, ['a', 'b', 'c']);
+  });
 }
 
 Future<void> _settle() async {
@@ -354,6 +376,35 @@ class _FailingRefreshSearchContentsRepository()
         data: [VideoModel(id: id, title: id, url: 'https://$id')],
         number: 1,
         totalPages: 1,
+      ),
+    );
+  }
+}
+
+class _PagedCreatorRepository()
+    implements SearchContentsRepository<CreatorProfile> {
+  @override
+  List<FilterGroup> get filters => const [];
+
+  @override
+  List<SortOption> get sortOptions => const [];
+
+  @override
+  Future<PagedResult<CreatorProfile>> search(SearchQuery searchQuery) async {
+    final data = searchQuery.pageKey == 1
+        ? const [
+            CreatorProfile(id: 'a', name: 'A'),
+            CreatorProfile(id: 'b', name: 'B'),
+          ]
+        : const [
+            CreatorProfile(id: 'b', name: 'B'),
+            CreatorProfile(id: 'c', name: 'C'),
+          ];
+    return Result.success(
+      Page<CreatorProfile>(
+        data: data,
+        number: searchQuery.pageKey,
+        totalPages: 2,
       ),
     );
   }

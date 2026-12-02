@@ -138,9 +138,11 @@ class SearchResultBloc<T>({
           state.copyWith(
             pendingRefresh: false,
             pagingState: state.pagingState.copyWith(
-              pages: pendingRefresh
-                  ? [success.data]
-                  : [...state.pagingState.pages, success.data],
+              pages: _dedupePages(
+                pendingRefresh
+                    ? [success.data]
+                    : [...state.pagingState.pages, success.data],
+              ),
               keys: pendingRefresh
                   ? [searchQuery.pageKey]
                   : [...state.pagingState.keys, searchQuery.pageKey],
@@ -164,6 +166,30 @@ class SearchResultBloc<T>({
     }
   }
 }
+
+/// Drops entries whose stable id already appeared in an earlier page.
+///
+/// Upstream paging is not always stable: YouTube channel search returned the
+/// same channel in consecutive pages, which rendered as identical cards
+/// (#867). Keeping the first occurrence is safe because an id identifies one
+/// channel, video, or live room.
+List<List<T>> _dedupePages<T>(List<List<T>> pages) {
+  final seen = <Object?>{};
+  return [
+    for (final page in pages)
+      [
+        for (final item in page)
+          if (seen.add(_itemId(item))) item,
+      ],
+  ];
+}
+
+Object? _itemId<T>(T item) => switch (item) {
+  VideoModel() => (VideoModel, item.id),
+  CreatorProfile() => (CreatorProfile, item.id),
+  LiveRoomModel() => (LiveRoomModel, item.id),
+  _ => item,
+};
 
 bool _sameFilters(List<FilterGroup> left, List<FilterGroup> right) {
   if (left.length != right.length) return false;
