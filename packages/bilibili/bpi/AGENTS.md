@@ -28,7 +28,7 @@
 | 直播间播放流信息 | `GET /xlive/web-room/v2/index/getRoomPlayInfo` | 公共请求 | PipePipe / [Bilibili API Collect](https://github.com/SocialSisterYi/bilibili-API-collect) | `testing/live_room_play_info.json` | 2026-10-02 |
 | 用户名片/信息 | `GET /x/web-interface/card` | 公共请求 | PipePipe / [Bilibili API Collect](https://github.com/SocialSisterYi/bilibili-API-collect) | `testing/user_card.json` | 2026-10-03 |
 | 用户专栏文章列表 | `GET /x/space/article` | 公共请求 | PipePipe / [Bilibili API Collect](https://github.com/SocialSisterYi/bilibili-API-collect) | `testing/user_articles.json` | 2026-10-04 |
-| 用户投稿视频列表 | `GET /x/space/wbi/arc/search` | WBI | Bilibili 实际公开 Web API 响应 / PipePipe | `testing/space_videos.json` | 2026-10-30 |
+| 用户投稿视频列表 | `GET /x/space/wbi/arc/search` | WBI + `buvid3`/`buvid4` cookie + `dm_img_*` | Bilibili 实际公开 Web API 响应 / PipePipe | `testing/space_videos.json` | 2026-10-30 |
 | 番剧/剧集详情 | `GET /pgc/view/web/season` | 公共请求 | PipePipe / [Bilibili API Collect](https://github.com/SocialSisterYi/bilibili-API-collect) | `testing/bangumi_season.json` | 2026-10-05 |
 | 番剧/剧集播放地址 | `GET /pgc/player/web/playurl` | 公共请求 | PipePipe / [Bilibili API Collect](https://github.com/SocialSisterYi/bilibili-API-collect) | `testing/bangumi_play_url.json` | 2026-10-08 |
 | 视频弹幕 | `GET /{cid}.xml` | 公共请求 | [Bilibili 公开弹幕 XML endpoint](https://comment.bilibili.com/42164617674.xml) / [Bilibili API Collect](https://github.com/SocialSisterYi/bilibili-API-collect) | `testing/danmaku.xml` | 2026-10-15 |
@@ -70,11 +70,12 @@ PipePipe 中其余公开端点不移植的原因是重复覆盖或属于请求�
 |---|---|
 | `GET /x/series/recArchivesByKeywords` | WBI + `dm_img_*` 签名的频道视频回退接口；与已接入的 `/x/space/wbi/arc/search` 数据等价 |
 | `GET https://app.bilibili.com/x/v2/space/archive/cursor` | App 端 `appkey` 签名接口，PipePipe 用作第三种回退；与 Web 端频道视频接口数据等价 |
-| `GET /x/frontend/finger/spi` | 仅用于生成 `buvid3` / `buvid4`；内容请求不依赖它 |
 | `POST /bapis/bilibili.api.ticket.v1.Ticket/GenWebTicket` | 反爬 ticket，需要 buvid 与签名上下文；不是内容接口 |
 | `GET /x/v1/dm/list.so?oid=` | 弹幕内容与已接入的 `GET /{cid}.xml` 等价 |
 | `GET /x/player/wbi/v2`、`GET /x/web-interface/wbi/view` | 已接入非 WBI 的同名端点，返回数据一致 |
 | `GET https://api.live.bilibili.com/live/getRoundPlayVideo` | 仅直播间处于轮播状态时可用，需要 `room_id` + 时间戳，不是稳定的列表/详情接口 |
+
+`GET /x/frontend/finger/spi` 不是内容端点：`BiliRiskControlInterceptor` 用它获取匿名会话的 `buvid3` / `buvid4`，再连同 `dm_img_*` 一起发给 `/x/space/wbi/arc/search`。缺任一项时该端点返回 -352 / 799「操作过快」（2026-12-02 实测：仅 WBI 签名被拒，补 cookie 仍 -352，cookie + `dm_img_*` 返回 `code: 0`）。
 
 ## Bili DTO 与异常
 
