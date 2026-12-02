@@ -1,6 +1,7 @@
 import 'package:data/data.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/repository/local_library_repository.dart';
@@ -44,6 +45,7 @@ class const _LocalPlaylistPickerDialog({
 
 class _LocalPlaylistPickerDialogState()
     extends State<_LocalPlaylistPickerDialog> {
+  final _log = Logger('PlaylistPicker');
   late Stream<List<LocalPlaylistEntity>> _playlists;
   String? _error;
   bool _isSaving = false;
@@ -181,12 +183,13 @@ class _LocalPlaylistPickerDialogState()
       );
       if (!mounted) return;
       Navigator.of(context).pop();
-    } on Object catch (error) {
+    } on Object catch (error, stackTrace) {
+      _log.warning('Failed to append video to playlist', error, stackTrace);
       if (!mounted) return;
       final l10n = AppLocalizations.of(context)!;
       setState(() {
         _isSaving = false;
-        _error = l10n.addFailed(error.toString());
+        _error = l10n.operationFailedRetry;
       });
     }
   }
@@ -215,12 +218,17 @@ class _LocalPlaylistPickerDialogState()
       );
       if (!mounted) return;
       Navigator.of(context).pop();
-    } on Object catch (error) {
+    } on Object catch (error, stackTrace) {
+      _log.warning(
+        'Failed to create playlist or append video',
+        error,
+        stackTrace,
+      );
       if (!mounted) return;
       final l10n = AppLocalizations.of(context)!;
       setState(() {
         _isSaving = false;
-        _error = l10n.createOrAddFailed(error.toString());
+        _error = l10n.operationFailedRetry;
       });
     }
   }

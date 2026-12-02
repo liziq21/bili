@@ -652,16 +652,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String addFailed(String p1) {
-    return 'Failed to add: $p1';
-  }
-
-  @override
-  String createOrAddFailed(String p1) {
-    return 'Failed to create or add: $p1';
-  }
-
-  @override
   String get playlistNameRequired => 'Enter a playlist name';
 
   @override

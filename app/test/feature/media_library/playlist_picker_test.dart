@@ -14,6 +14,16 @@ import 'package:material_ui/material_ui.dart';
 class _FailOnceRepository({required super.dao}) extends LocalLibraryRepository {
   var failFirstAppend = true;
   var failFirstWatch = true;
+  var failFirstCreate = false;
+
+  @override
+  Future<int> createPlaylist(String sourceId, String name) {
+    if (failFirstCreate) {
+      failFirstCreate = false;
+      return Future<int>.error(StateError('first create failed'));
+    }
+    return super.createPlaylist(sourceId, name);
+  }
 
   @override
   Stream<List<LocalPlaylistEntity>> watchPlaylists() {
@@ -226,7 +236,8 @@ void main() {
 
       await tester.tap(find.text('Watch later'));
       await pumpDb(tester);
-      expect(find.textContaining('添加失败'), findsOneWidget);
+      expect(find.text('操作失败，请重试。'), findsOneWidget);
+      expect(find.textContaining('first append failed'), findsNothing);
       expect(find.text('添加到播放列表'), findsOneWidget);
 
       await tester.tap(find.text('Watch later'));
@@ -238,6 +249,29 @@ void main() {
       );
     },
   );
+
+  testPickerWidgets('shows a generic message instead of the raw create error', (
+    tester,
+  ) async {
+    final failingRepository = _FailOnceRepository(dao: database.localLibraryDao)
+      ..failFirstWatch = false
+      ..failFirstCreate = true;
+
+    await tester.pumpWidget(app(failingRepository));
+    await pumpDb(tester);
+    await tester.tap(find.text('选择列表'));
+    await pumpRoute(tester);
+    await tester.tap(find.text('新建播放列表'));
+    await pumpRoute(tester);
+    await tester.enterText(find.byType(TextField), 'Watch later');
+    await tester.pump();
+    await tester.tap(find.text('创建'));
+    await pumpDb(tester);
+
+    expect(find.text('操作失败，请重试。'), findsOneWidget);
+    expect(find.textContaining('first create failed'), findsNothing);
+    expect(find.text('添加到播放列表'), findsOneWidget);
+  });
 
   testPickerWidgets(
     'a playlist row appends the video from a screen-reader tap action',

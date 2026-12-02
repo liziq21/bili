@@ -1202,18 +1202,6 @@ abstract class AppLocalizations {
   /// **'Add to playlist {p1}'**
   String addToNamedPlaylistLong(String p1);
 
-  /// SnackBar - adding to a playlist failed; {p1} is the error message
-  ///
-  /// In en, this message translates to:
-  /// **'Failed to add: {p1}'**
-  String addFailed(String p1);
-
-  /// SnackBar - creating the playlist or adding failed; {p1} is the error message
-  ///
-  /// In en, this message translates to:
-  /// **'Failed to create or add: {p1}'**
-  String createOrAddFailed(String p1);
-
   /// Create playlist dialog - validation error for an empty name
   ///
   /// In en, this message translates to:
