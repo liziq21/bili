@@ -415,7 +415,7 @@ class const _CreatorProfileSection() extends StatelessWidget {
               borderRadius: BorderRadius.circular($styles.corners.sm),
               child: Row(
                 children: [
-                  _creatorAvatar(creator),
+                  _creatorAvatar(creator, isSubscribed),
                   Gap($styles.insets.xs),
                   Expanded(child: _creatorNames(creator, l10n)),
                 ],
@@ -430,7 +430,7 @@ class const _CreatorProfileSection() extends StatelessWidget {
     );
   }
 
-  Widget _creatorAvatar(CreatorProfile creator) {
+  Widget _creatorAvatar(CreatorProfile creator, bool isSubscribed) {
     return Stack(
       children: [
         CircleAvatar(
@@ -447,22 +447,26 @@ class const _CreatorProfileSection() extends StatelessWidget {
               ? const Icon(AppIcons.avatarFallback)
               : null,
         ),
-        Positioned(
-          bottom: 0,
-          right: 0,
-          child: Container(
-            padding: const EdgeInsets.all(2),
-            decoration: BoxDecoration(
-              color: $styles.colors.accentFill,
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              AppIcons.check,
-              size: 10,
-              color: $styles.colors.onScrim,
+        // 订阅角标只在已关注时出现：未关注也画一个「✓」会和右侧「+ 关注」
+        // 按钮自相矛盾，点击关注/取消也看不出任何变化。
+        if (isSubscribed)
+          Positioned(
+            bottom: 0,
+            right: 0,
+            child: Container(
+              key: const Key('creatorSubscriptionBadge'),
+              padding: const EdgeInsets.all(2),
+              decoration: BoxDecoration(
+                color: $styles.colors.accentFill,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                AppIcons.check,
+                size: 10,
+                color: $styles.colors.onAccentFill,
+              ),
             ),
           ),
-        ),
       ],
     );
   }
@@ -564,9 +568,12 @@ class const _CreatorProfileSection() extends StatelessWidget {
               backgroundColor: isSubscribed
                   ? $styles.colors.outline.withValues(alpha: 0.3)
                   : $styles.colors.accentFill,
+              // 未关注分支用 accentFill 的配对前景 onAccentFill：
+              // onScrim 是「压在 scrim 上的白」，深色主题下 accentFill 是
+              // 浅色 primary，白压浅蓝只有约 1.6:1。
               foregroundColor: isSubscribed
                   ? $styles.colors.onSurface
-                  : $styles.colors.onScrim,
+                  : $styles.colors.onAccentFill,
               elevation: 0,
               padding: EdgeInsets.symmetric(
                 horizontal: $styles.insets.xs,
