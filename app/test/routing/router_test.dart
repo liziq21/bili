@@ -637,6 +637,82 @@ void main() {
       expect(find.byType(SearchResultScreen), findsNothing);
       expect(find.text('open results'), findsOneWidget);
     });
+
+    testWidgets(
+      'submitting a new query from the results bar replaces the page without crashing (#853)',
+      (tester) async {
+        final appBloc = AppBloc(userDataRepository: FakeUserDataRepository());
+        final catalog = MediaSourceCatalog([
+          MediaSourceDefinition(
+            id: 'source_a',
+            name: 'A',
+            create: () => FakeMediaSource('source_a'),
+          ),
+        ]);
+        final testRouter = GoRouter(
+          initialLocation: '/search_entry',
+          routes: [
+            GoRoute(
+              path: '/search_entry',
+              builder: (context, _) => Scaffold(
+                body: Center(
+                  child: TextButton(
+                    onPressed: () =>
+                        SearchRouteData(keyword: 'alpha').push(context),
+                    child: const Text('open results'),
+                  ),
+                ),
+              ),
+            ),
+            $searchRouteData,
+          ],
+        );
+
+        await tester.pumpWidget(
+          MultiProvider(
+            providers: [
+              Provider<VideoSearchRepository>.value(
+                value: _EmptyVideoSearchRepository(),
+              ),
+            ],
+            child: _RouterTestWrapper(
+              appBloc: appBloc,
+              catalog: catalog,
+              router: testRouter,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('open results'));
+        await tester.pumpAndSettle();
+        expect(find.byType(SearchResultScreen), findsOneWidget);
+
+        // 点结果页顶部搜索框打开建议浮层，再从浮层输入框提交新关键词。
+        await tester.tap(find.byType(TextField).first);
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byType(TextField).last, 'beta');
+        await tester.pumpAndSettle();
+        await tester.testTextInput.receiveAction(TextInputAction.search);
+        await tester.pumpAndSettle();
+
+        // 若在浮层收起动画结束前就 dispose 掉 SearchController，浮层会拿已
+        // 销毁的 controller 重建，抛 “SearchController was used after being
+        // disposed”，并连带触发 `_dependents.isEmpty` 断言失败（#853）。
+        expect(tester.takeException(), isNull);
+        expect(find.byType(SearchResultScreen), findsOneWidget);
+        expect(
+          testRouter.routerDelegate.currentConfiguration.matches,
+          hasLength(2),
+        );
+        expect(
+          tester
+              .widget<AppSearchAnchor>(find.byType(AppSearchAnchor))
+              .initialQuery,
+          'beta',
+        );
+      },
+    );
   });
 
   // -------------------------------------------------------------------------

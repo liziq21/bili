@@ -297,7 +297,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
 
     await tester.testTextInput.receiveAction(TextInputAction.search);
-    await tester.pump();
+    // 提交会先等建议浮层收起动画结束再导航（#853），所以要推进到动画完成。
+    await tester.pumpAndSettle();
     expect(submitted, ['Flutter']);
     expect(navigated, ['Flutter']);
 
