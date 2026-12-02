@@ -254,7 +254,7 @@
     "description": "Font size setting label",
     "type": "String"
   },
-  "appearanceFontSizeSubtitle": "Adjust text size across the app",
+  "appearanceFontSizeSubtitle": "Adjust text size relative to the system setting",
   "@appearanceFontSizeSubtitle": {
     "description": "Subtitle for font size setting",
     "type": "String"

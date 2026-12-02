@@ -201,7 +201,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get appearanceFontSize => 'Font Size';
 
   @override
-  String get appearanceFontSizeSubtitle => 'Adjust text size across the app';
+  String get appearanceFontSizeSubtitle =>
+      'Adjust text size relative to the system setting';
 
   @override
   String get appearanceFontSizeSmall => 'Small';

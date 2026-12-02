@@ -188,7 +188,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get appearanceFontSize => '字号';
 
   @override
-  String get appearanceFontSizeSubtitle => '调整应用内文字大小';
+  String get appearanceFontSizeSubtitle => '跟随系统字号调整应用内文字大小';
 
   @override
   String get appearanceFontSizeSmall => '小';

@@ -12,6 +12,7 @@ import 'providers/media_sources_provider.dart';
 import 'l10n/localization_file/app_localizations.dart';
 import 'routing/router.dart';
 import 'design/design.dart';
+import 'ui/app_text_scale.dart';
 
 const double windowWidth = 360;
 const double windowHeight = 640;
@@ -58,10 +59,8 @@ class const App({
           dynamicSchemes: dynamicSchemes,
           builder: (ThemeData theme, ThemeData darkTheme, ThemeMode themeMode) {
             return MaterialApp.router(
-              builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(
-                  context,
-                ).copyWith(textScaler: TextScaler.linear(userData.fontScale)),
+              builder: (context, child) => AppTextScale(
+                fontScale: userData.fontScale,
                 child: DebugOverlay(
                   logBucket: App.logBucket,
                   httpBucket: App.httpBucket,

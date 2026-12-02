@@ -149,6 +149,7 @@ TEST_MATRIX = {
         'app/test/routing/router_test.dart',
         'app/test/ui/app_navigation_shell_test.dart',
         'app/test/ui/app_scroll_behavior_test.dart',
+        'app/test/ui/app_text_scale_test.dart',
         'app/test/ui/creator_profile_item_test.dart',
         'app/test/ui/horizontal_wheel_scroll_test.dart',
         'app/test/ui/metadata_line_test.dart',

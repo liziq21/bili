@@ -85,6 +85,8 @@ DynamicColorBuilder 拿到壁纸色  →  ThemeData.copyWith(colorScheme: dynami
 
 不配置任何字体族，文字走 Material `textTheme`（由 `Material` 内部的 `AnimatedDefaultTextStyle` 送达；不经 `AppScaffold` 的 `DefaultTextStyle` —— 那层在 `Material` 之上，够不到普通 `Text`）。`$styles.text` 保留，只管字号 / 行高 / 字重。
 
+**字号缩放跟随系统。** `MaterialApp.router` 的 `builder` 通过 `resolveAppTextScaler` 把应用内的字号偏好作为倍率叠加在平台 `MediaQuery.textScaler` 之上；不得用 `TextScaler.linear` 直接替换平台 scaler，否则系统字号设置与 Android 14+ 的非线性曲线都会被丢弃。
+
 **`kern` 不得删除。** `fontFeatures: [FontFeature.enable('kern')]` 改变字形间距，属渲染配置而非死配置（实测依据见 decisions）。有 kern 与无 kern 的两个基底样式并存，**不统一** —— 统一任一方向都会改变真实设备渲染结果。
 
 ### R7 —— 死代码不保留
