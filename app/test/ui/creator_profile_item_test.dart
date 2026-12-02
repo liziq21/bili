@@ -66,6 +66,50 @@ void main() {
   );
 
   testWidgets(
+    'CreatorProfileItem uses the source platform term for audience counts',
+    (WidgetTester tester) async {
+      const creator = CreatorProfile(
+        id: 'UC1',
+        name: 'Lofi Girl',
+        subscribers: 500,
+      );
+
+      Future<void> pumpWithSource(String sourceId) => tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: const [
+            ...AppLocalizations.localizationsDelegates,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('en'),
+          home: Scaffold(
+            body: SizedBox(
+              width: 320,
+              height: 80,
+              child: CreatorProfileItem(
+                creatorProfile: creator,
+                sourceId: sourceId,
+              ),
+            ),
+          ),
+        ),
+      );
+
+      String renderedStats() => tester
+          .renderObject<RenderMetadataLine>(find.byType(MetadataLine))
+          .renderedText;
+
+      await pumpWithSource('youtube');
+      expect(renderedStats(), contains('500 subscribers'));
+      expect(renderedStats(), isNot(contains('500 followers')));
+
+      await pumpWithSource('bilibili');
+      expect(renderedStats(), contains('500 followers'));
+      expect(renderedStats(), isNot(contains('500 subscribers')));
+    },
+  );
+
+  testWidgets(
     'CreatorProfileItem handles untapped/null onTap gracefully without throwing',
     (WidgetTester tester) async {
       const creator = CreatorProfile(id: '188339', name: 'CodeCraft');

@@ -13,6 +13,7 @@ import '../../../design/motion.dart';
 import '../../../data/repository/video_detail_repository.dart';
 import '../../../l10n/compact_count.dart';
 import '../../../l10n/localization_file/app_localizations.dart';
+import '../../../l10n/source_labels.dart';
 import '../../../main.dart';
 import '../../../routing/router.dart';
 import '../../../ui/common/horizontal_wheel_scroll.dart';
@@ -392,6 +393,7 @@ class const _CreatorProfileSection() extends StatelessWidget {
 
     final creator = creatorData.creator!;
     final isSubscribed = creatorData.isSubscribed;
+    final sourceId = context.read<MediaSource?>()?.id;
 
     return Container(
       padding: EdgeInsets.all($styles.insets.xs),
@@ -417,7 +419,9 @@ class const _CreatorProfileSection() extends StatelessWidget {
                 children: [
                   _creatorAvatar(creator, isSubscribed),
                   Gap($styles.insets.xs),
-                  Expanded(child: _creatorNames(creator, l10n)),
+                  Expanded(
+                    child: _creatorNames(creator, l10n, sourceId: sourceId),
+                  ),
                 ],
               ),
             ),
@@ -471,7 +475,11 @@ class const _CreatorProfileSection() extends StatelessWidget {
     );
   }
 
-  Widget _creatorNames(CreatorProfile creator, AppLocalizations l10n) {
+  Widget _creatorNames(
+    CreatorProfile creator,
+    AppLocalizations l10n, {
+    required String? sourceId,
+  }) {
     final subscribers = creator.subscribers;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -497,7 +505,11 @@ class const _CreatorProfileSection() extends StatelessWidget {
         // 不用示例数字冒充。
         if (subscribers != null)
           Text(
-            l10n.subscribersCount(_formatCount(subscribers, l10n)),
+            subscribersCountLabel(
+              l10n,
+              _formatCount(subscribers, l10n),
+              sourceId: sourceId,
+            ),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: $styles.text.bodySmall.copyWith(

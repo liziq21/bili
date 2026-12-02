@@ -1519,6 +1519,17 @@
       }
     }
   },
+  "youtubeSubscribersCount": "{p1} 订阅者",
+  "@youtubeSubscribersCount": {
+    "description": "Creator row - subscriber count on YouTube; {p1} is a formatted count",
+    "placeholders": {
+      "p1": {
+        "type": "String",
+        "example": "1.2K",
+        "description": "Formatted subscriber count"
+      }
+    }
+  },
   "videosCount": "{p1} 视频",
   "@videosCount": {
     "description": "Creator row - video count; {p1} is a formatted count",

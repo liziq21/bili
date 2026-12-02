@@ -990,6 +990,11 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String youtubeSubscribersCount(String p1) {
+    return '$p1 订阅者';
+  }
+
+  @override
   String videosCount(String p1) {
     return '$p1 视频';
   }

@@ -1519,6 +1519,17 @@
       }
     }
   },
+  "youtubeSubscribersCount": "{p1} subscribers",
+  "@youtubeSubscribersCount": {
+    "description": "Creator row - subscriber count on YouTube; {p1} is a formatted count",
+    "placeholders": {
+      "p1": {
+        "type": "String",
+        "example": "1.2K",
+        "description": "Formatted subscriber count"
+      }
+    }
+  },
   "videosCount": "{p1} videos",
   "@videosCount": {
     "description": "Creator row - video count; {p1} is a formatted count",
