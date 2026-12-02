@@ -1382,24 +1382,6 @@ abstract class AppLocalizations {
   /// **'No comments yet'**
   String get noComments;
 
-  /// Comment row - like action carrying the like count; {p1} is the count
-  ///
-  /// In en, this message translates to:
-  /// **'Like comment {p1}'**
-  String likeCommentCount(String p1);
-
-  /// Comment row - removes the like
-  ///
-  /// In en, this message translates to:
-  /// **'Unlike comment'**
-  String get unlikeComment;
-
-  /// Comment row - likes the comment
-  ///
-  /// In en, this message translates to:
-  /// **'Like comment'**
-  String get likeComment;
-
   /// Comment thread - hides the replies
   ///
   /// In en, this message translates to:

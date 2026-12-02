@@ -1065,25 +1065,6 @@
   "@noComments": {
     "description": "Comments section - empty state"
   },
-  "likeCommentCount": "Like comment {p1}",
-  "@likeCommentCount": {
-    "description": "Comment row - like action carrying the like count; {p1} is the count",
-    "placeholders": {
-      "p1": {
-        "type": "String",
-        "example": "12",
-        "description": "Number of likes"
-      }
-    }
-  },
-  "unlikeComment": "Unlike comment",
-  "@unlikeComment": {
-    "description": "Comment row - removes the like"
-  },
-  "likeComment": "Like comment",
-  "@likeComment": {
-    "description": "Comment row - likes the comment"
-  },
   "collapseReplies": "Collapse replies",
   "@collapseReplies": {
     "description": "Comment thread - hides the replies"

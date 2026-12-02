@@ -21,7 +21,6 @@ class VideoCommentBloc({
   this : super(const VideoCommentState()) {
     on<LoadVideoComments>(_onLoadVideoComments);
     on<FetchNextCommentPage>(_onFetchNextCommentPage);
-    on<ToggleCommentLike>(_onToggleCommentLike);
     on<ToggleCommentReplies>(_onToggleCommentReplies);
     on<FetchNextCommentRepliesPage>(_onFetchNextCommentRepliesPage);
   }
@@ -128,27 +127,6 @@ class VideoCommentBloc({
         _log.warning('Failed to fetch next comment page', error);
         emit(state.copyWith(isLoadingMore: false));
     }
-  }
-
-  Future<void> _onToggleCommentLike(
-    ToggleCommentLike event,
-    Emitter<VideoCommentState> emit,
-  ) async {
-    final updatedComments = state.comments.map((comment) {
-      if (comment.id == event.commentId) {
-        final newIsLiked = !comment.isLiked;
-        final newCount = newIsLiked
-            ? comment.likeCount + 1
-            : comment.likeCount - 1;
-        return comment.copyWith(
-          isLiked: newIsLiked,
-          likeCount: newCount < 0 ? 0 : newCount,
-        );
-      }
-      return comment;
-    }).toList();
-
-    emit(state.copyWith(comments: updatedComments));
   }
 
   Future<void> _onToggleCommentReplies(
