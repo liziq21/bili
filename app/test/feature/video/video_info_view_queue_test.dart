@@ -161,6 +161,38 @@ void main() {
     expect(find.text('关联视频'), findsOneWidget);
   });
 
+  testWidgets(
+    'a long creator name truncates instead of overflowing the related card',
+    (tester) async {
+      // Regression for #863: the metadata subtitle used to wrap to a second
+      // line and overflow the fixed-height related card by 5-6px.
+      detail = VideoDetail(
+        video: detail.video,
+        relatedVideos: [
+          VideoModel(
+            id: 'BV1longauthor',
+            url: 'https://example.com/related-long',
+            title: '关联视频标题',
+            creatorProfileName: '关联测试关联测试关联测试关联测试关联测试',
+            viewCount: 123456,
+            duration: 754,
+          ),
+        ],
+      );
+
+      await pumpWithQueue(
+        tester,
+        streamResult: Result.success(queueStream),
+        controller: _RecordingPlaybackController(),
+      );
+
+      expect(tester.takeException(), isNull);
+      final subtitle = tester.widget<Text>(find.textContaining('关联测试关联测试'));
+      expect(subtitle.maxLines, 1);
+      expect(subtitle.overflow, TextOverflow.ellipsis);
+    },
+  );
+
   testWidgets('the button resolves and appends the stream on tap', (
     tester,
   ) async {

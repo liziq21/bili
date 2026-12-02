@@ -1258,6 +1258,8 @@ class _RelatedVideoCardState() extends State<_RelatedVideoCard> {
                         Text(
                           '${video.creatorProfileName ?? ''} ${l10n.dotSeparator} '
                           '${_formatCount(video.viewCount ?? 0, l10n)}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: $styles.text.bodySmall.copyWith(
                             color: $styles.colors.onSurfaceVariant,
                             fontSize: 11,
