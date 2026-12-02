@@ -333,6 +333,12 @@ void main() {
       await tester.pump();
       expect(_overlayState(tester).isTickerRunning, isTrue);
 
+      // Desktop window focus loss reports `inactive` while the window is still
+      // visible; the ticker must keep running.
+      await _setAppLifecycleState(AppLifecycleState.inactive);
+      await tester.pump();
+      expect(_overlayState(tester).isTickerRunning, isTrue);
+
       await _setAppLifecycleState(AppLifecycleState.paused);
       await tester.pump();
       expect(_overlayState(tester).isTickerRunning, isFalse);

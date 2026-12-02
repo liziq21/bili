@@ -78,14 +78,25 @@ class LiveDanmakuOverlayState()
   /// 必须靠 [WidgetsBindingObserver] 手动停表。
   bool _appActive = true;
 
+  /// 只有 `resumed` 与 `inactive` 仍可能产生用户可见的帧。
+  ///
+  /// 桌面端窗口失焦会进入 `inactive`，此时画面仍可见，不能因此停表；
+  /// 真正不可见的是 `hidden` / `paused` / `detached`。
+  static bool _isForeground(AppLifecycleState state) => switch (state) {
+    AppLifecycleState.resumed || AppLifecycleState.inactive => true,
+    AppLifecycleState.hidden ||
+    AppLifecycleState.paused ||
+    AppLifecycleState.detached => false,
+  };
+
   @override
   void initState() {
     super.initState();
     // 页面可能在应用已进入非 resumed 状态后才挂载（例如从任务切换器回来
     // 前推入路由）；不读当前状态会让定时器在后台启动。
-    _appActive =
-        (WidgetsBinding.instance.lifecycleState ?? AppLifecycleState.resumed) ==
-        AppLifecycleState.resumed;
+    _appActive = _isForeground(
+      WidgetsBinding.instance.lifecycleState ?? AppLifecycleState.resumed,
+    );
     WidgetsBinding.instance.addObserver(this);
     _streamStart = clock.now();
     unawaited(_load());
@@ -104,7 +115,7 @@ class LiveDanmakuOverlayState()
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    final active = state == AppLifecycleState.resumed;
+    final active = _isForeground(state);
     if (active == _appActive) return;
     _appActive = active;
     // 回到前台不会自动触发重建；不重建的话，后台期间过期的弹幕会冻结在
