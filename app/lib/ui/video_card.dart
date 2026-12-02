@@ -573,7 +573,6 @@ class const VideoCard({
       child: Text(
         '$rank',
         style: $styles.text.bodyBold.copyWith(
-          fontSize: 15,
           color: highlighted
               ? colorScheme.onPrimaryContainer
               : colorScheme.onSurfaceVariant,
