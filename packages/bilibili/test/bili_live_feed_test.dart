@@ -82,6 +82,7 @@ void main() {
     expect(room.thumbnailUrl, startsWith('https://'));
     expect(room.creatorProfileName, 'CS-advent');
     expect(room.creatorProfileId, '3546687211572101');
+    expect(room.viewerCount, 1490689);
   });
 
   test('stops at the single recommended page', () async {

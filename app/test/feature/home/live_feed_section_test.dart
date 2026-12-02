@@ -68,6 +68,63 @@ void main() {
     },
   );
 
+  testWidgets('marks live cards with a LIVE badge and viewer count', (
+    WidgetTester tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final room = LiveRoomModel(
+      id: 1001,
+      title: '直播标题',
+      url: 'https://live.bilibili.com/1001',
+      creatorProfileName: '主播',
+      isLive: true,
+      viewerCount: 12345,
+    );
+    final section = FeedSectionState<LiveRoomModel>(
+      id: 'live_section',
+      title: '推荐直播',
+      status: FeedStatus.success,
+      items: [room],
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: const [
+          ...AppLocalizations.localizationsDelegates,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('zh'),
+        home: Scaffold(
+          body: CustomScrollView(
+            slivers: [
+              LiveFeedSection(
+                section: section,
+                onLiveTap: (_) {},
+                onRetry: () {},
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('直播中'), findsOneWidget);
+    expect(find.text('1.2万'), findsOneWidget);
+    // 直播卡片不应渲染时长；封面里烧进图里的数字不归应用控制。
+    expect(find.textContaining(RegExp(r'\d{2}:\d{2}')), findsNothing);
+
+    final label = tester
+        .getSemantics(find.byType(InkWell))
+        .getSemanticsData()
+        .label;
+    expect(label, contains('直播中'));
+    expect(label, contains('1.2万 观看'));
+
+    semantics.dispose();
+  });
+
   testWidgets('does not repeat the active feed title above the cards', (
     WidgetTester tester,
   ) async {
