@@ -299,10 +299,23 @@ void main() {
         isFalse,
       );
 
-      // Uncovering resumes the 20 Hz ticker while the comment still scrolls.
+      // A comment arriving while covered must accumulate without scheduling a
+      // frame; it shows up on the next visible build.
+      repository.controllerFor(7).add(_comment('arrives while covered'));
+      await tester.pump();
+      expect(
+        await _schedulesFrameWithin(tester, const Duration(milliseconds: 200)),
+        isFalse,
+      );
+
+      // Uncovering resumes the 20 Hz ticker while the comments still scroll.
       await tester.pumpWidget(appFor(7, visible: true));
       await tester.pump();
       expect(_overlayState(tester).isTickerRunning, isTrue);
+      expect(
+        _painterOf(tester).comments.map((c) => c.content),
+        contains('arrives while covered'),
+      );
 
       await tester.pumpWidget(const SizedBox.shrink());
     });
@@ -331,6 +344,35 @@ void main() {
       await _setAppLifecycleState(AppLifecycleState.resumed);
       await tester.pump();
       expect(_overlayState(tester).isTickerRunning, isTrue);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  });
+
+  testWidgets('drops expired comments when the app returns to the foreground', (
+    tester,
+  ) async {
+    await withClock(tester.binding.clock, () async {
+      await tester.pumpWidget(appFor(7));
+      await tester.pumpAndSettle();
+
+      repository.controllerFor(7).add(_comment('gone after background'));
+      await tester.pump();
+      await tester.pump();
+      expect(_overlayPainter, findsOneWidget);
+
+      await _setAppLifecycleState(AppLifecycleState.paused);
+      await tester.pump();
+
+      // Time passes while backgrounded past the 8s scroll duration. Nothing
+      // rebuilds on resume, so the overlay must clear the stale painter itself.
+      await tester.binding.delayed(const Duration(seconds: 12));
+
+      await _setAppLifecycleState(AppLifecycleState.resumed);
+      await tester.pump();
+
+      expect(_overlayPainter, findsNothing);
+      expect(_overlayState(tester).isTickerRunning, isFalse);
 
       await tester.pumpWidget(const SizedBox.shrink());
     });

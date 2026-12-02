@@ -81,6 +81,11 @@ class LiveDanmakuOverlayState()
   @override
   void initState() {
     super.initState();
+    // 页面可能在应用已进入非 resumed 状态后才挂载（例如从任务切换器回来
+    // 前推入路由）；不读当前状态会让定时器在后台启动。
+    _appActive =
+        (WidgetsBinding.instance.lifecycleState ?? AppLifecycleState.resumed) ==
+        AppLifecycleState.resumed;
     WidgetsBinding.instance.addObserver(this);
     _streamStart = clock.now();
     unawaited(_load());
@@ -92,6 +97,8 @@ class LiveDanmakuOverlayState()
     final visible = TickerMode.valuesOf(context).enabled;
     if (visible == _visible) return;
     _visible = visible;
+    // 紧接的 build 会重建，无需 setState；顺手丢掉不可见期间过期的弹幕。
+    if (visible) _pruneExpired();
     _syncTicker();
   }
 
@@ -100,6 +107,9 @@ class LiveDanmakuOverlayState()
     final active = state == AppLifecycleState.resumed;
     if (active == _appActive) return;
     _appActive = active;
+    // 回到前台不会自动触发重建；不重建的话，后台期间过期的弹幕会冻结在
+    // 最后一帧，直到下一条弹幕到达才消失。
+    if (active && _comments.isNotEmpty) setState(_pruneExpired);
     _syncTicker();
   }
 
@@ -165,10 +175,18 @@ class LiveDanmakuOverlayState()
         content: comment.content,
         rowId: comment.rowId,
       );
-      setState(() {
+      void applyComment() {
         _pruneExpired();
         _comments = List.unmodifiable([..._comments, stamped]);
-      });
+      }
+
+      // 页面被盖住或应用在后台时没有一帧是可见的，累积弹幕但不排帧；
+      // 下一次可见的 build 会带上这些弹幕。
+      if (_visible && _appActive) {
+        setState(applyComment);
+      } else {
+        applyComment();
+      }
       _syncTicker();
     });
   }
