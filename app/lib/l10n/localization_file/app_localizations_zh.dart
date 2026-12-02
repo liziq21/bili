@@ -606,16 +606,6 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String addFailed(String p1) {
-    return '添加失败：$p1';
-  }
-
-  @override
-  String createOrAddFailed(String p1) {
-    return '创建或添加失败：$p1';
-  }
-
-  @override
   String get playlistNameRequired => '请输入播放列表名称';
 
   @override

@@ -903,28 +903,6 @@
       }
     }
   },
-  "addFailed": "Failed to add: {p1}",
-  "@addFailed": {
-    "description": "SnackBar - adding to a playlist failed; {p1} is the error message",
-    "placeholders": {
-      "p1": {
-        "type": "String",
-        "example": "Database error",
-        "description": "Error message"
-      }
-    }
-  },
-  "createOrAddFailed": "Failed to create or add: {p1}",
-  "@createOrAddFailed": {
-    "description": "SnackBar - creating the playlist or adding failed; {p1} is the error message",
-    "placeholders": {
-      "p1": {
-        "type": "String",
-        "example": "Database error",
-        "description": "Error message"
-      }
-    }
-  },
   "playlistNameRequired": "Enter a playlist name",
   "@playlistNameRequired": {
     "description": "Create playlist dialog - validation error for an empty name"
