@@ -8,6 +8,7 @@ import 'package:app/feature/video/player/media_playback_controller.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:clock/clock.dart';
 import 'package:data/data.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:model/model.dart' show Result;
@@ -73,6 +74,14 @@ Future<bool> _schedulesFrameWithin(WidgetTester tester, Duration span) async {
   return scheduled;
 }
 
+/// Drives the real `flutter/lifecycle` channel so the test covers the
+/// [WidgetsBindingObserver] registration, not just the handler method.
+Future<void> _setAppLifecycleState(AppLifecycleState state) async {
+  final message = const StringCodec().encodeMessage(state.toString());
+  await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+      .handlePlatformMessage('flutter/lifecycle', message, (_) {});
+}
+
 void main() {
   late _FakeDanmakuRepository repository;
   late PreferencesDataSource preferences;
@@ -93,21 +102,24 @@ void main() {
     }
   });
 
-  Widget appFor(int roomId) => MaterialApp(
+  Widget appFor(int roomId, {bool visible = true}) => MaterialApp(
     localizationsDelegates: const [
       ...AppLocalizations.localizationsDelegates,
       ...GlobalMaterialLocalizations.delegates,
     ],
     supportedLocales: AppLocalizations.supportedLocales,
-    home: Provider<PreferencesDataSource>.value(
-      value: preferences,
-      child: Provider<DanmakuRepository>.value(
-        value: repository,
-        child: Scaffold(
-          body: Stack(
-            children: [
-              LiveDanmakuOverlay(controller: controller, roomId: roomId),
-            ],
+    home: TickerMode(
+      enabled: visible,
+      child: Provider<PreferencesDataSource>.value(
+        value: preferences,
+        child: Provider<DanmakuRepository>.value(
+          value: repository,
+          child: Scaffold(
+            body: Stack(
+              children: [
+                LiveDanmakuOverlay(controller: controller, roomId: roomId),
+              ],
+            ),
           ),
         ),
       ),
@@ -260,6 +272,65 @@ void main() {
         await _schedulesFrameWithin(tester, const Duration(milliseconds: 200)),
         isFalse,
       );
+
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  });
+
+  testWidgets('stops repainting while another route covers the live page', (
+    tester,
+  ) async {
+    await withClock(tester.binding.clock, () async {
+      await tester.pumpWidget(appFor(7));
+      await tester.pumpAndSettle();
+
+      repository.controllerFor(7).add(_comment('behind a dialog'));
+      await tester.pump();
+      await tester.pump();
+      expect(_overlayState(tester).isTickerRunning, isTrue);
+
+      // The route's Overlay turns TickerMode off for the entry underneath an
+      // opaque route, so the ticker must stop even though comments remain.
+      await tester.pumpWidget(appFor(7, visible: false));
+      await tester.pump();
+      expect(_overlayState(tester).isTickerRunning, isFalse);
+      expect(
+        await _schedulesFrameWithin(tester, const Duration(milliseconds: 200)),
+        isFalse,
+      );
+
+      // Uncovering resumes the 20 Hz ticker while the comment still scrolls.
+      await tester.pumpWidget(appFor(7, visible: true));
+      await tester.pump();
+      expect(_overlayState(tester).isTickerRunning, isTrue);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  });
+
+  testWidgets('stops repainting while the app is in the background', (
+    tester,
+  ) async {
+    await withClock(tester.binding.clock, () async {
+      await tester.pumpWidget(appFor(7));
+      await tester.pumpAndSettle();
+
+      repository.controllerFor(7).add(_comment('in the background'));
+      await tester.pump();
+      await tester.pump();
+      expect(_overlayState(tester).isTickerRunning, isTrue);
+
+      await _setAppLifecycleState(AppLifecycleState.paused);
+      await tester.pump();
+      expect(_overlayState(tester).isTickerRunning, isFalse);
+      expect(
+        await _schedulesFrameWithin(tester, const Duration(milliseconds: 200)),
+        isFalse,
+      );
+
+      await _setAppLifecycleState(AppLifecycleState.resumed);
+      await tester.pump();
+      expect(_overlayState(tester).isTickerRunning, isTrue);
 
       await tester.pumpWidget(const SizedBox.shrink());
     });

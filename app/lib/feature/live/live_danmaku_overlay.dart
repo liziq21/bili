@@ -28,7 +28,9 @@ class const LiveDanmakuOverlay({
 }
 
 /// 公开仅为了让测试断言 20 Hz 定时器的生命周期。
-class LiveDanmakuOverlayState() extends State<LiveDanmakuOverlay> {
+class LiveDanmakuOverlayState()
+    extends State<LiveDanmakuOverlay>
+    with WidgetsBindingObserver {
   /// 至少保留一个完整滚动窗口，防止配置的滚动时长超过 10 秒时，
   /// 仍在屏幕上的弹幕被提前裁掉。
   static const _minWindow = Duration(seconds: 10);
@@ -69,11 +71,36 @@ class LiveDanmakuOverlayState() extends State<LiveDanmakuOverlay> {
   int _settingsLoadId = 0;
   DateTime _streamStart = clock.now();
 
+  /// 页面是否被其他路由盖住（[TickerMode] 由覆盖它的 `Overlay` 关闭）。
+  bool _visible = true;
+
+  /// 应用是否在前台。`Timer.periodic` 不受 [TickerMode] 约束，切到后台时
+  /// 必须靠 [WidgetsBindingObserver] 手动停表。
+  bool _appActive = true;
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _streamStart = clock.now();
     unawaited(_load());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final visible = TickerMode.valuesOf(context).enabled;
+    if (visible == _visible) return;
+    _visible = visible;
+    _syncTicker();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final active = state == AppLifecycleState.resumed;
+    if (active == _appActive) return;
+    _appActive = active;
+    _syncTicker();
   }
 
   Future<void> _load() async {
@@ -169,11 +196,16 @@ class LiveDanmakuOverlayState() extends State<LiveDanmakuOverlay> {
     );
   }
 
-  /// 定时器只在「弹幕开启且画面上还有弹幕」时存在。
+  /// 定时器只在「弹幕开启、页面可见、应用在前台且画面上还有弹幕」时存在。
   ///
-  /// 关闭弹幕时 [build] 直接返回空 widget，此时重建没有任何可见效果。
+  /// 关闭弹幕时 [build] 直接返回空 widget；页面被盖住或应用切到后台时
+  /// 没有一帧是用户能看到的，继续 20 Hz 重建只是白白耗电。
   void _syncTicker() {
-    if (!mounted || !_settings.enabled || !_hasVisibleComment) {
+    if (!mounted ||
+        !_settings.enabled ||
+        !_visible ||
+        !_appActive ||
+        !_hasVisibleComment) {
       _stopTicker();
       return;
     }
@@ -218,6 +250,7 @@ class LiveDanmakuOverlayState() extends State<LiveDanmakuOverlay> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _danmakuSubscription?.cancel();
     _settingSubscriptions?.forEach((s) => s.cancel());
     _stopTicker();
