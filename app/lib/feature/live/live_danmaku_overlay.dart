@@ -28,7 +28,9 @@ class const LiveDanmakuOverlay({
 }
 
 /// 公开仅为了让测试断言 20 Hz 定时器的生命周期。
-class LiveDanmakuOverlayState() extends State<LiveDanmakuOverlay> {
+class LiveDanmakuOverlayState()
+    extends State<LiveDanmakuOverlay>
+    with WidgetsBindingObserver {
   /// 至少保留一个完整滚动窗口，防止配置的滚动时长超过 10 秒时，
   /// 仍在屏幕上的弹幕被提前裁掉。
   static const _minWindow = Duration(seconds: 10);
@@ -69,11 +71,58 @@ class LiveDanmakuOverlayState() extends State<LiveDanmakuOverlay> {
   int _settingsLoadId = 0;
   DateTime _streamStart = clock.now();
 
+  /// 页面是否被其他路由盖住（[TickerMode] 由覆盖它的 `Overlay` 关闭）。
+  bool _visible = true;
+
+  /// 应用是否在前台。`Timer.periodic` 不受 [TickerMode] 约束，切到后台时
+  /// 必须靠 [WidgetsBindingObserver] 手动停表。
+  bool _appActive = true;
+
+  /// 只有 `resumed` 与 `inactive` 仍可能产生用户可见的帧。
+  ///
+  /// 桌面端窗口失焦会进入 `inactive`，此时画面仍可见，不能因此停表；
+  /// 真正不可见的是 `hidden` / `paused` / `detached`。
+  static bool _isForeground(AppLifecycleState state) => switch (state) {
+    AppLifecycleState.resumed || AppLifecycleState.inactive => true,
+    AppLifecycleState.hidden ||
+    AppLifecycleState.paused ||
+    AppLifecycleState.detached => false,
+  };
+
   @override
   void initState() {
     super.initState();
+    // 页面可能在应用已进入非 resumed 状态后才挂载（例如从任务切换器回来
+    // 前推入路由）；不读当前状态会让定时器在后台启动。
+    _appActive = _isForeground(
+      WidgetsBinding.instance.lifecycleState ?? AppLifecycleState.resumed,
+    );
+    WidgetsBinding.instance.addObserver(this);
     _streamStart = clock.now();
     unawaited(_load());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final visible = TickerMode.valuesOf(context).enabled;
+    if (visible == _visible) return;
+    _visible = visible;
+    // 紧接的 build 会重建，无需 setState；顺手丢掉不可见期间过期的弹幕。
+    if (visible) _pruneExpired();
+    _syncTicker();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final active = _isForeground(state);
+    if (active == _appActive) return;
+    _appActive = active;
+    // 回到前台不会自动触发重建；不重建的话，后台期间过期的弹幕会冻结在
+    // 最后一帧，直到下一条弹幕到达才消失。页面仍被盖住时由下一次可见的
+    // build 裁剪，不必为隐藏路由排帧。
+    if (active && _visible && _comments.isNotEmpty) setState(_pruneExpired);
+    _syncTicker();
   }
 
   Future<void> _load() async {
@@ -138,10 +187,18 @@ class LiveDanmakuOverlayState() extends State<LiveDanmakuOverlay> {
         content: comment.content,
         rowId: comment.rowId,
       );
-      setState(() {
+      void applyComment() {
         _pruneExpired();
         _comments = List.unmodifiable([..._comments, stamped]);
-      });
+      }
+
+      // 页面被盖住或应用在后台时没有一帧是可见的，累积弹幕但不排帧；
+      // 下一次可见的 build 会带上这些弹幕。
+      if (_visible && _appActive) {
+        setState(applyComment);
+      } else {
+        applyComment();
+      }
       _syncTicker();
     });
   }
@@ -169,11 +226,16 @@ class LiveDanmakuOverlayState() extends State<LiveDanmakuOverlay> {
     );
   }
 
-  /// 定时器只在「弹幕开启且画面上还有弹幕」时存在。
+  /// 定时器只在「弹幕开启、页面可见、应用在前台且画面上还有弹幕」时存在。
   ///
-  /// 关闭弹幕时 [build] 直接返回空 widget，此时重建没有任何可见效果。
+  /// 关闭弹幕时 [build] 直接返回空 widget；页面被盖住或应用切到后台时
+  /// 没有一帧是用户能看到的，继续 20 Hz 重建只是白白耗电。
   void _syncTicker() {
-    if (!mounted || !_settings.enabled || !_hasVisibleComment) {
+    if (!mounted ||
+        !_settings.enabled ||
+        !_visible ||
+        !_appActive ||
+        !_hasVisibleComment) {
       _stopTicker();
       return;
     }
@@ -218,6 +280,7 @@ class LiveDanmakuOverlayState() extends State<LiveDanmakuOverlay> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _danmakuSubscription?.cancel();
     _settingSubscriptions?.forEach((s) => s.cancel());
     _stopTicker();

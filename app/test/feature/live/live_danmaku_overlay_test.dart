@@ -8,6 +8,7 @@ import 'package:app/feature/video/player/media_playback_controller.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:clock/clock.dart';
 import 'package:data/data.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:model/model.dart' show Result;
@@ -59,7 +60,9 @@ DanmakuPainter _painterOf(WidgetTester tester) {
 }
 
 LiveDanmakuOverlayState _overlayState(WidgetTester tester) =>
-    tester.state<LiveDanmakuOverlayState>(find.byType(LiveDanmakuOverlay));
+    tester.state<LiveDanmakuOverlayState>(
+      find.byType(LiveDanmakuOverlay, skipOffstage: false),
+    );
 
 /// Advances the fake clock by [span] without drawing, then reports whether
 /// anything scheduled a frame.
@@ -71,6 +74,14 @@ Future<bool> _schedulesFrameWithin(WidgetTester tester, Duration span) async {
   final scheduled = tester.binding.hasScheduledFrame;
   await tester.pump();
   return scheduled;
+}
+
+/// Drives the real `flutter/lifecycle` channel so the test covers the
+/// [WidgetsBindingObserver] registration, not just the handler method.
+Future<void> _setAppLifecycleState(AppLifecycleState state) async {
+  final message = const StringCodec().encodeMessage(state.toString());
+  await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+      .handlePlatformMessage('flutter/lifecycle', message, (_) {});
 }
 
 void main() {
@@ -260,6 +271,126 @@ void main() {
         await _schedulesFrameWithin(tester, const Duration(milliseconds: 200)),
         isFalse,
       );
+
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  });
+
+  testWidgets('stops repainting while another route covers the live page', (
+    tester,
+  ) async {
+    await withClock(tester.binding.clock, () async {
+      await tester.pumpWidget(appFor(7));
+      await tester.pumpAndSettle();
+
+      repository.controllerFor(7).add(_comment('behind a dialog'));
+      await tester.pump();
+      await tester.pump();
+      expect(_overlayState(tester).isTickerRunning, isTrue);
+
+      // The route's Overlay turns TickerMode off for the entry underneath an
+      // opaque route, so the ticker must stop even though comments remain.
+      // Push a real route so the test exercises that signal end to end.
+      final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+      unawaited(
+        navigator.push(
+          PageRouteBuilder<void>(
+            opaque: true,
+            transitionDuration: Duration.zero,
+            pageBuilder: (_, _, _) => const Scaffold(),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(_overlayState(tester).isTickerRunning, isFalse);
+      expect(
+        await _schedulesFrameWithin(tester, const Duration(milliseconds: 200)),
+        isFalse,
+      );
+
+      // A comment arriving while covered must accumulate without scheduling a
+      // frame; it shows up on the next visible build.
+      repository.controllerFor(7).add(_comment('arrives while covered'));
+      await tester.pump();
+      expect(
+        await _schedulesFrameWithin(tester, const Duration(milliseconds: 200)),
+        isFalse,
+      );
+
+      // Popping the covering route resumes the 20 Hz ticker while the comments
+      // still scroll.
+      navigator.pop();
+      await tester.pump();
+      await tester.pump();
+      expect(_overlayState(tester).isTickerRunning, isTrue);
+      expect(
+        _painterOf(tester).comments.map((c) => c.content),
+        contains('arrives while covered'),
+      );
+
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  });
+
+  testWidgets('stops repainting while the app is in the background', (
+    tester,
+  ) async {
+    await withClock(tester.binding.clock, () async {
+      await tester.pumpWidget(appFor(7));
+      await tester.pumpAndSettle();
+
+      repository.controllerFor(7).add(_comment('in the background'));
+      await tester.pump();
+      await tester.pump();
+      expect(_overlayState(tester).isTickerRunning, isTrue);
+
+      // Desktop window focus loss reports `inactive` while the window is still
+      // visible; the ticker must keep running.
+      await _setAppLifecycleState(AppLifecycleState.inactive);
+      await tester.pump();
+      expect(_overlayState(tester).isTickerRunning, isTrue);
+
+      await _setAppLifecycleState(AppLifecycleState.paused);
+      await tester.pump();
+      expect(_overlayState(tester).isTickerRunning, isFalse);
+      expect(
+        await _schedulesFrameWithin(tester, const Duration(milliseconds: 200)),
+        isFalse,
+      );
+
+      await _setAppLifecycleState(AppLifecycleState.resumed);
+      await tester.pump();
+      expect(_overlayState(tester).isTickerRunning, isTrue);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  });
+
+  testWidgets('drops expired comments when the app returns to the foreground', (
+    tester,
+  ) async {
+    await withClock(tester.binding.clock, () async {
+      await tester.pumpWidget(appFor(7));
+      await tester.pumpAndSettle();
+
+      repository.controllerFor(7).add(_comment('gone after background'));
+      await tester.pump();
+      await tester.pump();
+      expect(_overlayPainter, findsOneWidget);
+
+      await _setAppLifecycleState(AppLifecycleState.paused);
+      await tester.pump();
+
+      // Time passes while backgrounded past the 8s scroll duration. Nothing
+      // rebuilds on resume, so the overlay must clear the stale painter itself.
+      await tester.binding.delayed(const Duration(seconds: 12));
+
+      await _setAppLifecycleState(AppLifecycleState.resumed);
+      await tester.pump();
+
+      expect(_overlayPainter, findsNothing);
+      expect(_overlayState(tester).isTickerRunning, isFalse);
 
       await tester.pumpWidget(const SizedBox.shrink());
     });
