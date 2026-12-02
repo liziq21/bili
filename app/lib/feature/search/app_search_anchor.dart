@@ -431,8 +431,12 @@ class _AppSearchAnchorState() extends State<AppSearchAnchor> {
     BuildContext context,
     SearchController controller,
   ) async {
-    // 浮层的 context 位于浮层路由内部：记住这条路由，提交时据此等浮层收起。
-    _viewRoute = ModalRoute.of(context) ?? _viewRoute;
+    // 浮层的 context 位于浮层路由内部：只在路由仍 active（浮层打开）时记录。
+    // 收起动画期间的重建不要再写回，否则清理之后可能留下已销毁的路由引用。
+    final viewRoute = ModalRoute.of(context);
+    if (viewRoute != null && viewRoute.isActive) {
+      _viewRoute = viewRoute;
+    }
     // SearchAnchor.bar 没有 viewOnChanged（material_ui 1.4.0 的 API 缺口），
     // 它打开的浮层是另一个 TextField，只接 bar 自己的 onChanged 拦不住。
     // suggestionsBuilder 是两种模式浮层输入的共同路径，所以在这里兜底。
