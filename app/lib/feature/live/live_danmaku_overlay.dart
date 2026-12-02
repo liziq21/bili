@@ -119,8 +119,9 @@ class LiveDanmakuOverlayState()
     if (active == _appActive) return;
     _appActive = active;
     // 回到前台不会自动触发重建；不重建的话，后台期间过期的弹幕会冻结在
-    // 最后一帧，直到下一条弹幕到达才消失。
-    if (active && _comments.isNotEmpty) setState(_pruneExpired);
+    // 最后一帧，直到下一条弹幕到达才消失。页面仍被盖住时由下一次可见的
+    // build 裁剪，不必为隐藏路由排帧。
+    if (active && _visible && _comments.isNotEmpty) setState(_pruneExpired);
     _syncTicker();
   }
 

@@ -60,7 +60,9 @@ DanmakuPainter _painterOf(WidgetTester tester) {
 }
 
 LiveDanmakuOverlayState _overlayState(WidgetTester tester) =>
-    tester.state<LiveDanmakuOverlayState>(find.byType(LiveDanmakuOverlay));
+    tester.state<LiveDanmakuOverlayState>(
+      find.byType(LiveDanmakuOverlay, skipOffstage: false),
+    );
 
 /// Advances the fake clock by [span] without drawing, then reports whether
 /// anything scheduled a frame.
@@ -102,24 +104,21 @@ void main() {
     }
   });
 
-  Widget appFor(int roomId, {bool visible = true}) => MaterialApp(
+  Widget appFor(int roomId) => MaterialApp(
     localizationsDelegates: const [
       ...AppLocalizations.localizationsDelegates,
       ...GlobalMaterialLocalizations.delegates,
     ],
     supportedLocales: AppLocalizations.supportedLocales,
-    home: TickerMode(
-      enabled: visible,
-      child: Provider<PreferencesDataSource>.value(
-        value: preferences,
-        child: Provider<DanmakuRepository>.value(
-          value: repository,
-          child: Scaffold(
-            body: Stack(
-              children: [
-                LiveDanmakuOverlay(controller: controller, roomId: roomId),
-              ],
-            ),
+    home: Provider<PreferencesDataSource>.value(
+      value: preferences,
+      child: Provider<DanmakuRepository>.value(
+        value: repository,
+        child: Scaffold(
+          body: Stack(
+            children: [
+              LiveDanmakuOverlay(controller: controller, roomId: roomId),
+            ],
           ),
         ),
       ),
@@ -291,7 +290,18 @@ void main() {
 
       // The route's Overlay turns TickerMode off for the entry underneath an
       // opaque route, so the ticker must stop even though comments remain.
-      await tester.pumpWidget(appFor(7, visible: false));
+      // Push a real route so the test exercises that signal end to end.
+      final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+      unawaited(
+        navigator.push(
+          PageRouteBuilder<void>(
+            opaque: true,
+            transitionDuration: Duration.zero,
+            pageBuilder: (_, _, _) => const Scaffold(),
+          ),
+        ),
+      );
+      await tester.pump();
       await tester.pump();
       expect(_overlayState(tester).isTickerRunning, isFalse);
       expect(
@@ -308,8 +318,10 @@ void main() {
         isFalse,
       );
 
-      // Uncovering resumes the 20 Hz ticker while the comments still scroll.
-      await tester.pumpWidget(appFor(7, visible: true));
+      // Popping the covering route resumes the 20 Hz ticker while the comments
+      // still scroll.
+      navigator.pop();
+      await tester.pump();
       await tester.pump();
       expect(_overlayState(tester).isTickerRunning, isTrue);
       expect(
