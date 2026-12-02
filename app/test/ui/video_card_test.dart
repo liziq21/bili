@@ -331,6 +331,10 @@ void main() {
     expect(find.text('1'), findsOneWidget);
     expect(find.byIcon(AppIcons.avatarFallback), findsNothing);
     expect(find.bySemanticsLabel(RegExp('Rank 1')), findsOneWidget);
+    // 徽标比 40px 头像窄，左侧空出的宽度归还标题。
+    final badge = tester.getSize(find.byType(CircleAvatar));
+    expect(badge.width, lessThan(40));
+    expect(badge.height, badge.width);
 
     semantics.dispose();
     await clearImageCacheDuringTest(tester);

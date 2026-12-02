@@ -558,24 +558,27 @@ class const VideoCard({
     );
   }
 
-  /// 排行榜卡片左侧的名次徽标，占据作者头像的位置。
+  /// 排行榜卡片左侧的名次徽标，取代没有作者信息的头像占位。
   ///
-  /// 前三名用强调容器突出，其余用弱化表面；两者都从 `ColorScheme` 取色，
-  /// 不引入服务方或硬编码色值。名次本身也写进卡片语义标签，读屏不会只
-  /// 念出一个孤立的数字。
+  /// 徽标比头像窄，左侧让出的宽度留给标题。前三名用强调容器突出，其余用
+  /// 弱化表面；两者都从 `ColorScheme` 取色，不引入服务方或硬编码色值。
+  /// 名次本身也写进卡片语义标签，读屏不会只念出一个孤立的数字。
   Widget _feedRankBadge(ColorScheme colorScheme, int rank) {
     final highlighted = rank <= 3;
     return CircleAvatar(
-      radius: _feedAvatarDiameter / 2,
+      radius: _feedRankDiameter / 2,
       backgroundColor: highlighted
           ? colorScheme.primaryContainer
           : colorScheme.surfaceContainerHighest,
-      child: Text(
-        '$rank',
-        style: $styles.text.bodyBold.copyWith(
-          color: highlighted
-              ? colorScheme.onPrimaryContainer
-              : colorScheme.onSurfaceVariant,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          '$rank',
+          style: $styles.text.bodyBold.copyWith(
+            color: highlighted
+                ? colorScheme.onPrimaryContainer
+                : colorScheme.onSurfaceVariant,
+          ),
         ),
       ),
     );
@@ -697,6 +700,9 @@ double _feedInset() => $styles.insets.xs;
 
 /// 信息区头像直径：`CircleAvatar(radius: 20)`。
 const double _feedAvatarDiameter = 40;
+
+/// 名次徽标比头像窄，把左侧空出来的宽度还给标题（#870）。
+const double _feedRankDiameter = 28;
 
 /// 一行文字在真实字体下的高度。
 ///
