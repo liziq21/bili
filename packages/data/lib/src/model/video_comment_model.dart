@@ -1,5 +1,12 @@
 import 'package:meta/meta.dart';
 
+/// A platform emote that replaces its `[token]` inside comment text.
+@immutable
+final class const VideoCommentEmote({
+  required final String token,
+  required final String url,
+});
+
 @immutable
 final class const VideoComment({
   required final String id,
@@ -11,6 +18,7 @@ final class const VideoComment({
   final DateTime? createdAt,
   final List<VideoComment> replies = const [],
   final int replyCount = 0,
+  final List<VideoCommentEmote> emotes = const [],
 }) {
   VideoComment copyWith({
     String? id,
@@ -22,6 +30,7 @@ final class const VideoComment({
     DateTime? createdAt,
     List<VideoComment>? replies,
     int? replyCount,
+    List<VideoCommentEmote>? emotes,
   }) {
     return VideoComment(
       id: id ?? this.id,
@@ -33,6 +42,7 @@ final class const VideoComment({
       createdAt: createdAt ?? this.createdAt,
       replies: replies ?? this.replies,
       replyCount: replyCount ?? this.replyCount,
+      emotes: emotes ?? this.emotes,
     );
   }
 }

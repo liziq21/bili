@@ -540,6 +540,68 @@ void main() {
       expect(page.data.first.authorName, isNotEmpty);
     });
 
+    test(
+      'getVideoComments maps the reply emote map to VideoCommentEmote',
+      () async {
+        final source = BiliVideoCommentRemoteDataSource(
+          network: MockNetworkVideoDataSource(
+            videoDetailJson:
+                loadJson('video_detail.json') as Map<String, dynamic>,
+            videoRelationJson:
+                loadJson('video_relation.json') as Map<String, dynamic>,
+            relatedVideosJson:
+                (loadJson('related_videos.json')
+                        as Map<String, dynamic>)['data']
+                    as List<dynamic>,
+            replyListJson: {
+              'data': {
+                'replies': [
+                  {
+                    'rpid': 1,
+                    'oid': 2,
+                    'type': 1,
+                    'mid': 3,
+                    'member': {
+                      'mid': '3',
+                      'uname': 'A',
+                      'sex': '',
+                      'sign': '',
+                      'avatar': '//i1.hdslb.com/bfs/face/a.jpg',
+                    },
+                    'content': {
+                      'message': 'hello [smile]',
+                      'emote': {
+                        '[smile]': {
+                          'text': '[smile]',
+                          'url': '//i0.hdslb.com/bfs/emote/smile.png',
+                        },
+                      },
+                    },
+                  },
+                ],
+              },
+            },
+            replyReplyListJson: {
+              'data': {'replies': <dynamic>[]},
+            },
+          ),
+        );
+
+        final result = await source.getVideoComments('2');
+
+        expect(result.isSuccess(), isTrue);
+        final page = (result as dynamic).success;
+        final comment = page.data.single;
+        expect(comment.content, 'hello [smile]');
+        expect(comment.emotes, hasLength(1));
+        expect(comment.emotes.single.token, '[smile]');
+        expect(
+          comment.emotes.single.url,
+          'https://i0.hdslb.com/bfs/emote/smile.png',
+        );
+      },
+    );
+
     test('getVideoComments projects a risk-control rejection onto RateLimitedFailure', () async {
       final source = BiliVideoCommentRemoteDataSource(
         network: networkWithReplyError(
