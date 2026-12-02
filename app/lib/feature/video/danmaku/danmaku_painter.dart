@@ -398,7 +398,9 @@ DanmakuTextPainters _layoutTextPainters({
               ..style = PaintingStyle.stroke
               ..strokeWidth = strokeWidth
               ..strokeJoin = StrokeJoin.round
-              ..color = outline.withValues(alpha: opacity),
+              // 描边不乘 opacity：轮廓的作用是保证任意画面亮度下都可读，
+              // 跟着填充一起变淡会在亮画面上重新糊掉（#857）。
+              ..color = outline,
             fontSize: fontSize,
             fontWeight: FontWeight.w500,
           ),

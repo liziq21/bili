@@ -97,6 +97,44 @@ Future<int> _paintedPixelCount(
   return count;
 }
 
+/// Counts opaque pixels darker than mid-gray in a single rendered comment.
+///
+/// With the white fill used by [_colors], dark pixels can only come from the
+/// outline layer, so this proves the stroke reaches the canvas.
+Future<int> _darkPixelCount(
+  DanmakuComment comment, {
+  required double outlineRadius,
+}) async {
+  final recorder = ui.PictureRecorder();
+  final canvas = Canvas(recorder);
+  DanmakuPainter(
+    comments: [comment],
+    position: const Duration(seconds: 4),
+    settings: DanmakuSettings(outlineRadius: outlineRadius, opacity: 1),
+    colors: _colors,
+  ).paint(canvas, _size);
+  final picture = recorder.endRecording();
+  final image = await picture.toImage(
+    _size.width.toInt(),
+    _size.height.toInt(),
+  );
+  final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+  image.dispose();
+  picture.dispose();
+  if (data == null) return 0;
+  final bytes = data.buffer.asUint8List();
+  var count = 0;
+  for (var i = 0; i < bytes.length; i += 4) {
+    if (bytes[i + 3] > 0 &&
+        bytes[i] < 64 &&
+        bytes[i + 1] < 64 &&
+        bytes[i + 2] < 64) {
+      count++;
+    }
+  }
+  return count;
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -520,18 +558,48 @@ void main() {
       // When laying out a comment with an outline.
       final painters = obtain('outline', 2);
 
-      // Then the outline is a stroke twice the radius wide, and the fill has
-      // no blurred shadow.
+      // Then the outline is a stroke twice the radius wide, fully opaque, and
+      // the fill has no blurred shadow.
       final stroke = painters.outline!.text!.style!.foreground!;
       expect(stroke.style, PaintingStyle.stroke);
       expect(stroke.strokeWidth, 4);
       expect(stroke.strokeJoin, StrokeJoin.round);
-      expect(stroke.color.a, closeTo(.9, 1 / 255));
-      expect(stroke.color.toARGB32() & 0xFFFFFF, 0x000000);
+      expect(stroke.color.toARGB32(), _colors.outline.toARGB32());
       expect(painters.fill.text!.style!.shadows, isNull);
+    });
 
-      // And a zero radius turns the outline off entirely.
-      expect(obtain('no outline', 0).outline, isNull);
+    test('omits the outline layer when the radius is zero', () {
+      // Given a cache with no outline radius.
+      final cache = DanmakuTextPainterCache();
+      addTearDown(cache.dispose);
+
+      // When laying out a comment.
+      final painters = cache.obtain(
+        content: 'no outline',
+        fontSize: 18,
+        opacity: .9,
+        outlineRadius: 0,
+        onScrim: _colors.onScrim,
+        outline: _colors.outline,
+        maxWidth: _size.width * 1.5,
+      );
+
+      // Then only the fill layer exists.
+      expect(painters.outline, isNull);
+    });
+
+    test('paints the solid outline onto the canvas', () async {
+      // Given the same comment rendered with and without an outline.
+      final comment = _comment(DanmakuMode.scrolling, content: 'outline');
+
+      // When rasterizing both frames past the middle of the comment's life.
+      final plain = await _darkPixelCount(comment, outlineRadius: 0);
+      final outlined = await _darkPixelCount(comment, outlineRadius: 2);
+
+      // Then the outline layer actually reaches the canvas: the frame with an
+      // outline contains dark pixels while the plain white text has none.
+      expect(plain, 0);
+      expect(outlined, greaterThan(0));
     });
   });
 }
