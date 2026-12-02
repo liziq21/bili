@@ -1042,6 +1042,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String youtubeSubscribersCount(String p1) {
+    return '$p1 subscribers';
+  }
+
+  @override
   String videosCount(String p1) {
     return '$p1 videos';
   }

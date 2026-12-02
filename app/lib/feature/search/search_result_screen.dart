@@ -273,6 +273,7 @@ class _SearchResultScreenState() extends State<SearchResultScreen> {
     int index,
   ) => CreatorProfileItem(
     creatorProfile: creatorProfile,
+    sourceId: _sourceId,
     onTap: () => widget.onSpace?.call(creatorProfile.id),
     isSubscribed: _subscriptionsLoaded
         ? _subscribedCreatorIds.contains(creatorProfile.id)

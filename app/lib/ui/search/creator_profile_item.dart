@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../design/design.dart';
 import '../../l10n/compact_count.dart';
 import '../../l10n/localization_file/app_localizations.dart';
+import '../../l10n/source_labels.dart';
 import '../../main.dart';
 import '../creator_subscribe_button.dart';
 import '../metadata_line.dart';
@@ -13,6 +14,7 @@ import '../metadata_line.dart';
 class const CreatorProfileItem({
   super.key,
   required final CreatorProfile creatorProfile,
+  final String? sourceId,
   final Function()? onTap,
   final bool? isSubscribed,
   final VoidCallback? onToggleSubscribe,
@@ -45,7 +47,13 @@ class const CreatorProfileItem({
     final statsParts = <MetadataPart>[
       if (formattedSubscribers.isNotEmpty)
         MetadataPart(
-          l10n?.subscribersCount(formattedSubscribers) ?? '',
+          l10n == null
+              ? ''
+              : subscribersCountLabel(
+                  l10n,
+                  formattedSubscribers,
+                  sourceId: sourceId,
+                ),
           priority: 4,
         ),
       if (formattedVideos.isNotEmpty)
@@ -57,7 +65,13 @@ class const CreatorProfileItem({
 
     final semanticStatsParts = <String?>[
       if (formattedSubscribers.isNotEmpty)
-        l10n?.subscribersCount(formattedSubscribers),
+        l10n == null
+            ? null
+            : subscribersCountLabel(
+                l10n,
+                formattedSubscribers,
+                sourceId: sourceId,
+              ),
       if (formattedVideos.isNotEmpty) l10n?.videosCount(formattedVideos),
       if (creatorProfile.isLive == true) l10n?.liveNow ?? '',
     ];

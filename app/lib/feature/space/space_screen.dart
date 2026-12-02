@@ -17,6 +17,7 @@ import '../../datastore/preferences_data_source.dart';
 import '../../design/design.dart';
 import '../../l10n/compact_count.dart';
 import '../../l10n/localization_file/app_localizations.dart';
+import '../../l10n/source_labels.dart';
 import '../../main.dart';
 import '../../routing/navigation_callbacks.dart';
 import '../../ui/common/rate_limit_retry.dart';
@@ -222,6 +223,7 @@ class _SpaceScreenState() extends State<SpaceScreen> {
                   Success(:final success) => _SpaceContent(
                     profile: success,
                     mid: widget.mid,
+                    sourceId: _sourceId,
                     colorScheme: colorScheme,
                     onVideo: widget.onVideo,
                     onPlaylist: widget.onPlaylist,
@@ -251,6 +253,7 @@ class _SpaceScreenState() extends State<SpaceScreen> {
 class const _SpaceContent({
   required final CreatorProfile profile,
   required final String mid,
+  required final String? sourceId,
   required final ColorScheme colorScheme,
   required final VideoNavCallback? onVideo,
   required final PlaylistNavCallback? onPlaylist,
@@ -290,6 +293,7 @@ class const _SpaceContent({
 
     final header = _CreatorProfileHeader(
       profile: profile,
+      sourceId: sourceId,
       colorScheme: colorScheme,
       isSubscribed: isSubscribed,
       onToggleSubscribe: onToggleSubscribe,
@@ -709,6 +713,7 @@ class const _ProfileLoadError({
 
 class const _CreatorProfileHeader({
   required final CreatorProfile profile,
+  required final String? sourceId,
   required final ColorScheme colorScheme,
   required final bool? isSubscribed,
   required final _SubscribeToggle? onToggleSubscribe,
@@ -725,7 +730,11 @@ class const _CreatorProfileHeader({
         : l10n.creatorLabel(handle);
     final stats = <String>[
       if (profile.subscribers case final subscribers?)
-        l10n.subscribersCount(_formatCount(subscribers, l10n)),
+        subscribersCountLabel(
+          l10n,
+          _formatCount(subscribers, l10n),
+          sourceId: sourceId,
+        ),
       if (profile.videos case final videos?)
         l10n.videosCount(_formatCount(videos, l10n)),
       if (profile.isLive == true) l10n.liveNow,
