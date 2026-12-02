@@ -1320,6 +1320,100 @@ void main() {
       },
     );
   });
+
+  group('VideoInfoView creator subscription affordance', () {
+    VideoDetail creatorDetail({required bool isSubscribed}) => VideoDetail(
+      video: const VideoModel(
+        id: 'BV1creator',
+        url: 'https://example.com/creator',
+        title: '创作者订阅测试',
+      ),
+      creator: const CreatorProfile(id: 'test_creator', name: '测试UP主'),
+      isSubscribed: isSubscribed,
+    );
+
+    Future<MockVideoBloc> pumpCreatorRow(
+      WidgetTester tester, {
+      required bool isSubscribed,
+      ThemeMode mode = ThemeMode.light,
+    }) async {
+      final bloc = MockVideoBloc(
+        VideoState(
+          isLoading: false,
+          videoDetail: creatorDetail(isSubscribed: isSubscribed),
+        ),
+      );
+      addTearDown(bloc.close);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: appThemeData(AppColors(BrandPalette.of(Brightness.light))),
+          darkTheme: appThemeData(AppColors(BrandPalette.of(Brightness.dark))),
+          themeMode: mode,
+          localizationsDelegates: const [
+            ...AppLocalizations.localizationsDelegates,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('zh'),
+          home: AppScaffold(
+            child: Scaffold(
+              body: BlocProvider<VideoBloc>.value(
+                value: bloc,
+                child: const VideoInfoView(),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return bloc;
+    }
+
+    testWidgets('未关注时头像不画订阅角标', (tester) async {
+      // 未关注也画「✓」会和右侧「+ 关注」按钮自相矛盾。
+      await pumpCreatorRow(tester, isSubscribed: false);
+
+      expect(find.byKey(const Key('creatorSubscriptionBadge')), findsNothing);
+    });
+
+    testWidgets('已关注时头像出现订阅角标', (tester) async {
+      await pumpCreatorRow(tester, isSubscribed: true);
+
+      expect(find.byKey(const Key('creatorSubscriptionBadge')), findsOneWidget);
+    });
+
+    testWidgets('深色主题下未关注按钮用 onAccentFill 且达到 AA 对比度', (tester) async {
+      // 回归守卫：此处曾误用恒白的 onScrim，深色主题下 accentFill 是浅色
+      // primary，白字压浅蓝约 1.6:1。断言前景是配对角色而非裸色值。
+      await pumpCreatorRow(tester, isSubscribed: false, mode: ThemeMode.dark);
+
+      final button = tester.widget<ElevatedButton>(
+        find.widgetWithText(ElevatedButton, '关注'),
+      );
+      final style = button.style!;
+      final foreground = style.foregroundColor!.resolve(const <WidgetState>{})!;
+      final background = style.backgroundColor!.resolve(const <WidgetState>{})!;
+
+      expect(foreground, $styles.colors.onAccentFill);
+      expect(foreground, isNot($styles.colors.onScrim));
+      expect(
+        Contrast.ratio(foreground, background),
+        greaterThanOrEqualTo(Contrast.aaText),
+        reason:
+            '深色关注按钮实际 '
+            '${Contrast.ratio(foreground, background).toStringAsFixed(2)}:1',
+      );
+
+      // $styles 是全局静态量：恢复默认，避免污染同文件后续测试。
+      await tester.pumpWidget(
+        const MediaQuery(
+          data: MediaQueryData(),
+          child: MaterialApp(home: AppScaffold(child: SizedBox())),
+        ),
+      );
+    });
+  });
 }
 
 class const _NoDanmakuMediaSource() extends MediaSource {
