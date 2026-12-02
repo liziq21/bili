@@ -724,4 +724,55 @@ void main() {
       );
     });
   });
+
+  testWidgets('scales an inline emote with the ambient text scaler', (
+    tester,
+  ) async {
+    final bloc = VideoCommentBloc(repository: _EmoteVideoCommentRepository());
+    addTearDown(bloc.close);
+
+    await mockNetworkImagesFor(() async {
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: const [
+            ...AppLocalizations.localizationsDelegates,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('en'),
+          theme: appThemeData(AppColors(BrandPalette.of(Brightness.light))),
+          home: Builder(
+            builder: (context) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(2)),
+              child: AppScaffold(
+                child: Material(
+                  child: SizedBox(
+                    height: 600,
+                    child: BlocProvider.value(
+                      value: bloc,
+                      child: const VideoCommentsView(),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      bloc.add(const LoadVideoComments('video'));
+      await tester.pump();
+      await tester.pump();
+
+      final emoteImage = tester.widget<Image>(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is Image && widget.image is CachedNetworkImageProvider,
+        ),
+      );
+      // 13pt body * 1.5 * 2x ambient scale.
+      expect(emoteImage.width, 39);
+      expect(emoteImage.height, 39);
+    });
+  });
 }

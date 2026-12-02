@@ -130,6 +130,10 @@ final class BiliVideoCommentRemoteDataSource({
   /// taken from `text` so the rendered key matches the message exactly, and
   /// the URL goes through [normalizeBiliUrl] because the CDN fields are
   /// protocol-relative.
+  ///
+  /// Only platform CDN hosts are accepted: the URL ends up in an image
+  /// request, so an arbitrary host in the payload would make every viewer
+  /// contact it.
   static List<VideoCommentEmote> _mapEmotes(Map<String, dynamic>? raw) {
     if (raw == null || raw.isEmpty) return const [];
 
@@ -139,7 +143,7 @@ final class BiliVideoCommentRemoteDataSource({
       if (data is! Map) continue;
       final rawUrl = data['url'];
       final url = normalizeBiliUrl(rawUrl is String ? rawUrl : null);
-      if (url == null) continue;
+      if (url == null || !_isTrustedEmoteUrl(url)) continue;
       final rawText = data['text'];
       final token = rawText is String && rawText.trim().isNotEmpty
           ? rawText.trim()
@@ -148,5 +152,16 @@ final class BiliVideoCommentRemoteDataSource({
       emotes.add(VideoCommentEmote(token: token, url: url));
     }
     return emotes;
+  }
+
+  static const _trustedEmoteHosts = ['hdslb.com', 'bilibili.com'];
+
+  static bool _isTrustedEmoteUrl(String url) {
+    final uri = Uri.tryParse(url);
+    if (uri == null || uri.scheme != 'https') return false;
+    final host = uri.host.toLowerCase();
+    return _trustedEmoteHosts.any(
+      (allowed) => host == allowed || host.endsWith('.$allowed'),
+    );
   }
 }

@@ -575,8 +575,37 @@ void main() {
                           'text': '[smile]',
                           'url': '//i0.hdslb.com/bfs/emote/smile.png',
                         },
+                        '[evil]': {
+                          'text': '[evil]',
+                          'url': 'https://evil.example/tracker.png',
+                        },
                       },
                     },
+                    'replies': [
+                      {
+                        'rpid': 2,
+                        'oid': 2,
+                        'type': 1,
+                        'mid': 4,
+                        'root': 1,
+                        'member': {
+                          'mid': '4',
+                          'uname': 'B',
+                          'sex': '',
+                          'sign': '',
+                          'avatar': '//i1.hdslb.com/bfs/face/b.jpg',
+                        },
+                        'content': {
+                          'message': 'reply [smile2]',
+                          'emote': {
+                            '[smile2]': {
+                              'text': '[smile2]',
+                              'url': '//i1.hdslb.com/bfs/emote/smile2.png',
+                            },
+                          },
+                        },
+                      },
+                    ],
                   },
                 ],
               },
@@ -593,11 +622,19 @@ void main() {
         final page = (result as dynamic).success;
         final comment = page.data.single;
         expect(comment.content, 'hello [smile]');
+        // The arbitrary host in the emote map is dropped; only the CDN stays.
         expect(comment.emotes, hasLength(1));
         expect(comment.emotes.single.token, '[smile]');
         expect(
           comment.emotes.single.url,
           'https://i0.hdslb.com/bfs/emote/smile.png',
+        );
+        final nested = comment.replies.single;
+        expect(nested.emotes, hasLength(1));
+        expect(nested.emotes.single.token, '[smile2]');
+        expect(
+          nested.emotes.single.url,
+          'https://i1.hdslb.com/bfs/emote/smile2.png',
         );
       },
     );

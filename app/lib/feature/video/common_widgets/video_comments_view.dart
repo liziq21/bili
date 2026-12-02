@@ -391,25 +391,19 @@ class const _CommentReplies({
                   }
 
                   final reply = state.replies[replyIndex];
-                  return Text.rich(
-                    TextSpan(
-                      children: [
-                        TextSpan(
-                          text: '${reply.authorName}: ',
-                          style: $styles.text.bodyBold.copyWith(
-                            color: $styles.colors.onSurfaceStrong,
-                            fontSize: 12,
-                          ),
-                        ),
-                        ..._commentContentSpans(
-                          content: reply.content,
-                          emotes: reply.emotes,
-                          style: $styles.text.bodySmall.copyWith(
-                            color: $styles.colors.onSurface,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ],
+                  return _CommentContent(
+                    content: reply.content,
+                    emotes: reply.emotes,
+                    style: $styles.text.bodySmall.copyWith(
+                      color: $styles.colors.onSurface,
+                      fontSize: 12,
+                    ),
+                    leading: TextSpan(
+                      text: '${reply.authorName}: ',
+                      style: $styles.text.bodyBold.copyWith(
+                        color: $styles.colors.onSurfaceStrong,
+                        fontSize: 12,
+                      ),
                     ),
                   );
                 },
@@ -419,73 +413,105 @@ class const _CommentReplies({
   }
 }
 
-/// Splits comment text into plain spans and inline emote images.
-///
-/// Only tokens the platform listed in its emote map are replaced, so a
-/// bracketed word that is not an emote keeps its text. Longer tokens are
-/// matched first so a token that is a prefix of another cannot win.
-List<InlineSpan> _commentContentSpans({
-  required String content,
-  required List<VideoCommentEmote> emotes,
-  required TextStyle style,
-}) {
-  if (content.isEmpty || emotes.isEmpty) {
-    return [TextSpan(text: content, style: style)];
-  }
-
-  final urlByToken = <String, String>{
-    for (final emote in emotes)
-      if (emote.token.isNotEmpty && emote.url.isNotEmpty)
-        emote.token: emote.url,
-  };
-  if (urlByToken.isEmpty) return [TextSpan(text: content, style: style)];
-
-  final tokens = urlByToken.keys.toList()
-    ..sort((a, b) => b.length.compareTo(a.length));
-  final pattern = RegExp(tokens.map(RegExp.escape).join('|'));
-
-  final spans = <InlineSpan>[];
-  var cursor = 0;
-  for (final match in pattern.allMatches(content)) {
-    if (match.start > cursor) {
-      spans.add(
-        TextSpan(text: content.substring(cursor, match.start), style: style),
-      );
-    }
-    final token = match.group(0)!;
-    spans.add(
-      WidgetSpan(
-        alignment: PlaceholderAlignment.middle,
-        child: _InlineCommentEmote(
-          token: token,
-          url: urlByToken[token]!,
-          style: style,
-        ),
-      ),
-    );
-    cursor = match.end;
-  }
-  if (cursor < content.length) {
-    spans.add(TextSpan(text: content.substring(cursor), style: style));
-  }
-  return spans;
-}
-
 class const _CommentContent({
   required final String content,
   required final List<VideoCommentEmote> emotes,
   required final TextStyle style,
-}) extends StatelessWidget {
+  final InlineSpan? leading,
+}) extends StatefulWidget {
+  @override
+  State<_CommentContent> createState() => _CommentContentState();
+}
+
+class _CommentContentState() extends State<_CommentContent> {
+  late _EmoteMatcher _matcher;
+
+  @override
+  void initState() {
+    super.initState();
+    _matcher = _EmoteMatcher.from(widget.emotes);
+  }
+
+  @override
+  void didUpdateWidget(covariant _CommentContent oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.emotes, widget.emotes)) {
+      _matcher = _EmoteMatcher.from(widget.emotes);
+    }
+  }
+
   @override
   Widget build(BuildContext context) => Text.rich(
     TextSpan(
-      children: _commentContentSpans(
-        content: content,
-        emotes: emotes,
-        style: style,
-      ),
+      children: [
+        if (widget.leading != null) widget.leading!,
+        ..._matcher.spans(widget.content, widget.style),
+      ],
     ),
   );
+}
+
+/// Compiled token matcher for one comment's emote map.
+///
+/// The token map and pattern are built once per comment instead of on every
+/// rebuild: a scrolling list rebuilds its visible items each frame.
+class const _EmoteMatcher(
+  final Map<String, String> _urlByToken,
+  final RegExp? _pattern,
+) {
+  factory from(List<VideoCommentEmote> emotes) {
+    final urlByToken = <String, String>{
+      for (final emote in emotes)
+        if (emote.token.isNotEmpty && emote.url.isNotEmpty)
+          emote.token: emote.url,
+    };
+    if (urlByToken.isEmpty) {
+      return const _EmoteMatcher(<String, String>{}, null);
+    }
+    final tokens = urlByToken.keys.toList()
+      ..sort((a, b) => b.length.compareTo(a.length));
+    return _EmoteMatcher(
+      urlByToken,
+      RegExp(tokens.map(RegExp.escape).join('|')),
+    );
+  }
+
+  /// Splits [content] into plain spans and inline emote images.
+  ///
+  /// Only tokens the platform listed are replaced, so a bracketed word that is
+  /// not an emote keeps its text.
+  List<InlineSpan> spans(String content, TextStyle style) {
+    final pattern = _pattern;
+    if (pattern == null || content.isEmpty) {
+      return [TextSpan(text: content, style: style)];
+    }
+
+    final spans = <InlineSpan>[];
+    var cursor = 0;
+    for (final match in pattern.allMatches(content)) {
+      if (match.start > cursor) {
+        spans.add(
+          TextSpan(text: content.substring(cursor, match.start), style: style),
+        );
+      }
+      final token = match.group(0)!;
+      spans.add(
+        WidgetSpan(
+          alignment: PlaceholderAlignment.middle,
+          child: _InlineCommentEmote(
+            token: token,
+            url: _urlByToken[token]!,
+            style: style,
+          ),
+        ),
+      );
+      cursor = match.end;
+    }
+    if (cursor < content.length) {
+      spans.add(TextSpan(text: content.substring(cursor), style: style));
+    }
+    return spans;
+  }
 }
 
 class const _InlineCommentEmote({
@@ -495,7 +521,8 @@ class const _InlineCommentEmote({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final size = (style.fontSize ?? 13) * 1.5;
+    final size =
+        MediaQuery.textScalerOf(context).scale(style.fontSize ?? 13) * 1.5;
     return Image(
       image: CachedNetworkImageProvider(url),
       width: size,
@@ -503,7 +530,9 @@ class const _InlineCommentEmote({
       fit: BoxFit.contain,
       // The token itself leaves the text flow, so read it out here.
       semanticLabel: _emoteLabel(token),
-      errorBuilder: (context, error, stackTrace) => Text(token, style: style),
+      // A failed image keeps a readable name instead of the raw `[token]`.
+      errorBuilder: (context, error, stackTrace) =>
+          Text(_emoteLabel(token), style: style),
     );
   }
 }
