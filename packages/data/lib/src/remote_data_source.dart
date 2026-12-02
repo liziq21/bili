@@ -212,7 +212,12 @@ abstract class const FeedRemoteDataSource<T>() extends RemoteDataSource {
 
 /// 视频推荐 Feed 数据源接口
 abstract class const VideoFeedRemoteDataSource()
-    extends FeedRemoteDataSource<VideoModel>;
+    extends FeedRemoteDataSource<VideoModel> {
+  /// 列表是否按名次排列（1 为最高）。
+  ///
+  /// 为真时界面用列表位置显示名次，而不是没有语义的作者头像占位。
+  bool get isRanked => false;
+}
 
 /// 直播推荐 Feed 数据源接口
 abstract class const LiveRoomFeedRemoteDataSource()

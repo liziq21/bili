@@ -294,6 +294,48 @@ void main() {
     },
   );
 
+  testWidgets('ranked feed card shows the rank instead of an avatar', (
+    WidgetTester tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final video = VideoModel(
+      id: 'BV1ranked',
+      title: 'Ranked video title',
+      url: 'https://example.com/video/ranked',
+      viewCount: 12000,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: const [
+          ...AppLocalizations.localizationsDelegates,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('en'),
+        home: Scaffold(
+          body: SizedBox(
+            width: 320,
+            height: 300,
+            child: VideoCard(
+              variant: VideoCardVariant.feed,
+              rank: 1,
+              videoInfoBase: video,
+            ),
+          ),
+        ),
+      ),
+    );
+
+    // 名次取代了没有作者信息的占位头像，并进入卡片语义标签。
+    expect(find.text('1'), findsOneWidget);
+    expect(find.byIcon(AppIcons.avatarFallback), findsNothing);
+    expect(find.bySemanticsLabel(RegExp('Rank 1')), findsOneWidget);
+
+    semantics.dispose();
+    await clearImageCacheDuringTest(tester);
+  });
+
   group('feed more button placement', () {
     // 手机两列网格的卡片只有 164 宽：标题行扣掉 32px 的按钮后每行只剩两三
     // 个字，所以窄卡片让按钮继续压在封面角落，宽卡片才挪进标题行。

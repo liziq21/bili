@@ -41,6 +41,9 @@ class _FakeUserDataRepository() implements UserDataRepository {
 class _FakeVideoFeed({required final int count})
     implements VideoFeedRemoteDataSource {
   @override
+  bool get isRanked => false;
+
+  @override
   String get sourceId => 'bilibili';
 
   @override

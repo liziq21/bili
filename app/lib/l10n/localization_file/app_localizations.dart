@@ -1802,6 +1802,12 @@ abstract class AppLocalizations {
   /// **'Duration {p1}'**
   String durationPrefix(String p1);
 
+  /// Video card - rank position on a ranked feed; {p1} is the 1-based position (1 = top)
+  ///
+  /// In en, this message translates to:
+  /// **'Rank {p1}'**
+  String rankLabel(int p1);
+
   /// Video card - fallback name when the creator is unknown
   ///
   /// In en, this message translates to:

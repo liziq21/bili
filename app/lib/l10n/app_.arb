@@ -1446,6 +1446,17 @@
       }
     }
   },
+  "rankLabel": "Rank {p1}",
+  "@rankLabel": {
+    "description": "Video card - rank position on a ranked feed; {p1} is the 1-based position (1 = top)",
+    "placeholders": {
+      "p1": {
+        "type": "int",
+        "example": "1",
+        "description": "Rank position, 1-based"
+      }
+    }
+  },
   "unknownCreator": "Unknown creator",
   "@unknownCreator": {
     "description": "Video card - fallback name when the creator is unknown"

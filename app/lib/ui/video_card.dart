@@ -25,6 +25,12 @@ class const VideoCard({
   final String? creatorAvatarUrl,
   final VoidCallback? onMorePressed,
 
+  /// 排行榜名次（1 为最高）。
+  ///
+  /// 非空时左侧显示名次徽标，替代没有作者信息的头像占位，并把排名这一
+  /// 排行榜最核心的信息补回卡片。
+  final int? rank,
+
   /// 标题最多显示几行。
   ///
   /// 默认两行。格子高度由 [videoCardExtent] 按两行算出来，只有调用方自己压
@@ -340,6 +346,7 @@ class const VideoCard({
 
     final semanticLabel = <String?>[
       if (sourceBadge != null && sourceBadge!.isNotEmpty) sourceBadge!,
+      if (rank != null) l10n?.rankLabel(rank!),
       videoInfoBase.title,
       l10n?.creatorLabel(creatorName),
       if (durationStr.isNotEmpty) l10n?.durationPrefix(durationStr),
@@ -469,34 +476,38 @@ class const VideoCard({
                               // Visual size is 40x40px (radius 20). Capping decode resolution to 128x128px
                               // prevents decoding uncompressed high-res avatar images into full GPU RAM,
                               // saving ~2MB-8MB RAM per video item and eliminating raster thread decode jank during feed scroll.
-                              CircleAvatar(
-                                radius: _feedAvatarDiameter / 2,
-                                backgroundColor: colorScheme.primaryContainer,
-                                backgroundImage:
-                                    (creatorAvatarUrl != null &&
-                                        creatorAvatarUrl!.isNotEmpty)
-                                    ? ResizeImage.resizeIfNeeded(
-                                        128,
-                                        128,
-                                        CachedNetworkImageProvider(
-                                          creatorAvatarUrl!,
-                                        ),
-                                      )
-                                    : null,
-                                // 热门 / 排行榜 Feed 不返回头像地址，占位用统一的
-                                // 人像图标而不是名字首字：整屏字母圆看起来像头像
-                                // 全部加载失败，图标才是「这里没有头像」的样子
-                                // （#685）。作者名仍在卡片语义标签里。
-                                child:
-                                    (creatorAvatarUrl == null ||
-                                        creatorAvatarUrl!.isEmpty)
-                                    ? Icon(
-                                        AppIcons.avatarFallback,
-                                        size: 22,
-                                        color: colorScheme.onPrimaryContainer,
-                                      )
-                                    : null,
-                              ),
+                              if (rank != null)
+                                _feedRankBadge(colorScheme, rank!)
+                              else
+                                CircleAvatar(
+                                  radius: _feedAvatarDiameter / 2,
+                                  backgroundColor: colorScheme.primaryContainer,
+                                  backgroundImage:
+                                      (creatorAvatarUrl != null &&
+                                          creatorAvatarUrl!.isNotEmpty)
+                                      ? ResizeImage.resizeIfNeeded(
+                                          128,
+                                          128,
+                                          CachedNetworkImageProvider(
+                                            creatorAvatarUrl!,
+                                          ),
+                                        )
+                                      : null,
+                                  // 热门 Feed 不返回头像地址，占位用统一的人像图标
+                                  // 而不是名字首字：整屏字母圆看起来像头像全部加载
+                                  // 失败，图标才是「这里没有头像」的样子（#685）。
+                                  // 排行榜卡片走上面的名次徽标，不渲染这个占位。
+                                  // 作者名仍在卡片语义标签里。
+                                  child:
+                                      (creatorAvatarUrl == null ||
+                                          creatorAvatarUrl!.isEmpty)
+                                      ? Icon(
+                                          AppIcons.avatarFallback,
+                                          size: 22,
+                                          color: colorScheme.onPrimaryContainer,
+                                        )
+                                      : null,
+                                ),
                               SizedBox(width: $styles.insets.xs),
 
                               // 标题与次要信息
@@ -542,6 +553,30 @@ class const VideoCard({
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+
+  /// 排行榜卡片左侧的名次徽标，占据作者头像的位置。
+  ///
+  /// 前三名用强调容器突出，其余用弱化表面；两者都从 `ColorScheme` 取色，
+  /// 不引入服务方或硬编码色值。名次本身也写进卡片语义标签，读屏不会只
+  /// 念出一个孤立的数字。
+  Widget _feedRankBadge(ColorScheme colorScheme, int rank) {
+    final highlighted = rank <= 3;
+    return CircleAvatar(
+      radius: _feedAvatarDiameter / 2,
+      backgroundColor: highlighted
+          ? colorScheme.primaryContainer
+          : colorScheme.surfaceContainerHighest,
+      child: Text(
+        '$rank',
+        style: $styles.text.bodyBold.copyWith(
+          fontSize: 15,
+          color: highlighted
+              ? colorScheme.onPrimaryContainer
+              : colorScheme.onSurfaceVariant,
         ),
       ),
     );

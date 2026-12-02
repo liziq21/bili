@@ -80,6 +80,9 @@ class FakeVideoFeed({
   int fetchCount = 0;
 
   @override
+  bool get isRanked => false;
+
+  @override
   String get sourceId => 'fake';
 
   @override
@@ -142,6 +145,9 @@ class ControlledVideoFeed({
   @override required final String title,
 }) implements VideoFeedRemoteDataSource {
   final requests = <Completer<Result<data.Page<VideoModel>, Exception>>>[];
+
+  @override
+  bool get isRanked => false;
 
   @override
   String get sourceId => 'fake';

@@ -20,6 +20,9 @@ final class const FeedSectionState<T>({
   final int pageKey = 0,
   final bool hasMore = false,
   final Object? error,
+
+  /// 列表是否按名次排列（1 为最高），决定卡片是否显示名次而不是头像。
+  final bool ranked = false,
 }) extends Equatable {
   /// 首屏加载中（尚无任何数据可展示）
   bool get isInitialLoading => status == FeedStatus.loading && items.isEmpty;
@@ -49,6 +52,7 @@ final class const FeedSectionState<T>({
     pageKey: pageKey ?? this.pageKey,
     hasMore: hasMore ?? this.hasMore,
     error: clearError ? null : (error ?? this.error),
+    ranked: ranked,
   );
 
   @override
@@ -60,5 +64,6 @@ final class const FeedSectionState<T>({
     pageKey,
     hasMore,
     error,
+    ranked,
   ];
 }
