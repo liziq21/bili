@@ -173,7 +173,7 @@ void main() {
             id: 'BV1longauthor',
             url: 'https://example.com/related-long',
             title: '关联视频标题',
-            creatorProfileName: '一个非常非常非常长的创作者名称用于触发换行溢出',
+            creatorProfileName: '关联测试关联测试关联测试关联测试关联测试',
             viewCount: 123456,
             duration: 754,
           ),
@@ -187,9 +187,7 @@ void main() {
       );
 
       expect(tester.takeException(), isNull);
-      final subtitle = tester.widget<Text>(
-        find.textContaining('一个非常非常非常长的创作者名称'),
-      );
+      final subtitle = tester.widget<Text>(find.textContaining('关联测试关联测试'));
       expect(subtitle.maxLines, 1);
       expect(subtitle.overflow, TextOverflow.ellipsis);
     },
