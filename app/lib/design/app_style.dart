@@ -61,6 +61,20 @@ class AppStyle({
   /// Padding and margin values
   late final _Insets insets = _Insets(scale);
 
+  /// 应用栏右侧动作的内边距。
+  ///
+  /// `AppBar` 把动作按钮贴着屏幕右缘摆放，而 `IconButton` 的图标又在 48px
+  /// 触控区内再内缩 12px——图标右缘因此距屏幕只有 12px。标题用 [insets.sm]
+  /// （16），返回箭头居中在 56 宽的 leading 槽里也落在 16，三边里只有右侧
+  /// 差了 4px，顶栏看起来是歪的（#834 只抹平了两页之间的 8px 差值，右侧本身
+  /// 仍偏）。这里按「图标右缘 = 页面内容边距」算出要补的差值：内容边距随布局
+  /// 尺度缩放，图标内缩是组件的固定值，所以差值也得跟着算，不能写死 4。
+  EdgeInsetsDirectional get appBarActionPadding =>
+      EdgeInsetsDirectional.only(end: insets.sm - _appBarIconInset);
+
+  /// 应用栏动作按钮的图标在 48px 触控区内的内缩。
+  static const double _appBarIconInset = 12;
+
   /// Text styles
   late final _Text text = _Text(scale);
 

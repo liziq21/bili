@@ -62,6 +62,8 @@
 
 **R2.5** 交互状态层（`InkWell` 的按压高亮与波纹，即主题的 `highlightColor` / `splashColor`）必须**叠加**在表面之上，且两者取同一个值；不得用不透明色替换表面。高亮与波纹在同一表面重叠时，叠加结果仍须满足 G2 的文本门槛。
 
+**R2.6** 应用栏右侧动作的内边距取 `$styles.appBarActionPadding`，不得手写数值。它把图标的右缘对齐到页面内容边距（`insets.sm`）：`AppBar` 默认把动作贴到屏幕边缘，`IconButton` 的图标还要在 48px 触控区里再内缩 12px，逐页微调会让图标与标题落在不同边线上。
+
 `primaryContainer` / `onPrimaryContainer` 受 G2 约束：暗色下强调容器是浅色，其前景必须取深色。头像首字母与来源角标取这一对角色。
 
 ### R3 —— 亮度单源

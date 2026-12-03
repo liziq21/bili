@@ -118,6 +118,7 @@ Widget buildAnchor({
   required void Function(String) onSearch,
   void Function(String)? onNavigate,
   bool useBar = false,
+  void Function(void Function()? focus)? onFocusInputReady,
 }) {
   // BlocProvider 必须放在 MaterialApp 内部、Navigator 之下，才和线上一致：
   // SearchAnchor 打开的浮层是一条推到 Navigator overlay 上的路由，位于这个
@@ -129,6 +130,7 @@ Widget buildAnchor({
         body: AppSearchAnchor(
           onSearch: onSearch,
           navigateToSearchResult: onNavigate,
+          onFocusInputReady: onFocusInputReady,
           // bar 模式是省略 builder 时的形态，搜索结果页用的就是它。
           builder: useBar
               ? null
@@ -212,6 +214,45 @@ void main() {
     await tester.pumpAndSettle();
     expect(submitted, ['Flutter']);
     expect(navigated, ['Flutter']);
+  });
+
+  testWidgets('focusInput refocuses the view input after the focus was lost', (
+    tester,
+  ) async {
+    // 用户点了浮层里的空白处：焦点离开输入框，输入连接随之关闭。此时底栏再
+    // 点一次「搜索」，旧实现只调 TextInput.show——没有输入连接可 show，键盘
+    // 弹不出来，输入框也没有焦点。现在直接把焦点交回浮层里的输入框。
+    final bloc = buildBloc(FakeSuggestRepository(const []));
+    addTearDown(bloc.close);
+    void Function()? focusInput;
+
+    await tester.pumpWidget(
+      buildAnchor(
+        bloc: bloc,
+        onSearch: (_) {},
+        onFocusInputReady: (focus) => focusInput = focus,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.search));
+    await tester.pumpAndSettle();
+
+    EditableText viewInput() =>
+        tester.widget<EditableText>(find.byType(EditableText));
+
+    expect(viewInput().focusNode.hasFocus, isTrue);
+
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pump();
+    expect(viewInput().focusNode.hasFocus, isFalse);
+    expect(tester.testTextInput.isVisible, isFalse);
+
+    focusInput!();
+    await tester.pump();
+
+    expect(viewInput().focusNode.hasFocus, isTrue);
+    expect(tester.testTextInput.isVisible, isTrue);
   });
 
   testWidgets('a blank query is not submitted', (tester) async {

@@ -11,6 +11,7 @@ import '../../l10n/localization_file/app_localizations.dart';
 import '../../main.dart';
 import '../../providers/media_sources_provider.dart';
 import '../../routing/navigation_callbacks.dart';
+import '../../ui/common/sliver_width_builder.dart';
 import '../../ui/metadata_line.dart';
 import '../../ui/video_card.dart';
 import 'media_history_cubit.dart';
@@ -378,9 +379,8 @@ class const _HistoryRows({
 
     return SliverMainAxisGroup(
       slivers: [
-        SliverLayoutBuilder(
-          builder: (context, constraints) {
-            final width = constraints.crossAxisExtent;
+        SliverWidthBuilder(
+          builder: (context, width) {
             final thumbWidth = (width * 0.32).clamp(96.0, 200.0);
             final dividerThickness = MediaQuery.textScalerOf(context).scale(1);
             final dividerIndent = thumbWidth + $styles.insets.sm;

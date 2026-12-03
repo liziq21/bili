@@ -7,12 +7,12 @@
 | 分类 | 文件数 |
 |------|--------|
 | unit | 112 |
-| widget | 73 |
+| widget | 75 |
 | golden | 8 |
 | contract | 15 |
 | integration | 2 |
 | performance | 0 |
-| **合计** | **210** |
+| **合计** | **212** |
 
 ## 分类定义
 
@@ -139,7 +139,7 @@
 - `packages/youtube/ypi/test/youtube_service_test.dart`
 - `packages/youtube/ypi/test/youtube_search_params_test.dart`
 
-## widget（73）
+## widget（75）
 
 - `app/test/feature/appearance_settings_screen_test.dart`
 - `app/test/feature/danmaku_settings_screen_test.dart`
@@ -152,6 +152,7 @@
 - `app/test/feature/home/feed_status_view_test.dart`
 - `app/test/feature/home/feed_title_localization_test.dart`
 - `app/test/feature/home/home_config_editor_screen_test.dart`
+- `app/test/feature/home/home_screen_app_bar_test.dart`
 - `app/test/feature/home/live_feed_section_test.dart`
 - `app/test/feature/home/video_feed_section_test.dart`
 - `app/test/feature/home_bloc_test.dart`
@@ -211,6 +212,7 @@
 - `app/test/ui/horizontal_wheel_scroll_test.dart`
 - `app/test/ui/metadata_line_test.dart`
 - `app/test/ui/rate_limit_retry_test.dart`
+- `app/test/ui/common/sliver_width_builder_test.dart`
 - `app/test/ui/video_actions_sheet_test.dart`
 - `app/test/ui/video_card_test.dart`
 - `packages/bilibili/test/widget_test.dart`

@@ -35,6 +35,76 @@ void main() {
     });
   });
 
+  group('LayoutSize.adaptiveFeedColumns', () {
+    test('collapses the configured columns on a phone', () {
+      // 回归：直板手机上 2 列只有 176 宽，封面 16:9 只剩 99 高，而折叠屏
+      // 展开时是 330 宽——同一份配置在两种设备上完全不是一套界面。
+      expect(
+        LayoutSize.fromWidth(400).adaptiveFeedColumns(384, maxColumns: 2),
+        1,
+      );
+      expect(
+        LayoutSize.fromWidth(360).adaptiveFeedColumns(344, maxColumns: 2),
+        1,
+      );
+    });
+
+    test('keeps the configured columns once the cards stay readable', () {
+      expect(
+        LayoutSize.fromWidth(500).adaptiveFeedColumns(484, maxColumns: 2),
+        2,
+      );
+      expect(
+        LayoutSize.fromWidth(700).adaptiveFeedColumns(684, maxColumns: 2),
+        2,
+      );
+    });
+
+    test('never adds columns beyond the configured count', () {
+      // 配置值是上限：同一个设置在折叠屏和桌面上必须得到同样的列数。
+      expect(
+        LayoutSize.fromWidth(1280).adaptiveFeedColumns(1264, maxColumns: 2),
+        2,
+      );
+    });
+
+    test('allows more columns when the user asked for them', () {
+      expect(
+        LayoutSize.fromWidth(1280).adaptiveFeedColumns(1264, maxColumns: 8),
+        6,
+      );
+    });
+
+    test('accounts for grid spacing before dropping a column', () {
+      // 直播网格有 16px 间距：可用宽度扣掉间距后才算得出一行放得下几张。
+      expect(
+        LayoutSize.fromWidth(700)
+            .adaptiveFeedColumns(700, maxColumns: 3, spacing: 16),
+        3,
+      );
+      expect(
+        LayoutSize.fromWidth(400)
+            .adaptiveFeedColumns(400, maxColumns: 2, spacing: 16),
+        1,
+      );
+    });
+
+    test('always renders at least one column', () {
+      expect(
+        LayoutSize.fromWidth(320).adaptiveFeedColumns(0, maxColumns: 3),
+        1,
+      );
+      expect(
+        LayoutSize.fromWidth(320).adaptiveFeedColumns(120, maxColumns: 3),
+        1,
+      );
+      expect(
+        LayoutSize.fromWidth(320).adaptiveFeedColumns(320, maxColumns: 1),
+        1,
+      );
+    });
+  });
+
   group('LayoutSize.liveCardWidth', () {
     test('stays within the phone and tablet ranges', () {
       expect(

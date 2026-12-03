@@ -2060,10 +2060,10 @@ abstract class AppLocalizations {
   /// **'Current main tab'**
   String get homeConfigMainTab;
 
-  /// Home configuration setting - grid columns per orientation
+  /// Home configuration setting - upper bound of grid columns per orientation; narrow screens use fewer
   ///
   /// In en, this message translates to:
-  /// **'Grid columns'**
+  /// **'Max grid columns'**
   String get homeConfigGridColumns;
 
   /// Home configuration orientation label - portrait

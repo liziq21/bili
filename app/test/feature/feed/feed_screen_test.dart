@@ -441,6 +441,47 @@ void main() {
     expect(manager.loadedSourceIds.length, loadsBeforeTap + 1);
     expect(manager.loadedSourceIds, everyElement('bilibili'));
   });
+
+  testWidgets('the app bar refresh action sits on the content margin', (
+    tester,
+  ) async {
+    // 与首页的齿轮图标共用同一个内边距 token：两页切换时右上角的图标不能
+    // 相差几个像素（#834 之后两页仍各自调数值，这里锁住结果）。
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final manager = _RecordingFeedLoadManager();
+    final feedCubit = FeedCubit(
+      feedDao: db.feedDao,
+      libraryDao: db.localLibraryDao,
+      sourceId: 'bilibili',
+      feedLoadManager: manager,
+    );
+    addTearDown(feedCubit.close);
+
+    await tester.pumpWidget(
+      BlocProvider<FeedCubit>.value(
+        value: feedCubit,
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const FeedScreen(),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final action = tester.getRect(find.byIcon(AppIcons.refresh));
+    final title = tester.getRect(
+      find
+          .descendant(of: find.byType(AppBar), matching: find.byType(Text))
+          .first,
+    );
+
+    expect(title.left, moreOrLessEquals(16));
+    expect(action.right, moreOrLessEquals(400 - 16));
+  });
 }
 
 final class _RecordingFeedLoadManager() implements FeedLoadManager {

@@ -1094,7 +1094,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get homeConfigMainTab => '当前主标签';
 
   @override
-  String get homeConfigGridColumns => '网格列数';
+  String get homeConfigGridColumns => '最多网格列数';
 
   @override
   String get homeConfigPortrait => '竖屏';

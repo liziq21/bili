@@ -816,10 +816,12 @@ void main() {
     testWidgets('drops the date and the creator on the narrowest card', (
       WidgetTester tester,
     ) async {
-      // 360 宽两列网格的卡片只有 164 宽：一行放不下播放量与时间，只能留
-      // 播放量。三个字段拼成一串再省略时被吃掉的正是播放量，所以这里按
-      // 优先级丢字段（#682）。
-      await pumpCard(tester, width: 164);
+      // 一行放不下播放量与时间时只能留播放量。三个字段拼成一串再省略时被
+      // 吃掉的正是播放量，所以这里按优先级丢字段（#682）。
+      //
+      // 宽度比改版前小得多：没有头像地址的卡片不再画占位头像，文字区从
+      // 卡片左边直接开始，同样的字段排得下的宽度整体下移了约 40 到 44。
+      await pumpCard(tester, width: 120);
 
       final line = metadataLine(tester);
       expect(line.renderedText, viewsLabel);
@@ -832,7 +834,7 @@ void main() {
       WidgetTester tester,
     ) async {
       // 名字再长也不该挤掉时间：先丢名字，剩下的两个数字才完整。
-      await pumpCard(tester, width: 200);
+      await pumpCard(tester, width: 160);
 
       final line = metadataLine(tester);
       expect(line.renderedText, '$viewsLabel$gap$dateText');
@@ -844,7 +846,7 @@ void main() {
     testWidgets('truncates a long creator name and keeps the date', (
       WidgetTester tester,
     ) async {
-      await pumpCard(tester, width: 240);
+      await pumpCard(tester, width: 200);
 
       final line = metadataLine(tester);
       expect(line.renderedText, contains(viewsLabel));
@@ -928,14 +930,16 @@ void main() {
       await clearImageCacheDuringTest(tester);
     });
 
-    testWidgets('falls back to a person icon instead of the name initial', (
+    testWidgets('renders no avatar at all when the feed has no avatar url', (
       WidgetTester tester,
     ) async {
-      // #685：Feed 不返回头像地址，整屏「名字首字圆」看起来像头像全部加载
-      // 失败；统一的人像图标才是「没有头像」的样式。
+      // 热门 Feed 不返回头像地址。占位头像（#685 的人像图标）在整屏卡片
+      // 左侧排出一列永远一样的灰圆，还白占 48 宽把标题挤窄；没有头像就
+      // 不画，作者名仍留在语义标签里。
       await pumpCard(tester, width: 400);
 
-      expect(find.byIcon(AppIcons.avatarFallback), findsOneWidget);
+      expect(find.byType(CircleAvatar), findsNothing);
+      expect(find.byIcon(AppIcons.avatarFallback), findsNothing);
       expect(find.text(creator.substring(0, 1)), findsNothing);
 
       await clearImageCacheDuringTest(tester);

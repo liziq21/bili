@@ -51,16 +51,22 @@ Widget _sectionUnder({
 );
 
 void main() {
-  testWidgets('configured columns follow the screen orientation', (
+  testWidgets('configured columns are an upper bound trimmed by width', (
     tester,
   ) async {
+    // 配置值不再是定值：方向决定用哪一个上限，宽度决定这个上限能兑现几列
+    // （见 `LayoutSize.adaptiveFeedColumns`）。400 宽竖屏即使配置 4 列也只
+    // 排得下一列——四列时每张卡只有 96 宽，封面 16:9 只剩 54 高。
     final homeConfig = HomeConfig(
       {},
       gridColumnsPortrait: 4,
       gridColumnsLandscape: 3,
     );
     for (final (size, expected) in [
-      (const Size(400, 800), 4),
+      (const Size(400, 800), 1),
+      // 竖屏但够宽（折叠屏展开）：配置的 4 列这时才兑现得了，上面那个 400 宽
+      // 的用例无论配置几列都只排一列，区分不出竖屏取的是不是竖屏配置。
+      (const Size(1000, 1400), 4),
       (const Size(900, 600), 3),
     ]) {
       final width = size.width;
@@ -92,7 +98,7 @@ void main() {
       expect(
         delegate.crossAxisCount,
         expected,
-        reason: 'orientation for $size should render $expected columns',
+        reason: '$size should render $expected columns',
       );
     }
   });

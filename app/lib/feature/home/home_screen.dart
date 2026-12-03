@@ -61,36 +61,32 @@ class const HomeScreen({
     // feed emissions (e.g. pagination, refresh, items loading) will not trigger the AppBar,
     // saving ~2-4ms per frame on feed state updates.
     return Scaffold(
-      appBar: PreferredSize(
-        preferredSize: const Size.fromHeight(kToolbarHeight),
-        child: BlocSelector<HomeBloc, HomeState, String>(
+      // 直接给 Scaffold 一个真 `AppBar`，不再用 `PreferredSize` 包一层：
+      // 自造的 preferredSize 只报了 `kToolbarHeight`，漏掉状态栏高度，
+      // `Scaffold.appBarMaxHeight` 因此在 Android 上比真实高度矮一截。
+      // 只让标题随 sourceId 重建，Feed 分页与刷新不会牵动顶栏。
+      appBar: AppBar(
+        titleSpacing: $styles.insets.sm,
+        title: BlocSelector<HomeBloc, HomeState, String>(
           selector: (state) => state.sourceId,
-          builder: (context, sourceId) {
-            return AppBar(
-              titleSpacing: $styles.insets.sm,
-              title: HomeSourceSelector(
-                sources: sources,
-                activeSourceId: activeSource.id,
-              ),
-              // 应用栏右侧只留设置入口。搜索走底栏第二项，直播间与创作者
-              // 空间直达是按 ID 跳的调试入口，日常路径里没有使用价值。
-              //
-              // 末尾不加任何占位：应用栏最右一个动作自带 8px 内边距，就是它
-              // 与屏幕右缘的距离。订阅页的刷新按钮同样没有额外占位，多出来的
-              // 一个 SizedBox 会让两个页面的图标错开 8px，切换时看得出来。
-              actions: [
-                IconButton(
-                  icon: const Icon(AppIcons.settings),
-                  tooltip: AppLocalizations.of(context)!.navSettings,
-                  onPressed: () {
-                    HapticFeedback.lightImpact();
-                    onSettings?.call();
-                  },
-                ),
-              ],
-            );
-          },
+          builder: (context, sourceId) => HomeSourceSelector(
+            sources: sources,
+            activeSourceId: activeSource.id,
+          ),
         ),
+        // 应用栏右侧只留设置入口。搜索走底栏第二项，直播间与创作者
+        // 空间直达是按 ID 跳的调试入口，日常路径里没有使用价值。
+        actionsPadding: $styles.appBarActionPadding,
+        actions: [
+          IconButton(
+            icon: const Icon(AppIcons.settings),
+            tooltip: AppLocalizations.of(context)!.navSettings,
+            onPressed: () {
+              HapticFeedback.lightImpact();
+              onSettings?.call();
+            },
+          ),
+        ],
       ),
       body: BlocBuilder<HomeBloc, HomeState>(
         builder: (context, state) {
