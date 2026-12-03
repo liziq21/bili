@@ -12,9 +12,11 @@ class _Harness() {
     SliverWidthBuilder(
       builder: (context, width) {
         builds++;
-        // Text 依赖 MediaQuery 的字号缩放：字号变化时它被标脏，布局回调才会
-        // 再跑一遍。
-        return const SliverToBoxAdapter(child: Text('item'));
+        // 内容比视口高，拖动才会真的改变 scrollOffset 并触发逐帧布局；Text
+        // 依赖 MediaQuery 的字号缩放，字号变化时它被标脏，布局回调才会再跑。
+        return const SliverToBoxAdapter(
+          child: SizedBox(height: 2000, child: Text('item')),
+        );
       },
     ),
   ];
@@ -37,13 +39,17 @@ void main() {
       final harness = _Harness();
       await tester.pumpWidget(harness.at());
       final afterFirstLayout = harness.builds;
+      final position = tester
+          .state<ScrollableState>(find.byType(Scrollable))
+          .position;
 
       // when
-      await tester.drag(find.byType(CustomScrollView), const Offset(0, -20));
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -400));
       await tester.pump();
 
-      // then
+      // then：确实滚动了，但滚动没有带来重建
       expect(afterFirstLayout, 1);
+      expect(position.pixels, greaterThan(0));
       expect(harness.builds, afterFirstLayout);
     });
 
