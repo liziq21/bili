@@ -20,6 +20,11 @@ final class BiliRiskControlInterceptor implements Interceptor {
     'https://api.bilibili.com/x/frontend/finger/spi',
   );
 
+  /// A stalled fingerprint endpoint must not hold every queued space request
+  /// hostage on the shared in-flight future; falling through without a cookie
+  /// is better than hanging the caller.
+  static const Duration _fingerTimeout = Duration(seconds: 5);
+
   /// `Interceptor` 被标注为 `@immutable`，可变缓存放进独立对象。
   final _cache = _FingerprintCache();
 
@@ -55,10 +60,9 @@ final class BiliRiskControlInterceptor implements Interceptor {
 
   Future<String?> _fetchCookie() async {
     try {
-      final response = await client.get(
-        _fingerUri,
-        headers: const {'User-Agent': 'Mozilla/5.0'},
-      );
+      final response = await client
+          .get(_fingerUri, headers: const {'User-Agent': 'Mozilla/5.0'})
+          .timeout(_fingerTimeout);
       if (response.statusCode != 200) return null;
       final decoded = jsonDecode(response.body);
       final data = decoded is Map ? decoded['data'] : null;

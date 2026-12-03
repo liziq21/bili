@@ -83,18 +83,23 @@ void main() {
     },
   );
 
-  test('fetches the fingerprint cookie once across requests', () async {
-    final interceptor = buildInterceptor();
+  test(
+    'shares one in-flight fingerprint fetch across concurrent requests',
+    () async {
+      final interceptor = buildInterceptor();
+      final first = _CapturingChain<Object?>(spaceRequest(), success);
+      final second = _CapturingChain<Object?>(spaceRequest(), success);
 
-    await interceptor.intercept(
-      _CapturingChain<Object?>(spaceRequest(), success),
-    );
-    await interceptor.intercept(
-      _CapturingChain<Object?>(spaceRequest(), success),
-    );
+      await Future.wait([
+        interceptor.intercept(first),
+        interceptor.intercept(second),
+      ]);
 
-    expect(spiCalls, 1);
-  });
+      expect(spiCalls, 1);
+      expect(first.forwarded!.headers['cookie'], 'buvid3=B3; buvid4=B4');
+      expect(second.forwarded!.headers['cookie'], 'buvid3=B3; buvid4=B4');
+    },
+  );
 
   test('leaves non-space requests untouched', () async {
     final interceptor = buildInterceptor();
