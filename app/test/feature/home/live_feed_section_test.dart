@@ -125,6 +125,67 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets('keeps both cover pills readable on a narrow card at 2x text', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(180, 500);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final room = LiveRoomModel(
+      id: 1001,
+      title: '直播标题',
+      url: 'https://live.bilibili.com/1001',
+      creatorProfileName: '主播',
+      isLive: true,
+      viewerCount: 12345,
+    );
+    final section = FeedSectionState<LiveRoomModel>(
+      id: 'live_section',
+      title: '推荐直播',
+      status: FeedStatus.success,
+      items: [room],
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: const [
+          ...AppLocalizations.localizationsDelegates,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('zh'),
+        home: Builder(
+          builder: (context) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(2)),
+            child: Scaffold(
+              body: CustomScrollView(
+                slivers: [
+                  LiveFeedSection(
+                    section: section,
+                    gridColumns: 1,
+                    onLiveTap: (_) {},
+                    onRetry: () {},
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final liveRect = tester.getRect(find.text('直播中'));
+    final viewersRect = tester.getRect(find.text('1.2万'));
+    expect(
+      liveRect.overlaps(viewersRect),
+      isFalse,
+      reason: 'scaled pills must wrap instead of covering each other',
+    );
+  });
+
   testWidgets('does not repeat the active feed title above the cards', (
     WidgetTester tester,
   ) async {

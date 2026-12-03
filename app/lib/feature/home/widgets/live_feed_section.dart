@@ -182,7 +182,7 @@ class const _LiveRoomCard({
       if (liveRoom.isLive) l10n?.liveNow,
       liveRoom.title,
       l10n?.streamerLabel(streamerName),
-      if (l10n != null && viewerCount != null && viewerCount > 0)
+      if (l10n != null && viewerCount != null)
         '${formatCompactCount(viewerCount, l10n)} ${l10n.liveViewers}',
     ].whereType<String>().join(l10n?.commaSeparator ?? ',');
 
@@ -236,20 +236,30 @@ class const _LiveRoomCard({
                         // 烧进图里的，应用无法移除。这里补上应用自己绘制的
                         // LIVE 标识和观看人数，让「正在直播」成为卡片上最显眼
                         // 的信息（#869 / LIZ-282）。
-                        if (liveRoom.isLive)
+                        //
+                        // 两个角标放在同一个 Wrap 里而不是各自 Positioned：
+                        // 放大字号后二者总宽可能超过窄封面，独立定位会互相
+                        // 遮挡；Wrap 让放不下的那个换行，两者始终可读。
+                        if (liveRoom.isLive ||
+                            (l10n != null && viewerCount != null))
                           Positioned(
                             left: $styles.insets.xs,
-                            top: $styles.insets.xs,
-                            child: _LiveNowPill(l10n?.liveNow ?? 'LIVE'),
-                          ),
-                        if (l10n != null &&
-                            viewerCount != null &&
-                            viewerCount > 0)
-                          Positioned(
                             right: $styles.insets.xs,
                             top: $styles.insets.xs,
-                            child: _ViewerCountPill(
-                              formatCompactCount(viewerCount, l10n),
+                            child: Wrap(
+                              spacing: $styles.insets.xs,
+                              runSpacing: $styles.insets.xxs,
+                              alignment: liveRoom.isLive
+                                  ? WrapAlignment.spaceBetween
+                                  : WrapAlignment.end,
+                              children: [
+                                if (liveRoom.isLive)
+                                  _LiveNowPill(l10n?.liveNow ?? 'LIVE'),
+                                if (l10n != null && viewerCount != null)
+                                  _ViewerCountPill(
+                                    formatCompactCount(viewerCount, l10n),
+                                  ),
+                              ],
                             ),
                           ),
                       ],
@@ -314,10 +324,14 @@ class const _LiveNowPill(final String label) extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 4),
-          Text(
-            label,
-            style: $styles.text.bodySmall.copyWith(
-              color: $styles.colors.onScrim,
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: $styles.text.bodySmall.copyWith(
+                color: $styles.colors.onScrim,
+              ),
             ),
           ),
         ],
@@ -336,10 +350,14 @@ class const _ViewerCountPill(final String count) extends StatelessWidget {
         children: [
           Icon(AppIcons.viewers, size: 12, color: $styles.colors.onScrim),
           const SizedBox(width: 3),
-          Text(
-            count,
-            style: $styles.text.bodySmall.copyWith(
-              color: $styles.colors.onScrim,
+          Flexible(
+            child: Text(
+              count,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: $styles.text.bodySmall.copyWith(
+                color: $styles.colors.onScrim,
+              ),
             ),
           ),
         ],
