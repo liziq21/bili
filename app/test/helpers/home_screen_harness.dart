@@ -37,7 +37,9 @@ class FakeUserDataRepository() implements UserDataRepository {
       Result.success(null);
 }
 
-class FakeVideoFeed({required final int count})
+/// [index] 让同一个数据源能挂多条 Feed：首页 tab 就是 Feed 列表，多 tab 的
+/// 布局（横向滚动、挤压右侧动作）只有拿得到多条才能测。
+class FakeVideoFeed({required final int count, final int index = 0})
     implements VideoFeedRemoteDataSource {
   @override
   bool get isRanked => false;
@@ -46,10 +48,10 @@ class FakeVideoFeed({required final int count})
   String get sourceId => 'bilibili';
 
   @override
-  String get id => 'popular';
+  String get id => index == 0 ? 'popular' : 'feed$index';
 
   @override
-  String get title => '热门';
+  String get title => index == 0 ? '热门' : '分区$index';
 
   @override
   Future<Result<data.Page<VideoModel>, Exception>> fetchFeed({
@@ -61,7 +63,8 @@ class FakeVideoFeed({required final int count})
   }
 }
 
-class FakeMediaSource({required final int count}) implements MediaSource {
+class FakeMediaSource({required final int count, final int feedCount = 1})
+    implements MediaSource {
   @override
   String get id => 'bilibili';
 
@@ -70,7 +73,8 @@ class FakeMediaSource({required final int count}) implements MediaSource {
 
   @override
   List<VideoFeedRemoteDataSource> get videoFeedDataSources => [
-    FakeVideoFeed(count: count),
+    for (var index = 0; index < feedCount; index++)
+      FakeVideoFeed(count: count, index: index),
   ];
 
   @override
@@ -142,8 +146,9 @@ Widget homeScreenUnder({
   required int videoCount,
   required double width,
   required double height,
+  int feedCount = 1,
 }) {
-  final source = FakeMediaSource(count: videoCount);
+  final source = FakeMediaSource(count: videoCount, feedCount: feedCount);
 
   return SizedBox(
     width: width,

@@ -762,7 +762,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get videoLoadFailed => 'Failed to load video. Try again';
 
   @override
-  String get noRecommendations => 'No related recommendations';
+  String get noRecommendations => 'No recommendations yet';
 
   @override
   String viewCountLabel(String p1) {
@@ -858,7 +858,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chapters => 'Chapters';
 
   @override
-  String get multiSourceRecommendations => 'Multi-source recommendations';
+  String get relatedVideos => 'Related videos';
 
   @override
   String get addingToQueue => 'Adding to queue';

@@ -60,6 +60,50 @@ void main() {
       expect(secondCalls, 1);
     });
 
+    testWidgets('replays a request made before the search page mounted', (
+      tester,
+    ) async {
+      final controller = SearchFocusController();
+      addTearDown(controller.dispose);
+
+      var calls = 0;
+      void callback() => calls++;
+
+      // 从别的页连点两下「搜索」：第二下往往落在搜索分支构建完成之前，
+      // 那时还没有回调可注册。旧实现直接丢掉这次点按。
+      controller.requestFocus();
+      await tester.pump();
+      expect(calls, 0);
+
+      controller.register(callback);
+      await tester.pump();
+      expect(calls, 1);
+
+      // 补发只发生一次：注册后不会因为残留状态再触发。
+      await tester.pump();
+      expect(calls, 1);
+
+      controller.requestFocus();
+      expect(calls, 2);
+    });
+
+    testWidgets('drops the pending request when it is unregistered first', (
+      tester,
+    ) async {
+      final controller = SearchFocusController();
+      addTearDown(controller.dispose);
+
+      controller.requestFocus();
+      controller.register(null);
+      await tester.pump();
+
+      // 没有回调可交付：补发既不能抛，也不能留到下次注册再触发。
+      var calls = 0;
+      controller.register(() => calls++);
+      await tester.pump();
+      expect(calls, 0);
+    });
+
     test('dispose does not throw', () {
       final controller = SearchFocusController();
       expect(controller.dispose, returnsNormally);

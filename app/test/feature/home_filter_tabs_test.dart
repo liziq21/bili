@@ -1,0 +1,151 @@
+import 'package:app/feature/home/bloc/home_bloc.dart';
+import 'package:app/feature/home/widgets/home_filter_tabs.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+/// 只列真实存在的 Feed：筛选项即 Feed 本身，没有聚合项也没有本地功能占位项。
+const _filters = [
+  HomeFilter(
+    id: 'video:popular',
+    rawId: 'popular',
+    label: '热门',
+    kind: HomeFilterKind.videoFeed,
+  ),
+  HomeFilter(
+    id: 'live:liveFeed',
+    rawId: 'liveFeed',
+    label: '直播',
+    kind: HomeFilterKind.liveFeed,
+  ),
+];
+
+/// 按生产代码的方式把 tab 行挂进真实 [AppBar]。
+///
+/// 注意 [AppBar] 会把 title 子树的文字缩放夹在 1.34 倍，所以「2 倍字号」用例
+/// 在树里读到的是 1.34——这正是生产环境的样子。
+Widget _host({
+  required ValueChanged<HomeFilter> onSelected,
+  String activeFilterId = 'video:popular',
+  ThemeData? theme,
+  TextScaler textScaler = TextScaler.noScaling,
+}) {
+  return MaterialApp(
+    theme: theme,
+    builder: (context, child) => MediaQuery(
+      data: MediaQuery.of(context).copyWith(textScaler: textScaler),
+      child: child!,
+    ),
+    home: Builder(
+      builder: (context) => Scaffold(
+        appBar: AppBar(
+          title: HomeFilterTabs(
+            filters: _filters,
+            activeFilterId: activeFilterId,
+            onSelected: onSelected,
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+void main() {
+  testWidgets('renders one chip per filter and reports selection', (
+    tester,
+  ) async {
+    HomeFilter? selected;
+    await tester.pumpWidget(
+      _host(
+        onSelected: (filter) {
+          selected = filter;
+        },
+      ),
+    );
+
+    expect(find.byType(FilterChip), findsNWidgets(2));
+
+    final chipFinder = find.widgetWithText(FilterChip, '直播');
+    final chip = tester.widget<FilterChip>(chipFinder);
+    expect(chip.tooltip, '直播');
+    // 标签本身要居中；带前置图标时文字会被推到右侧。
+    expect(chip.avatar, isNull);
+
+    await tester.tap(chipFinder);
+    await tester.pump();
+
+    expect(selected, _filters[1]);
+  });
+
+  testWidgets('centres the label inside the chip and the chip in the row', (
+    tester,
+  ) async {
+    // 回归：行高曾按字号估（14 * 1.4 = 19.6），比 bodySmall 的真实行高
+    // （23）矮，chip 被压到行高以内、文字贴边，看起来没有上下居中。
+    await tester.pumpWidget(_host(onSelected: (_) {}));
+
+    final rowRect = tester.getRect(find.byType(HomeFilterTabs));
+    final chipRect = tester.getRect(find.widgetWithText(FilterChip, '热门'));
+    final labelRect = tester.getRect(find.text('热门'));
+
+    expect(
+      chipRect.center.dy,
+      moreOrLessEquals(rowRect.center.dy, epsilon: 0.5),
+    );
+    expect(
+      labelRect.center.dy,
+      moreOrLessEquals(chipRect.center.dy, epsilon: 0.5),
+    );
+    // chip 不能被行高压矮：触控区就是 48，压下去文字就贴边了。
+    expect(chipRect.height, greaterThanOrEqualTo(kMinInteractiveDimension));
+    expect(chipRect.top, greaterThanOrEqualTo(rowRect.top));
+    expect(chipRect.bottom, lessThanOrEqualTo(rowRect.bottom));
+  });
+
+  testWidgets('grows the row and keeps the chip intact at 2x text scale', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _host(onSelected: (_) {}, textScaler: const TextScaler.linear(2)),
+    );
+
+    final context = tester.element(find.byType(HomeFilterTabs));
+    final rowHeight = HomeFilterTabs.heightFor(context);
+    // AppBar 把 title 的文字缩放夹在 1.34 倍：行高按 1.34 算，chip 仍要完整。
+    expect(MediaQuery.textScalerOf(context).scale(1), lessThanOrEqualTo(1.34));
+    expect(rowHeight, kMinInteractiveDimension);
+
+    final rowRect = tester.getRect(find.byType(HomeFilterTabs));
+    final chipRect = tester.getRect(find.widgetWithText(FilterChip, '热门'));
+    expect(rowRect.height, moreOrLessEquals(rowHeight, epsilon: 0.5));
+    expect(chipRect.top, greaterThanOrEqualTo(rowRect.top));
+    expect(chipRect.bottom, lessThanOrEqualTo(rowRect.bottom));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('follows theme changes', (tester) async {
+    final light = ThemeData(
+      colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF1E88E5)),
+    );
+    final dark = ThemeData(
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: const Color(0xFF1E88E5),
+        brightness: Brightness.dark,
+      ),
+    );
+
+    await tester.pumpWidget(_host(onSelected: (_) {}, theme: light));
+    final lightChip = tester.widget<FilterChip>(
+      find.widgetWithText(FilterChip, '热门'),
+    );
+    expect(lightChip.selectedColor, light.colorScheme.primary);
+
+    await tester.pumpWidget(_host(onSelected: (_) {}, theme: dark));
+    await tester.pumpAndSettle();
+
+    final darkChip = tester.widget<FilterChip>(
+      find.widgetWithText(FilterChip, '热门'),
+    );
+    expect(darkChip.selectedColor, dark.colorScheme.primary);
+    expect(darkChip.selectedColor, isNot(light.colorScheme.primary));
+  });
+}

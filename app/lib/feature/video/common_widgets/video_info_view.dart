@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:cached_network_image_ce/cached_network_image.dart';
 import 'package:data/data.dart';
@@ -16,7 +15,6 @@ import '../../../l10n/localization_file/app_localizations.dart';
 import '../../../l10n/source_labels.dart';
 import '../../../main.dart';
 import '../../../routing/router.dart';
-import '../../../ui/common/horizontal_wheel_scroll.dart';
 import '../../../ui/common/rate_limit_retry.dart';
 import '../../../ui/video_card.dart';
 import '../../../utils/text.dart';
@@ -157,9 +155,13 @@ class const VideoInfoView({super.key}) extends StatelessWidget {
   }
 }
 
-/// 关联推荐区：从 [VideoDetail.relatedVideos] 动态渲染，替代原 3 条硬编码假卡片。
+/// 相关推荐区：从 [VideoDetail.relatedVideos] 动态渲染，替代原 3 条硬编码假卡片。
 /// 每行右侧的"加入队列"按钮通过 [QueueAddController] 把视频加入播放队列；
 /// 无 controller 时按钮整体隐藏。
+///
+/// 推荐来自当前数据源的详情响应，不跨源聚合，所以标题只说「相关推荐」。
+/// 排成整宽纵向列表而不是横向滚动条：横向条目在手机上一屏只看得到一条多，
+/// 且要滑动才读得到标题后半段，和「接着看」这个动作的浏览节奏相反。
 class const _RecommendationsSection() extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -180,43 +182,14 @@ class const _RecommendationsSection() extends StatelessWidget {
       );
     }
 
-    return SizedBox(
-      height: _relatedRecommendationExtent(context),
-      child: HorizontalWheelScroll(
-        builder: (context, controller) => SingleChildScrollView(
-          controller: controller,
-          scrollDirection: Axis.horizontal,
-          padding: EdgeInsets.symmetric(horizontal: $styles.insets.xs),
-          child: Row(
-            children: [
-              for (final video in relatedVideos)
-                SizedBox(width: 300, child: _RelatedVideoCard(video: video)),
-            ],
-          ),
-        ),
-      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final video in relatedVideos)
+          _RelatedVideoCard(key: ValueKey(video.id), video: video),
+      ],
     );
   }
-}
-
-/// 横向推荐卡片的高度：封面与两行文字取较大者，再随字体缩放。
-///
-/// 固定高度会让放大字号后的第二行文字被裁掉；行高按卡片实际使用的
-/// 令牌值计算，末尾向上取整避免亚像素误差。
-double _relatedRecommendationExtent(BuildContext context) {
-  final textScaler = MediaQuery.textScalerOf(context);
-  const titleFontSize = 13.0;
-  const titleHeight = 1.25;
-  const subtitleFontSize = 11.0;
-  final subtitleHeight = $styles.text.bodySmall.height ?? 1.4;
-  final textHeight =
-      textScaler.scale(titleFontSize * titleHeight) * 2 +
-      4 +
-      textScaler.scale(subtitleFontSize * subtitleHeight);
-  return (math.max(68.0, textHeight) +
-          $styles.insets.xxs * 2 +
-          $styles.insets.xs)
-      .ceilToDouble();
 }
 
 class const _VideoHeaderSection() extends StatelessWidget {
@@ -1120,34 +1093,29 @@ class const _RecommendationsHeader() extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Row(
-          children: [
-            Container(
-              width: 4,
-              height: 14,
-              decoration: BoxDecoration(
-                color: $styles.colors.accentFill,
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-            const Gap(6),
-            Text(
-              l10n.multiSourceRecommendations,
-              style: $styles.text.title2.copyWith(
-                color: $styles.colors.onSurfaceStrong,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ],
+        Container(
+          width: 4,
+          height: 14,
+          decoration: BoxDecoration(
+            color: $styles.colors.accentFill,
+            borderRadius: BorderRadius.circular(2),
+          ),
+        ),
+        const Gap(6),
+        Text(
+          l10n.relatedVideos,
+          style: $styles.text.title2.copyWith(
+            color: $styles.colors.onSurfaceStrong,
+            fontWeight: FontWeight.bold,
+          ),
         ),
       ],
     );
   }
 }
 
-class const _RelatedVideoCard({required final VideoModel video})
+class const _RelatedVideoCard({super.key, required final VideoModel video})
     extends StatefulWidget {
   @override
   State<_RelatedVideoCard> createState() => _RelatedVideoCardState();

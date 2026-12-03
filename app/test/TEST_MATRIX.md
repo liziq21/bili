@@ -156,7 +156,7 @@
 - `app/test/feature/home/live_feed_section_test.dart`
 - `app/test/feature/home/video_feed_section_test.dart`
 - `app/test/feature/home_bloc_test.dart`
-- `app/test/feature/home_filter_bar_test.dart`
+- `app/test/feature/home_filter_tabs_test.dart`
 - `app/test/feature/home_source_selector_test.dart`
 - `app/test/feature/live/live_danmaku_overlay_test.dart`
 - `app/test/feature/video/danmaku_overlay_test.dart`

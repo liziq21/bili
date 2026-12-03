@@ -1066,7 +1066,7 @@
   "@videoLoadFailed": {
     "description": "Player - error text when the stream fails to load"
   },
-  "noRecommendations": "No related recommendations",
+  "noRecommendations": "No recommendations yet",
   "@noRecommendations": {
     "description": "Video info - empty state for related videos"
   },
@@ -1210,8 +1210,8 @@
   "@chapters": {
     "description": "Video info - chapters section title"
   },
-  "multiSourceRecommendations": "Multi-source recommendations",
-  "@multiSourceRecommendations": {
+  "relatedVideos": "Related videos",
+  "@relatedVideos": {
     "description": "Video info - related videos section title"
   },
   "addingToQueue": "Adding to queue",

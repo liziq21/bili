@@ -1397,7 +1397,7 @@ abstract class AppLocalizations {
   /// Video info - empty state for related videos
   ///
   /// In en, this message translates to:
-  /// **'No related recommendations'**
+  /// **'No recommendations yet'**
   String get noRecommendations;
 
   /// Video info - view count metadata; {p1} is a formatted count
@@ -1571,8 +1571,8 @@ abstract class AppLocalizations {
   /// Video info - related videos section title
   ///
   /// In en, this message translates to:
-  /// **'Multi-source recommendations'**
-  String get multiSourceRecommendations;
+  /// **'Related videos'**
+  String get relatedVideos;
 
   /// Video info - transient label while the video is added to the queue
   ///
