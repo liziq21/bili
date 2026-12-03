@@ -29,6 +29,13 @@ class const LiveScreen({
   super.key,
   final VoidCallback? onBackClick,
   final MediaPlaybackController? playbackController,
+
+  /// 替换原生 video surface，widget 测试用它避开平台纹理。
+  final Widget Function(
+    BuildContext context,
+    MediaPlaybackController controller,
+  )?
+  surfaceBuilder,
   required final String roomId,
 }) extends StatefulWidget {
   @override
@@ -39,6 +46,10 @@ class _LiveScreenState() extends State<LiveScreen> {
   MediaPlaybackController? _playback;
   bool _fullscreen = false;
   MediaStream? _openedStream;
+
+  /// 内嵌播放器最多占页面可用高度的比例，与视频页保持一致。
+  static const double _maxPlayerHeightFactorPortrait = 0.6;
+  static const double _maxPlayerHeightFactorLandscape = 0.68;
 
   @override
   void initState() {
@@ -98,15 +109,18 @@ class _LiveScreenState() extends State<LiveScreen> {
       providers: getLiveBlocProviders(context, roomId: roomIdNum),
       child: Scaffold(
         backgroundColor: $styles.colors.surfaceContainerHighest,
-        appBar: AppBar(
-          automaticallyImplyLeading: false,
-          leading: IconButton(
-            onPressed: widget.onBackClick,
-            tooltip: l10n.back,
-            icon: const Icon(AppIcons.back, size: 18),
-          ),
-          title: Text(l10n.liveScreenTitle),
-        ),
+        // 全屏播放时让出 AppBar 的竖向空间，退出全屏后恢复。
+        appBar: _fullscreen
+            ? null
+            : AppBar(
+                automaticallyImplyLeading: false,
+                leading: IconButton(
+                  onPressed: widget.onBackClick,
+                  tooltip: l10n.back,
+                  icon: const Icon(AppIcons.back, size: 18),
+                ),
+                title: Text(l10n.liveScreenTitle),
+              ),
         body: _LiveVisibilityReporter(
           child: BlocConsumer<LiveBloc, LiveState>(
             listener: (context, state) {
@@ -150,77 +164,106 @@ class _LiveScreenState() extends State<LiveScreen> {
               final stream = state.mediaStream;
               final streamError = state.streamError;
 
-              return CustomScrollView(
-                slivers: [
-                  // 播放器区域。流地址失败只影响播放器，房间信息仍显示。
-                  SliverToBoxAdapter(
-                    child: _PlayerArea(
-                      controller: _playback!,
-                      stream: stream,
-                      streamError: streamError,
-                      roomId: roomIdNum,
-                      fullscreen: _fullscreen,
-                      onToggleFullscreen: _toggleFullscreen,
-                      onRetry: () => context.read<LiveBloc>().add(
-                        LoadLiveStream(roomIdNum),
-                      ),
-                    ),
-                  ),
-                  // 房间信息头。
-                  if (detail != null)
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: EdgeInsets.all($styles.insets.lg),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            // 标题。
-                            Text(
-                              detail.title,
-                              style: $styles.text.h3,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            const Gap(8),
-                            // 主播名 + 直播状态。
-                            Row(
-                              children: [
-                                Text(
-                                  detail.anchorName,
-                                  style: $styles.text.body,
-                                ),
-                                const Gap(8),
-                                // 后台刷新后主播可能已下播，徽标随详情切换。
-                                _LiveBadge(isLive: detail.isLive),
-                              ],
-                            ),
-                            const Gap(8),
-                            // 在线人数。
-                            Row(
-                              children: [
-                                const Icon(AppIcons.viewers, size: 16),
-                                const Gap(4),
-                                Text(
-                                  '${VideoCard.formatViewCount(detail.online, l10n)} '
-                                  '${l10n.liveViewers}',
-                                  style: $styles.text.bodySmall,
-                                ),
-                              ],
-                            ),
-                            // 分区。
-                            if (detail.areaName != null)
-                              Padding(
-                                padding: const EdgeInsets.only(top: 4),
-                                child: Text(
-                                  detail.areaName!,
-                                  style: $styles.text.bodySmall,
-                                ),
-                              ),
-                          ],
+              final player = _PlayerArea(
+                controller: _playback!,
+                stream: stream,
+                streamError: streamError,
+                roomId: roomIdNum,
+                fullscreen: _fullscreen,
+                surfaceBuilder: widget.surfaceBuilder,
+                onToggleFullscreen: _toggleFullscreen,
+                onRetry: () =>
+                    context.read<LiveBloc>().add(LoadLiveStream(roomIdNum)),
+              );
+
+              // 全屏：播放器独占整屏，房间信息留在内嵌布局里。
+              if (_fullscreen) {
+                return ColoredBox(
+                  color: $styles.colors.scrim,
+                  child: Center(child: player),
+                );
+              }
+
+              return LayoutBuilder(
+                builder: (context, constraints) {
+                  // 1280 宽下 16:9 画面高 720，会把房间标题/主播/在线人数
+                  // 全部推到折叠线以下。与视频页一致地限制播放器高度，
+                  // 让首屏同时看到画面和房间身份（#891）。
+                  final isLandscape =
+                      constraints.maxWidth > constraints.maxHeight;
+                  final maxPlayerHeight =
+                      constraints.maxHeight *
+                      (isLandscape
+                          ? _maxPlayerHeightFactorLandscape
+                          : _maxPlayerHeightFactorPortrait);
+                  return CustomScrollView(
+                    slivers: [
+                      // 播放器区域。流地址失败只影响播放器，房间信息仍显示。
+                      SliverToBoxAdapter(
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxHeight: maxPlayerHeight,
+                          ),
+                          child: player,
                         ),
                       ),
-                    ),
-                ],
+                      // 房间信息头。
+                      if (detail != null)
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: EdgeInsets.all($styles.insets.lg),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                // 标题。
+                                Text(
+                                  detail.title,
+                                  style: $styles.text.h3,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                const Gap(8),
+                                // 主播名 + 直播状态。
+                                Row(
+                                  children: [
+                                    Text(
+                                      detail.anchorName,
+                                      style: $styles.text.body,
+                                    ),
+                                    const Gap(8),
+                                    // 后台刷新后主播可能已下播，徽标随详情切换。
+                                    _LiveBadge(isLive: detail.isLive),
+                                  ],
+                                ),
+                                const Gap(8),
+                                // 在线人数。
+                                Row(
+                                  children: [
+                                    const Icon(AppIcons.viewers, size: 16),
+                                    const Gap(4),
+                                    Text(
+                                      '${VideoCard.formatViewCount(detail.online, l10n)} '
+                                      '${l10n.liveViewers}',
+                                      style: $styles.text.bodySmall,
+                                    ),
+                                  ],
+                                ),
+                                // 分区。
+                                if (detail.areaName != null)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 4),
+                                    child: Text(
+                                      detail.areaName!,
+                                      style: $styles.text.bodySmall,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                    ],
+                  );
+                },
               );
             },
           ),
@@ -347,6 +390,11 @@ class const _PlayerArea({
   required final String? streamError,
   required final int roomId,
   required final bool fullscreen,
+  final Widget Function(
+    BuildContext context,
+    MediaPlaybackController controller,
+  )?
+  surfaceBuilder,
   required final VoidCallback onToggleFullscreen,
   required final VoidCallback onRetry,
 }) extends StatefulWidget {
@@ -367,8 +415,10 @@ class _PlayerAreaState() extends State<_PlayerArea> {
   @override
   void initState() {
     super.initState();
-    _controlsVisible = !widget.fullscreen;
+    _controlsVisible = true;
     _listenToPlayback();
+    // 全屏挂载时（进入全屏会重建本 State）也要排自动收起。
+    _scheduleAutoHide();
   }
 
   /// 只消费播放开关与错误态；位置 tick 等无关字段变化不应重建直播播放区。
@@ -390,7 +440,8 @@ class _PlayerAreaState() extends State<_PlayerArea> {
       _listenToPlayback();
     }
     if (oldWidget.fullscreen == widget.fullscreen) return;
-    _controlsVisible = !widget.fullscreen;
+    // 进入全屏先让控制条可见，3 秒后自动收起；退出全屏保持常显。
+    _controlsVisible = true;
     _scheduleAutoHide();
   }
 
@@ -411,8 +462,8 @@ class _PlayerAreaState() extends State<_PlayerArea> {
   }
 
   void _toggleControls() {
-    if (!widget.fullscreen) return;
     setState(() => _controlsVisible = !_controlsVisible);
+    // 内嵌时控制条常显，单击只切换显隐；只有全屏才自动收起。
     _scheduleAutoHide();
   }
 
@@ -468,7 +519,9 @@ class _PlayerAreaState() extends State<_PlayerArea> {
     final controller = widget.controller;
     final playbackError = _state.error;
 
-    final Widget surface = Video(controller: controller.videoController);
+    final Widget surface =
+        widget.surfaceBuilder?.call(context, controller) ??
+        Video(controller: controller.videoController);
 
     // 播放器报错（地址失效、解码失败等）也必须可见：直播没有进度条，
     // 静默的黑屏等于「点了没反应」。
@@ -484,7 +537,7 @@ class _PlayerAreaState() extends State<_PlayerArea> {
     return AspectRatio(
       aspectRatio: 16 / 9,
       child: GestureDetector(
-        onTap: widget.fullscreen ? _toggleControls : null,
+        onTap: _toggleControls,
         child: Stack(
           children: [
             Container(color: $styles.colors.scrim, child: surface),
@@ -493,8 +546,8 @@ class _PlayerAreaState() extends State<_PlayerArea> {
             // 直播弹幕浮层。
             if (widget.roomId > 0)
               LiveDanmakuOverlay(controller: controller, roomId: widget.roomId),
-            // 控制条：仅全屏时显示。
-            if (widget.fullscreen && _controlsVisible)
+            // 控制条：内嵌时常显，全屏时单击唤出 / 自动收起。
+            if (_controlsVisible)
               Positioned(
                 bottom: 0,
                 left: 0,
@@ -541,7 +594,11 @@ class _PlayerAreaState() extends State<_PlayerArea> {
                           HapticFeedback.lightImpact();
                           widget.onToggleFullscreen();
                         },
-                        icon: const Icon(AppIcons.fullscreen),
+                        icon: Icon(
+                          widget.fullscreen
+                              ? AppIcons.fullscreenExit
+                              : AppIcons.fullscreen,
+                        ),
                       ),
                       // 弹幕设置。
                       IconButton(
