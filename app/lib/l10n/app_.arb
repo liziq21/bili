@@ -1146,6 +1146,18 @@
   "@like": {
     "description": "Video info - like action"
   },
+  "likeFailed": "Like failed",
+  "@likeFailed": {
+    "description": "Video action - like write failed"
+  },
+  "favoriteFailed": "Favorite failed",
+  "@favoriteFailed": {
+    "description": "Video action - favorite write failed"
+  },
+  "followFailed": "Follow failed",
+  "@followFailed": {
+    "description": "Video action - follow write failed"
+  },
   "list": "List",
   "@list": {
     "description": "Video info - short label of the add-to-playlist button"

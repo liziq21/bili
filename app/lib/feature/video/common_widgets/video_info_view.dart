@@ -518,7 +518,7 @@ class const _CreatorProfileSection() extends StatelessWidget {
         messenger?.showSnackBar(
           SnackBar(
             content: Text(l10n.trackCopiedToClipboard),
-            duration: $styles.times.fast,
+            duration: $styles.snackBarDuration,
           ),
         );
       },
@@ -656,15 +656,21 @@ class _ActionButtonsSectionState()
     // 把它并入加载失败通道会把整页顶成「视频加载失败」，与刚发生的写操作无关。
     return BlocListener<VideoBloc, VideoState>(
       listenWhen: (previous, current) =>
-          current.actionError != null &&
-          previous.actionError != current.actionError,
+          current.actionFailure != null &&
+          previous.actionFailure != current.actionFailure,
       listener: (context, state) {
+        final failure = state.actionFailure;
+        if (failure == null) return;
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
           ..showSnackBar(
             SnackBar(
-              content: Text(state.actionError!),
-              duration: $styles.times.fast,
+              content: Text(switch (failure) {
+                VideoActionFailure.like => l10n.likeFailed,
+                VideoActionFailure.favorite => l10n.favoriteFailed,
+                VideoActionFailure.follow => l10n.followFailed,
+              }),
+              duration: $styles.snackBarDuration,
             ),
           );
       },
@@ -730,7 +736,7 @@ class _ActionButtonsSectionState()
                 messenger.showSnackBar(
                   SnackBar(
                     content: Text(l10n.trackCopiedToClipboard),
-                    duration: $styles.times.fast,
+                    duration: $styles.snackBarDuration,
                   ),
                 );
               },
@@ -1299,7 +1305,7 @@ class _RelatedVideoCardState() extends State<_RelatedVideoCard> {
                                               ? l10n.addedToPlayQueue
                                               : l10n.addToQueueFailed,
                                         ),
-                                        duration: $styles.times.fast,
+                                        duration: $styles.snackBarDuration,
                                       ),
                                     );
                                   });

@@ -759,6 +759,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get like => '点赞';
 
   @override
+  String get likeFailed => '点赞失败';
+
+  @override
+  String get favoriteFailed => '收藏失败';
+
+  @override
+  String get followFailed => '关注失败';
+
+  @override
   String get list => '列表';
 
   @override

@@ -154,7 +154,7 @@ class VideoBloc({
       likeCount: newCount == null ? null : (newCount < 0 ? 0 : newCount),
     );
 
-    emit(state.copyWith(videoDetail: updatedDetail, actionError: null));
+    emit(state.copyWith(videoDetail: updatedDetail, actionFailure: null));
 
     final result = await _repository.toggleLike(
       detail.video.id,
@@ -167,7 +167,12 @@ class VideoBloc({
         break;
       case Error(:final error):
         _log.warning('Failed to toggle like', error);
-        emit(state.copyWith(videoDetail: detail, actionError: 'Like failed'));
+        emit(
+          state.copyWith(
+            videoDetail: detail,
+            actionFailure: VideoActionFailure.like,
+          ),
+        );
     }
   }
 
@@ -189,7 +194,7 @@ class VideoBloc({
       favoriteCount: newCount == null ? null : (newCount < 0 ? 0 : newCount),
     );
 
-    emit(state.copyWith(videoDetail: updatedDetail, actionError: null));
+    emit(state.copyWith(videoDetail: updatedDetail, actionFailure: null));
 
     final local = _localLibraryRepository;
     final sourceId = _sourceId;
@@ -206,7 +211,10 @@ class VideoBloc({
       case Error(:final error):
         _log.warning('Failed to toggle favorite', error);
         emit(
-          state.copyWith(videoDetail: detail, actionError: 'Favorite failed'),
+          state.copyWith(
+            videoDetail: detail,
+            actionFailure: VideoActionFailure.favorite,
+          ),
         );
     }
   }
@@ -221,7 +229,7 @@ class VideoBloc({
     final newIsSubscribed = !detail.isSubscribed;
     final updatedDetail = detail.copyWith(isSubscribed: newIsSubscribed);
 
-    emit(state.copyWith(videoDetail: updatedDetail, actionError: null));
+    emit(state.copyWith(videoDetail: updatedDetail, actionFailure: null));
 
     final local = _localLibraryRepository;
     final sourceId = _sourceId;
@@ -237,7 +245,12 @@ class VideoBloc({
         break;
       case Error(:final error):
         _log.warning('Failed to toggle subscribe', error);
-        emit(state.copyWith(videoDetail: detail, actionError: 'Follow failed'));
+        emit(
+          state.copyWith(
+            videoDetail: detail,
+            actionFailure: VideoActionFailure.follow,
+          ),
+        );
     }
   }
 

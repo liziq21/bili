@@ -1146,6 +1146,18 @@
   "@like": {
     "description": "Video info - like action"
   },
+  "likeFailed": "点赞失败",
+  "@likeFailed": {
+    "description": "Video action - like write failed"
+  },
+  "favoriteFailed": "收藏失败",
+  "@favoriteFailed": {
+    "description": "Video action - favorite write failed"
+  },
+  "followFailed": "关注失败",
+  "@followFailed": {
+    "description": "Video action - follow write failed"
+  },
   "list": "列表",
   "@list": {
     "description": "Video info - short label of the add-to-playlist button"

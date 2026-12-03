@@ -41,7 +41,7 @@ class const FeedChannelHeader({
                   onPressed: onToggle,
                   icon: AnimatedRotation(
                     turns: expanded ? 0 : -0.25,
-                    duration: $styles.times.fast,
+                    duration: $styles.snackBarDuration,
                     child: const Icon(AppIcons.expandMore),
                   ),
                 ),

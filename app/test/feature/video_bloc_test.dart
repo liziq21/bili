@@ -326,30 +326,36 @@ void main() {
       expect(videoBloc.state, const VideoState());
     });
 
-    test('actionError participates in equality', () {
-      // Equatable 按 props 去重：actionError 若不在 props 里，两次相同的失败
-      // 会被判为同一个状态，BlocListener 的 listenWhen 收不到第二次变化，
+    test('actionFailure participates in equality', () {
+      // Equatable 按 props 去重：actionFailure 若不在 props 里，两次相同的
+      // 失败会被判为同一个状态，BlocListener 的 listenWhen 收不到第二次变化，
       // 用户连点两次点赞只会看到第一次的提示。
       const base = VideoState();
 
       expect(base, const VideoState());
-      expect(base, isNot(const VideoState(actionError: '点赞失败')));
+      expect(
+        base,
+        isNot(const VideoState(actionFailure: VideoActionFailure.like)),
+      );
       // copyWith 对三个错误字段都是「不传即保留，传 null 才清空」：详情、
       // 播放地址与写操作各自 emit，任何一次 emit 都不该顺手清掉别人的失败原因。
-      expect(base.copyWith(isLoading: true).actionError, isNull);
-      expect(base.copyWith(actionError: '点赞失败').actionError, '点赞失败');
+      expect(base.copyWith(isLoading: true).actionFailure, isNull);
       expect(
-        base
-            .copyWith(actionError: '点赞失败')
-            .copyWith(isLoading: true)
-            .actionError,
-        '点赞失败',
+        base.copyWith(actionFailure: VideoActionFailure.like).actionFailure,
+        VideoActionFailure.like,
       );
       expect(
         base
-            .copyWith(actionError: '点赞失败')
-            .copyWith(actionError: null)
-            .actionError,
+            .copyWith(actionFailure: VideoActionFailure.like)
+            .copyWith(isLoading: true)
+            .actionFailure,
+        VideoActionFailure.like,
+      );
+      expect(
+        base
+            .copyWith(actionFailure: VideoActionFailure.like)
+            .copyWith(actionFailure: null)
+            .actionFailure,
         isNull,
       );
     });
@@ -695,10 +701,10 @@ void main() {
     // the button lit and the count inflated with nothing persisted and no
     // message shown. They also used to report the failure through `error`, but
     // that field drives the full-page "load failed" replacement in
-    // VideoInfoView; a write failure has to use `actionError` instead or the
+    // VideoInfoView; a write failure has to use `actionFailure` instead or the
     // user is shown a load error for an action that succeeded in loading.
     test(
-      'a failed ToggleVideoLike rolls back and reports actionError',
+      'a failed ToggleVideoLike rolls back and reports actionFailure',
       () async {
         final rejecting = _RejectingVideoDetailRemoteDataSource();
         final bloc = VideoBloc(repository: AppVideoDetailRepository(rejecting));
@@ -720,7 +726,7 @@ void main() {
 
         expect(bloc.state.videoDetail!.isLiked, isFalse);
         expect(bloc.state.videoDetail!.likeCount, loaded.likeCount);
-        expect(bloc.state.actionError, isNotNull);
+        expect(bloc.state.actionFailure, VideoActionFailure.like);
         // The load-failure channel must stay clean, or the whole detail page is
         // replaced by "视频加载失败" for a failed like.
         expect(bloc.state.error, isNull);
@@ -728,7 +734,7 @@ void main() {
     );
 
     test(
-      'a failed ToggleVideoFavorite rolls back and reports actionError',
+      'a failed ToggleVideoFavorite rolls back and reports actionFailure',
       () async {
         final rejecting = _RejectingVideoDetailRemoteDataSource();
         final bloc = VideoBloc(repository: AppVideoDetailRepository(rejecting));
@@ -751,13 +757,13 @@ void main() {
 
         expect(bloc.state.videoDetail!.isFavorited, isFalse);
         expect(bloc.state.videoDetail!.favoriteCount, loaded.favoriteCount);
-        expect(bloc.state.actionError, isNotNull);
+        expect(bloc.state.actionFailure, VideoActionFailure.favorite);
         expect(bloc.state.error, isNull);
       },
     );
 
     test(
-      'a failed ToggleCreatorSubscribe rolls back and reports actionError',
+      'a failed ToggleCreatorSubscribe rolls back and reports actionFailure',
       () async {
         final rejecting = _RejectingVideoDetailRemoteDataSource();
         final bloc = VideoBloc(repository: AppVideoDetailRepository(rejecting));
@@ -778,13 +784,13 @@ void main() {
         await Future<void>.delayed(Duration.zero);
 
         expect(bloc.state.videoDetail!.isSubscribed, isFalse);
-        expect(bloc.state.actionError, isNotNull);
+        expect(bloc.state.actionFailure, VideoActionFailure.follow);
         expect(bloc.state.error, isNull);
       },
     );
 
     test(
-      'a rejected write clears the previous actionError on the next toggle',
+      'a rejected write clears the previous actionFailure on the next toggle',
       () async {
         final rejecting = _RejectingVideoDetailRemoteDataSource();
         final bloc = VideoBloc(repository: AppVideoDetailRepository(rejecting));
@@ -796,7 +802,7 @@ void main() {
         bloc.add(const ToggleVideoLike());
         await Future<void>.delayed(Duration.zero);
         await Future<void>.delayed(Duration.zero);
-        expect(bloc.state.actionError, isNotNull);
+        expect(bloc.state.actionFailure, VideoActionFailure.like);
 
         // The next optimistic emit must not carry the stale message forward,
         // otherwise a later successful toggle still shows the old failure.
@@ -805,7 +811,7 @@ void main() {
           bloc.stream,
           emits(
             predicate<VideoState>(
-              (s) => s.videoDetail!.isLiked == true && s.actionError == null,
+              (s) => s.videoDetail!.isLiked == true && s.actionFailure == null,
             ),
           ),
         );

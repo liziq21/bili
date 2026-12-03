@@ -23,6 +23,19 @@ void main() {
     expect(times.pageTransition, const Duration(milliseconds: 1));
   });
 
+  test('keeps the SnackBar prompt readable when animations are disabled', () {
+    // 动画令牌在「移除动画」下压到 1ms，拿它当停留时长会让提示一闪而过
+    // （LIZ-296）；提示是给人读的，不随动效偏好缩放。
+    expect(
+      AppStyle().snackBarDuration,
+      greaterThanOrEqualTo(const Duration(seconds: 2)),
+    );
+    expect(
+      AppStyle(disableAnimations: true).snackBarDuration,
+      greaterThanOrEqualTo(const Duration(seconds: 2)),
+    );
+  });
+
   test('exposes Motion durations by default', () {
     final motion = AppStyle().motion;
 
