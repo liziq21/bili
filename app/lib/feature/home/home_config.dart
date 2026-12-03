@@ -314,6 +314,10 @@ extension HomeTabConfigX on HomeTabConfig {
 /// and the widget test / unit tests assert on the returned value directly.
 extension HomeConfigEditorX on HomeConfig {
   /// Returns a copy with [tabId]'s visibility set to [visible].
+  ///
+  /// Hiding the main tab promotes the first still-visible tab in display order
+  /// to main. A hidden main tab would make the home fall back to another tab
+  /// while the editor kept showing the hidden one as current (#892).
   HomeConfig withTabVisible(String sourceId, String tabId, bool visible) {
     final source = sources[sourceId];
     if (source == null) return this;
@@ -329,10 +333,14 @@ extension HomeConfigEditorX on HomeConfig {
         else
           tab,
     ];
-    return withSource(
-      sourceId,
-      HomeSourceConfig(tabs, mainTabId: source.mainTabId),
-    );
+    final hidingMain = !visible && tabId == source.mainTabId;
+    final nextMainId = hidingMain
+        ? ([...tabs]..sort((a, b) => a.sortOrder.compareTo(b.sortOrder)))
+              .where((tab) => tab.isVisible)
+              .firstOrNull
+              ?.id
+        : source.mainTabId;
+    return withSource(sourceId, HomeSourceConfig(tabs, mainTabId: nextMainId));
   }
 
   /// Returns a copy with [tabId] moved one position up ([up] == true) or down.
@@ -376,13 +384,28 @@ extension HomeConfigEditorX on HomeConfig {
   }
 
   /// Returns a copy with [tabId] set as the source's main tab.
+  ///
+  /// A hidden tab is shown when promoted, so the main tab stays visible and the
+  /// home cannot silently pick a different tab than the editor marks (#892).
   HomeConfig withMainTab(String sourceId, String tabId) {
     final source = sources[sourceId];
-    if (source == null || source.mainTabId == tabId) return this;
-    return withSource(
-      sourceId,
-      HomeSourceConfig(source.tabs, mainTabId: tabId),
-    );
+    if (source == null) return this;
+    final target = source.tabs.where((tab) => tab.id == tabId).firstOrNull;
+    if (target == null) return this;
+    if (source.mainTabId == tabId && target.isVisible) return this;
+    final tabs = [
+      for (final tab in source.tabs)
+        if (tab.id == tabId)
+          HomeTabConfig(
+            id: tab.id,
+            label: tab.label,
+            isVisible: true,
+            sortOrder: tab.sortOrder,
+          )
+        else
+          tab,
+    ];
+    return withSource(sourceId, HomeSourceConfig(tabs, mainTabId: tabId));
   }
 
   /// Returns a copy with the per-orientation grid columns replaced.

@@ -241,6 +241,32 @@ void main() {
       expect(updated.sources['test']!.tabs[1].isVisible, isTrue);
     });
 
+    test('promotes the first visible tab when the main tab is hidden', () {
+      final updated = baseConfig().withTabVisible('test', 'tab_a', false);
+      expect(updated.sources['test']!.mainTabId, equals('tab_b'));
+    });
+
+    test('keeps the main tab when a non-main tab is hidden', () {
+      final updated = baseConfig().withTabVisible('test', 'tab_b', false);
+      expect(updated.sources['test']!.mainTabId, equals('tab_a'));
+    });
+
+    test('leaves no main tab when every tab is hidden', () {
+      final updated = baseConfig()
+          .withTabVisible('test', 'tab_a', false)
+          .withTabVisible('test', 'tab_b', false);
+      expect(updated.sources['test']!.mainTabId, isNull);
+    });
+
+    test('promoting a hidden tab shows it', () {
+      final hidden = baseConfig().withTabVisible('test', 'tab_b', false);
+      expect(hidden.sources['test']!.tabs[1].isVisible, isFalse);
+
+      final promoted = hidden.withMainTab('test', 'tab_b');
+      expect(promoted.sources['test']!.mainTabId, equals('tab_b'));
+      expect(promoted.sources['test']!.tabs[1].isVisible, isTrue);
+    });
+
     test('moves tab up and swaps sort order', () {
       final updated = baseConfig().withTabMoved('test', 'tab_b', true);
       expect(updated.sources['test']!.tabs[0].sortOrder, equals(1));
