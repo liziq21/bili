@@ -74,6 +74,7 @@ abstract final class AppIcons() {
   static const IconData playCircleFilled = Icons.play_circle_filled_rounded;
   static const IconData play = Icons.play_arrow_rounded;
   static const IconData pause = Icons.pause_rounded;
+  static const IconData replay = Icons.replay_rounded;
   static const IconData pauseCircle = Icons.pause_circle_filled_rounded;
   static const IconData skipPrevious = Icons.skip_previous_rounded;
   static const IconData skipNext = Icons.skip_next_rounded;

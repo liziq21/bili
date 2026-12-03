@@ -1712,6 +1712,18 @@ abstract class AppLocalizations {
   /// **'Fullscreen'**
   String get fullscreen;
 
+  /// Player - leaves fullscreen without leaving the page
+  ///
+  /// In en, this message translates to:
+  /// **'Exit fullscreen'**
+  String get exitFullscreen;
+
+  /// Player - restarts playback after the media ended
+  ///
+  /// In en, this message translates to:
+  /// **'Replay'**
+  String get replay;
+
   /// Player placeholder - 1080P high bitrate quality badge
   ///
   /// In en, this message translates to:

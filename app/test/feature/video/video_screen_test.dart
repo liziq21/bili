@@ -112,6 +112,10 @@ void main() {
     await tester.pump();
     expect(fake.openCalls, hasLength(opensBefore));
 
+    // 全屏左上角返回箭头只退出全屏，Tooltip 必须如实说明（#894）。
+    expect(find.byTooltip('Exit fullscreen'), findsOneWidget);
+    expect(find.byTooltip('Back'), findsNothing);
+
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
   });

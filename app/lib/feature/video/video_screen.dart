@@ -564,7 +564,7 @@ class _VideoContentState() extends State<_VideoContent> {
             left: $styles.insets.xs,
             child: _PlayerBackButton(
               onPressed: _toggleFullscreen,
-              tooltip: l10n.back,
+              tooltip: l10n.exitFullscreen,
             ),
           ),
         ],

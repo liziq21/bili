@@ -1325,6 +1325,14 @@
   "@fullscreen": {
     "description": "Player - enters fullscreen"
   },
+  "exitFullscreen": "Exit fullscreen",
+  "@exitFullscreen": {
+    "description": "Player - leaves fullscreen without leaving the page"
+  },
+  "replay": "Replay",
+  "@replay": {
+    "description": "Player - restarts playback after the media ended"
+  },
   "highBitrate1080": "1080P high bitrate",
   "@highBitrate1080": {
     "description": "Player placeholder - 1080P high bitrate quality badge"
