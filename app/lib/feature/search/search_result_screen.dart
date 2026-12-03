@@ -12,6 +12,8 @@ import '../../data/repository/recent_search_query/recent_search_query_repository
 import '../../database/app_database.dart';
 import '../../datastore/preferences_data_source.dart';
 import '../../design/design.dart';
+import '../live/widgets/live_cover_badges.dart';
+import '../../l10n/compact_count.dart';
 import '../../l10n/localization_file/app_localizations.dart';
 import '../../main.dart';
 import '../../routing/navigation_callbacks.dart';
@@ -405,9 +407,15 @@ class const _LiveRoomResultCard({
     final l10n = AppLocalizations.of(context);
     final streamerName =
         liveRoom.creatorProfileName ?? (l10n?.unknownStreamer ?? 'Unknown');
+    final viewerCount = liveRoom.viewerCount;
+    // 直播状态与观看人数必须进语义标签：角标是 ExcludeSemantics 的画布产物，
+    // 读屏用户否则只会听到标题与主播名（#902 / LIZ-300）。
     final semanticLabel = <String?>[
+      if (liveRoom.isLive) l10n?.liveNow,
       liveRoom.title,
       l10n?.streamerLabel(streamerName),
+      if (l10n != null && viewerCount != null)
+        '${formatCompactCount(viewerCount, l10n)} ${l10n.liveViewers}',
     ].whereType<String>().join(l10n?.commaSeparator ?? ',');
 
     // `excludeSemantics: true` drops the InkWell's tap action, so the same
@@ -444,29 +452,49 @@ class const _LiveRoomResultCard({
                 // 缩略图吃掉单元格的剩余高度：网格单元宽度由列数决定，
                 // 固定 16:9 会在宽卡片底部留下大片空白。
                 Expanded(
-                  child: SizedBox.expand(
-                    child: switch (liveRoom.thumbnailUrl) {
-                      final String url when url.isNotEmpty =>
-                        CachedNetworkImage(
-                          imageUrl: url,
-                          memCacheWidth: 320,
-                          fit: BoxFit.cover,
-                          errorBuilder: (context, url, error) => Container(
-                            color: $styles.colors.surfaceContainerHighest,
-                            child: Icon(
-                              AppIcons.liveTv,
-                              color: $styles.colors.onSurfaceVariant,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      switch (liveRoom.thumbnailUrl) {
+                        final String url when url.isNotEmpty =>
+                          CachedNetworkImage(
+                            imageUrl: url,
+                            memCacheWidth: 320,
+                            fit: BoxFit.cover,
+                            errorBuilder: (context, url, error) => Container(
+                              color: $styles.colors.surfaceContainerHighest,
+                              child: Icon(
+                                AppIcons.liveTv,
+                                color: $styles.colors.onSurfaceVariant,
+                              ),
                             ),
                           ),
+                        _ => Container(
+                          color: $styles.colors.surfaceContainerHighest,
+                          child: Icon(
+                            AppIcons.liveTv,
+                            color: $styles.colors.onSurfaceVariant,
+                          ),
                         ),
-                      _ => Container(
-                        color: $styles.colors.surfaceContainerHighest,
-                        child: Icon(
-                          AppIcons.liveTv,
-                          color: $styles.colors.onSurfaceVariant,
+                      },
+                      // 与首页直播卡片同一套角标：搜索结果此前只有封面和标题，
+                      // 正在直播的房间与已结束的录像看起来完全一样。
+                      if (liveRoom.isLive ||
+                          (l10n != null && viewerCount != null))
+                        Positioned(
+                          left: $styles.insets.xs,
+                          right: $styles.insets.xs,
+                          top: $styles.insets.xs,
+                          child: LiveCoverBadges(
+                            isLive: liveRoom.isLive,
+                            liveLabel: l10n?.liveNow ?? 'LIVE',
+                            viewerCountLabel:
+                                l10n != null && viewerCount != null
+                                ? formatCompactCount(viewerCount, l10n)
+                                : null,
+                          ),
                         ),
-                      ),
-                    },
+                    ],
                   ),
                 ),
                 Padding(

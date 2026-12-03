@@ -777,6 +777,60 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets('a live search card shows the live badge and viewer count', (
+    tester,
+  ) async {
+    final liveBloc = SearchResultBloc<LiveRoomModel>(
+      searchContentsRepository: const FakeLiveRoomSearchRepository(
+        items: [
+          LiveRoomModel(
+            id: 43,
+            title: '直播标题',
+            url: 'https://example.com/live/43',
+            isLive: true,
+            creatorProfileName: '主播',
+            viewerCount: 12345,
+          ),
+        ],
+      ),
+      query: 'live',
+    );
+    addTearDown(liveBloc.close);
+    liveBloc.add(const FetchNextPage());
+
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: const [
+          ...AppLocalizations.localizationsDelegates,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('zh'),
+        home: BlocProvider<SearchResultBloc<LiveRoomModel>>.value(
+          value: liveBloc,
+          child: SearchResultScreen(
+            query: 'live',
+            onBackClick: () {},
+            onLive: (_) {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 搜索结果直播卡片与首页直播卡片共用同一套角标（LIZ-282 的遗留）。
+    expect(find.text('直播中'), findsOneWidget);
+    expect(find.text('1.2万'), findsOneWidget);
+
+    // 角标是 ExcludeSemantics 的画布产物，读屏要靠语义标签拿到同样的信息。
+    final label = tester
+        .getSemantics(find.bySemanticsLabel(RegExp('直播标题')))
+        .getSemanticsData()
+        .label;
+    expect(label, contains('直播中'));
+    expect(label, contains('1.2万'));
+  });
+
   testWidgets('a rejected sort refresh keeps the previous results on screen', (
     tester,
   ) async {
