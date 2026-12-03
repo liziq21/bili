@@ -147,6 +147,8 @@ void main() {
     final config = await persistedConfig();
     expect(config.sources['test']!.tabs[0].isVisible, isFalse);
     expect(config.sources['test']!.tabs[1].isVisible, isTrue);
+    // Tab A was the main tab; hiding it moves the marker to Tab B (#892).
+    expect(config.sources['test']!.mainTabId, equals('tab_b'));
   });
 
   testWidgets('moves tab up and persists order', (tester) async {
