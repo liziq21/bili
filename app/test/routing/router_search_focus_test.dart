@@ -157,6 +157,70 @@ void main() {
       );
     });
 
+    testWidgets('a request made before the search page mounts still opens it', (
+      tester,
+    ) async {
+      final controller = SearchFocusController();
+      addTearDown(controller.dispose);
+
+      // 从别的页连点两下「搜索」：第二下落在搜索分支挂载之前，那时还没有
+      // 回调可注册。旧实现把这次点按丢掉，用户只看到页面切过去、键盘没起来。
+      controller.requestFocus();
+
+      await tester.pumpWidget(
+        ChangeNotifierProvider<SearchFocusController>.value(
+          value: controller,
+          child: MaterialApp(
+            localizationsDelegates: const [
+              ...GlobalMaterialLocalizations.delegates,
+            ],
+            supportedLocales: const [Locale('en')],
+            home: Scaffold(
+              body: AppSearchAnchor(
+                onSearch: _noop,
+                onFocusInputReady: controller.register,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 挂载后补发请求：搜索视图被推进，视图里的输入框拿到焦点并唤起键盘。
+      expect(tester.widgetList<SearchBar>(find.byType(SearchBar)).length, 2);
+      expect(tester.testTextInput.isVisible, isTrue);
+    });
+
+    testWidgets(
+      'a focus request before the bar attaches still opens the view',
+      (tester) async {
+        // 注册发生在 initState，此刻 SearchBar 还没 attach SearchController。
+        // 旧实现里 focusInput 在这时静默返回，连点两下搜索看起来毫无反应。
+        var fired = false;
+        await tester.pumpWidget(
+          MaterialApp(
+            localizationsDelegates: const [
+              ...GlobalMaterialLocalizations.delegates,
+            ],
+            supportedLocales: const [Locale('en')],
+            home: Scaffold(
+              body: AppSearchAnchor(
+                onSearch: _noop,
+                onFocusInputReady: (focusInput) {
+                  if (fired) return;
+                  fired = true;
+                  focusInput?.call();
+                },
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.widgetList<SearchBar>(find.byType(SearchBar)).length, 2);
+      },
+    );
+
     testWidgets('reselection re-shows the keyboard when the view is open', (
       tester,
     ) async {

@@ -1066,7 +1066,7 @@
   "@videoLoadFailed": {
     "description": "Player - error text when the stream fails to load"
   },
-  "noRecommendations": "暂无关联推荐",
+  "noRecommendations": "暂无相关推荐",
   "@noRecommendations": {
     "description": "Video info - empty state for related videos"
   },
@@ -1210,8 +1210,8 @@
   "@chapters": {
     "description": "Video info - chapters section title"
   },
-  "multiSourceRecommendations": "多源关联推荐",
-  "@multiSourceRecommendations": {
+  "relatedVideos": "相关推荐",
+  "@relatedVideos": {
     "description": "Video info - related videos section title"
   },
   "addingToQueue": "正在加入队列",
