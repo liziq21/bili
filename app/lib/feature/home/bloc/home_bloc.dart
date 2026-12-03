@@ -109,6 +109,7 @@ class HomeBloc({
               id: feed.id,
               title: feed.title,
               status: FeedStatus.loading,
+              ranked: feed.isRanked,
             ),
         ],
         liveSections: [

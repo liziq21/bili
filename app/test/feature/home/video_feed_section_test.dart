@@ -1,3 +1,4 @@
+import 'package:app/design/design.dart';
 import 'package:app/feature/home/bloc/home_bloc.dart';
 import 'package:app/feature/home/home_config.dart';
 import 'package:app/feature/home/widgets/video_feed_section.dart';
@@ -226,6 +227,36 @@ void main() {
     await pump(tester, size: const Size(400, 900), textScale: 1, child: feed());
 
     expect(find.byTooltip(AppLocalizationsZh().moreOptions), findsNothing);
+  });
+
+  testWidgets('a ranked section numbers its cards from one', (tester) async {
+    await pump(
+      tester,
+      size: const Size(400, 900),
+      textScale: 1,
+      child: CustomScrollView(
+        slivers: [
+          VideoFeedSection(
+            section: FeedSectionState<VideoModel>(
+              id: 'ranking',
+              title: '排行榜',
+              status: FeedStatus.success,
+              items: [video(), video()],
+              ranked: true,
+            ),
+            homeConfig: HomeConfig({}),
+            onVideoTap: (_) {},
+            onRetry: () {},
+            onLoadMore: () {},
+          ),
+        ],
+      ),
+    );
+
+    expect(find.text('1'), findsOneWidget);
+    expect(find.text('2'), findsOneWidget);
+    // 名次替代了占位头像。
+    expect(find.byIcon(AppIcons.avatarFallback), findsNothing);
   });
 
   // 手机两列约 168 宽，标题行扣掉 32px 按钮后每行只剩两三个字；宽屏两列

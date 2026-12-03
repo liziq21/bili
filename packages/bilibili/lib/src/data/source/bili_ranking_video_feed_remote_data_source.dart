@@ -16,6 +16,9 @@ final class const BiliRankingVideoFeedRemoteDataSource({
   String get title => '排行榜';
 
   @override
+  bool get isRanked => true;
+
+  @override
   Future<Result<Page<VideoModel>, Exception>> fetchFeed({int? pageKey}) {
     return Future.sync(_network.getRanking)
         .then(

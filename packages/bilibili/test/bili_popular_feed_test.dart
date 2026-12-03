@@ -123,6 +123,21 @@ void main() {
     expect(video.creatorProfileId, isNotEmpty);
   });
 
+  test('only the ranking feed reports itself as ranked', () {
+    final network = MockNetworkBiliFeedDataSource(
+      loadPopularResponse(),
+      rankingResponse: loadRankingResponse(),
+    );
+    expect(
+      BiliRankingVideoFeedRemoteDataSource(network: network).isRanked,
+      isTrue,
+    );
+    expect(
+      BiliPopularVideoFeedRemoteDataSource(network: network).isRanked,
+      isFalse,
+    );
+  });
+
   test(
     'marks the current page as the last page when no_more is true',
     () async {

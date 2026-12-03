@@ -27,6 +27,9 @@ class _FakeVideoFeed({
   @override required final String title,
 }) implements VideoFeedRemoteDataSource {
   @override
+  bool get isRanked => false;
+
+  @override
   String get sourceId => 'bilibili';
 
   @override

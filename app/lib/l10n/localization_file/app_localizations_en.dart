@@ -1008,6 +1008,11 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String rankLabel(int p1) {
+    return 'Rank $p1';
+  }
+
+  @override
   String get unknownCreator => 'Unknown creator';
 
   @override

@@ -85,6 +85,7 @@ class const VideoFeedSection({
                     return VideoCard(
                       variant: VideoCardVariant.feed,
                       compact: cardWidth < VideoCard.feedCompactWidth,
+                      rank: section.ranked ? index + 1 : null,
                       videoInfoBase: video,
                       onTap: () => onVideoTap(video),
                       onMorePressed: onMorePressed == null

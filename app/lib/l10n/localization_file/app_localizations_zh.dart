@@ -945,6 +945,11 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String rankLabel(int p1) {
+    return '第 $p1 名';
+  }
+
+  @override
   String get unknownCreator => '未知创作者';
 
   @override
