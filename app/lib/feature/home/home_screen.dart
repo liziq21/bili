@@ -66,19 +66,25 @@ class const HomeScreen({
         // tab 是导航，放进顶栏后列表不再为它留一整行常驻高度。只有 tab 集合
         // 与选中项变化才重建这一行：Feed 分页与刷新照旧不牵动顶栏。
         title: BlocSelector<HomeBloc, HomeState, _HomeTabs>(
-          selector: (state) => _HomeTabs.fromState(
-            state,
-            resolveLabel: (filter) => _feedTitle(
-              context,
-              activeSource.id,
-              filter.rawId,
-              filter.label,
-            ),
-          ),
+          selector: _HomeTabs.fromState,
           builder: (context, tabs) => tabs.filters.isEmpty
               ? const SizedBox.shrink()
               : HomeFilterTabs(
-                  filters: tabs.filters,
+                  filters: [
+                    for (final filter in tabs.filters)
+                      HomeFilter(
+                        id: filter.id,
+                        rawId: filter.rawId,
+                        label: _feedTitle(
+                          context,
+                          activeSource.id,
+                          filter.rawId,
+                          filter.label,
+                        ),
+                        kind: filter.kind,
+                        configId: filter.configId,
+                      ),
+                  ],
                   activeFilterId: tabs.activeFilterId,
                   onSelected: (filter) => _onFilterSelected(context, filter),
                 ),
@@ -224,37 +230,22 @@ class const HomeScreen({
   }
 }
 
-/// 顶栏 tab 行的渲染数据：标签已按当前 locale 解析、选中项已归一。
+/// 顶栏 tab 行的渲染数据：tab 集合与选中项，标签保持数据层原样。
 ///
 /// 单独取值是为了让 [BlocSelector] 只在「tab 集合或选中项变了」时重建顶栏；
-/// 直接选 `HomeState` 会让翻页、刷新、加载更多每次都重建整行。
+/// 直接选 `HomeState` 会让翻页、刷新、加载更多每次都重建整行。标签的本地化
+/// 留在 builder 里做，否则换语言时 `HomeState` 没有新事件，顶栏会停在旧文案。
 @immutable
 final class const _HomeTabs({
   required final List<HomeFilter> filters,
   required final String activeFilterId,
 }) extends Equatable {
-  /// 从 [state] 构造；[resolveLabel] 负责把数据层的标题换成当前 locale 的文案。
-  factory fromState(
-    HomeState state, {
-    required String Function(HomeFilter filter) resolveLabel,
-  }) {
+  factory fromState(HomeState state) {
     final active = state.activeFilter;
     if (active == null) {
       return const _HomeTabs(filters: [], activeFilterId: '');
     }
-    return _HomeTabs(
-      filters: [
-        for (final filter in state.filters)
-          HomeFilter(
-            id: filter.id,
-            rawId: filter.rawId,
-            label: resolveLabel(filter),
-            kind: filter.kind,
-            configId: filter.configId,
-          ),
-      ],
-      activeFilterId: active.id,
-    );
+    return _HomeTabs(filters: state.filters, activeFilterId: active.id);
   }
 
   @override

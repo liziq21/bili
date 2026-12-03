@@ -1,5 +1,7 @@
+import 'package:app/app_scaffold.dart';
 import 'package:app/feature/home/bloc/home_bloc.dart';
 import 'package:app/feature/home/widgets/home_filter_tabs.dart';
+import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -31,17 +33,29 @@ Widget _host({
 }) {
   return MaterialApp(
     theme: theme,
+    // 外壳必须注册 fork 的 material 本地化：Flutter 自带的 `MaterialApp`
+    // 不提供 fork 的 `MaterialLocalizations`，非英文 locale 下会抛异常。
+    localizationsDelegates: const [
+      ...AppLocalizations.localizationsDelegates,
+      ...GlobalMaterialLocalizations.delegates,
+    ],
+    supportedLocales: AppLocalizations.supportedLocales,
+    locale: const Locale('zh'),
     builder: (context, child) => MediaQuery(
       data: MediaQuery.of(context).copyWith(textScaler: textScaler),
       child: child!,
     ),
     home: Builder(
-      builder: (context) => Scaffold(
-        appBar: AppBar(
-          title: HomeFilterTabs(
-            filters: _filters,
-            activeFilterId: activeFilterId,
-            onSelected: onSelected,
+      // 包一层 [AppScaffold]：`$styles.colors` 由它按当前 Theme 重算，
+      // 脱离它时全局样式停在上一次的值，主题用例就测不到任何东西。
+      builder: (context) => AppScaffold(
+        child: Scaffold(
+          appBar: AppBar(
+            title: HomeFilterTabs(
+              filters: _filters,
+              activeFilterId: activeFilterId,
+              onSelected: onSelected,
+            ),
           ),
         ),
       ),

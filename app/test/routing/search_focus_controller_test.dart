@@ -104,6 +104,30 @@ void main() {
       expect(calls, 0);
     });
 
+    testWidgets('hands a pending request to the newest registration', (
+      tester,
+    ) async {
+      final controller = SearchFocusController();
+      addTearDown(controller.dispose);
+
+      var firstCalls = 0;
+      var secondCalls = 0;
+
+      // 请求排期后、帧末之前注册换了人：`didUpdateWidget` 先注销再注册。
+      // 补发要跟着最新注册走，不能因为旧注册作废就把这次点按丢掉。
+      controller.requestFocus();
+      controller.register(() => firstCalls++);
+      controller.register(() => secondCalls++);
+      await tester.pump();
+
+      expect(firstCalls, 0);
+      expect(secondCalls, 1);
+
+      // 交付后不再重复补发。
+      await tester.pump();
+      expect(secondCalls, 1);
+    });
+
     test('dispose does not throw', () {
       final controller = SearchFocusController();
       expect(controller.dispose, returnsNormally);

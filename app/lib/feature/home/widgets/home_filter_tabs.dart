@@ -63,11 +63,14 @@ class const HomeFilterTabs({
                 label: Text(filter.label, textAlign: TextAlign.center),
                 labelStyle: $styles.text.bodySmall.copyWith(
                   fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                  // 选中态是「accentFill 之上的文字」，取 R2.1 的配对角色
+                  // onAccentFill；它不是压在 surface 上的强调文字，不能用
+                  // accentText（亮色下只有 4.00:1，够图形不够文字）。
                   color: isSelected
-                      ? colorScheme.onPrimary
+                      ? $styles.colors.onAccentFill
                       : colorScheme.onSurface,
                 ),
-                selectedColor: colorScheme.primary,
+                selectedColor: $styles.colors.accentFill,
                 backgroundColor: colorScheme.surfaceContainerHighest,
                 side: BorderSide.none,
                 shape: RoundedRectangleBorder(
