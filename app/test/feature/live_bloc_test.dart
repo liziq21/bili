@@ -374,5 +374,61 @@ void main() {
         expect(dataSource.detailCalls, 1);
       });
     });
+
+    test('hiding the page stops the refresh and showing it resumes', () {
+      fakeAsync((async) {
+        final dataSource = FakeLiveRoomDataSource();
+        final bloc = createBloc(dataSource);
+
+        addAndFlush(async, bloc, const LoadLiveRoomDetail(21144080));
+        async.elapse(const Duration(seconds: 5));
+        expect(dataSource.detailCalls, 2);
+
+        addAndFlush(async, bloc, const SetLiveVisibility(false));
+        async.elapse(const Duration(minutes: 2));
+        expect(
+          dataSource.detailCalls,
+          2,
+          reason: 'a hidden page must not poll the room detail',
+        );
+
+        addAndFlush(async, bloc, const SetLiveVisibility(true));
+        async.elapse(const Duration(seconds: 5));
+        expect(
+          dataSource.detailCalls,
+          3,
+          reason: 'a visible page must resume polling',
+        );
+      });
+    });
+
+    test('a load that finishes while hidden does not start the refresh', () {
+      fakeAsync((async) {
+        final dataSource = FakeLiveRoomDataSource();
+        final bloc = createBloc(dataSource);
+
+        addAndFlush(async, bloc, const SetLiveVisibility(false));
+        addAndFlush(async, bloc, const LoadLiveRoomDetail(21144080));
+        async.elapse(const Duration(minutes: 2));
+        expect(dataSource.detailCalls, 1);
+
+        addAndFlush(async, bloc, const SetLiveVisibility(true));
+        async.elapse(const Duration(seconds: 5));
+        expect(dataSource.detailCalls, 2);
+      });
+    });
+
+    test('visibility changes before a detail load do not start a timer', () {
+      fakeAsync((async) {
+        final dataSource = FakeLiveRoomDataSource();
+        final bloc = createBloc(dataSource);
+
+        addAndFlush(async, bloc, const SetLiveVisibility(false));
+        addAndFlush(async, bloc, const SetLiveVisibility(true));
+        async.elapse(const Duration(minutes: 2));
+
+        expect(dataSource.detailCalls, 0);
+      });
+    });
   });
 }

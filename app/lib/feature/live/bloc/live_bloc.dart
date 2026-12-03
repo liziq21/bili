@@ -27,6 +27,7 @@ class LiveBloc({
     on<RefreshLiveRoomDetail>(_onRefreshLiveRoomDetail);
     on<LoadLiveStream>(_onLoadLiveStream);
     on<SwitchLiveQuality>(_onSwitchLiveQuality);
+    on<SetLiveVisibility>(_onSetLiveVisibility);
   }
 
   /// 在线人数是分钟级的展示信息，30 秒足够跟上变化，又不会把
@@ -36,19 +37,42 @@ class LiveBloc({
   final _log = Logger('LiveBloc');
   Timer? _roomDetailRefreshTimer;
 
+  /// 页面当前是否可见。默认可见：首次加载通常发生在页面已推入之后。
+  bool _visible = true;
+
+  /// 最近一次成功加载的直播间；null 表示还没有可刷新的详情。
+  int? _roomId;
+
   /// 最近一次切档请求的序号，见 `_onSwitchLiveQuality`。
   int _qualitySwitchToken = 0;
 
-  /// 首次加载之后启动定时刷新；关闭刷新或首次加载失败时不起定时器
-  /// （失败态由用户点重试，不自动重试）。
+  /// 首次加载之后启动定时刷新；关闭刷新、首次加载失败或页面不可见时不起
+  /// 定时器（失败态由用户点重试，不自动重试；不可见时由 [SetLiveVisibility]
+  /// 恢复）。
   void _startRoomDetailRefresh(int roomId) {
+    _roomId = roomId;
     _roomDetailRefreshTimer?.cancel();
+    _roomDetailRefreshTimer = null;
+    if (!_visible) return;
     final interval = roomDetailRefreshInterval;
     if (interval == null) return;
     _roomDetailRefreshTimer = Timer.periodic(
       interval,
       (_) => add(RefreshLiveRoomDetail(roomId)),
     );
+  }
+
+  void _onSetLiveVisibility(SetLiveVisibility event, Emitter<LiveState> emit) {
+    if (_visible == event.visible) return;
+    _visible = event.visible;
+    final roomId = _roomId;
+    if (roomId == null) return;
+    if (event.visible) {
+      _startRoomDetailRefresh(roomId);
+    } else {
+      _roomDetailRefreshTimer?.cancel();
+      _roomDetailRefreshTimer = null;
+    }
   }
 
   Future<void> _onLoadLiveRoomDetail(
@@ -65,7 +89,9 @@ class LiveBloc({
         _startRoomDetailRefresh(event.roomId);
       case Error(:final error):
         _log.warning('Failed to load live room detail', error);
+        _roomId = null;
         _roomDetailRefreshTimer?.cancel();
+        _roomDetailRefreshTimer = null;
         emit(state.copyWith(isLoading: false, roomError: error.toString()));
     }
   }

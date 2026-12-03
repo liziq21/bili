@@ -41,3 +41,12 @@ final class const SwitchLiveQuality(final int roomId, final int qn)
   @override
   List<Object?> get props => [roomId, qn];
 }
+
+/// 直播页可见性变化（被其他路由盖住、切到后台）。
+///
+/// 不可见时停掉房间详情轮询，恢复时按原间隔重建：页面被盖住期间 State 仍
+/// 挂载，不该继续发请求、为看不到的画面重建整块详情子树。
+final class const SetLiveVisibility(final bool visible) extends LiveEvent {
+  @override
+  List<Object?> get props => [visible];
+}
