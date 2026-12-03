@@ -756,6 +756,8 @@ void main() {
 
       fake.emitDuration(const Duration(minutes: 3, seconds: 20));
       fake.emitPosition(const Duration(minutes: 1, seconds: 5));
+      // 控制器事件在帧内投递，setState 排到下一帧。
+      await tester.pump();
       await tester.pump();
 
       // #665：竖屏内嵌播放器此前只有清晰度 / 倍速 / 全屏按钮，看不到播放
@@ -1049,6 +1051,7 @@ void main() {
 
       fake.emitVideoParams(const VideoParams(dw: 1080, dh: 1920));
       await tester.pump();
+      await tester.pump();
 
       expect(surfaceAspectRatio(tester), closeTo(1080 / 1920, 0.01));
       final rect = tester.getRect(find.byType(AspectRatio));
@@ -1079,6 +1082,7 @@ void main() {
 
       // 竖拍视频常以横向尺寸编码 + rotate 元数据到达。
       fake.emitVideoParams(const VideoParams(dw: 1920, dh: 1080, rotate: 90));
+      await tester.pump();
       await tester.pump();
 
       expect(surfaceAspectRatio(tester), closeTo(1080 / 1920, 0.01));
@@ -1139,6 +1143,45 @@ void main() {
       expect(controlsRect.left, closeTo(videoRect.left, 0.5));
     });
 
+    testWidgets('transport and secondary rows share the picture width', (
+      tester,
+    ) async {
+      final fake = FakePlatformPlayer();
+      final controller = MediaPlaybackController(fake);
+      final bloc = VideoBloc(repository: _ReadyStreamRepository());
+      addTearDown(controller.dispose);
+      addTearDown(bloc.close);
+
+      // 队列侧栏展开时页面只给播放器约 960 宽：16:9 画面按高度收缩并居中，
+      // 两行按钮必须跟着画面走，而不是左对齐到页面（#893）。
+      await pumpSized(
+        tester,
+        bloc: bloc,
+        controller: controller,
+        size: const Size(1280, 420),
+      );
+      fake.emitVideoParams(const VideoParams(dw: 1920, dh: 1080));
+      await tester.pump();
+      await tester.pump();
+
+      final videoRect = tester.getRect(find.byType(AspectRatio));
+      Rect rowRect(String tooltip) => tester.getRect(
+        find
+            .ancestor(
+              of: find.byTooltip(tooltip),
+              matching: find.byType(Container),
+            )
+            .first,
+      );
+
+      final transportRect = rowRect('Previous');
+      final secondaryRect = rowRect('Fullscreen');
+      for (final row in [transportRect, secondaryRect]) {
+        expect(row.width, closeTo(videoRect.width, 0.5));
+        expect(row.left, closeTo(videoRect.left, 0.5));
+      }
+    });
+
     testWidgets('a square video is capped by the viewport height too', (
       tester,
     ) async {
@@ -1158,6 +1201,7 @@ void main() {
       );
 
       fake.emitVideoParams(const VideoParams(dw: 1080, dh: 1080));
+      await tester.pump();
       await tester.pump();
 
       final rect = tester.getRect(find.byType(AspectRatio));
@@ -1338,6 +1382,32 @@ void main() {
       expect(controlsRect.top, greaterThanOrEqualTo(videoRect.bottom));
     });
 
+    testWidgets('fullscreen shows the progress bar and time codes', (
+      tester,
+    ) async {
+      final fake = FakePlatformPlayer();
+      final controller = MediaPlaybackController(fake);
+      final bloc = VideoBloc(repository: _ReadyStreamRepository());
+      addTearDown(controller.dispose);
+      addTearDown(bloc.close);
+
+      await pumpSurface(
+        tester,
+        bloc: bloc,
+        controller: controller,
+        fullscreen: true,
+      );
+
+      // 控制层默认收起；单击画面唤出后应看到进度条与两端时间码（#890）。
+      expect(find.byType(Slider), findsNothing);
+      await tester.tap(find.byType(PlayerGestureLayer));
+      // onTap 与 onDoubleTap 共存时，首次单击要等双击判定窗结束才回调。
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(find.byType(Slider), findsOneWidget);
+      expect(find.text('0:00'), findsNWidgets(2));
+    });
+
     testWidgets('shows the categorized error with retry action', (
       tester,
     ) async {
@@ -1385,6 +1455,7 @@ void main() {
       );
 
       fake.injectPlaybackError('network timeout');
+      await tester.pump();
       await tester.pump();
 
       expect(controller.state.isRetrying, isTrue);
