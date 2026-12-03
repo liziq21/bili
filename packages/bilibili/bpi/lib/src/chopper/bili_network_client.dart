@@ -36,6 +36,7 @@ import 'bili_api.dart';
 import 'danmaku_client.dart';
 import 'error_interceptor.dart';
 import 'json_serializable_converter.dart';
+import 'risk_control_interceptor.dart';
 import 'token_manager.dart';
 import 'token_storage.dart';
 import 'wbi_interceptor.dart';
@@ -94,6 +95,8 @@ class BiliNetworkClient {
           // Chopper's response converter, where JSON decoding happens.
           const BpiErrorInterceptor(),
           const ApiInterceptor(),
+          // 必须在 WBI 之前：space 接口要求 dm_img_* 也参与签名。
+          BiliRiskControlInterceptor(client: httpClient, device: device),
           BiliWbiInterceptor(
             tokenManager: TokenManager(storage: storage),
             client: httpClient,
