@@ -65,6 +65,7 @@ class const FeedScreen({
         appBar: AppBar(
           titleSpacing: $styles.insets.sm,
           title: Text(l10n?.feedTitle ?? 'Subscription feed'),
+          actionsPadding: $styles.appBarActionPadding,
           actions: [
             if (sourceSupportsFeed)
               // 桌面端没有下拉手势，必须给一个可见的刷新入口；数据源没有

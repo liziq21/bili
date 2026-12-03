@@ -47,6 +47,31 @@ enum LayoutSize() {
     return byTargetWidth > feedColumns ? byTargetWidth : feedColumns;
   }
 
+  /// 网格卡片的最小可读宽度：再窄就只剩几个字一行，宁可少排一列。
+  ///
+  /// 比 `VideoCard.feedCompactWidth`（240）略低：低于 240 的卡片会切到紧凑
+  /// 排版（⋮ 压到封面上、标题吃满整行），仍然读得清；连 200 都保不住时才
+  /// 减少列数。
+  static const double minFeedCardWidth = 200;
+
+  /// 网格实际使用的列数：用户配置的 [maxColumns] 是上限，宽度不够时减少列数。
+  ///
+  /// 配置值此前被当成定值使用，于是同一份「2 列」设置在折叠屏展开（约 700）
+  /// 上是 330 宽的卡片，在直板手机（约 400）上只有 176 宽——封面 16:9 只剩
+  /// 99 高，标题两行就被截断，两种设备看起来完全不是一套界面。现在按
+  /// [minFeedCardWidth] 算出放得下几列：窄屏少排一列，宽屏保持用户配置的
+  /// 列数，不再自行加列，否则同一个设置在折叠屏和桌面上会得到不同的列数。
+  int adaptiveFeedColumns(
+    double width, {
+    required int maxColumns,
+    double spacing = 0,
+  }) {
+    if (maxColumns <= 1) return 1;
+    final fitting = ((width + spacing) / (minFeedCardWidth + spacing)).floor();
+    final columns = fitting < 1 ? 1 : fitting;
+    return columns < maxColumns ? columns : maxColumns;
+  }
+
   /// 直播横向列表在该档位下的目标卡片宽度（相对可用宽度 [width] 计算）
   double liveCardWidth(double width) => switch (this) {
     LayoutSize.compact => (width * 0.58).clamp(200.0, 280.0),

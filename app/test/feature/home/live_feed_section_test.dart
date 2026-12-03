@@ -350,7 +350,10 @@ void main() {
     ) async {
       // 直播是页面唯一内容时，单行横向列表下面留一整屏空白：改成纵向网格后
       // 第 3 张卡应该换到下一行。
-      await pumpSection(tester, columns: 2, width: 380);
+      //
+      // 380 宽的手机上两列会被收缩成一列（与视频网格同一条自适应规则），
+      // 要验证「排成多行」得用放得下两列的宽度。
+      await pumpSection(tester, columns: 2, width: 700);
 
       expect(find.byType(ListView), findsNothing);
       final cards = find.byType(InkWell);

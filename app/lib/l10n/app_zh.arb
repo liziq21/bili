@@ -1667,9 +1667,9 @@
   "@homeConfigMainTab": {
     "description": "Marks the tab currently shown as the home main tab"
   },
-  "homeConfigGridColumns": "网格列数",
+  "homeConfigGridColumns": "最多网格列数",
   "@homeConfigGridColumns": {
-    "description": "Home configuration setting - grid columns per orientation"
+    "description": "Home configuration setting - upper bound of grid columns per orientation; narrow screens use fewer"
   },
   "homeConfigPortrait": "竖屏",
   "@homeConfigPortrait": {

@@ -205,18 +205,51 @@ class _AppSearchAnchorState() extends State<AppSearchAnchor> {
   /// `focusNode`，外部拿不到那个节点。可用的入口只有 [SearchController.openView]：
   /// 它推进搜索视图路由，视图内的输入框会自行获得焦点（material_ui 的
   /// `_SearchPageState` 在路由就位后请求焦点）。若搜索视图已处于打开状态
-  /// （[_controller.isOpen] 为 true），不能再推一条视图路由，改为直接唤起
-  /// 输入法。
+  /// （[_controller.isOpen] 为 true），不能再推一条视图路由，改为把焦点直接
+  /// 交给视图里的输入框。
   void focusInput() {
     if (!_controller.isAttached) return;
     if (_controller.isOpen) {
-      // 视图展开后，Android 的返回键或下滑手势只会收起输入法，焦点仍留在视图
-      // 输入框上，输入连接也还在；重新 show 就能把键盘唤回。SearchAnchor 没有
-      // 暴露视图输入框的 FocusNode，这是唯一不重建整条视图路由的入口。
+      // 视图展开后点过空白处，焦点已经离开输入框，输入连接随之关闭：此时只
+      // 调 `TextInput.show` 什么也不会发生，键盘弹不出来。必须先把焦点交回
+      // 视图输入框，键盘才会跟着起来。
+      if (_focusViewInput()) return;
+      // 找不到视图输入框（例如视图正在收起）时兜底：焦点若仍留在输入框上，
+      // 重新 show 就能把被返回键收起的键盘唤回。
       unawaited(SystemChannels.textInput.invokeMethod<void>('TextInput.show'));
       return;
     }
     _controller.openView();
+  }
+
+  /// 把焦点交给展开视图里的输入框，并唤起软键盘。
+  ///
+  /// [SearchAnchor] 不透传视图输入框的 FocusNode，只能从视图路由的子树里找到
+  /// 那个 [EditableTextState]：`requestKeyboard()` 会把焦点交给它自己的节点并
+  /// 重新建立输入连接，等价于用户点了一下输入框。
+  bool _focusViewInput() {
+    final subtree = _viewRoute?.subtreeContext;
+    if (subtree == null) return false;
+    final editable = _firstEditableState(subtree);
+    if (editable == null) return false;
+    editable.requestKeyboard();
+    return true;
+  }
+
+  /// 子树里第一个可编辑文本的状态，没有则为 null。
+  EditableTextState? _firstEditableState(BuildContext subtree) {
+    EditableTextState? found;
+    void visit(Element element) {
+      if (found != null) return;
+      if (element is StatefulElement && element.state is EditableTextState) {
+        found = element.state as EditableTextState;
+        return;
+      }
+      element.visitChildElements(visit);
+    }
+
+    (subtree as Element).visitChildElements(visit);
+    return found;
   }
 
   void _handleSearch(String query) {

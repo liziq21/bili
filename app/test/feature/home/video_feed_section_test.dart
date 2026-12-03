@@ -54,7 +54,7 @@ void main() {
     await tester.pump();
   }
 
-  Widget feed({bool withMore = false}) => CustomScrollView(
+  Widget feed({bool withMore = false, int? columns}) => CustomScrollView(
     slivers: [
       VideoFeedSection(
         section: FeedSectionState<VideoModel>(
@@ -63,7 +63,10 @@ void main() {
           status: FeedStatus.success,
           items: [video(), video()],
         ),
-        homeConfig: HomeConfig({}),
+        homeConfig: columns == null
+            ? HomeConfig({})
+            : HomeConfig({})
+                  .withGridColumns(portrait: columns, landscape: columns),
         onVideoTap: (_) {},
         onMorePressed: withMore ? (_) {} : null,
         onRetry: () {},
@@ -221,6 +224,75 @@ void main() {
     expect(tapped, ['BV1xx411c7mD']);
   });
 
+  testWidgets('a phone-width feed stacks the two configured columns', (
+    tester,
+  ) async {
+    // 400 宽两列只有 184 宽，封面 16:9 只剩 103 高，标题两行放不下；同一份
+    // 配置在折叠屏展开（约 700）上是 330 宽的卡片。窄屏上宁可只排一列。
+    await pump(tester, size: const Size(400, 900), textScale: 1, child: feed());
+
+    final cards = find.byType(VideoCard);
+    expect(cards, findsNWidgets(2));
+    final first = tester.getRect(cards.first);
+    final second = tester.getRect(cards.last);
+
+    expect(second.left, first.left);
+    expect(second.top, greaterThanOrEqualTo(first.bottom));
+    expect(first.width, greaterThan(300));
+  });
+
+  testWidgets('a foldable-width feed keeps two columns', (tester) async {
+    await pump(tester, size: const Size(700, 900), textScale: 1, child: feed());
+
+    final cards = find.byType(VideoCard);
+    final first = tester.getRect(cards.first);
+    final second = tester.getRect(cards.last);
+
+    expect(second.top, first.top);
+    expect(second.left, greaterThan(first.right - 1));
+    expect(first.width, inInclusiveRange(300, 360));
+  });
+
+  testWidgets('scrolling does not rebuild the grid every frame', (
+    tester,
+  ) async {
+    // 回归：早先每帧都用 `SliverLayoutBuilder` 重建一次 SliverGrid——滚动时
+    // constraints 每帧都在变，delegate 的 shouldRebuild 恒为真，整屏卡片跟着
+    // 重建（实测 542 次），滚动明显掉帧。现在只在宽度真的变化时重建，滚动
+    // 期间 SliverGrid 的元素保持同一个 widget 实例。
+    final many = CustomScrollView(
+      slivers: [
+        VideoFeedSection(
+          section: FeedSectionState<VideoModel>(
+            id: 'video_section',
+            title: '热门视频',
+            status: FeedStatus.success,
+            items: List.generate(30, (i) => video()),
+          ),
+          homeConfig: HomeConfig({}),
+          onVideoTap: (_) {},
+          onRetry: () {},
+          onLoadMore: () {},
+        ),
+      ],
+    );
+    await pump(tester, size: const Size(400, 900), textScale: 1, child: many);
+
+    SliverGrid grid() => tester.widget<SliverGrid>(find.byType(SliverGrid));
+    final before = grid();
+
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -600));
+    await tester.pump();
+
+    expect(identical(before, grid()), isTrue);
+
+    // 反向对照：宽度变化时必须重建，否则上面那条断言只是「什么都没发生」。
+    tester.view.physicalSize = const Size(700, 900);
+    await tester.pump();
+
+    expect(identical(before, grid()), isFalse);
+  });
+
   testWidgets('feed cards stay button-free without a more handler', (
     tester,
   ) async {
@@ -259,9 +331,15 @@ void main() {
     expect(find.byIcon(AppIcons.avatarFallback), findsNothing);
   });
 
-  // 手机两列约 168 宽，标题行扣掉 32px 按钮后每行只剩两三个字；宽屏两列
-  // 约 440 宽放得下，两档都要验证网格真的把 compact 传给了卡片。
-  for (final (width, onCover) in <(double, bool)>[(360, true), (900, false)]) {
+  // 窄格子（多列配置）标题行扣掉 32px 按钮后每行只剩两三个字；宽格子放得下，
+  // 两档都要验证网格真的把 compact 传给了卡片。
+  //
+  // 列数由宽度自适应：宽度不够时列数会被收缩（见 `adaptiveFeedColumns`），
+  // 所以窄格子要显式配置多列才排得出来。
+  for (final (width, columns, onCover) in <(double, int, bool)>[
+    (900, 8, true),
+    (900, 2, false),
+  ]) {
     testWidgets(
       'feed grid puts the more button ${onCover ? 'on the cover' : 'in the title row'} at $width',
       (tester) async {
@@ -269,7 +347,7 @@ void main() {
           tester,
           size: Size(width, 900),
           textScale: 1,
-          child: feed(withMore: true),
+          child: feed(withMore: true, columns: columns),
         );
 
         final cover = tester.getRect(find.byType(AspectRatio).first);

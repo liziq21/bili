@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../l10n/localization_file/app_localizations.dart';
 import '../../../main.dart';
+import '../../../ui/common/sliver_width_builder.dart';
+import '../../../ui/common/utils/layout_breakpoints.dart';
 import '../../../ui/video_card.dart';
 import '../bloc/home_bloc.dart';
 import '../../../ui/common/rate_limit_retry.dart';
@@ -34,72 +36,7 @@ class const VideoFeedSection({
             horizontal: $styles.insets.xs,
             vertical: $styles.insets.xs,
           ),
-          sliver: SliverLayoutBuilder(
-            builder: (context, constraints) {
-              if (section.isFailure) {
-                return SliverToBoxAdapter(
-                  child: FeedStatusView.failure(
-                    title: section.title,
-                    onRetry: onRetry,
-                    error: section.error,
-                    retryScope: 'home.video.${section.id}',
-                  ),
-                );
-              }
-              if (section.isEmpty) {
-                return SliverToBoxAdapter(
-                  child: FeedStatusView.empty(title: section.title),
-                );
-              }
-
-              final width = constraints.crossAxisExtent;
-              final columns = homeConfig.gridColumnsFor(
-                portrait:
-                    MediaQuery.orientationOf(context) == Orientation.portrait,
-              );
-              final cardWidth = width / columns;
-
-              return SliverGrid(
-                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: columns,
-                  // 格子之间不再另留间距：每张卡片自己四周内缩 [insets.xs]，
-                  // 两张相邻卡片的封面之间自然就是 16。
-                  mainAxisSpacing: 0,
-                  crossAxisSpacing: 0,
-                  mainAxisExtent: videoCardExtent(
-                    context,
-                    cardWidth,
-                    variant: VideoCardVariant.feed,
-                  ),
-                ),
-                delegate: SliverChildBuilderDelegate(
-                  (context, index) {
-                    if (section.isInitialLoading) {
-                      // 骨架与真卡片占同一个盒子，加载态换成内容时不会跳。
-                      return Padding(
-                        padding: EdgeInsets.all($styles.insets.xs),
-                        child: const FeedSkeletonCard(),
-                      );
-                    }
-                    final video = section.items[index];
-                    return VideoCard(
-                      variant: VideoCardVariant.feed,
-                      compact: cardWidth < VideoCard.feedCompactWidth,
-                      rank: section.ranked ? index + 1 : null,
-                      videoInfoBase: video,
-                      onTap: () => onVideoTap(video),
-                      onMorePressed: onMorePressed == null
-                          ? null
-                          : () => onMorePressed!(video),
-                    );
-                  },
-                  childCount: section.isInitialLoading
-                      ? columns
-                      : section.items.length,
-                ),
-              );
-            },
-          ),
+          sliver: SliverWidthBuilder(builder: _buildSliver),
         ),
         // 只有真的列出了条目才谈得上「还有没有下一页」：骨架屏、失败与空列表
         // 之下挂一条「没有更多了」是在陈述一个并不存在的加载结果。
@@ -108,6 +45,67 @@ class const VideoFeedSection({
             child: _FeedFooter(section: section, onLoadMore: onLoadMore),
           ),
       ],
+    );
+  }
+
+  Widget _buildSliver(BuildContext context, double width) {
+    if (section.isFailure) {
+      return SliverToBoxAdapter(
+        child: FeedStatusView.failure(
+          title: section.title,
+          onRetry: onRetry,
+          error: section.error,
+          retryScope: 'home.video.${section.id}',
+        ),
+      );
+    }
+    if (section.isEmpty) {
+      return SliverToBoxAdapter(
+        child: FeedStatusView.empty(title: section.title),
+      );
+    }
+
+    final columns = LayoutSize.fromWidth(width).adaptiveFeedColumns(
+      width,
+      maxColumns: homeConfig.gridColumnsFor(
+        portrait: MediaQuery.orientationOf(context) == Orientation.portrait,
+      ),
+    );
+    final cardWidth = width / columns;
+
+    return SliverGrid(
+      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: columns,
+        // 格子之间不再另留间距：每张卡片自己四周内缩 [insets.xs]，
+        // 两张相邻卡片的封面之间自然就是 16。
+        mainAxisSpacing: 0,
+        crossAxisSpacing: 0,
+        mainAxisExtent: videoCardExtent(
+          context,
+          cardWidth,
+          variant: VideoCardVariant.feed,
+        ),
+      ),
+      delegate: SliverChildBuilderDelegate((context, index) {
+        if (section.isInitialLoading) {
+          // 骨架与真卡片占同一个盒子，加载态换成内容时不会跳。
+          return Padding(
+            padding: EdgeInsets.all($styles.insets.xs),
+            child: const FeedSkeletonCard(),
+          );
+        }
+        final video = section.items[index];
+        return VideoCard(
+          variant: VideoCardVariant.feed,
+          compact: cardWidth < VideoCard.feedCompactWidth,
+          rank: section.ranked ? index + 1 : null,
+          videoInfoBase: video,
+          onTap: () => onVideoTap(video),
+          onMorePressed: onMorePressed == null
+              ? null
+              : () => onMorePressed!(video),
+        );
+      }, childCount: section.isInitialLoading ? columns : section.items.length),
     );
   }
 }

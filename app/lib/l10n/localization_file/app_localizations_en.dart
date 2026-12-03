@@ -1159,7 +1159,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get homeConfigMainTab => 'Current main tab';
 
   @override
-  String get homeConfigGridColumns => 'Grid columns';
+  String get homeConfigGridColumns => 'Max grid columns';
 
   @override
   String get homeConfigPortrait => 'Portrait';

@@ -10,6 +10,7 @@ import '../../../l10n/compact_count.dart';
 import '../../../l10n/localization_file/app_localizations.dart';
 import '../../../main.dart';
 import '../../../ui/common/horizontal_wheel_scroll.dart';
+import '../../../ui/common/sliver_width_builder.dart';
 import '../../../ui/common/utils/layout_breakpoints.dart';
 import '../bloc/home_bloc.dart';
 import 'feed_status_view.dart';
@@ -17,9 +18,9 @@ import 'feed_status_view.dart';
 /// 单个直播 Feed 区块。
 ///
 /// 默认是横向卡片列表：直播通常只是首页里的一条推荐，下面还接着视频区块。
-/// 传了 [LiveFeedSection.gridColumns] 则改用与视频网格同列数的纵向网格——
-/// 直播是页面唯一内容时（例如只保留了直播标签），单行横向列表下面会留下一整
-/// 屏空白，要横向滑动才能看到更多卡片。
+/// 传了 [LiveFeedSection.gridColumns] 则改用纵向网格——直播是页面唯一内容时
+/// （例如只保留了直播标签），单行横向列表下面会留下一整屏空白，要横向滑动
+/// 才能看到更多卡片。列数是上限，宽度不够时与视频网格一样减少列数。
 class const LiveFeedSection({
   super.key,
   required final FeedSectionState<LiveRoomModel> section,
@@ -73,9 +74,8 @@ class const LiveFeedSection({
     }
     final columns = gridColumns;
     if (columns != null) return _buildGrid(context, columns);
-    return SliverLayoutBuilder(
-      builder: (context, constraints) {
-        final width = constraints.crossAxisExtent;
+    return SliverWidthBuilder(
+      builder: (context, width) {
         final horizontalPadding = $styles.insets.sm;
         // 卡片宽度按列表内层可用宽度算：横向 ListView 的 padding 在卡片之外，
         // 用外层宽度算会让最右一张卡超出可视区。列数也由这段可用宽度定，
@@ -115,23 +115,21 @@ class const LiveFeedSection({
     );
   }
 
-  /// 纵向网格的列数下限与视频网格一致，两种区块切换时卡片对齐；宽度足够时
-  /// 按 [_gridTargetCardWidth] 继续加列，直播卡片不会被拉成一面封面墙。
-  static const double _gridTargetCardWidth = 320;
-
-  Widget _buildGrid(BuildContext context, int minColumns) {
+  Widget _buildGrid(BuildContext context, int maxColumns) {
     final spacing = $styles.insets.sm;
     return SliverPadding(
       padding: EdgeInsets.symmetric(
         horizontal: spacing,
         vertical: $styles.insets.xs,
       ),
-      sliver: SliverLayoutBuilder(
-        builder: (context, constraints) {
-          final available = math.max(0.0, constraints.crossAxisExtent);
-          final columns = math.max(
-            minColumns,
-            math.max(1, (available / _gridTargetCardWidth).ceil()),
+      sliver: SliverWidthBuilder(
+        builder: (context, width) {
+          final available = math.max(0.0, width);
+          // 与视频网格同一条规则：配置的列数是上限，窄屏上宁可少排一列。
+          final columns = LayoutSize.fromWidth(available).adaptiveFeedColumns(
+            available,
+            maxColumns: maxColumns,
+            spacing: spacing,
           );
           final cardWidth = math.max(
             0.0,

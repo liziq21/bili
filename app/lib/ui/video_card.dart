@@ -471,44 +471,34 @@ class const VideoCard({
                           child: Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              // Creator 头像
+                              // Creator 头像：只有真拿到地址才显示。
+                              //
+                              // 热门 Feed 不返回头像地址，早先在这里画一个统一的
+                              // 人像占位（#685），整屏卡片左侧就多出一列永远一样
+                              // 的灰圆，既占掉标题宽度又不像真实内容。没有头像时
+                              // 干脆不画，标题直接铺满整行；排行榜卡片仍由名次徽标
+                              // 占位。
+                              //
                               // ⚡ Bolt Optimization: Wrap provider with ResizeImage.resizeIfNeeded.
                               // Visual size is 40x40px (radius 20). Capping decode resolution to 128x128px
                               // prevents decoding uncompressed high-res avatar images into full GPU RAM,
                               // saving ~2MB-8MB RAM per video item and eliminating raster thread decode jank during feed scroll.
                               if (rank != null)
                                 _feedRankBadge(colorScheme, rank!)
-                              else
+                              else if (creatorAvatarUrl case final url?
+                                  when url.isNotEmpty)
                                 CircleAvatar(
                                   radius: _feedAvatarDiameter / 2,
                                   backgroundColor: colorScheme.primaryContainer,
-                                  backgroundImage:
-                                      (creatorAvatarUrl != null &&
-                                          creatorAvatarUrl!.isNotEmpty)
-                                      ? ResizeImage.resizeIfNeeded(
-                                          128,
-                                          128,
-                                          CachedNetworkImageProvider(
-                                            creatorAvatarUrl!,
-                                          ),
-                                        )
-                                      : null,
-                                  // 热门 Feed 不返回头像地址，占位用统一的人像图标
-                                  // 而不是名字首字：整屏字母圆看起来像头像全部加载
-                                  // 失败，图标才是「这里没有头像」的样子（#685）。
-                                  // 排行榜卡片走上面的名次徽标，不渲染这个占位。
-                                  // 作者名仍在卡片语义标签里。
-                                  child:
-                                      (creatorAvatarUrl == null ||
-                                          creatorAvatarUrl!.isEmpty)
-                                      ? Icon(
-                                          AppIcons.avatarFallback,
-                                          size: 22,
-                                          color: colorScheme.onPrimaryContainer,
-                                        )
-                                      : null,
+                                  backgroundImage: ResizeImage.resizeIfNeeded(
+                                    128,
+                                    128,
+                                    CachedNetworkImageProvider(url),
+                                  ),
                                 ),
-                              SizedBox(width: $styles.insets.xs),
+                              if (rank != null ||
+                                  (creatorAvatarUrl?.isNotEmpty ?? false))
+                                SizedBox(width: $styles.insets.xs),
 
                               // 标题与次要信息
                               Expanded(

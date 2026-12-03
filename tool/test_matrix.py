@@ -95,6 +95,7 @@ TEST_MATRIX = {
         'app/test/feature/home/feed_status_view_test.dart',
         'app/test/feature/home/feed_title_localization_test.dart',
         'app/test/feature/home/home_config_editor_screen_test.dart',
+        'app/test/feature/home/home_screen_app_bar_test.dart',
         'app/test/feature/home/live_feed_section_test.dart',
         'app/test/feature/home/video_feed_section_test.dart',
         'app/test/feature/home_bloc_test.dart',
