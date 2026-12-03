@@ -1,6 +1,7 @@
 import 'dart:ui' show SemanticsAction;
 
 import 'package:app/app_scaffold.dart';
+import 'package:app/datastore/preferences_data_source.dart';
 import 'package:app/design/design.dart';
 import 'package:app/feature/video/bloc/video_bloc.dart';
 import 'package:app/feature/video/common_widgets/video_info_view.dart';
@@ -14,6 +15,9 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:model/model.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
 class MockVideoBloc(super.initialState)
     extends Cubit<VideoState>
@@ -234,21 +238,25 @@ void main() {
 
       await tester.pumpAndSettle();
 
-      // Check Like button semantics & tooltip: label '点赞 3.8万', tooltip '点赞', selected false
+      // Check Like metric semantics & tooltip: label '点赞 3.8万', tooltip
+      // '只读模式不支持点赞'. It is a read-only metric: not a button, not
+      // selected, not enabled.
       final likeSemanticsFinder = find.byWidgetPredicate(
         (widget) => widget is Semantics && widget.properties.label == '点赞 3.8万',
       );
       final likeSemantics = tester.widget<Semantics>(likeSemanticsFinder);
       expect(likeSemantics.properties.label, '点赞 3.8万');
-      expect(likeSemantics.properties.tooltip, '点赞');
-      expect(likeSemantics.properties.selected, false);
+      expect(likeSemantics.properties.tooltip, '只读模式不支持点赞');
+      expect(likeSemantics.properties.button, isFalse);
+      expect(likeSemantics.properties.enabled, isFalse);
+      expect(likeSemantics.properties.selected, isNull);
       expect(
         find.ancestor(
           of: likeSemanticsFinder,
           matching: find.byWidgetPredicate(
             (widget) =>
                 widget is Tooltip &&
-                widget.message == '点赞' &&
+                widget.message == '只读模式不支持点赞' &&
                 widget.excludeFromSemantics == true,
           ),
         ),
@@ -289,7 +297,8 @@ void main() {
       // 外层节点自身携带 tap 动作（CodeRabbit Major：屏读用户须能触发订阅）
       expect(subSemantics.properties.onTap, isNotNull);
       // excludeSemantics: true 同样吞掉动作条按钮的 tap，语义节点必须自带回调。
-      expect(likeSemantics.properties.onTap, isNotNull);
+      // 点赞是只读指标（不向平台写入），刻意没有 tap 动作。
+      expect(likeSemantics.properties.onTap, isNull);
       expect(favoriteSemantics.properties.onTap, isNotNull);
 
       await mockBloc.close();
@@ -361,9 +370,12 @@ void main() {
       },
     );
 
-    testWidgets('a screen-reader tap on the like action toggles the like', (
+    testWidgets('the like count is read-only instead of a dead button', (
       tester,
     ) async {
+      // 只读客户端不向平台写点赞（docs/product-boundary.md），也没有本地记账。
+      // 渲染成可点按钮只会「乐观置位→立刻回滚」，所以这里只展示计数：
+      // 读屏不能念出一个点了必然失败的按钮（LIZ-297）。
       final semantics = tester.ensureSemantics();
       final mockDetail = VideoDetail(
         video: const VideoModel(
@@ -398,12 +410,13 @@ void main() {
       await tester.pumpAndSettle();
 
       final node = tester.getSemantics(find.bySemanticsLabel('点赞 3.8万'));
-      expect(node.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+      expect(node.getSemanticsData().hasAction(SemanticsAction.tap), isFalse);
+      expect(node.getSemanticsData().tooltip, '只读模式不支持点赞');
 
-      node.owner!.performAction(node.id, SemanticsAction.tap);
+      await tester.tap(find.bySemanticsLabel('点赞 3.8万'));
       await tester.pump();
+      expect(mockBloc.dispatched.whereType<ToggleVideoLike>(), isEmpty);
 
-      expect(mockBloc.dispatched.whereType<ToggleVideoLike>(), hasLength(1));
       semantics.dispose();
       await mockBloc.close();
     });
@@ -619,10 +632,12 @@ void main() {
       );
     }
 
-    // The like button's visible text is the formatted count, so locate it by
-    // its tooltip instead of by label text.
+    // The like metric's visible text is the formatted count, so locate it by
+    // its label prefix instead of by exact label text.
     Finder likeButton() => find.byWidgetPredicate(
-      (widget) => widget is Semantics && widget.properties.tooltip == '点赞',
+      (widget) =>
+          widget is Semantics &&
+          (widget.properties.label?.startsWith('点赞') ?? false),
     );
     VideoDetail sampleDetail() => VideoDetail(
       video: const VideoModel(
@@ -1267,6 +1282,89 @@ void main() {
 
       // then: 能力未知时按不支持处理，不渲染开关
       expect(find.text('弹幕开'), findsNothing);
+    });
+  });
+
+  group('danmaku toggle source of truth', () {
+    late PreferencesDataSource preferences;
+
+    setUp(() {
+      SharedPreferencesAsyncPlatform.instance =
+          InMemorySharedPreferencesAsync.empty();
+      preferences = PreferencesDataSource(
+        sharedPreferences: SharedPreferencesAsync(),
+      );
+    });
+
+    tearDown(() => preferences.dispose());
+
+    Future<void> pumpActions(WidgetTester tester) async {
+      final mockBloc = MockVideoBloc(
+        VideoState(
+          videoDetail: VideoDetail(
+            video: const VideoModel(
+              id: 'BV1danmakuToggle',
+              url: 'https://example.com/video',
+              title: '弹幕开关同步测试',
+              viewCount: 100,
+              danmakuCount: 12,
+            ),
+            creator: const CreatorProfile(id: 'creator-1', name: 'UP 主'),
+          ),
+        ),
+      );
+      addTearDown(mockBloc.close);
+
+      await tester.pumpWidget(
+        Provider<PreferencesDataSource>.value(
+          value: preferences,
+          child: MaterialApp(
+            localizationsDelegates: const [
+              ...AppLocalizations.localizationsDelegates,
+              ...GlobalMaterialLocalizations.delegates,
+            ],
+            supportedLocales: AppLocalizations.supportedLocales,
+            locale: const Locale('zh'),
+            home: Scaffold(
+              body: BlocProvider<VideoBloc>.value(
+                value: mockBloc,
+                child: Provider<MediaSource>.value(
+                  value: const _DanmakuMediaSource(),
+                  child: const VideoInfoView(),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('the toggle persists the key the overlay reads', (
+      tester,
+    ) async {
+      // 操作栏的开关和播放器浮层必须共用 PreferencesKey.danmakuEnabled：
+      // 只翻转本地布尔量的话，浮层照画，按钮却显示「弹幕关」（LIZ-294）。
+      await pumpActions(tester);
+      expect(find.text('弹幕开'), findsOneWidget);
+
+      await tester.tap(find.text('弹幕开'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('弹幕关'), findsOneWidget);
+      final stored = await preferences.get(PreferencesKey.danmakuEnabled);
+      expect((stored as Success<bool, Exception>).success, isFalse);
+    });
+
+    testWidgets('a settings-page change updates the toggle', (tester) async {
+      await pumpActions(tester);
+      expect(find.text('弹幕开'), findsOneWidget);
+
+      // 设置页写的是同一个 key；操作栏跟着变，而不是各存一份。
+      await preferences.set(PreferencesKey.danmakuEnabled, false);
+      await tester.pumpAndSettle();
+
+      expect(find.text('弹幕关'), findsOneWidget);
     });
   });
 

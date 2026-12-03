@@ -809,6 +809,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get like => 'Like';
 
   @override
+  String get likeReadOnly => 'Likes are read-only';
+
+  @override
   String get likeFailed => 'Like failed';
 
   @override

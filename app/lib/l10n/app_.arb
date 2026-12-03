@@ -1146,6 +1146,10 @@
   "@like": {
     "description": "Video info - like action"
   },
+  "likeReadOnly": "Likes are read-only",
+  "@likeReadOnly": {
+    "description": "Video info - like is not writable in the read-only client"
+  },
   "likeFailed": "Like failed",
   "@likeFailed": {
     "description": "Video action - like write failed"
