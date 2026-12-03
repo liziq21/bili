@@ -223,8 +223,8 @@ class HomeConfig(
 
   /// 当前屏幕方向下配置的网格列数上限。
   ///
-  /// 首页的视频网格与「直播是唯一内容」时的直播网格共用这一份列数，两种
-  /// 区块的卡片才会对齐。它只是上限：实际列数还要经
+  /// 首页的视频网格与「直播是唯一内容」时的直播网格共用这一份列数，两者
+  /// 只有在按各自宽度算出的列数相同时卡片才对齐。它只是上限：实际列数还要经
   /// `LayoutSize.adaptiveFeedColumns` 按可用宽度收窄，窄屏上宁可少排一列。
   int gridColumnsFor({required bool portrait}) =>
       portrait ? gridColumnsPortrait : gridColumnsLandscape;

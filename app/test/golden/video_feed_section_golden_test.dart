@@ -64,6 +64,9 @@ void main() {
     );
     for (final (size, expected) in [
       (const Size(400, 800), 1),
+      // 竖屏但够宽（折叠屏展开）：配置的 4 列这时才兑现得了，上面那个 400 宽
+      // 的用例无论配置几列都只排一列，区分不出竖屏取的是不是竖屏配置。
+      (const Size(1000, 1400), 4),
       (const Size(900, 600), 3),
     ]) {
       final width = size.width;

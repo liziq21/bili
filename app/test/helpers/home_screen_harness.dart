@@ -126,17 +126,17 @@ class FakeMediaSource({required final int count}) implements MediaSource {
   Future<void> close() async {}
 }
 
-List<VideoModel> videosFor(int count) => List.generate(
-  count,
-  (i) => VideoModel(
-    id: 'BV${i.toString().padLeft(2, '0')}',
+List<VideoModel> videosFor(int count) => List.generate(count, (i) {
+  final id = 'BV${i.toString().padLeft(2, '0')}';
+  return VideoModel(
+    id: id,
     title: '第 ${i + 1} 个视频的标题文字',
-    url: 'https://www.bilibili.com/video/BV$i',
+    url: 'https://www.bilibili.com/video/$id',
     thumbnailUrl: 'https://example.com/thumb-$i.jpg',
     viewCount: 1000 * (i + 1),
     duration: 300 + i * 37,
-  ),
-);
+  );
+});
 
 Widget homeScreenUnder({
   required int videoCount,
