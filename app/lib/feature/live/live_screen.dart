@@ -107,118 +107,198 @@ class _LiveScreenState() extends State<LiveScreen> {
           ),
           title: Text(l10n.liveScreenTitle),
         ),
-        body: BlocConsumer<LiveBloc, LiveState>(
-          listener: (context, state) {
-            // 流地址就绪或变化时开播放器（初始加载与切清晰度）。
-            if (state.mediaStream != null) {
-              _openStream(
-                state.mediaStream!,
-                title: state.roomDetail?.title,
-                creatorName: state.roomDetail?.anchorName,
-              );
-            }
-          },
-          builder: (context, state) {
-            // 详情加载失败 → 整页换错误态（无房间信息可显示）。
-            if (state.roomError != null) {
-              return _ErrorView(
-                l10n: l10n,
-                onRetry: () =>
-                    context.read<LiveBloc>().add(LoadLiveRoomDetail(roomIdNum)),
-              );
-            }
-
-            // 详情加载中（尚未成功）。
-            if (state.isLoading && state.roomDetail == null) {
-              return Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    CircularProgressIndicator(color: $styles.colors.accentFill),
-                    const Gap(8),
-                    Text(l10n.liveRoomLoading, style: $styles.text.body),
-                  ],
-                ),
-              );
-            }
-
-            final detail = state.roomDetail;
-            final stream = state.mediaStream;
-            final streamError = state.streamError;
-
-            return CustomScrollView(
-              slivers: [
-                // 播放器区域。流地址失败只影响播放器，房间信息仍显示。
-                SliverToBoxAdapter(
-                  child: _PlayerArea(
-                    controller: _playback!,
-                    stream: stream,
-                    streamError: streamError,
-                    roomId: roomIdNum,
-                    fullscreen: _fullscreen,
-                    onToggleFullscreen: _toggleFullscreen,
-                    onRetry: () =>
-                        context.read<LiveBloc>().add(LoadLiveStream(roomIdNum)),
+        body: _LiveVisibilityReporter(
+          child: BlocConsumer<LiveBloc, LiveState>(
+            listener: (context, state) {
+              // 流地址就绪或变化时开播放器（初始加载与切清晰度）。
+              if (state.mediaStream != null) {
+                _openStream(
+                  state.mediaStream!,
+                  title: state.roomDetail?.title,
+                  creatorName: state.roomDetail?.anchorName,
+                );
+              }
+            },
+            builder: (context, state) {
+              // 详情加载失败 → 整页换错误态（无房间信息可显示）。
+              if (state.roomError != null) {
+                return _ErrorView(
+                  l10n: l10n,
+                  onRetry: () => context.read<LiveBloc>().add(
+                    LoadLiveRoomDetail(roomIdNum),
                   ),
-                ),
-                // 房间信息头。
-                if (detail != null)
+                );
+              }
+
+              // 详情加载中（尚未成功）。
+              if (state.isLoading && state.roomDetail == null) {
+                return Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      CircularProgressIndicator(
+                        color: $styles.colors.accentFill,
+                      ),
+                      const Gap(8),
+                      Text(l10n.liveRoomLoading, style: $styles.text.body),
+                    ],
+                  ),
+                );
+              }
+
+              final detail = state.roomDetail;
+              final stream = state.mediaStream;
+              final streamError = state.streamError;
+
+              return CustomScrollView(
+                slivers: [
+                  // 播放器区域。流地址失败只影响播放器，房间信息仍显示。
                   SliverToBoxAdapter(
-                    child: Padding(
-                      padding: EdgeInsets.all($styles.insets.lg),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          // 标题。
-                          Text(
-                            detail.title,
-                            style: $styles.text.h3,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          const Gap(8),
-                          // 主播名 + 直播状态。
-                          Row(
-                            children: [
-                              Text(detail.anchorName, style: $styles.text.body),
-                              const Gap(8),
-                              // 后台刷新后主播可能已下播，徽标随详情切换。
-                              _LiveBadge(isLive: detail.isLive),
-                            ],
-                          ),
-                          const Gap(8),
-                          // 在线人数。
-                          Row(
-                            children: [
-                              const Icon(AppIcons.viewers, size: 16),
-                              const Gap(4),
-                              Text(
-                                '${VideoCard.formatViewCount(detail.online, l10n)} '
-                                '${l10n.liveViewers}',
-                                style: $styles.text.bodySmall,
-                              ),
-                            ],
-                          ),
-                          // 分区。
-                          if (detail.areaName != null)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 4),
-                              child: Text(
-                                detail.areaName!,
-                                style: $styles.text.bodySmall,
-                              ),
-                            ),
-                        ],
+                    child: _PlayerArea(
+                      controller: _playback!,
+                      stream: stream,
+                      streamError: streamError,
+                      roomId: roomIdNum,
+                      fullscreen: _fullscreen,
+                      onToggleFullscreen: _toggleFullscreen,
+                      onRetry: () => context.read<LiveBloc>().add(
+                        LoadLiveStream(roomIdNum),
                       ),
                     ),
                   ),
-              ],
-            );
-          },
+                  // 房间信息头。
+                  if (detail != null)
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.all($styles.insets.lg),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            // 标题。
+                            Text(
+                              detail.title,
+                              style: $styles.text.h3,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            const Gap(8),
+                            // 主播名 + 直播状态。
+                            Row(
+                              children: [
+                                Text(
+                                  detail.anchorName,
+                                  style: $styles.text.body,
+                                ),
+                                const Gap(8),
+                                // 后台刷新后主播可能已下播，徽标随详情切换。
+                                _LiveBadge(isLive: detail.isLive),
+                              ],
+                            ),
+                            const Gap(8),
+                            // 在线人数。
+                            Row(
+                              children: [
+                                const Icon(AppIcons.viewers, size: 16),
+                                const Gap(4),
+                                Text(
+                                  '${VideoCard.formatViewCount(detail.online, l10n)} '
+                                  '${l10n.liveViewers}',
+                                  style: $styles.text.bodySmall,
+                                ),
+                              ],
+                            ),
+                            // 分区。
+                            if (detail.areaName != null)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 4),
+                                child: Text(
+                                  detail.areaName!,
+                                  style: $styles.text.bodySmall,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
         ),
       ),
     );
   }
+}
+
+/// 把页面可见性转发给 [LiveBloc]，让它停掉/恢复房间详情的后台轮询。
+///
+/// 直播页是根级推入路由，被其他路由盖住时 State 仍挂载。`TickerMode` 是
+/// 仓库里判断「页面是否可见」的权威信号（见 feed 的 `_RefreshOnVisible`），
+/// 再叠加应用前后台状态覆盖切后台的场景。
+class const _LiveVisibilityReporter({required final Widget child})
+    extends StatefulWidget {
+  @override
+  State<_LiveVisibilityReporter> createState() =>
+      _LiveVisibilityReporterState();
+}
+
+class _LiveVisibilityReporterState()
+    extends State<_LiveVisibilityReporter>
+    with WidgetsBindingObserver {
+  bool _tickerEnabled = true;
+  bool _appActive = true;
+  bool? _reported;
+
+  @override
+  void initState() {
+    super.initState();
+    // 页面可能在应用已进入非 resumed 状态后才挂载（例如从任务切换器回来
+    // 前推入路由）；不读当前状态会让轮询在后台启动。
+    _appActive = _isForeground(
+      WidgetsBinding.instance.lifecycleState ?? AppLifecycleState.resumed,
+    );
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _tickerEnabled = TickerMode.valuesOf(context).enabled;
+    _report();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final active = _isForeground(state);
+    if (active == _appActive) return;
+    _appActive = active;
+    _report();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  void _report() {
+    final visible = _tickerEnabled && _appActive;
+    if (visible == _reported) return;
+    _reported = visible;
+    context.read<LiveBloc>().add(SetLiveVisibility(visible));
+  }
+
+  /// 只有 `resumed` 与 `inactive` 仍可能产生用户可见的帧：桌面端窗口失焦
+  /// 会进入 `inactive`，此时画面仍可见，不能因此停掉轮询。
+  static bool _isForeground(AppLifecycleState state) => switch (state) {
+    AppLifecycleState.resumed || AppLifecycleState.inactive => true,
+    AppLifecycleState.hidden ||
+    AppLifecycleState.paused ||
+    AppLifecycleState.detached => false,
+  };
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 /// 直播状态徽标：在播显示「直播中」，刷新到已下播后显示「直播已结束」。

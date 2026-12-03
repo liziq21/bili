@@ -17,10 +17,14 @@ class _FakeLiveDataSource() extends LiveRoomDetailRemoteDataSource {
   /// 详情接口返回的在线人数。
   int online = 100;
 
+  /// getLiveRoomDetail 被调用的次数，用于验证后台轮询的启停。
+  int detailCalls = 0;
+
   @override
   Future<Result<LiveRoomDetail, Exception>> getLiveRoomDetail(
     int roomId,
   ) async {
+    detailCalls++;
     if (failDetail) {
       return Result.error(Exception('room detail offline'));
     }
@@ -129,5 +133,51 @@ void main() {
     expect(find.text('Retry'), findsOneWidget);
     expect(find.textContaining('room detail offline'), findsNothing);
     expect(find.textContaining('Exception'), findsNothing);
+  });
+
+  testWidgets('an opaque route over the live page stops the detail polling', (
+    tester,
+  ) async {
+    final source = _FakeLiveDataSource();
+
+    await tester.pumpWidget(_buildScreen(source));
+    await tester.pumpAndSettle();
+    expect(source.detailCalls, 1);
+
+    // 默认 30 秒轮询一次。
+    await tester.pump(const Duration(seconds: 30));
+    await tester.pump();
+    expect(source.detailCalls, 2);
+
+    // 推入一个不透明路由盖住直播页：State 仍挂载，但轮询必须停下。
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+    navigator
+        .push<void>(
+          MaterialPageRoute<void>(
+            builder: (_) => const Scaffold(body: Text('cover')),
+          ),
+        )
+        .ignore();
+    await tester.pumpAndSettle();
+
+    await tester.pump(const Duration(minutes: 2));
+    await tester.pump();
+    expect(
+      source.detailCalls,
+      2,
+      reason: 'a covered live page must not poll the room detail',
+    );
+
+    // 返回直播页：轮询按原间隔恢复。
+    navigator.pop();
+    await tester.pumpAndSettle();
+
+    await tester.pump(const Duration(seconds: 30));
+    await tester.pump();
+    expect(
+      source.detailCalls,
+      3,
+      reason: 'the visible live page must resume polling',
+    );
   });
 }
