@@ -785,7 +785,7 @@ void main() {
         items: [
           LiveRoomModel(
             id: 43,
-            title: '直播房间标题',
+            title: '直播标题',
             url: 'https://example.com/live/43',
             isLive: true,
             creatorProfileName: '主播',
@@ -824,7 +824,7 @@ void main() {
 
     // 角标是 ExcludeSemantics 的画布产物，读屏要靠语义标签拿到同样的信息。
     final label = tester
-        .getSemantics(find.bySemanticsLabel(RegExp('直播房间标题')))
+        .getSemantics(find.bySemanticsLabel(RegExp('直播标题')))
         .getSemanticsData()
         .label;
     expect(label, contains('直播中'));
