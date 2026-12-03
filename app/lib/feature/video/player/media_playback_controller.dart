@@ -28,6 +28,12 @@ class const PlaybackState({
   /// 媒体总时长，源未提供时为零。
   required final Duration duration,
 
+  /// 当前媒体是否已播放到结尾。
+  ///
+  /// 播放器停在最后一帧且不再推进时为 true；换媒体或 seek 后由播放器
+  /// 重新回报为 false。UI 用它把播放按钮切成「重播」。
+  final bool isCompleted = false,
+
   /// 播放错误，无错误时为 null。
   ///
   /// 播放器库以流的形式异步抛出错误，加载完成后才能拿到，因此打开成功
@@ -62,6 +68,7 @@ class const PlaybackState({
     isBuffering,
     position,
     duration,
+    isCompleted,
     error,
     isRetrying,
     retryAttempt,
@@ -146,6 +153,7 @@ extension on PlaybackState {
     bool? isBuffering,
     Duration? position,
     Duration? duration,
+    bool? isCompleted,
     MediaPlaybackException? error,
     bool clearError = false,
     bool? isRetrying,
@@ -161,6 +169,7 @@ extension on PlaybackState {
       isBuffering: isBuffering ?? this.isBuffering,
       position: position ?? this.position,
       duration: duration ?? this.duration,
+      isCompleted: isCompleted ?? this.isCompleted,
       error: clearError ? null : (error ?? this.error),
       isRetrying: isRetrying ?? this.isRetrying,
       retryAttempt: retryAttempt ?? this.retryAttempt,
@@ -632,6 +641,7 @@ class MediaPlaybackController([
             isBuffering: false,
             position: Duration.zero,
             duration: Duration.zero,
+            isCompleted: false,
             clearError: !automaticRetry,
             isRetrying: automaticRetry,
             retryAttempt: _retryAttempt,
@@ -698,6 +708,9 @@ class MediaPlaybackController([
       }),
       _player.stream.position.listen((position) {
         _emit(_state.copyWith(position: position));
+      }),
+      _player.stream.completed.listen((completed) {
+        _emit(_state.copyWith(isCompleted: completed));
       }),
       _player.stream.rate.listen((rate) {
         _emit(_state.copyWith(rate: rate));

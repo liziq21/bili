@@ -473,10 +473,11 @@ class _SleepTimerHostState() extends State<_SleepTimerHost> {
   );
 }
 
-/// 播放传输控制：上一个 / 下一个 / 循环模式 / 队列。
+/// 播放传输控制：上一个 / 播放暂停 / 下一个 / 循环模式 / 队列。
 ///
-/// 只调用 [MediaPlaybackController] 的队列 API，不改变播放器会话。
-/// 队列序号不在这里重复显示——队列面板标题已经给出条目数（#737）。
+/// 播放按钮在播放结束后切换为「重播」，让内嵌播放器在没有进度条拖动
+/// 的情况下也能重播（#888）。队列序号不在这里重复显示——队列面板标题
+/// 已经给出条目数（#737）。
 ///
 /// 只订阅播放状态与队列，位置更新不会重建这一簇。
 class const _TransportControls({
@@ -488,7 +489,7 @@ class const _TransportControls({
 }
 
 class _TransportControlsState() extends State<_TransportControls> {
-  StreamSubscription<(int, PlaybackQueueMode)>? _subscription;
+  StreamSubscription<(int, PlaybackQueueMode, bool, bool)>? _subscription;
   StreamSubscription<List<PlaybackQueueItem>>? _queueSubscription;
   PlaybackState? _state;
   List<PlaybackQueueItem> _queueItems = const [];
@@ -502,9 +503,16 @@ class _TransportControlsState() extends State<_TransportControls> {
       if (!mounted) return;
       setState(() => _queueItems = items);
     });
-    // 只消费队列长度与循环模式；位置 tick 等无关字段变化不应重建控制条。
+    // 只消费队列与播放开关；位置 tick 等无关字段变化不应重建控制条。
     _subscription = widget.controller.states
-        .select((state) => (state.queueLength, state.queueMode))
+        .select(
+          (state) => (
+            state.queueLength,
+            state.queueMode,
+            state.isPlaying,
+            state.isCompleted,
+          ),
+        )
         .listen((_) {
           if (!mounted) return;
           setState(() => _state = widget.controller.state);
@@ -547,6 +555,22 @@ class _TransportControlsState() extends State<_TransportControls> {
             icon: Icon(AppIcons.skipPrevious),
           ),
           IconButton(
+            tooltip: _playTooltip(l10n, state),
+            iconSize: 28,
+            color: $styles.colors.onSurface,
+            onPressed: () {
+              HapticFeedback.lightImpact();
+              final playing = state?.isPlaying ?? false;
+              final completed = state?.isCompleted ?? false;
+              unawaited(
+                playing && !completed
+                    ? widget.controller.pause()
+                    : widget.controller.play(),
+              );
+            },
+            icon: Icon(_playIcon(state)),
+          ),
+          IconButton(
             tooltip: l10n?.nextItem ?? 'Next',
             iconSize: 22,
             color: $styles.colors.onSurfaceVariant,
@@ -587,6 +611,18 @@ class _TransportControlsState() extends State<_TransportControls> {
         ],
       ),
     );
+  }
+
+  String _playTooltip(AppLocalizations? l10n, PlaybackState? state) {
+    if (state?.isCompleted ?? false) return l10n?.replay ?? 'Replay';
+    if (state?.isPlaying ?? false) return l10n?.pause ?? 'Pause';
+    return l10n?.play ?? 'Play';
+  }
+
+  IconData _playIcon(PlaybackState? state) {
+    if (state?.isCompleted ?? false) return AppIcons.replay;
+    if (state?.isPlaying ?? false) return AppIcons.pause;
+    return AppIcons.play;
   }
 
   PlaybackQueueMode _nextQueueMode(PlaybackQueueMode current) {
@@ -932,7 +968,11 @@ class _VideoSurfaceState() extends State<_VideoSurface> {
             volumeEnabled: _gestureSettings.volumeEnabled,
             brightnessEnabled: _gestureSettings.brightnessEnabled,
             boostEnabled: _gestureSettings.boostEnabled,
-            onTap: widget.fullscreen ? widget.onTapSurface : null,
+            // 全屏单击唤出 / 收起控制层；内嵌单击切换播放暂停，触屏与
+            // 只用鼠标的用户不必依赖键盘空格（#888）。
+            onTap: widget.fullscreen
+                ? widget.onTapSurface
+                : () => unawaited(widget.controller.playOrPause()),
             onDoubleTapScreen: widget.onToggleFullscreen,
             child: PlayerKeyboardShortcuts(
               controller: widget.controller,
@@ -1433,7 +1473,7 @@ class const _FullscreenButton({
     return _OverlayIconButton(
       icon: fullscreen ? AppIcons.fullscreenExit : AppIcons.fullscreen,
       tooltip: fullscreen
-          ? (l10n?.back ?? 'Back')
+          ? (l10n?.exitFullscreen ?? 'Exit fullscreen')
           : (l10n?.fullscreen ?? 'Fullscreen'),
       onPressed: onPressed == null
           ? null

@@ -1325,6 +1325,14 @@
   "@fullscreen": {
     "description": "Player - enters fullscreen"
   },
+  "exitFullscreen": "关闭全屏",
+  "@exitFullscreen": {
+    "description": "Player - leaves fullscreen without leaving the page"
+  },
+  "replay": "重播",
+  "@replay": {
+    "description": "Player - restarts playback after the media ended"
+  },
   "highBitrate1080": "1080P 高码率",
   "@highBitrate1080": {
     "description": "Player placeholder - 1080P high bitrate quality badge"

@@ -631,6 +631,92 @@ void main() {
     });
   });
 
+  group('playback controls', () {
+    testWidgets(
+      'shows Pause while playing and drives pause/play from the transport row',
+      (tester) async {
+        final fake = FakePlatformPlayer();
+        final controller = MediaPlaybackController(fake);
+        final bloc = VideoBloc(repository: _NoStreamRepository());
+        addTearDown(controller.dispose);
+        addTearDown(bloc.close);
+
+        await pumpPlayer(tester, bloc: bloc, controller: controller);
+        await controller.open(
+          MediaStream(videoUrl: 'https://example.com/a.m4s'),
+        );
+        await tester.pump();
+
+        // Given a playing stream, the main action offers pause.
+        expect(find.byTooltip('Pause'), findsOneWidget);
+        expect(find.byIcon(AppIcons.pause), findsOneWidget);
+
+        // When paused, the button flips to play and calls controller.pause.
+        await tester.tap(find.byTooltip('Pause'));
+        await tester.pump();
+        expect(fake.pauseCalls, hasLength(1));
+        expect(find.byTooltip('Play'), findsOneWidget);
+        expect(find.byIcon(AppIcons.play), findsOneWidget);
+
+        // When played again, it calls controller.play.
+        await tester.tap(find.byTooltip('Play'));
+        await tester.pump();
+        expect(fake.playCalls, hasLength(1));
+        expect(find.byTooltip('Pause'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'switches to Replay when the media ends and restarts playback',
+      (tester) async {
+        final fake = FakePlatformPlayer();
+        final controller = MediaPlaybackController(fake);
+        final bloc = VideoBloc(repository: _NoStreamRepository());
+        addTearDown(controller.dispose);
+        addTearDown(bloc.close);
+
+        await pumpPlayer(tester, bloc: bloc, controller: controller);
+        await controller.open(
+          MediaStream(videoUrl: 'https://example.com/a.m4s'),
+        );
+        await tester.pump();
+        fake.emitCompleted(true);
+        await tester.pump();
+
+        // Given the media reached its end, the main action becomes Replay.
+        expect(find.byTooltip('Replay'), findsOneWidget);
+        expect(find.byIcon(AppIcons.replay), findsOneWidget);
+
+        // When replayed, the controller is asked to play from the start.
+        await tester.tap(find.byTooltip('Replay'));
+        await tester.pump();
+        expect(fake.playCalls, hasLength(1));
+        expect(find.byTooltip('Pause'), findsOneWidget);
+      },
+    );
+
+    testWidgets('tapping the embedded surface toggles playback', (
+      tester,
+    ) async {
+      final fake = FakePlatformPlayer();
+      final controller = MediaPlaybackController(fake);
+      final bloc = VideoBloc(repository: _ReadyStreamRepository());
+      addTearDown(controller.dispose);
+      addTearDown(bloc.close);
+
+      await pumpPlayer(tester, bloc: bloc, controller: controller);
+      bloc.add(const LoadMediaStream('BV123'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 10));
+
+      // 单击与双击共存时，首次单击要等双击判定窗结束才回调。
+      await tester.tap(find.byType(PlayerGestureLayer));
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(fake.playOrPauseCalls, hasLength(1));
+    });
+  });
+
   testWidgets(
     'embedded control bar shows current/total time and seeks on drag',
     (tester) async {
@@ -1395,7 +1481,7 @@ void main() {
       // onTap 与 onDoubleTap 共存时，首次单击要等双击判定窗结束才回调。
       await tester.pump(const Duration(milliseconds: 400));
 
-      expect(find.byTooltip('Back'), findsOneWidget);
+      expect(find.byTooltip('Exit fullscreen'), findsOneWidget);
     });
 
     testWidgets('toggling fullscreen keeps the open media and its state', (
@@ -1478,7 +1564,7 @@ void main() {
         controller: controller,
         fullscreen: true,
       );
-      expect(find.byTooltip('Back'), findsNothing);
+      expect(find.byTooltip('Exit fullscreen'), findsNothing);
 
       await pumpSurface(
         tester,
@@ -1548,7 +1634,7 @@ void main() {
       await tester.tap(find.byType(PlayerGestureLayer));
       await tester.pump(const Duration(milliseconds: 400));
 
-      for (final tooltip in ['Back', 'Minimize']) {
+      for (final tooltip in ['Exit fullscreen', 'Minimize']) {
         // Tooltip 只写 tooltip 属性，button 角色与 tap 动作必须来自
         // Semantics 节点本身；按语义标签定位，才能拿到那个节点。
         final node = tester.getSemantics(find.bySemanticsLabel(tooltip));
@@ -1566,7 +1652,9 @@ void main() {
       }
 
       // 读屏激活走的是语义节点的 tap action，必须真的落到按钮回调上。
-      final back = tester.getSemantics(find.bySemanticsLabel('Back'));
+      final back = tester.getSemantics(
+        find.bySemanticsLabel('Exit fullscreen'),
+      );
       back.owner!.performAction(back.id, SemanticsAction.tap);
       await tester.pump();
       expect(fullscreenTaps, 1);
@@ -1601,7 +1689,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
 
       final data = tester
-          .getSemantics(find.bySemanticsLabel('Back'))
+          .getSemantics(find.bySemanticsLabel('Exit fullscreen'))
           .getSemanticsData();
       final flags = data.flagsCollection;
       expect(flags.isEnabled, isNot(Tristate.none));

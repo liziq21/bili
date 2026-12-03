@@ -935,6 +935,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get fullscreen => 'Fullscreen';
 
   @override
+  String get exitFullscreen => 'Exit fullscreen';
+
+  @override
+  String get replay => 'Replay';
+
+  @override
   String get highBitrate1080 => '1080P high bitrate';
 
   @override

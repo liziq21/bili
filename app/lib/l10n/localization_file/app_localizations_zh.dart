@@ -884,6 +884,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get fullscreen => '全屏';
 
   @override
+  String get exitFullscreen => '关闭全屏';
+
+  @override
+  String get replay => '重播';
+
+  @override
   String get highBitrate1080 => '1080P 高码率';
 
   @override

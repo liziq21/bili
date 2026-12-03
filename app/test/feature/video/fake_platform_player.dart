@@ -93,9 +93,37 @@ class FakePlatformPlayer() extends Fake implements PlatformPlayer {
 
   final List<int> nextCalls = [];
   final List<int> previousCalls = [];
+  final List<int> playCalls = [];
+  final List<int> pauseCalls = [];
+  final List<int> playOrPauseCalls = [];
   final List<Playable> openCalls = [];
   final List<Duration> seekCalls = [];
   final List<double> rateCalls = [];
+
+  bool _isPlaying = false;
+
+  @override
+  Future<void> play() async {
+    playCalls.add(0);
+    _isPlaying = true;
+    _completed.add(false);
+    _playing.add(true);
+  }
+
+  @override
+  Future<void> pause() async {
+    pauseCalls.add(0);
+    _isPlaying = false;
+    _playing.add(false);
+  }
+
+  @override
+  Future<void> playOrPause() async {
+    playOrPauseCalls.add(0);
+    _isPlaying = !_isPlaying;
+    if (_isPlaying) _completed.add(false);
+    _playing.add(_isPlaying);
+  }
 
   @override
   Future<void> next() async => nextCalls.add(0);
@@ -138,7 +166,9 @@ class FakePlatformPlayer() extends Fake implements PlatformPlayer {
     _duration.add(Duration.zero);
     _buffering.add(false);
     _buffer.add(Duration.zero);
+    _isPlaying = false;
     if (play) {
+      _isPlaying = true;
       _playing.add(true);
     }
   }
@@ -162,6 +192,16 @@ class FakePlatformPlayer() extends Fake implements PlatformPlayer {
 
   /// 投喂一次总时长事件，驱动 [MediaPlaybackController.states] 的 duration。
   void emitDuration(Duration duration) => _duration.add(duration);
+
+  /// 投喂一次播放结束事件，驱动 [MediaPlaybackController.states] 的
+  /// isCompleted。
+  void emitCompleted(bool completed) {
+    if (completed) {
+      _isPlaying = false;
+      _playing.add(false);
+    }
+    _completed.add(completed);
+  }
 
   /// 投喂一次视频参数事件，驱动 [MediaPlaybackController.videoAspectRatios]。
   void emitVideoParams(VideoParams params) => _videoParams.add(params);
