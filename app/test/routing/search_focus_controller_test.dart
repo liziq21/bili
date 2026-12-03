@@ -60,6 +60,74 @@ void main() {
       expect(secondCalls, 1);
     });
 
+    testWidgets('replays a request made before the search page mounted', (
+      tester,
+    ) async {
+      final controller = SearchFocusController();
+      addTearDown(controller.dispose);
+
+      var calls = 0;
+      void callback() => calls++;
+
+      // 从别的页连点两下「搜索」：第二下往往落在搜索分支构建完成之前，
+      // 那时还没有回调可注册。旧实现直接丢掉这次点按。
+      controller.requestFocus();
+      await tester.pump();
+      expect(calls, 0);
+
+      controller.register(callback);
+      await tester.pump();
+      expect(calls, 1);
+
+      // 补发只发生一次：注册后不会因为残留状态再触发。
+      await tester.pump();
+      expect(calls, 1);
+
+      controller.requestFocus();
+      expect(calls, 2);
+    });
+
+    testWidgets('drops the pending request when it is unregistered first', (
+      tester,
+    ) async {
+      final controller = SearchFocusController();
+      addTearDown(controller.dispose);
+
+      controller.requestFocus();
+      controller.register(null);
+      await tester.pump();
+
+      // 没有回调可交付：补发既不能抛，也不能留到下次注册再触发。
+      var calls = 0;
+      controller.register(() => calls++);
+      await tester.pump();
+      expect(calls, 0);
+    });
+
+    testWidgets('hands a pending request to the newest registration', (
+      tester,
+    ) async {
+      final controller = SearchFocusController();
+      addTearDown(controller.dispose);
+
+      var firstCalls = 0;
+      var secondCalls = 0;
+
+      // 请求排期后、帧末之前注册换了人：`didUpdateWidget` 先注销再注册。
+      // 补发要跟着最新注册走，不能因为旧注册作废就把这次点按丢掉。
+      controller.requestFocus();
+      controller.register(() => firstCalls++);
+      controller.register(() => secondCalls++);
+      await tester.pump();
+
+      expect(firstCalls, 0);
+      expect(secondCalls, 1);
+
+      // 交付后不再重复补发。
+      await tester.pump();
+      expect(secondCalls, 1);
+    });
+
     test('dispose does not throw', () {
       final controller = SearchFocusController();
       expect(controller.dispose, returnsNormally);

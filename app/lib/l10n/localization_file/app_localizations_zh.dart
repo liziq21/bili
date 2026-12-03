@@ -712,7 +712,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get videoLoadFailed => '视频加载失败，请重试';
 
   @override
-  String get noRecommendations => '暂无关联推荐';
+  String get noRecommendations => '暂无相关推荐';
 
   @override
   String viewCountLabel(String p1) {
@@ -808,7 +808,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get chapters => '章节';
 
   @override
-  String get multiSourceRecommendations => '多源关联推荐';
+  String get relatedVideos => '相关推荐';
 
   @override
   String get addingToQueue => '正在加入队列';

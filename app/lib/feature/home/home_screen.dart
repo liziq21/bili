@@ -1,3 +1,4 @@
+import 'package:equatable/equatable.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
@@ -11,7 +12,7 @@ import '../../routing/navigation_callbacks.dart';
 import 'bloc/home_bloc.dart';
 import 'feed_title_resolver.dart';
 import 'widgets/feed_status_view.dart';
-import 'widgets/home_filter_bar.dart';
+import 'widgets/home_filter_tabs.dart';
 import 'widgets/home_source_selector.dart';
 import 'widgets/live_feed_section.dart';
 import 'widgets/video_feed_section.dart';
@@ -56,28 +57,43 @@ class const HomeScreen({
     final sources = context.mediaSourceDefinitions;
     final activeSource = context.read<MediaSource>();
 
-    // ⚡ Bolt Optimization: Isolate Scaffold and AppBar rebuild passes from HomeState feed updates.
-    // By scoping BlocSelector to sourceId for the AppBar and moving BlocBuilder inside body,
-    // feed emissions (e.g. pagination, refresh, items loading) will not trigger the AppBar,
-    // saving ~2-4ms per frame on feed state updates.
     return Scaffold(
       // 直接给 Scaffold 一个真 `AppBar`，不再用 `PreferredSize` 包一层：
       // 自造的 preferredSize 只报了 `kToolbarHeight`，漏掉状态栏高度，
       // `Scaffold.appBarMaxHeight` 因此在 Android 上比真实高度矮一截。
-      // 只让标题随 sourceId 重建，Feed 分页与刷新不会牵动顶栏。
       appBar: AppBar(
         titleSpacing: $styles.insets.sm,
-        title: BlocSelector<HomeBloc, HomeState, String>(
-          selector: (state) => state.sourceId,
-          builder: (context, sourceId) => HomeSourceSelector(
-            sources: sources,
-            activeSourceId: activeSource.id,
-          ),
+        // tab 是导航，放进顶栏后列表不再为它留一整行常驻高度。只有 tab 集合
+        // 与选中项变化才重建这一行：Feed 分页与刷新照旧不牵动顶栏。
+        title: BlocSelector<HomeBloc, HomeState, _HomeTabs>(
+          selector: _HomeTabs.fromState,
+          builder: (context, tabs) => tabs.filters.isEmpty
+              ? const SizedBox.shrink()
+              : HomeFilterTabs(
+                  filters: [
+                    for (final filter in tabs.filters)
+                      HomeFilter(
+                        id: filter.id,
+                        rawId: filter.rawId,
+                        label: _feedTitle(
+                          context,
+                          activeSource.id,
+                          filter.rawId,
+                          filter.label,
+                        ),
+                        kind: filter.kind,
+                        configId: filter.configId,
+                      ),
+                  ],
+                  activeFilterId: tabs.activeFilterId,
+                  onSelected: (filter) => _onFilterSelected(context, filter),
+                ),
         ),
-        // 应用栏右侧只留设置入口。搜索走底栏第二项，直播间与创作者
-        // 空间直达是按 ID 跳的调试入口，日常路径里没有使用价值。
+        // 应用栏右侧：数据源切换紧挨设置入口。搜索走底栏第二项，直播间与
+        // 创作者空间直达是按 ID 跳的调试入口，日常路径里没有使用价值。
         actionsPadding: $styles.appBarActionPadding,
         actions: [
+          HomeSourceSelector(sources: sources, activeSourceId: activeSource.id),
           IconButton(
             icon: const Icon(AppIcons.settings),
             tooltip: AppLocalizations.of(context)!.navSettings,
@@ -92,35 +108,7 @@ class const HomeScreen({
         builder: (context, state) {
           final content = CustomScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
-            slivers: [
-              // 数据源没有提供任何 Feed 时不挂筛选栏：空列表配一排空 chip
-              // 比什么都不显示更像故障。
-              if (state.filters.isNotEmpty)
-                SliverPersistentHeader(
-                  pinned: true,
-                  delegate: HomeFilterBar(
-                    filters: [
-                      for (final filter in state.filters)
-                        HomeFilter(
-                          id: filter.id,
-                          rawId: filter.rawId,
-                          label: _feedTitle(
-                            context,
-                            activeSource.id,
-                            filter.rawId,
-                            filter.label,
-                          ),
-                          kind: filter.kind,
-                          configId: filter.configId,
-                        ),
-                    ],
-                    activeFilterId: state.activeFilter!.id,
-                    onSelected: (filter) => _onFilterSelected(context, filter),
-                    height: HomeFilterBar.preferredHeight(context),
-                  ),
-                ),
-              ..._buildContentSlivers(context, state, activeSource.name),
-            ],
+            slivers: _buildContentSlivers(context, state, activeSource.name),
           );
           // 空态没有可刷新的内容：下拉只会转一圈，什么也不会变。
           if (state.activeFilter == null) return content;
@@ -240,4 +228,26 @@ class const HomeScreen({
         ),
     ];
   }
+}
+
+/// 顶栏 tab 行的渲染数据：tab 集合与选中项，标签保持数据层原样。
+///
+/// 单独取值是为了让 [BlocSelector] 只在「tab 集合或选中项变了」时重建顶栏；
+/// 直接选 `HomeState` 会让翻页、刷新、加载更多每次都重建整行。标签的本地化
+/// 留在 builder 里做，否则换语言时 `HomeState` 没有新事件，顶栏会停在旧文案。
+@immutable
+final class const _HomeTabs({
+  required final List<HomeFilter> filters,
+  required final String activeFilterId,
+}) extends Equatable {
+  factory fromState(HomeState state) {
+    final active = state.activeFilter;
+    if (active == null) {
+      return const _HomeTabs(filters: [], activeFilterId: '');
+    }
+    return _HomeTabs(filters: state.filters, activeFilterId: active.id);
+  }
+
+  @override
+  List<Object?> get props => [filters, activeFilterId];
 }

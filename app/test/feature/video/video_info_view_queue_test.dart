@@ -141,9 +141,29 @@ void main() {
     expect(find.byIcon(AppIcons.playlistAdd), findsOneWidget);
   });
 
-  testWidgets('lays related videos out in a horizontal scroll view', (
+  testWidgets('stacks related videos vertically instead of a strip', (
     tester,
   ) async {
+    // 回归：推荐区曾是一排固定 300 宽的横向卡片，手机上一屏只看得到一条多，
+    // 标题还得横向滑才读得全。推荐来自当前数据源，纵向整宽列表才对。
+    detail = VideoDetail(
+      video: detail.video,
+      relatedVideos: [
+        VideoModel(
+          id: 'BV1a',
+          url: 'https://example.com/a',
+          title: '关联视频标题',
+          duration: 754,
+        ),
+        VideoModel(
+          id: 'BV1b',
+          url: 'https://example.com/b',
+          title: '关联测试',
+          duration: 754,
+        ),
+      ],
+    );
+
     await pumpWithQueue(
       tester,
       streamResult: Result.success(queueStream),
@@ -156,9 +176,18 @@ void main() {
             widget is SingleChildScrollView &&
             widget.scrollDirection == Axis.horizontal,
       ),
-      findsOneWidget,
+      findsNothing,
     );
-    expect(find.text('关联视频'), findsOneWidget);
+
+    final first = tester.getRect(find.text('关联视频标题'));
+    final second = tester.getRect(find.text('关联测试'));
+    expect(second.top, greaterThanOrEqualTo(first.bottom));
+
+    // 卡片占满内容宽度，而不是固定 300 宽。
+    final card = tester.getRect(
+      find.ancestor(of: find.text('关联视频标题'), matching: find.byType(InkWell)),
+    );
+    expect(card.width, greaterThan(300));
   });
 
   testWidgets(

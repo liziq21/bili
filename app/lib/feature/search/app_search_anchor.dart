@@ -208,7 +208,17 @@ class _AppSearchAnchorState() extends State<AppSearchAnchor> {
   /// （[_controller.isOpen] 为 true），不能再推一条视图路由，改为把焦点直接
   /// 交给视图里的输入框。
   void focusInput() {
-    if (!_controller.isAttached) return;
+    if (!_controller.isAttached) {
+      // 分支刚建好、SearchBar 还没 attach 控制器时，这里之前直接 return，
+      // 那次点按就被静默丢掉了。推迟一帧再试一次：帧末 SearchBar 一定已经
+      // build 过，控制器可用了。
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_controller.isAttached) return;
+        focusInput();
+      });
+      WidgetsBinding.instance.scheduleFrame();
+      return;
+    }
     if (_controller.isOpen) {
       // 视图展开后点过空白处，焦点已经离开输入框，输入连接随之关闭：此时只
       // 调 `TextInput.show` 什么也不会发生，键盘弹不出来。必须先把焦点交回

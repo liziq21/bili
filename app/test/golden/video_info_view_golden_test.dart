@@ -67,6 +67,27 @@ final VideoDetail _detail = VideoDetail(
   likeCount: 28600,
   favoriteCount: 9400,
   shareCount: 3100,
+  // 相关推荐整宽纵向排列，是详情页底部最容易被改坏的区域，基线里要有它。
+  relatedVideos: [
+    VideoModel(
+      id: 'BV1related1',
+      title: 'Flutter Impeller 渲染引擎深度解析',
+      url: 'https://www.bilibili.com/video/BV1related1',
+      thumbnailUrl: 'https://example.com/thumb1.jpg',
+      viewCount: 12000,
+      duration: 754,
+      creatorProfileName: '技术宅小陈',
+    ),
+    VideoModel(
+      id: 'BV1related2',
+      title: '探讨 Flutter 从 Skia 全面转向 Impeller 的底层渲染考量。',
+      url: 'https://www.bilibili.com/video/BV1related2',
+      thumbnailUrl: 'https://example.com/thumb2.jpg',
+      viewCount: 3400,
+      duration: 412,
+      creatorProfileName: '技术宅小陈',
+    ),
+  ],
 );
 
 /// 把 [VideoBloc] 的注入收进一个可复用的包装。
