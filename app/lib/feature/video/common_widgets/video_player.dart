@@ -234,68 +234,84 @@ class _VideoPlayerState() extends State<VideoPlayer> {
           );
         },
         builder: (context, data) {
+          // 画面本体 + 它下方的控制行。错误 / 加载态没有进度条，但传输控制
+          // 仍然可用（与旧布局一致）。
+          late final Widget body;
+          late final List<Widget> Function(bool showProgressBar) buildRows;
+
           if (data.streamError != null) {
             // 播放地址解析失败也要区分风控/限流：把 `BiliRateLimitedException`
             // 当成普通 mpv 报文再分类，只会落到 unknown，界面就显示
             // 「未知播放错误」，重试还会立刻重打同一个被拒请求。
             final rateLimited = isRateLimited(data.streamFailure);
-            final errorView = _ErrorView(
+            body = _ErrorView(
               error: MediaPlaybackException.fromMessage(data.streamError!),
               rateLimited: rateLimited,
               failure: data.streamFailure,
               scope: 'video.stream',
               onRetry: widget.onRetry,
             );
-            return widget.fullscreen
-                ? errorView
-                : AspectRatio(aspectRatio: _aspectRatio, child: errorView);
-          }
-
-          final stream = data.stream;
-          if (stream == null) {
-            const loadingView = _LoadingView();
-            return widget.fullscreen
-                ? loadingView
-                : AspectRatio(aspectRatio: _aspectRatio, child: loadingView);
-          }
-
-          _ensurePlaybackCreated();
-          final surface = _VideoSurface(
-            key: _surfaceKey,
-            controller: _playback!,
-            stream: stream,
-            videoId: data.videoId,
-            title: data.title,
-            creatorName: data.creatorName,
-            thumbnailUrl: data.thumbnailUrl,
-            fullscreen: widget.fullscreen,
-            controlsVisible: _controlsVisible,
-            keyboardSeekStep: widget.keyboardSeekStep,
-            keyboardSeekStepWithShift: widget.keyboardSeekStepWithShift,
-            onToggleFullscreen: widget.onToggleFullscreen,
-            onMinimize: widget.onMinimize,
-            onExit: widget.onExit,
-            onTapSurface: _toggleControls,
-            onRetry: widget.onRetry,
-            surfaceBuilder: widget.surfaceBuilder,
-            queue: widget.queue,
-            aspectRatio: _aspectRatio,
-          );
-
-          if (widget.fullscreen) return surface;
-
-          return LayoutBuilder(
-            builder: (context, constraints) {
-              final showProgressBar =
-                  !constraints.hasBoundedHeight ||
-                  constraints.maxHeight >= _minHeightForProgressBar;
-              final controls = _PlayerControlBar(
+            buildRows = (_) => _transportRows();
+          } else if (data.stream == null) {
+            body = const _LoadingView();
+            buildRows = (_) => _transportRows();
+          } else {
+            _ensurePlaybackCreated();
+            final stream = data.stream!;
+            body = _VideoSurface(
+              key: _surfaceKey,
+              controller: _playback!,
+              stream: stream,
+              videoId: data.videoId,
+              title: data.title,
+              creatorName: data.creatorName,
+              thumbnailUrl: data.thumbnailUrl,
+              fullscreen: widget.fullscreen,
+              controlsVisible: _controlsVisible,
+              keyboardSeekStep: widget.keyboardSeekStep,
+              keyboardSeekStepWithShift: widget.keyboardSeekStepWithShift,
+              onToggleFullscreen: widget.onToggleFullscreen,
+              onMinimize: widget.onMinimize,
+              onExit: widget.onExit,
+              onTapSurface: _toggleControls,
+              onRetry: widget.onRetry,
+              surfaceBuilder: widget.surfaceBuilder,
+              queue: widget.queue,
+              aspectRatio: _aspectRatio,
+            );
+            // 三行控制（进度、传输、次要）放进同一列，由
+            // [_EmbeddedPlayerLayout] 按画面宽度整体收窄，队列侧栏展开时
+            // 不会左对齐到页面而偏离居中的画面（#893）。
+            buildRows = (showProgressBar) => [
+              _PlayerControlBar(
                 controller: _playback!,
                 stream: stream,
                 fullscreen: false,
                 showProgressBar: showProgressBar,
                 onToggleFullscreen: widget.onToggleFullscreen,
                 onExit: widget.onExit,
+              ),
+              ..._transportRows(),
+              if (widget.controller != null)
+                _SecondaryControlsRow(
+                  controller: _playback!,
+                  stream: stream,
+                  onToggleFullscreen: widget.onToggleFullscreen,
+                  onExit: widget.onExit,
+                ),
+            ];
+          }
+
+          if (widget.fullscreen) return body;
+
+          return LayoutBuilder(
+            builder: (context, constraints) {
+              final showProgressBar =
+                  !constraints.hasBoundedHeight ||
+                  constraints.maxHeight >= _minHeightForProgressBar;
+              final controls = Column(
+                mainAxisSize: MainAxisSize.min,
+                children: buildRows(showProgressBar),
               );
               // 画面与控制栏共用同一条宽度线：画面按可用高度收缩后，控制栏
               // 跟着画面一起变窄，而不是铺满整个播放器方块。否则画面居中带
@@ -313,7 +329,7 @@ class _VideoPlayerState() extends State<VideoPlayer> {
                 return Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    AspectRatio(aspectRatio: _aspectRatio, child: surface),
+                    AspectRatio(aspectRatio: _aspectRatio, child: body),
                     controls,
                   ],
                 );
@@ -329,7 +345,7 @@ class _VideoPlayerState() extends State<VideoPlayer> {
                       color: $styles.colors.scrim,
                       child: AspectRatio(
                         aspectRatio: _aspectRatio,
-                        child: surface,
+                        child: body,
                       ),
                     ),
                     controls,
@@ -341,35 +357,24 @@ class _VideoPlayerState() extends State<VideoPlayer> {
         },
       );
 
+  /// 传输控制（上一个 / 下一个 / 循环 / 队列）只有注入 controller 时才显示，
+  /// 与旧布局一致；错误 / 加载态下队列操作仍然可用。
+  List<Widget> _transportRows() {
+    final controller = widget.controller;
+    if (controller == null) return const [];
+    return [
+      _TransportControls(
+        controller: controller,
+        unavailableCount: widget.queue?.unavailableCount ?? 0,
+      ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
-    final surface = _surface();
+    // 内嵌布局在 [_surface] 里把画面与三行控制一起按画面宽度排版（#893）。
+    final player = _surface();
     final controller = widget.controller;
-    final stream = context.select((VideoBloc bloc) => bloc.state.mediaStream);
-    // 内嵌模式下按钮排在画面下方：主操作（上一个 / 播放 / 下一个 / 队列）
-    // 在前，定时 / 画质 / 倍速 / 全屏在后，两行都从左侧起排（#737）。
-    final player = widget.fullscreen || controller == null
-        ? surface
-        : Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // 与内层画面同理：让页面给播放器设的高度上限能传到 16:9 画面。
-              // 外层 Column 若不把 surface 设为 Flexible，非弹性子项会拿到无界高度，
-              // 内层的 Flexible 就永远收不到这个上限。
-              Flexible(child: surface),
-              _TransportControls(
-                controller: controller,
-                unavailableCount: widget.queue?.unavailableCount ?? 0,
-              ),
-              if (stream != null)
-                _SecondaryControlsRow(
-                  controller: controller,
-                  stream: stream,
-                  onToggleFullscreen: widget.onToggleFullscreen,
-                  onExit: widget.onExit,
-                ),
-            ],
-          );
     // 倒计时状态挂在这里而不是控制栏里：全屏切换与自动隐藏都会重建控制栏。
     if (controller == null) return player;
     return _SleepTimerHost(
@@ -1007,6 +1012,26 @@ class _VideoSurfaceState() extends State<_VideoSurface> {
                 onToggleFullscreen: widget.onToggleFullscreen,
                 onMinimize: widget.onMinimize,
                 onExit: widget.onExit,
+              ),
+            ),
+          ),
+        // 全屏底部进度条：位置 / 可拖动进度 / 总时长。之前全屏只有右上角
+        // 四个 chip，看不到播放位置也无法拖动（#890）。
+        if (widget.fullscreen)
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: Visibility(
+              visible: widget.controlsVisible,
+              maintainState: true,
+              child: Container(
+                color: $styles.colors.surface,
+                padding: EdgeInsets.symmetric(
+                  horizontal: $styles.insets.sm,
+                  vertical: $styles.insets.xs,
+                ),
+                child: _PlaybackProgressBar(controller: widget.controller),
               ),
             ),
           ),
