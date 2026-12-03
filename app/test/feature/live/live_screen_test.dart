@@ -1,11 +1,15 @@
 import 'package:app/data/repository/app_live_room_repository.dart';
+import 'package:app/design/design.dart';
 import 'package:app/feature/live/live_screen.dart';
+import 'package:app/feature/video/player/media_playback_controller.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:data/data.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:model/model.dart';
 import 'package:provider/provider.dart';
+
+import '../video/fake_platform_player.dart';
 
 class _FakeLiveDataSource() extends LiveRoomDetailRemoteDataSource {
   @override
@@ -16,6 +20,9 @@ class _FakeLiveDataSource() extends LiveRoomDetailRemoteDataSource {
 
   /// 详情接口返回的在线人数。
   int online = 100;
+
+  /// 置为 true 时返回可播放地址，用来渲染播放器与控制条。
+  bool streamSucceeds = false;
 
   /// getLiveRoomDetail 被调用的次数，用于验证后台轮询的启停。
   int detailCalls = 0;
@@ -44,11 +51,20 @@ class _FakeLiveDataSource() extends LiveRoomDetailRemoteDataSource {
     int roomId, {
     int? preferQn,
   }) async {
-    return Result.error(Exception('Stream unavailable'));
+    if (!streamSucceeds) return Result.error(Exception('Stream unavailable'));
+    return Result.success(
+      MediaStream(videoUrl: 'https://example.com/live.m3u8'),
+    );
   }
 }
 
-Widget _buildScreen(_FakeLiveDataSource source, {Locale? locale}) {
+Widget _buildScreen(
+  _FakeLiveDataSource source, {
+  Locale? locale,
+  MediaPlaybackController? playbackController,
+  Widget Function(BuildContext context, MediaPlaybackController controller)?
+  surfaceBuilder,
+}) {
   return Provider<AppLiveRoomRepository>.value(
     value: AppLiveRoomRepository(source),
     child: MaterialApp(
@@ -58,7 +74,11 @@ Widget _buildScreen(_FakeLiveDataSource source, {Locale? locale}) {
         ...GlobalMaterialLocalizations.delegates,
       ],
       supportedLocales: AppLocalizations.supportedLocales,
-      home: const LiveScreen(roomId: '12345'),
+      home: LiveScreen(
+        roomId: '12345',
+        playbackController: playbackController,
+        surfaceBuilder: surfaceBuilder,
+      ),
     ),
   );
 }
@@ -73,6 +93,87 @@ void main() {
     expect(find.text('Failed to load live stream'), findsOneWidget);
     expect(find.text('Retry'), findsOneWidget);
     expect(find.byType(FilledButton), findsOneWidget);
+  });
+
+  testWidgets('embedded controls expose play/pause and a fullscreen entry', (
+    tester,
+  ) async {
+    final source = _FakeLiveDataSource()..streamSucceeds = true;
+    final fake = FakePlatformPlayer();
+    final controller = MediaPlaybackController(fake);
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(
+      _buildScreen(
+        source,
+        locale: const Locale('en'),
+        playbackController: controller,
+        surfaceBuilder: (_, _) =>
+            const SizedBox.expand(child: ColoredBox(color: Color(0xFF000000))),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 10));
+    await tester.pump();
+
+    // 内嵌布局不再把控制条藏到全屏后面：播放/暂停与全屏入口都可达（#889）。
+    expect(find.byTooltip('Pause'), findsOneWidget);
+    expect(find.byTooltip('Toggle fullscreen'), findsOneWidget);
+  });
+
+  testWidgets(
+    'the fullscreen entry hides the app bar and shows exit controls',
+    (tester) async {
+      final source = _FakeLiveDataSource()..streamSucceeds = true;
+      final fake = FakePlatformPlayer();
+      final controller = MediaPlaybackController(fake);
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(
+        _buildScreen(
+          source,
+          locale: const Locale('en'),
+          playbackController: controller,
+          surfaceBuilder: (_, _) => const SizedBox.expand(
+            child: ColoredBox(color: Color(0xFF000000)),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 10));
+      await tester.pump();
+
+      await tester.tap(find.byTooltip('Toggle fullscreen'));
+      await tester.pump();
+
+      expect(find.byType(AppBar), findsNothing);
+      // 进入全屏先显示控制条，图标改为退出全屏。
+      expect(find.byIcon(AppIcons.fullscreenExit), findsOneWidget);
+
+      // 3 秒后自动收起；单击画面可重新唤出。
+      await tester.pump(const Duration(seconds: 4));
+      expect(find.byIcon(AppIcons.fullscreenExit), findsNothing);
+      await tester.tapAt(tester.getCenter(find.byType(Scaffold)));
+      await tester.pump();
+      expect(find.byIcon(AppIcons.fullscreenExit), findsOneWidget);
+    },
+  );
+
+  testWidgets('the embedded player is capped so room info stays on screen', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 720);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      _buildScreen(_FakeLiveDataSource(), locale: const Locale('en')),
+    );
+    await tester.pumpAndSettle();
+
+    // 16:9 铺满 1280 宽会占 720 高，把房间标题推到折叠线以下（#891）。
+    expect(find.text('Test Live Room'), findsOneWidget);
+    expect(tester.getTopLeft(find.text('Test Live Room')).dy, lessThan(720));
   });
 
   testWidgets('the app bar title follows the active locale', (tester) async {
