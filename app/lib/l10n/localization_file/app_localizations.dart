@@ -1472,6 +1472,12 @@ abstract class AppLocalizations {
   /// **'Like'**
   String get like;
 
+  /// Video info - like is not writable in the read-only client
+  ///
+  /// In en, this message translates to:
+  /// **'Likes are read-only'**
+  String get likeReadOnly;
+
   /// Video action - like write failed
   ///
   /// In en, this message translates to:

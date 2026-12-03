@@ -7,6 +7,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:gap/gap.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../datastore/preferences_data_source.dart';
 import '../../../design/design.dart';
 import '../../../design/motion.dart';
 import '../../../data/repository/video_detail_repository.dart';
@@ -603,22 +604,64 @@ class const _ActionButtonsSection() extends StatefulWidget {
 class _ActionButtonsSectionState()
     extends State<_ActionButtonsSection>
     with AutomaticKeepAliveClientMixin {
-  bool _isDanmakuActive = true;
+  /// 弹幕总开关，唯一事实源是持久化设置 [PreferencesKey.danmakuEnabled]。
+  ///
+  /// 播放器浮层读的是同一个 key，所以这里的开关与「弹幕设置」页的开关
+  /// 是同一个值（LIZ-294）。本地字段只是该 key 的镜像。
+  bool _danmakuEnabled = true;
+  PreferencesDataSource? _preferences;
+  StreamSubscription<bool>? _danmakuSubscription;
 
   // This section is a direct child of the ListView at line 96. A child that
   // does not request keep-alive is disposed once the recommendations list
-  // scrolls it past the cache extent, which resets `_isDanmakuActive` to its
-  // default. Measured on the app fixture: with a 100px-tall viewport, two
-  // scrolls to the bottom and back return the toggle to "弹幕开".
+  // scrolls it past the cache extent, which resets the toggle to its default.
+  // Measured on the app fixture: with a 100px-tall viewport, two scrolls to the
+  // bottom and back return the toggle to "弹幕开".
   @override
   bool get wantKeepAlive => true;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_preferences != null) return;
+    final preferences = context.read<PreferencesDataSource?>();
+    if (preferences == null) return;
+    _preferences = preferences;
+    // 订阅而不是只读一次：设置页改过开关后返回，这里的文案要跟着变。
+    _danmakuSubscription = preferences
+        .streamOf(PreferencesKey.danmakuEnabled)
+        .listen(_onDanmakuPreferenceChanged);
+  }
+
+  @override
+  void dispose() {
+    _danmakuSubscription?.cancel();
+    super.dispose();
+  }
+
+  void _onDanmakuPreferenceChanged(bool enabled) {
+    if (!mounted || _danmakuEnabled == enabled) return;
+    setState(() => _danmakuEnabled = enabled);
+  }
+
+  void _toggleDanmaku() {
+    HapticFeedback.selectionClick();
+    final next = !_danmakuEnabled;
+    setState(() => _danmakuEnabled = next);
+    final preferences = _preferences;
+    // 没有偏好存储（预览、隔离 widget 测试）时只能停在本地状态；应用内
+    // 始终注入该 provider，浮层会收到同一 key 的变更并立即停止绘制。
+    if (preferences != null) {
+      unawaited(preferences.set(PreferencesKey.danmakuEnabled, next));
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     super.build(context);
     final l10n = AppLocalizations.of(context)!;
-    // 弹幕开关只在来源声明了弹幕能力时才有意义：没有能力时它只翻转本地
-    // 状态，永远渲染不出任何弹幕。
+    // 来源没有声明弹幕能力时（YouTube 就是这样）不渲染这个开关：没有弹幕
+    // 可关，它只会翻转一个与渲染无关的值。
     final supportsDanmaku =
         context.read<MediaSource?>()?.danmakuDataSource != null;
     // ⚡ Bolt Optimization: Scoped selector for action metrics (likes, favorites, shares).
@@ -679,6 +722,9 @@ class _ActionButtonsSectionState()
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceAround,
           children: [
+            // 只读客户端不向平台写点赞（docs/product-boundary.md），数据源
+            // 也没有本地记账：把它渲染成可点按钮只会「乐观置位→立刻回滚」，
+            // 用户看到的是一个永远点不亮的控件（LIZ-297）。这里只展示计数。
             _ActionButton(
               icon: AppIcons.like,
               activeIcon: AppIcons.likeSelected,
@@ -686,9 +732,7 @@ class _ActionButtonsSectionState()
               actionName: l10n.like,
               isActive: metrics.isLiked,
               color: $styles.colors.accentFill,
-              onTap: () {
-                context.read<VideoBloc>().add(const ToggleVideoLike());
-              },
+              tooltip: l10n.likeReadOnly,
             ),
             _ActionButton(
               icon: AppIcons.favorite,
@@ -743,24 +787,20 @@ class _ActionButtonsSectionState()
             ),
             if (supportsDanmaku)
               _ActionButton(
-                icon: _isDanmakuActive
+                icon: _danmakuEnabled
                     ? AppIcons.danmakuOn
                     : AppIcons.danmakuOff,
                 activeIcon: AppIcons.danmakuOn,
-                label: _isDanmakuActive
+                label: _danmakuEnabled
                     ? l10n.danmakuStateOn
                     : l10n.danmakuStateOff,
                 actionName: l10n.danmaku,
-                tooltip: _isDanmakuActive
+                tooltip: _danmakuEnabled
                     ? l10n.danmakuActionOff
                     : l10n.danmakuActionOn,
-                isActive: _isDanmakuActive,
+                isActive: _danmakuEnabled,
                 color: $styles.colors.accentFill,
-                onTap: () {
-                  setState(() {
-                    _isDanmakuActive = !_isDanmakuActive;
-                  });
-                },
+                onTap: _toggleDanmaku,
               ),
           ],
         ),
@@ -1328,7 +1368,9 @@ class const _ActionButton({
   required final String actionName,
   required final bool isActive,
   required final Color color,
-  required final VoidCallback onTap,
+
+  /// `null` 表示该动作在当前产品边界下不可执行：渲染成只读指标，不响应点击。
+  final VoidCallback? onTap,
   final String? tooltip,
 }) extends StatelessWidget {
   @override
@@ -1339,75 +1381,78 @@ class const _ActionButton({
     final semanticLabel = hasLabel ? '$actionName $label' : actionName;
     final computedTooltip =
         tooltip ?? (isActive ? l10n.cancelAction(actionName) : actionName);
+    final enabled = onTap != null;
     // `excludeSemantics: true` drops the InkWell's tap action, so the same
     // callback has to be declared on the Semantics node as well.
     void handleTap() {
       HapticFeedback.lightImpact();
-      onTap();
+      onTap!();
     }
+
+    final content = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AnimatedContainer(
+            duration: $styles.motion.standard,
+            curve: Motion.easingStandard,
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: isActive
+                  ? color.withValues(alpha: 0.15)
+                  : $styles.colors.outline.withValues(alpha: 0.15),
+              shape: BoxShape.circle,
+            ),
+            child: AnimatedSwitcher(
+              duration: $styles.motion.standard,
+              switchInCurve: Motion.easingEmphasized,
+              switchOutCurve: Motion.easingDecelerate,
+              transitionBuilder: (child, animation) =>
+                  ScaleTransition(scale: animation, child: child),
+              child: Icon(
+                isActive ? activeIcon : icon,
+                key: ValueKey(isActive),
+                size: 20,
+                color: isActive ? color : $styles.colors.onSurfaceVariant,
+              ),
+            ),
+          ),
+          if (hasLabel) ...[
+            const Gap(4),
+            Text(
+              label,
+              style: $styles.text.bodySmall.copyWith(
+                color: isActive ? color : $styles.colors.onSurfaceVariant,
+                fontSize: 11,
+                fontWeight: isActive ? FontWeight.bold : FontWeight.normal,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
 
     return Tooltip(
       message: computedTooltip,
       // Semantics 上已带同一个 tooltip 标签，不排除会让读屏用户听到两遍。
       excludeFromSemantics: true,
       child: Semantics(
-        button: true,
-        enabled: true,
-        selected: isActive,
+        button: enabled,
+        enabled: enabled,
+        selected: enabled ? isActive : null,
         excludeSemantics: true,
         label: semanticLabel,
         tooltip: computedTooltip,
-        onTap: handleTap,
-        child: InkWell(
-          onTap: handleTap,
-          borderRadius: BorderRadius.circular($styles.corners.lg),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                AnimatedContainer(
-                  duration: $styles.motion.standard,
-                  curve: Motion.easingStandard,
-                  width: 38,
-                  height: 38,
-                  decoration: BoxDecoration(
-                    color: isActive
-                        ? color.withValues(alpha: 0.15)
-                        : $styles.colors.outline.withValues(alpha: 0.15),
-                    shape: BoxShape.circle,
-                  ),
-                  child: AnimatedSwitcher(
-                    duration: $styles.motion.standard,
-                    switchInCurve: Motion.easingEmphasized,
-                    switchOutCurve: Motion.easingDecelerate,
-                    transitionBuilder: (child, animation) =>
-                        ScaleTransition(scale: animation, child: child),
-                    child: Icon(
-                      isActive ? activeIcon : icon,
-                      key: ValueKey(isActive),
-                      size: 20,
-                      color: isActive ? color : $styles.colors.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-                if (hasLabel) ...[
-                  const Gap(4),
-                  Text(
-                    label,
-                    style: $styles.text.bodySmall.copyWith(
-                      color: isActive ? color : $styles.colors.onSurfaceVariant,
-                      fontSize: 11,
-                      fontWeight: isActive
-                          ? FontWeight.bold
-                          : FontWeight.normal,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
+        onTap: enabled ? handleTap : null,
+        child: enabled
+            ? InkWell(
+                onTap: handleTap,
+                borderRadius: BorderRadius.circular($styles.corners.lg),
+                child: content,
+              )
+            : content,
       ),
     );
   }
