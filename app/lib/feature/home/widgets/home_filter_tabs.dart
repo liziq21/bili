@@ -28,10 +28,15 @@ class const HomeFilterTabs({
   /// 这个值永远不超过默认顶栏的 56：[AppBar] 把 title 子树的文字缩放夹在
   /// 1.34 倍（`_kMaxTitleTextScaleFactor`），2 倍字号下这里读到的也只是 1.34，
   /// 算出来是 47 以内。所以顶栏不需要为它加高。
+  ///
+  /// 缩放作用在字号上而不是整行上：非线性缩放（Android 14+ 的大字号）下
+  /// `scale(fontSize * height)` 与 `scale(fontSize) * height` 不相等，前者会让
+  /// 行高与标签实际占的高度脱节。
   static double heightFor(BuildContext context) {
     final style = $styles.text.bodySmall;
-    final lineHeight = MediaQuery.textScalerOf(context)
-        .scale((style.fontSize ?? 14) * (style.height ?? 1.4));
+    final lineHeight =
+        MediaQuery.textScalerOf(context).scale(style.fontSize ?? 14) *
+        (style.height ?? 1.4);
     return math.max(kMinInteractiveDimension, lineHeight + _chipPadding * 2);
   }
 

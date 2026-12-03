@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:app/app_scaffold.dart';
 import 'package:app/feature/home/bloc/home_bloc.dart';
 import 'package:app/feature/home/widgets/home_filter_tabs.dart';
@@ -162,4 +164,45 @@ void main() {
     expect(darkChip.selectedColor, dark.colorScheme.primary);
     expect(darkChip.selectedColor, isNot(light.colorScheme.primary));
   });
+
+  testWidgets('heightFor scales the font size, not the whole line box', (
+    tester,
+  ) async {
+    // Android 14+ 的大字号是非线性的：小字号放得多、大字号放得少。
+    // 行高必须按 `scale(fontSize) * height` 算，按 `scale(fontSize * height)`
+    // 算会把标签挤进比它实际高度更矮的槽位。
+    const scaler = _StepTextScaler();
+    late BuildContext context;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(textScaler: scaler),
+          child: Builder(
+            builder: (inner) {
+              context = inner;
+              return const SizedBox();
+            },
+          ),
+        ),
+      ),
+    );
+
+    final style = $styles.text.bodySmall;
+    final expected = math.max(
+      kMinInteractiveDimension,
+      scaler.scale(style.fontSize ?? 14) * (style.height ?? 1.4) + 16,
+    );
+
+    expect(HomeFilterTabs.heightFor(context), moreOrLessEquals(expected));
+  });
+}
+
+/// 模拟非线性字体缩放的 [TextScaler]：小字号放 2 倍，大字号只放 1.1 倍。
+final class const _StepTextScaler() extends TextScaler {
+  @override
+  double scale(double fontSize) =>
+      fontSize <= 20 ? fontSize * 2 : fontSize * 1.1;
+
+  @override
+  double get textScaleFactor => 1;
 }
