@@ -51,7 +51,7 @@ class const FeedScreen({
     }
     if (!context.mounted) return;
     messenger?.showSnackBar(
-      SnackBar(content: Text(copied), duration: $styles.times.fast),
+      SnackBar(content: Text(copied), duration: $styles.snackBarDuration),
     );
   }
 

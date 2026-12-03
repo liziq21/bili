@@ -1,5 +1,16 @@
 part of 'video_bloc.dart';
 
+/// 视频写操作失败的类别。
+///
+/// 存类别而不是文案：面向用户的提示必须来自 ARB，由 UI 层用
+/// `AppLocalizations` 渲染（LIZ-298）。把 `String` 换成枚举也让「写一段
+/// 英文再原样渲染」在类型上不再可能。
+enum VideoActionFailure() {
+  like,
+  favorite,
+  follow,
+}
+
 /// 区分「不传」与「显式置空」：详情、播放地址与写操作各自 emit，
 /// 任何一次 emit 都不该顺手清掉另一方刚记下的失败原因。
 class const _VideoErrorSentinel();
@@ -7,7 +18,7 @@ class const _VideoErrorSentinel();
 const _keepError = _VideoErrorSentinel();
 const _keepVideoDetail = _VideoErrorSentinel();
 const _keepMediaStream = _VideoErrorSentinel();
-const _keepActionError = _VideoErrorSentinel();
+const _keepActionFailure = _VideoErrorSentinel();
 const _keepStreamError = _VideoErrorSentinel();
 const _keepDetailFailure = _VideoErrorSentinel();
 const _keepStreamFailure = _VideoErrorSentinel();
@@ -30,13 +41,13 @@ class const VideoState({
   /// 风控/限流与普通失败时只能看这个字段（见 `RateLimitedFailure`）。
   final Exception? detailFailure,
 
-  /// 点赞/收藏/关注写失败的原因。
+  /// 点赞/收藏/关注写失败的类别。
   ///
   /// 与 [error] 分开是因为二者的渲染后果不同：加载失败页面上还没有任何内容可
   /// 展示，整页替换合理；写失败时详情已在屏上，把它并入 [error] 会把整页顶掉，
   /// 用户看到的是「视频加载失败」——与刚发生的写操作毫无关系。写失败只回滚本次
   /// 乐观更新并提示一句，详情继续留在屏上。
-  final String? actionError,
+  final VideoActionFailure? actionFailure,
 
   final VideoDetail? videoDetail,
 
@@ -49,7 +60,7 @@ class const VideoState({
 
   /// 解析播放地址失败的原因。
   ///
-  /// 与 [error] 分开，理由同 [actionError]：播放地址失败只该影响播放器区域，
+  /// 与 [error] 分开，理由同 [actionFailure]：播放地址失败只该影响播放器区域，
   /// 并入 [error] 会把已加载成功的简介与评论一起顶掉。
   final String? streamError,
 
@@ -61,7 +72,7 @@ class const VideoState({
     String? videoId,
     Object? error = _keepError,
     Object? detailFailure = _keepDetailFailure,
-    Object? actionError = _keepActionError,
+    Object? actionFailure = _keepActionFailure,
     Object? videoDetail = _keepVideoDetail,
     Object? mediaStream = _keepMediaStream,
     Object? streamError = _keepStreamError,
@@ -74,9 +85,9 @@ class const VideoState({
       detailFailure: identical(detailFailure, _keepDetailFailure)
           ? this.detailFailure
           : detailFailure as Exception?,
-      actionError: identical(actionError, _keepActionError)
-          ? this.actionError
-          : actionError as String?,
+      actionFailure: identical(actionFailure, _keepActionFailure)
+          ? this.actionFailure
+          : actionFailure as VideoActionFailure?,
       videoDetail: identical(videoDetail, _keepVideoDetail)
           ? this.videoDetail
           : videoDetail as VideoDetail?,
@@ -98,7 +109,7 @@ class const VideoState({
     videoId,
     error,
     detailFailure,
-    actionError,
+    actionFailure,
     videoDetail,
     mediaStream,
     streamError,

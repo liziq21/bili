@@ -1472,6 +1472,24 @@ abstract class AppLocalizations {
   /// **'Like'**
   String get like;
 
+  /// Video action - like write failed
+  ///
+  /// In en, this message translates to:
+  /// **'Like failed'**
+  String get likeFailed;
+
+  /// Video action - favorite write failed
+  ///
+  /// In en, this message translates to:
+  /// **'Favorite failed'**
+  String get favoriteFailed;
+
+  /// Video action - follow write failed
+  ///
+  /// In en, this message translates to:
+  /// **'Follow failed'**
+  String get followFailed;
+
   /// Video info - short label of the add-to-playlist button
   ///
   /// In en, this message translates to:

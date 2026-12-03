@@ -597,19 +597,19 @@ void main() {
     );
   });
 
-  group('VideoInfoView action error surface', () {
+  group('VideoInfoView action failure surface', () {
     // A failed like used to be reported through `error`, which drives the
     // full-page "视频加载失败" replacement. The page was already showing the
     // video, so that message was both wrong and destructive. These cases pin
-    // the split: `actionError` prompts, it does not replace the page.
-    Widget mountWith(VideoBloc bloc) {
+    // the split: `actionFailure` prompts, it does not replace the page.
+    Widget mountWith(VideoBloc bloc, {Locale locale = const Locale('zh')}) {
       return MaterialApp(
         localizationsDelegates: const [
           ...AppLocalizations.localizationsDelegates,
           ...GlobalMaterialLocalizations.delegates,
         ],
         supportedLocales: AppLocalizations.supportedLocales,
-        locale: const Locale('zh'),
+        locale: locale,
         home: Scaffold(
           body: BlocProvider<VideoBloc>.value(
             value: bloc,
@@ -634,7 +634,7 @@ void main() {
       likeCount: 10,
     );
 
-    testWidgets('actionError shows a prompt without replacing the page', (
+    testWidgets('a failed write shows a prompt without replacing the page', (
       tester,
     ) async {
       final bloc = MockVideoBloc(VideoState(videoDetail: sampleDetail()));
@@ -644,9 +644,9 @@ void main() {
       await tester.pumpAndSettle();
 
       // A bloc only notifies listeners on a state *transition*: mounting with
-      // actionError already set produces no prompt, which is correct (nothing
+      // actionFailure already set produces no prompt, which is correct (nothing
       // failed during this mount). Drive the failure the way the bloc does.
-      bloc.emit(bloc.state.copyWith(actionError: '点赞失败'));
+      bloc.emit(bloc.state.copyWith(actionFailure: VideoActionFailure.like));
       await tester.pumpAndSettle();
 
       expect(find.text('点赞失败'), findsOneWidget);
@@ -657,7 +657,7 @@ void main() {
     });
 
     testWidgets('a repeated identical message still prompts', (tester) async {
-      // Two consecutive failures carry the same text. If actionError were not
+      // Two consecutive failures carry the same text. If actionFailure were not
       // in props, Equatable would collapse the second state into the first and
       // the user would only ever see one prompt.
       final bloc = MockVideoBloc(VideoState(videoDetail: sampleDetail()));
@@ -666,24 +666,66 @@ void main() {
       await tester.pumpWidget(mountWith(bloc));
       await tester.pumpAndSettle();
 
-      bloc.emit(bloc.state.copyWith(actionError: '点赞失败'));
+      bloc.emit(bloc.state.copyWith(actionFailure: VideoActionFailure.like));
       await tester.pumpAndSettle();
       expect(find.text('点赞失败'), findsOneWidget);
 
       // Clear it, and let the first SnackBar's auto-dismiss timer run out so
       // the second prompt is distinguishable from the first.
-      bloc.emit(bloc.state.copyWith(actionError: null));
+      bloc.emit(bloc.state.copyWith(actionFailure: null));
       await tester.pumpAndSettle();
       await tester.pump(const Duration(seconds: 5));
       await tester.pumpAndSettle();
       expect(find.text('点赞失败'), findsNothing);
 
-      bloc.emit(bloc.state.copyWith(actionError: '点赞失败'));
+      bloc.emit(bloc.state.copyWith(actionFailure: VideoActionFailure.like));
       await tester.pumpAndSettle();
       expect(find.text('点赞失败'), findsOneWidget);
     });
 
-    testWidgets('a null actionError shows no prompt', (tester) async {
+    testWidgets('each write failure maps to its own localized prompt', (
+      tester,
+    ) async {
+      final bloc = MockVideoBloc(VideoState(videoDetail: sampleDetail()));
+      addTearDown(bloc.close);
+
+      await tester.pumpWidget(mountWith(bloc));
+      await tester.pumpAndSettle();
+
+      for (final (failure, copy) in [
+        (VideoActionFailure.like, '点赞失败'),
+        (VideoActionFailure.favorite, '收藏失败'),
+        (VideoActionFailure.follow, '关注失败'),
+      ]) {
+        bloc.emit(bloc.state.copyWith(actionFailure: failure));
+        await tester.pumpAndSettle();
+        expect(find.text(copy), findsOneWidget, reason: '$failure');
+        // Clear and let the prompt time out so the next one is distinguishable.
+        bloc.emit(bloc.state.copyWith(actionFailure: null));
+        await tester.pumpAndSettle();
+        await tester.pump(const Duration(seconds: 4));
+        await tester.pumpAndSettle();
+        expect(find.text(copy), findsNothing, reason: '$failure');
+      }
+    });
+
+    testWidgets('the prompt follows the active locale', (tester) async {
+      // 文案来自 ARB：同一个失败在英文界面必须渲染英文，而不是硬编码的
+      // 任何一种语言（LIZ-298）。
+      final bloc = MockVideoBloc(VideoState(videoDetail: sampleDetail()));
+      addTearDown(bloc.close);
+
+      await tester.pumpWidget(mountWith(bloc, locale: const Locale('en')));
+      await tester.pumpAndSettle();
+
+      bloc.emit(bloc.state.copyWith(actionFailure: VideoActionFailure.like));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Like failed'), findsOneWidget);
+      expect(find.text('点赞失败'), findsNothing);
+    });
+
+    testWidgets('a null actionFailure shows no prompt', (tester) async {
       final bloc = MockVideoBloc(VideoState(videoDetail: sampleDetail()));
       addTearDown(bloc.close);
 

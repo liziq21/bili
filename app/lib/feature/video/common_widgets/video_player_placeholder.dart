@@ -260,7 +260,7 @@ class _VideoPlayerPlaceholderState() extends State<VideoPlayerPlaceholder> {
                             content: Text(
                               l10n?.fullscreenToggle ?? 'Toggle fullscreen',
                             ),
-                            duration: $styles.times.fast,
+                            duration: $styles.snackBarDuration,
                           ),
                         );
                       },

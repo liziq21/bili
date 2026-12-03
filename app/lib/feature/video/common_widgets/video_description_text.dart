@@ -198,7 +198,7 @@ class _VideoDescriptionTextState() extends State<VideoDescriptionText> {
     messenger?.showSnackBar(
       SnackBar(
         content: Text(l10n?.trackCopiedToClipboard ?? 'Copied to clipboard'),
-        duration: $styles.times.fast,
+        duration: $styles.snackBarDuration,
       ),
     );
   }

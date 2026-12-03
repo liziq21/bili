@@ -147,7 +147,7 @@ void main() {
     );
 
     test('mediaStream and streamError participate in equality', () {
-      // 与既有 actionError 同一形态：字段不在 props 里时，两次相同失败
+      // 与既有 actionFailure 同一形态：字段不在 props 里时，两次相同失败
       // 会被判同一个状态，BlocListener 收不到第二次变化。
       const base = VideoState();
 

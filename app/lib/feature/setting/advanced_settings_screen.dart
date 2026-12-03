@@ -46,7 +46,7 @@ class const AdvancedSettingsScreen({super.key}) extends StatelessWidget {
               messenger?.showSnackBar(
                 SnackBar(
                   content: Text(l10n.imageCacheCleared),
-                  duration: $styles.times.fast,
+                  duration: $styles.snackBarDuration,
                 ),
               );
             },
