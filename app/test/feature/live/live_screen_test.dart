@@ -6,6 +6,7 @@ import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:data/data.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:media_kit_video/media_kit_video.dart';
 import 'package:model/model.dart';
 import 'package:provider/provider.dart';
 
@@ -83,7 +84,18 @@ Widget _buildScreen(
   );
 }
 
+class _FakeVideoController() extends Fake implements VideoController;
+
 void main() {
+  test('the live surface keeps the app as the only control layer', () {
+    // media_kit 内置控制层会画一条全窗口宽的进度条与时间文本，直播没有
+    // 时间轴；null 即 NoVideoControls。
+    final surface = buildLiveVideoSurface(_FakeVideoController());
+
+    expect(surface.controls, isNull);
+    expect(surface.fit, BoxFit.contain);
+  });
+
   testWidgets('LiveScreen displays stream error and retry button', (
     tester,
   ) async {

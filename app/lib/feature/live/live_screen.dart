@@ -20,6 +20,16 @@ import 'live_danmaku_overlay.dart';
 import 'live_playback_error_overlay.dart';
 import 'live_quality_picker.dart';
 
+/// 默认画面：关闭 media_kit 内置控制层。
+///
+/// 内置控制层会画一条全窗口宽的进度条与「当前时间 / 总时长」，直播流没有
+/// 可拖动的时间轴，这些信息既无意义，又会与自绘控制条叠在一起。
+Video buildLiveVideoSurface(VideoController controller) => Video(
+  controller: controller,
+  controls: NoVideoControls,
+  fit: BoxFit.contain,
+);
+
 /// 直播页：房间信息头 + media_kit 播放器。
 ///
 /// 直播不做队列、不做进度、不做弹幕（直播无续播语义）。
@@ -521,7 +531,7 @@ class _PlayerAreaState() extends State<_PlayerArea> {
 
     final Widget surface =
         widget.surfaceBuilder?.call(context, controller) ??
-        Video(controller: controller.videoController);
+        buildLiveVideoSurface(controller.videoController);
 
     // 播放器报错（地址失效、解码失败等）也必须可见：直播没有进度条，
     // 静默的黑屏等于「点了没反应」。

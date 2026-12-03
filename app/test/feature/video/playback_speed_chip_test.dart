@@ -169,6 +169,17 @@ void main() {
       semantics.dispose();
     });
 
+    testWidgets('the sheet title aligns with the option text', (tester) async {
+      await pumpChip(tester);
+
+      await tester.tap(find.text('1x'));
+      await tester.pumpAndSettle();
+
+      final titleX = tester.getTopLeft(find.text('Speed')).dx;
+      final optionX = tester.getTopLeft(find.text('0.5x')).dx;
+      expect((titleX - optionX).abs(), lessThan(0.5));
+    });
+
     testWidgets('updates the label when the rate changes', (tester) async {
       await pumpChip(tester);
 
