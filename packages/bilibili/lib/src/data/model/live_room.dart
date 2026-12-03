@@ -25,5 +25,6 @@ extension NetworkLiveRecommendedRoomX on NetworkLiveRecommendedRoom {
     thumbnailUrl: normalizeBiliUrl(cover),
     creatorProfileName: uname,
     creatorProfileId: uid == null ? null : '$uid',
+    viewerCount: online,
   );
 }

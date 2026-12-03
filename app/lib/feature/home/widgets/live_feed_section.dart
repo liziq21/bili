@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/design.dart';
+import '../../../l10n/compact_count.dart';
 import '../../../l10n/localization_file/app_localizations.dart';
 import '../../../main.dart';
 import '../../../ui/common/horizontal_wheel_scroll.dart';
@@ -176,9 +177,13 @@ class const _LiveRoomCard({
     final l10n = AppLocalizations.of(context);
     final streamerName =
         liveRoom.creatorProfileName ?? (l10n?.unknownStreamer ?? 'Unknown');
+    final viewerCount = liveRoom.viewerCount;
     final semanticLabel = <String?>[
+      if (liveRoom.isLive) l10n?.liveNow,
       liveRoom.title,
       l10n?.streamerLabel(streamerName),
+      if (l10n != null && viewerCount != null)
+        '${formatCompactCount(viewerCount, l10n)} ${l10n.liveViewers}',
     ].whereType<String>().join(l10n?.commaSeparator ?? ',');
 
     // ⚡ Bolt Optimization: Replace Card wrapper with a direct Material widget.
@@ -213,17 +218,52 @@ class const _LiveRoomCard({
                 children: [
                   AspectRatio(
                     aspectRatio: 16 / 9,
-                    child: switch (liveRoom.thumbnailUrl) {
-                      final String url when url.isNotEmpty =>
-                        CachedNetworkImage(
-                          imageUrl: url,
-                          memCacheWidth: 320,
-                          fit: BoxFit.cover,
-                          errorBuilder: (context, url, error) =>
-                              _thumbnailPlaceholder(colorScheme),
-                        ),
-                      _ => _thumbnailPlaceholder(colorScheme),
-                    },
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        switch (liveRoom.thumbnailUrl) {
+                          final String url when url.isNotEmpty =>
+                            CachedNetworkImage(
+                              imageUrl: url,
+                              memCacheWidth: 320,
+                              fit: BoxFit.cover,
+                              errorBuilder: (context, url, error) =>
+                                  _thumbnailPlaceholder(colorScheme),
+                            ),
+                          _ => _thumbnailPlaceholder(colorScheme),
+                        },
+                        // 直播卡片此前与视频卡片同构，封面上的时长/角标都是上游
+                        // 烧进图里的，应用无法移除。这里补上应用自己绘制的
+                        // LIVE 标识和观看人数，让「正在直播」成为卡片上最显眼
+                        // 的信息（#869 / LIZ-282）。
+                        //
+                        // 两个角标放在同一个 Wrap 里而不是各自 Positioned：
+                        // 放大字号后二者总宽可能超过窄封面，独立定位会互相
+                        // 遮挡；Wrap 让放不下的那个换行，两者始终可读。
+                        if (liveRoom.isLive ||
+                            (l10n != null && viewerCount != null))
+                          Positioned(
+                            left: $styles.insets.xs,
+                            right: $styles.insets.xs,
+                            top: $styles.insets.xs,
+                            child: Wrap(
+                              spacing: $styles.insets.xs,
+                              runSpacing: $styles.insets.xxs,
+                              alignment: liveRoom.isLive
+                                  ? WrapAlignment.spaceBetween
+                                  : WrapAlignment.end,
+                              children: [
+                                if (liveRoom.isLive)
+                                  _LiveNowPill(l10n?.liveNow ?? 'LIVE'),
+                                if (l10n != null && viewerCount != null)
+                                  _ViewerCountPill(
+                                    formatCompactCount(viewerCount, l10n),
+                                  ),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
                   Expanded(
                     child: Padding(
@@ -260,6 +300,87 @@ class const _LiveRoomCard({
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// 封面左上角的「直播中」标识：红点 + 文案，压在 [AppColors.scrim] 上。
+class const _LiveNowPill(final String label) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return _CoverPill(
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            width: 6,
+            height: 6,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: $styles.colors.accentFill,
+                borderRadius: BorderRadius.circular(3),
+              ),
+            ),
+          ),
+          const SizedBox(width: 4),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: $styles.text.bodySmall.copyWith(
+                color: $styles.colors.onScrim,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 封面右上角的观看人数：人形图标 + 紧凑计数。
+class const _ViewerCountPill(final String count) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return _CoverPill(
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(AppIcons.viewers, size: 12, color: $styles.colors.onScrim),
+          const SizedBox(width: 3),
+          Flexible(
+            child: Text(
+              count,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: $styles.text.bodySmall.copyWith(
+                color: $styles.colors.onScrim,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 封面角标的共同外壳：恒深底 + 浅色前景，保证压在任意封面上都可读。
+class const _CoverPill({required final Widget child}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: $styles.colors.scrim,
+        borderRadius: BorderRadius.circular($styles.corners.sm),
+      ),
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: $styles.insets.xs,
+          vertical: $styles.insets.xxs,
+        ),
+        child: child,
       ),
     );
   }
