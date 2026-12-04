@@ -768,6 +768,7 @@ void main() {
 
       final semantics = tester.ensureSemantics();
       addTearDown(semantics.dispose);
+      await tester.pump();
       final progressSemantics = tester.getSemantics(find.byType(Slider));
       expect(progressSemantics.label, 'Progress');
       expect(

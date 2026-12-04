@@ -166,6 +166,7 @@ void main() {
 
       final semantics = tester.ensureSemantics();
       addTearDown(semantics.dispose);
+      await tester.pump();
       final surfaceSemantics = tester.getSemantics(
         find.bySemanticsLabel('Show or hide player controls'),
       );

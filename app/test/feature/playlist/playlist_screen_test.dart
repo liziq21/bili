@@ -136,6 +136,7 @@ void main() {
 
     final semantics = tester.ensureSemantics();
     addTearDown(semantics.dispose);
+    await tester.pump();
     final buttonSemantics = tester.getSemantics(
       find.bySemanticsLabel(l10n.playlistFetchAll),
     );
