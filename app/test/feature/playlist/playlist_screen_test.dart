@@ -139,7 +139,10 @@ void main() {
     final buttonSemantics = tester.getSemantics(
       find.bySemanticsLabel(l10n.playlistFetchAll),
     );
-    expect(buttonSemantics.getSemanticsData().flagsCollection.isButton, isTrue);
+    expect(
+      buttonSemantics.getSemanticsData().flagsCollection.isButton,
+      isTrue,
+    );
   });
 
   testWidgets('shows the description placeholder when the playlist has none', (
