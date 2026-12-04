@@ -771,15 +771,15 @@ void main() {
       final progressSemantics = tester.getSemantics(find.byType(Slider));
       expect(progressSemantics.label, 'Progress');
       expect(
-        progressSemantics
-            .getSemanticsData()
-            .hasAction(SemanticsAction.increase),
+        progressSemantics.getSemanticsData().hasAction(
+          SemanticsAction.increase,
+        ),
         isTrue,
       );
       expect(
-        progressSemantics
-            .getSemanticsData()
-            .hasAction(SemanticsAction.decrease),
+        progressSemantics.getSemanticsData().hasAction(
+          SemanticsAction.decrease,
+        ),
         isTrue,
       );
 
