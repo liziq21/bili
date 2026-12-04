@@ -1976,6 +1976,12 @@ abstract class AppLocalizations {
   /// **'Progress'**
   String get progress;
 
+  /// Live player - label for the surface tap target that shows or hides controls
+  ///
+  /// In en, this message translates to:
+  /// **'Show or hide player controls'**
+  String get togglePlayerControls;
+
   /// Player placeholder - switch action label
   ///
   /// In en, this message translates to:

@@ -1105,6 +1105,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get progress => 'Progress';
 
   @override
+  String get togglePlayerControls => 'Show or hide player controls';
+
+  @override
   String get switchAction => 'Switch';
 
   @override

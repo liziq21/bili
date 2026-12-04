@@ -1590,6 +1590,10 @@
   "@progress": {
     "description": "Video player placeholder slider progress label"
   },
+  "togglePlayerControls": "Show or hide player controls",
+  "@togglePlayerControls": {
+    "description": "Live player - label for the surface tap target that shows or hides controls"
+  },
   "switchAction": "Switch",
   "@switchAction": {
     "description": "Player placeholder - switch action label"
