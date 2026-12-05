@@ -155,7 +155,6 @@ class const _SliderSetting({
               min: min,
               max: max,
               divisions: divisions,
-              label: valueLabel,
               semanticFormatterCallback: (double _) => valueLabel,
               onChanged: onChanged,
             ),

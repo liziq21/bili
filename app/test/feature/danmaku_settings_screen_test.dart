@@ -137,13 +137,17 @@ void main() {
       final data = tester
           .getSemantics(find.byType(Slider).first)
           .getSemanticsData();
-      expect(
-        data.label,
-        '${l10n.regularDanmakuDuration}\n${l10n.secondsValue('8.0')}',
-      );
+      expect(data.label, l10n.regularDanmakuDuration);
       expect(data.value, l10n.secondsValue('8.0'));
       expect(data.hasAction(SemanticsAction.increase), isTrue);
       expect(data.hasAction(SemanticsAction.decrease), isTrue);
+
+      // The title and value must appear once, on the merged node only.
+      expect(
+        find.bySemanticsLabel(l10n.regularDanmakuDuration),
+        findsOneWidget,
+      );
+      expect(find.bySemanticsLabel(l10n.secondsValue('8.0')), findsNothing);
 
       semantics.dispose();
     },
