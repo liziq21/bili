@@ -1590,6 +1590,10 @@
   "@progress": {
     "description": "Video player placeholder slider progress label"
   },
+  "togglePlayerControls": "显示或隐藏播放器控制栏",
+  "@togglePlayerControls": {
+    "description": "Live player - label for the surface tap target that shows or hides controls"
+  },
   "switchAction": "切换",
   "@switchAction": {
     "description": "Player placeholder - switch action label"

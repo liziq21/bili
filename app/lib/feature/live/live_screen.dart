@@ -550,7 +550,12 @@ class _PlayerAreaState() extends State<_PlayerArea> {
         onTap: _toggleControls,
         child: Stack(
           children: [
-            Container(color: $styles.colors.scrim, child: surface),
+            Semantics(
+              button: true,
+              label: l10n.togglePlayerControls,
+              onTap: _toggleControls,
+              child: Container(color: $styles.colors.scrim, child: surface),
+            ),
             // 播放器错误覆盖层：优先于弹幕与控制条显示。
             ?playbackErrorOverlay,
             // 直播弹幕浮层。

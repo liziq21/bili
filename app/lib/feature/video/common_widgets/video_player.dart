@@ -1281,7 +1281,9 @@ class _PlaybackProgressBarState() extends State<_PlaybackProgressBar> {
     );
     return Row(
       children: [
-        Text(_formatPosition(position), style: labelStyle),
+        ExcludeSemantics(
+          child: Text(_formatPosition(position), style: labelStyle),
+        ),
         Expanded(
           child: SliderTheme(
             data: SliderTheme.of(context).copyWith(
@@ -1289,16 +1291,23 @@ class _PlaybackProgressBarState() extends State<_PlaybackProgressBar> {
               thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
               overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
             ),
-            child: Slider(
-              value: position,
-              max: playable ? total : 1,
-              onChanged: playable ? _onDragStart : null,
-              onChangeEnd: playable ? _onDragEnd : null,
-              semanticFormatterCallback: _formatPosition,
+            child: MergeSemantics(
+              child: Semantics(
+                label: AppLocalizations.of(context)!.progress,
+                child: Slider(
+                  value: position,
+                  max: playable ? total : 1,
+                  onChanged: playable ? _onDragStart : null,
+                  onChangeEnd: playable ? _onDragEnd : null,
+                  semanticFormatterCallback: _formatPosition,
+                ),
+              ),
             ),
           ),
         ),
-        Text(_formatPosition(total), style: labelStyle),
+        ExcludeSemantics(
+          child: Text(_formatPosition(total), style: labelStyle),
+        ),
       ],
     );
   }

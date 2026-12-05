@@ -1040,6 +1040,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get progress => '进度';
 
   @override
+  String get togglePlayerControls => '显示或隐藏播放器控制栏';
+
+  @override
   String get switchAction => '切换';
 
   @override

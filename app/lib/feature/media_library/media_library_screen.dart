@@ -144,19 +144,14 @@ class const MediaLibraryScreen({
                   if (headerState.hasMore)
                     Tooltip(
                       message: tooltipMessage(l10n, headerState: headerState),
-                      child: Semantics(
-                        button: true,
-                        enabled: buttonEnabled,
-                        label: tooltipMessage(l10n, headerState: headerState),
-                        child: TextButton(
-                          onPressed: buttonEnabled
-                              ? () {
-                                  HapticFeedback.lightImpact();
-                                  context.read<MediaHistoryCubit>().loadMore();
-                                }
-                              : null,
-                          child: Text(l10n?.loadMore ?? 'Load more'),
-                        ),
+                      child: TextButton(
+                        onPressed: buttonEnabled
+                            ? () {
+                                HapticFeedback.lightImpact();
+                                context.read<MediaHistoryCubit>().loadMore();
+                              }
+                            : null,
+                        child: Text(l10n?.loadMore ?? 'Load more'),
                       ),
                     ),
                 ],

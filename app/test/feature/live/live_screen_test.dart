@@ -1,3 +1,5 @@
+import 'dart:ui' show SemanticsAction;
+
 import 'package:app/data/repository/app_live_room_repository.dart';
 import 'package:app/design/design.dart';
 import 'package:app/feature/live/live_screen.dart';
@@ -162,12 +164,31 @@ void main() {
       // 进入全屏先显示控制条，图标改为退出全屏。
       expect(find.byIcon(AppIcons.fullscreenExit), findsOneWidget);
 
-      // 3 秒后自动收起；单击画面可重新唤出。
+      final semantics = tester.ensureSemantics();
+      await tester.pump();
+      final surfaceSemantics = tester.getSemantics(
+        find.bySemanticsLabel('Show or hide player controls'),
+      );
+      expect(
+        surfaceSemantics.getSemanticsData().flagsCollection.isButton,
+        isTrue,
+      );
+      expect(
+        surfaceSemantics.getSemanticsData().hasAction(SemanticsAction.tap),
+        isTrue,
+      );
+
+      // 3 秒后自动收起；单击画面可重新唤出，语义入口始终存在。
       await tester.pump(const Duration(seconds: 4));
       expect(find.byIcon(AppIcons.fullscreenExit), findsNothing);
+      expect(
+        find.bySemanticsLabel('Show or hide player controls'),
+        findsOneWidget,
+      );
       await tester.tapAt(tester.getCenter(find.byType(Scaffold)));
       await tester.pump();
       expect(find.byIcon(AppIcons.fullscreenExit), findsOneWidget);
+      semantics.dispose();
     },
   );
 

@@ -134,13 +134,13 @@ void main() {
     );
     expect(tooltipFinder, findsOneWidget);
 
-    final semanticsFinder = find.byWidgetPredicate(
-      (w) =>
-          w is Semantics &&
-          w.properties.button == true &&
-          w.properties.label == l10n.playlistFetchAll,
+    final semantics = tester.ensureSemantics();
+    await tester.pump();
+    final buttonSemantics = tester.getSemantics(
+      find.bySemanticsLabel(l10n.playlistFetchAll),
     );
-    expect(semanticsFinder, findsOneWidget);
+    expect(buttonSemantics.getSemanticsData().flagsCollection.isButton, isTrue);
+    semantics.dispose();
   });
 
   testWidgets('shows the description placeholder when the playlist has none', (

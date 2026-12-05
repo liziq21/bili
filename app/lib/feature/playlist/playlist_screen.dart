@@ -297,28 +297,25 @@ class const _PlaylistHeader({
               children: [
                 Tooltip(
                   message: l10n.playlistFetchAll,
-                  child: Semantics(
-                    button: true,
-                    label: l10n.playlistFetchAll,
-                    child: FilledButton.icon(
-                      onPressed: isFetchingAll
-                          ? null
-                          : () {
-                              HapticFeedback.lightImpact();
-                              onFetchAll();
-                            },
-                      icon: isFetchingAll
-                          ? SizedBox(
-                              width: 16,
-                              height: 16,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: $styles.colors.onAccentFill,
-                              ),
-                            )
-                          : const Icon(AppIcons.download),
-                      label: Text(l10n.playlistFetchAll),
-                    ),
+                  excludeFromSemantics: true,
+                  child: FilledButton.icon(
+                    onPressed: isFetchingAll
+                        ? null
+                        : () {
+                            HapticFeedback.lightImpact();
+                            onFetchAll();
+                          },
+                    icon: isFetchingAll
+                        ? SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: $styles.colors.onAccentFill,
+                            ),
+                          )
+                        : const Icon(AppIcons.download),
+                    label: Text(l10n.playlistFetchAll),
                   ),
                 ),
                 if (progressText != null)

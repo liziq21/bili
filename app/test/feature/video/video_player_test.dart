@@ -766,6 +766,23 @@ void main() {
       expect(find.text('1:05'), findsOneWidget);
       expect(find.text('3:20'), findsOneWidget);
 
+      final semantics = tester.ensureSemantics();
+      await tester.pump();
+      final progressSemantics = tester.getSemantics(find.byType(Slider));
+      expect(progressSemantics.label, 'Progress');
+      expect(
+        progressSemantics.getSemanticsData().hasAction(
+          SemanticsAction.increase,
+        ),
+        isTrue,
+      );
+      expect(
+        progressSemantics.getSemanticsData().hasAction(
+          SemanticsAction.decrease,
+        ),
+        isTrue,
+      );
+
       await tester.drag(find.byType(Slider), const Offset(60, 0));
       await tester.pump();
 
@@ -780,6 +797,7 @@ void main() {
         fake.seekCalls.single,
         Duration(milliseconds: slider.value.round()),
       );
+      semantics.dispose();
     },
   );
 
