@@ -834,6 +834,10 @@ class _SynopsisSectionState()
     final desc = context.select<VideoBloc, String?>(
       (bloc) => bloc.state.videoDetail?.video.desc,
     );
+    // 来源没有简介时没有可摘要的内容；渲染演示文案会冒充该视频的简介。
+    if (desc == null || desc.isEmpty) {
+      return const SizedBox.shrink();
+    }
 
     return Container(
       padding: EdgeInsets.all($styles.insets.xs),
@@ -912,9 +916,7 @@ class _SynopsisSectionState()
             curve: Motion.easingEmphasized,
             alignment: Alignment.topCenter,
             child: VideoDescriptionText(
-              text: desc != null && desc.isNotEmpty
-                  ? desc
-                  : l10n.sampleSynopsisFallback,
+              text: desc,
               isExpanded: _isDescExpanded,
             ),
           ),

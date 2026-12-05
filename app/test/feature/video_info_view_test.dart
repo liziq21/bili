@@ -197,6 +197,89 @@ void main() {
       },
     );
 
+    testWidgets('empty description hides the synopsis section', (tester) async {
+      final mockDetail = VideoDetail(
+        video: const VideoModel(
+          id: 'BV1empty',
+          url: 'https://example.com/video',
+          title: '测试视频标题',
+          desc: '',
+          viewCount: 10000,
+        ),
+        creator: const CreatorProfile(id: 'test_creator', name: '测试UP主'),
+      );
+
+      final mockBloc = MockVideoBloc(
+        VideoState(isLoading: false, videoDetail: mockDetail),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: const [
+            ...AppLocalizations.localizationsDelegates,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('zh'),
+          home: Scaffold(
+            body: BlocProvider<VideoBloc>.value(
+              value: mockBloc,
+              child: const VideoInfoView(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('本期摘要 & 核心技术点'), findsNothing);
+      expect(find.text('展开完整大纲'), findsNothing);
+
+      await mockBloc.close();
+    });
+
+    testWidgets('non-empty description renders the source text', (
+      tester,
+    ) async {
+      const desc = '这是一个用于测试的视频摘要说明文本，用于验证展开与收起交互';
+      final mockDetail = VideoDetail(
+        video: const VideoModel(
+          id: 'BV1desc',
+          url: 'https://example.com/video',
+          title: '测试视频标题',
+          desc: desc,
+          viewCount: 10000,
+        ),
+        creator: const CreatorProfile(id: 'test_creator', name: '测试UP主'),
+      );
+
+      final mockBloc = MockVideoBloc(
+        VideoState(isLoading: false, videoDetail: mockDetail),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: const [
+            ...AppLocalizations.localizationsDelegates,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('zh'),
+          home: Scaffold(
+            body: BlocProvider<VideoBloc>.value(
+              value: mockBloc,
+              child: const VideoInfoView(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('本期摘要 & 核心技术点'), findsOneWidget);
+      expect(find.text(desc, findRichText: true), findsOneWidget);
+
+      await mockBloc.close();
+    });
+
     testWidgets('action buttons expose semantic action names and tooltips', (
       tester,
     ) async {
