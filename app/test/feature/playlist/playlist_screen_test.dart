@@ -135,12 +135,12 @@ void main() {
     expect(tooltipFinder, findsOneWidget);
 
     final semantics = tester.ensureSemantics();
-    addTearDown(semantics.dispose);
     await tester.pump();
     final buttonSemantics = tester.getSemantics(
       find.bySemanticsLabel(l10n.playlistFetchAll),
     );
     expect(buttonSemantics.getSemanticsData().flagsCollection.isButton, isTrue);
+    semantics.dispose();
   });
 
   testWidgets('shows the description placeholder when the playlist has none', (

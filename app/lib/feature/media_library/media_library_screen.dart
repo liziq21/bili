@@ -144,7 +144,6 @@ class const MediaLibraryScreen({
                   if (headerState.hasMore)
                     Tooltip(
                       message: tooltipMessage(l10n, headerState: headerState),
-                      excludeFromSemantics: true,
                       child: TextButton(
                         onPressed: buttonEnabled
                             ? () {

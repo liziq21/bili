@@ -767,7 +767,6 @@ void main() {
       expect(find.text('3:20'), findsOneWidget);
 
       final semantics = tester.ensureSemantics();
-      addTearDown(semantics.dispose);
       await tester.pump();
       final progressSemantics = tester.getSemantics(find.byType(Slider));
       expect(progressSemantics.label, 'Progress');
@@ -798,6 +797,7 @@ void main() {
         fake.seekCalls.single,
         Duration(milliseconds: slider.value.round()),
       );
+      semantics.dispose();
     },
   );
 

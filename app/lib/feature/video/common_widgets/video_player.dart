@@ -1291,15 +1291,16 @@ class _PlaybackProgressBarState() extends State<_PlaybackProgressBar> {
               thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
               overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
             ),
-            child: Semantics(
-              label: AppLocalizations.of(context)!.progress,
-              value: _formatPosition(position),
-              child: Slider(
-                value: position,
-                max: playable ? total : 1,
-                onChanged: playable ? _onDragStart : null,
-                onChangeEnd: playable ? _onDragEnd : null,
-                semanticFormatterCallback: _formatPosition,
+            child: MergeSemantics(
+              child: Semantics(
+                label: AppLocalizations.of(context)!.progress,
+                child: Slider(
+                  value: position,
+                  max: playable ? total : 1,
+                  onChanged: playable ? _onDragStart : null,
+                  onChangeEnd: playable ? _onDragEnd : null,
+                  semanticFormatterCallback: _formatPosition,
+                ),
               ),
             ),
           ),

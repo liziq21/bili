@@ -165,7 +165,6 @@ void main() {
       expect(find.byIcon(AppIcons.fullscreenExit), findsOneWidget);
 
       final semantics = tester.ensureSemantics();
-      addTearDown(semantics.dispose);
       await tester.pump();
       final surfaceSemantics = tester.getSemantics(
         find.bySemanticsLabel('Show or hide player controls'),
@@ -189,6 +188,7 @@ void main() {
       await tester.tapAt(tester.getCenter(find.byType(Scaffold)));
       await tester.pump();
       expect(find.byIcon(AppIcons.fullscreenExit), findsOneWidget);
+      semantics.dispose();
     },
   );
 
