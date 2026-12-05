@@ -143,23 +143,30 @@ class const _SliderSetting({
     return Tooltip(
       message: '$title: $valueLabel',
       child: ListTile(
-        title: Text(title),
-        subtitle: Semantics(
-          label: title,
-          child: Slider(
-            value: value.clamp(min, max).toDouble(),
-            min: min,
-            max: max,
-            divisions: divisions,
-            label: valueLabel,
-            semanticFormatterCallback: (double _) => valueLabel,
-            onChanged: onChanged,
+        // The merged slider node already carries the title and current value.
+        // Exclude the visible copies so a screen reader announces the setting
+        // once, together with its increase/decrease actions.
+        title: ExcludeSemantics(child: Text(title)),
+        subtitle: MergeSemantics(
+          child: Semantics(
+            label: title,
+            child: Slider(
+              value: value.clamp(min, max).toDouble(),
+              min: min,
+              max: max,
+              divisions: divisions,
+              label: valueLabel,
+              semanticFormatterCallback: (double _) => valueLabel,
+              onChanged: onChanged,
+            ),
           ),
         ),
-        trailing: Text(
-          valueLabel,
-          style: $styles.text.bodySmall.copyWith(
-            color: $styles.colors.onSurfaceVariant,
+        trailing: ExcludeSemantics(
+          child: Text(
+            valueLabel,
+            style: $styles.text.bodySmall.copyWith(
+              color: $styles.colors.onSurfaceVariant,
+            ),
           ),
         ),
       ),

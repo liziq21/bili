@@ -1,3 +1,5 @@
+import 'dart:ui' show SemanticsAction;
+
 import 'package:app/feature/video/common_widgets/video_player_placeholder.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -35,13 +37,15 @@ void main() {
         ),
       );
 
-      // Verify Semantics for the progress slider
-      expect(
-        find.byWidgetPredicate(
-          (widget) => widget is Semantics && widget.properties.value == '25%',
-        ),
-        findsOneWidget,
-      );
+      final semantics = tester.ensureSemantics();
+      await tester.pump();
+
+      final data = tester.getSemantics(find.byType(Slider)).getSemanticsData();
+      expect(data.label, 'Progress');
+      expect(data.value, '25%');
+      expect(data.hasAction(SemanticsAction.increase), isTrue);
+      expect(data.hasAction(SemanticsAction.decrease), isTrue);
+      semantics.dispose();
 
       final slider = tester.widget<Slider>(find.byType(Slider));
       expect(slider.semanticFormatterCallback, isNotNull);

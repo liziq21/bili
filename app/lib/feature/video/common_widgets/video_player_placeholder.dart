@@ -186,19 +186,20 @@ class _VideoPlayerPlaceholderState() extends State<VideoPlayerPlaceholder> {
                           ),
                           thumbColor: $styles.colors.accentFill,
                         ),
-                        child: Semantics(
-                          label: l10n?.progress ?? 'Progress',
-                          value: '${(_progress * 100).round()}%',
-                          child: Slider(
-                            value: _progress,
-                            semanticFormatterCallback: (double val) =>
-                                '${(val * 100).round()}%',
-                            onChanged: (val) {
-                              HapticFeedback.selectionClick();
-                              setState(() {
-                                _progress = val;
-                              });
-                            },
+                        child: MergeSemantics(
+                          child: Semantics(
+                            label: l10n?.progress ?? 'Progress',
+                            child: Slider(
+                              value: _progress,
+                              semanticFormatterCallback: (double val) =>
+                                  '${(val * 100).round()}%',
+                              onChanged: (val) {
+                                HapticFeedback.selectionClick();
+                                setState(() {
+                                  _progress = val;
+                                });
+                              },
+                            ),
                           ),
                         ),
                       ),
