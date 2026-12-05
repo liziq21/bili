@@ -1,3 +1,5 @@
+import 'dart:ui' show SemanticsAction;
+
 import 'package:app/app_scaffold.dart';
 import 'package:app/datastore/preferences_data_source.dart';
 import 'package:app/feature/video/danmaku/danmaku_settings.dart';
@@ -119,6 +121,44 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets(
+    'merges slider title, value and adjust actions into one semantics node',
+    (tester) async {
+      await tester.pumpWidget(_buildScreen(preferences));
+      await tester.pumpAndSettle();
+
+      final context = tester.element(find.byType(DanmakuSettingsScreen));
+      final l10n = AppLocalizations.of(context)!;
+
+      final semantics = tester.ensureSemantics();
+      await tester.pump();
+
+      final data = tester
+          .getSemantics(find.byType(Slider).first)
+          .getSemanticsData();
+      expect(data.label, l10n.regularDanmakuDuration);
+      expect(data.value, l10n.secondsValue('8.0'));
+      expect(data.hasAction(SemanticsAction.increase), isTrue);
+      expect(data.hasAction(SemanticsAction.decrease), isTrue);
+
+      // The title and value must appear once, on the merged node only.
+      expect(
+        find.bySemanticsLabel(l10n.regularDanmakuDuration),
+        findsOneWidget,
+      );
+      expect(find.bySemanticsLabel(l10n.secondsValue('8.0')), findsNothing);
+      final titleNode = tester.getSemantics(
+        find.text(l10n.regularDanmakuDuration),
+      );
+      expect(
+        titleNode.getSemanticsData().label,
+        isNot(contains(l10n.regularDanmakuDuration)),
+      );
+
+      semantics.dispose();
+    },
+  );
 
   testWidgets('renders in isolated environment without preferences', (
     tester,
