@@ -148,6 +148,13 @@ void main() {
         findsOneWidget,
       );
       expect(find.bySemanticsLabel(l10n.secondsValue('8.0')), findsNothing);
+      final titleNode = tester.getSemantics(
+        find.text(l10n.regularDanmakuDuration),
+      );
+      expect(
+        titleNode.getSemanticsData().label,
+        isNot(contains(l10n.regularDanmakuDuration)),
+      );
 
       semantics.dispose();
     },
