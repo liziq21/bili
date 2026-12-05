@@ -835,7 +835,7 @@ class _SynopsisSectionState()
       (bloc) => bloc.state.videoDetail?.video.desc,
     );
     // 来源没有简介时没有可摘要的内容；渲染演示文案会冒充该视频的简介。
-    if (desc == null || desc.isEmpty) {
+    if (desc == null || desc.trim().isEmpty) {
       return const SizedBox.shrink();
     }
 
