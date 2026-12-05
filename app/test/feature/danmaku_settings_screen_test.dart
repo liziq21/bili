@@ -137,8 +137,10 @@ void main() {
       final data = tester
           .getSemantics(find.byType(Slider).first)
           .getSemanticsData();
-      expect(data.label, contains(l10n.regularDanmakuDuration));
-      expect(data.label, contains(l10n.secondsValue('8.0')));
+      expect(
+        data.label,
+        '${l10n.regularDanmakuDuration}\n${l10n.secondsValue('8.0')}',
+      );
       expect(data.value, l10n.secondsValue('8.0'));
       expect(data.hasAction(SemanticsAction.increase), isTrue);
       expect(data.hasAction(SemanticsAction.decrease), isTrue);
