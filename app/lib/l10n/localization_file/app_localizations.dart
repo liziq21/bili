@@ -1580,12 +1580,6 @@ abstract class AppLocalizations {
   /// **'Collapse'**
   String get collapse;
 
-  /// Demo summary text shown when the source provides none
-  ///
-  /// In en, this message translates to:
-  /// **'An in-depth look at why Flutter moved from Skia to Impeller for rendering. Covers shader precompilation, RenderPass reuse, direct Metal / Vulkan backend binding, and techniques for eliminating frame drops on mobile.'**
-  String get sampleSynopsisFallback;
-
   /// Video info - chapters section title
   ///
   /// In en, this message translates to:

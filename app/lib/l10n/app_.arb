@@ -1218,10 +1218,6 @@
   "@collapse": {
     "description": "Generic collapse action"
   },
-  "sampleSynopsisFallback": "An in-depth look at why Flutter moved from Skia to Impeller for rendering. Covers shader precompilation, RenderPass reuse, direct Metal / Vulkan backend binding, and techniques for eliminating frame drops on mobile.",
-  "@sampleSynopsisFallback": {
-    "description": "Demo summary text shown when the source provides none"
-  },
   "chapters": "Chapters",
   "@chapters": {
     "description": "Video info - chapters section title"

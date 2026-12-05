@@ -4,6 +4,7 @@ import 'package:app/app_scaffold.dart';
 import 'package:app/datastore/preferences_data_source.dart';
 import 'package:app/design/design.dart';
 import 'package:app/feature/video/bloc/video_bloc.dart';
+import 'package:app/feature/video/common_widgets/video_description_text.dart';
 import 'package:app/feature/video/common_widgets/video_info_view.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:app/ui/common/rate_limit_retry.dart';
@@ -196,6 +197,98 @@ void main() {
         semanticsHandle.dispose();
       },
     );
+
+    for (final (label, desc) in <(String, String?)>[
+      ('empty', ''),
+      ('null', null),
+      ('whitespace-only', '   '),
+    ]) {
+      testWidgets('$label description hides the synopsis section', (
+        tester,
+      ) async {
+        final mockDetail = VideoDetail(
+          video: VideoModel(
+            id: 'BV1empty',
+            url: 'https://example.com/video',
+            title: '测试视频标题',
+            desc: desc,
+            viewCount: 10000,
+          ),
+          creator: const CreatorProfile(id: 'test_creator', name: '测试UP主'),
+        );
+
+        final mockBloc = MockVideoBloc(
+          VideoState(isLoading: false, videoDetail: mockDetail),
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            localizationsDelegates: const [
+              ...AppLocalizations.localizationsDelegates,
+              ...GlobalMaterialLocalizations.delegates,
+            ],
+            supportedLocales: AppLocalizations.supportedLocales,
+            locale: const Locale('zh'),
+            home: Scaffold(
+              body: BlocProvider<VideoBloc>.value(
+                value: mockBloc,
+                child: const VideoInfoView(),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('本期摘要 & 核心技术点'), findsNothing);
+        expect(find.text('展开完整大纲'), findsNothing);
+        expect(find.byType(VideoDescriptionText), findsNothing);
+
+        await mockBloc.close();
+      });
+    }
+
+    testWidgets('non-empty description renders the source text', (
+      tester,
+    ) async {
+      const desc = '这是一个用于测试的视频摘要说明文本，用于验证展开与收起交互';
+      final mockDetail = VideoDetail(
+        video: const VideoModel(
+          id: 'BV1desc',
+          url: 'https://example.com/video',
+          title: '测试视频标题',
+          desc: desc,
+          viewCount: 10000,
+        ),
+        creator: const CreatorProfile(id: 'test_creator', name: '测试UP主'),
+      );
+
+      final mockBloc = MockVideoBloc(
+        VideoState(isLoading: false, videoDetail: mockDetail),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: const [
+            ...AppLocalizations.localizationsDelegates,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('zh'),
+          home: Scaffold(
+            body: BlocProvider<VideoBloc>.value(
+              value: mockBloc,
+              child: const VideoInfoView(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('本期摘要 & 核心技术点'), findsOneWidget);
+      expect(find.text(desc, findRichText: true), findsOneWidget);
+
+      await mockBloc.close();
+    });
 
     testWidgets('action buttons expose semantic action names and tooltips', (
       tester,

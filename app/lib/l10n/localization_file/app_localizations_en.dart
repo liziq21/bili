@@ -863,10 +863,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get collapse => 'Collapse';
 
   @override
-  String get sampleSynopsisFallback =>
-      'An in-depth look at why Flutter moved from Skia to Impeller for rendering. Covers shader precompilation, RenderPass reuse, direct Metal / Vulkan backend binding, and techniques for eliminating frame drops on mobile.';
-
-  @override
   String get chapters => 'Chapters';
 
   @override
