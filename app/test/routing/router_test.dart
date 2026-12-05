@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:app/app_bloc.dart';
 import 'package:app/data/model/recent_search_query.dart';
+import 'package:app/data/repository/channel_videos_repository.dart';
+import 'package:app/data/repository/creator_profile_repository.dart';
 import 'package:app/data/repository/recent_search_query/recent_search_query_repository.dart';
 import 'package:app/data/repository/search_contents_repository.dart';
 import 'package:app/data/repository/search_suggest_repository.dart';
@@ -20,6 +22,7 @@ import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:app/providers/media_sources_provider.dart';
 import 'package:app/providers/service_source_providers.dart';
 import 'package:app/routing/router.dart';
+import 'package:app/ui/video_card.dart';
 import 'package:data/data.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -432,6 +435,31 @@ GoRouter _twoBranchRouter({required WidgetBuilder branchBuilder}) {
         ],
       ),
     ],
+  );
+}
+
+/// 路由级空间页测试用的最小创作者资料仓库。
+class _StubCreatorProfileRepository() implements CreatorProfileRepository {
+  @override
+  Future<Result<CreatorProfile, Exception>> getProfile(String id) async =>
+      Result.success(CreatorProfile(id: id, name: 'Creator'));
+}
+
+/// 路由级空间页测试用的最小频道投稿仓库：固定返回一条视频。
+class _StubChannelVideosRepository() implements ChannelVideosRepository {
+  @override
+  Future<Result<Page<VideoModel>, Exception>> fetchVideos({
+    required String channelId,
+    int page = 1,
+    int pageSize = 30,
+  }) async => Result.success(
+    Page<VideoModel>(
+      number: page,
+      totalPages: 1,
+      data: [
+        VideoModel(id: 'v1', title: 'Video v1', url: 'https://example.com/v1'),
+      ],
+    ),
   );
 }
 
@@ -943,6 +971,68 @@ void main() {
 
       expect(find.text('innerHasSearchBloc=true'), findsOneWidget);
       expect(recent.watchCount, greaterThan(0));
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // 创作者页视频卡导航
+  // -------------------------------------------------------------------------
+  group('space route video navigation', () {
+    testWidgets('tapping a creator video card navigates to the video route', (
+      tester,
+    ) async {
+      final appBloc = AppBloc(userDataRepository: FakeUserDataRepository());
+      final catalog = MediaSourceCatalog([
+        MediaSourceDefinition(
+          id: 'source_a',
+          name: 'A',
+          create: () => FakeMediaSource('source_a'),
+        ),
+      ]);
+      final testRouter = GoRouter(
+        initialLocation: '/space/creator-1',
+        routes: [
+          GoRoute(
+            path: '/space/:mid',
+            builder: (context, state) => SpaceRouteData(
+              mid: state.pathParameters['mid']!,
+              source: 'source_a',
+            ).build(context, state),
+          ),
+          GoRoute(
+            path: '/video/:id',
+            builder: (_, state) =>
+                Scaffold(body: Text('video ${state.pathParameters['id']}')),
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        MultiRepositoryProvider(
+          providers: [
+            RepositoryProvider<CreatorProfileRepository>.value(
+              value: _StubCreatorProfileRepository(),
+            ),
+            RepositoryProvider<ChannelVideosRepository>.value(
+              value: _StubChannelVideosRepository(),
+            ),
+          ],
+          child: _RouterTestWrapper(
+            appBloc: appBloc,
+            catalog: catalog,
+            router: testRouter,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(VideoCard), findsOneWidget);
+
+      await tester.tap(find.byType(VideoCard));
+      await tester.pumpAndSettle();
+
+      expect(find.text('video v1'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   });
