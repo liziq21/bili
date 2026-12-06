@@ -981,6 +981,7 @@ class _VideoSurfaceState() extends State<_VideoSurface> {
             onDoubleTapScreen: widget.onToggleFullscreen,
             child: PlayerKeyboardShortcuts(
               controller: widget.controller,
+              fullscreen: widget.fullscreen,
               seekStep: widget.keyboardSeekStep,
               seekStepWithShift: widget.keyboardSeekStepWithShift,
               onToggleFullscreen: widget.onToggleFullscreen,

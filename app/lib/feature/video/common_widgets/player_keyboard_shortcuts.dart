@@ -22,6 +22,7 @@ enum PlayerKeyboardAction() {
   volumeUp,
   volumeDown,
   toggleFullscreen,
+  exitFullscreen,
   toggleMute,
   slower,
   faster,
@@ -36,6 +37,7 @@ PlayerKeyboardAction? playerKeyboardActionFor(LogicalKeyboardKey key) =>
       LogicalKeyboardKey.arrowUp => PlayerKeyboardAction.volumeUp,
       LogicalKeyboardKey.arrowDown => PlayerKeyboardAction.volumeDown,
       LogicalKeyboardKey.keyF => PlayerKeyboardAction.toggleFullscreen,
+      LogicalKeyboardKey.escape => PlayerKeyboardAction.exitFullscreen,
       LogicalKeyboardKey.keyM => PlayerKeyboardAction.toggleMute,
       LogicalKeyboardKey.bracketLeft => PlayerKeyboardAction.slower,
       LogicalKeyboardKey.bracketRight => PlayerKeyboardAction.faster,
@@ -50,6 +52,7 @@ PlayerKeyboardAction? playerKeyboardActionFor(LogicalKeyboardKey key) =>
 /// - `↑` `↓` 音量 ±5%
 /// - `M` 静音切换（再次按下恢复静音前的音量）
 /// - `F` 进入 / 退出全屏
+/// - `Esc` 退出全屏（仅全屏时拦截；非全屏时不消费，交给上层处理）
 /// - `[` `]` 倍速降 / 升一档
 ///
 /// 鼠标滚轮同样调音量，与常见桌面播放器一致。鼠标双击全屏在
@@ -58,6 +61,10 @@ class const PlayerKeyboardShortcuts({
   super.key,
   required final MediaPlaybackController controller,
   required final VoidCallback? onToggleFullscreen,
+
+  /// 当前是否全屏。[exitFullscreen] 只在该状态为真时响应 `Esc`，避免内嵌
+  /// 播放器吞掉页面 / 弹层的 `Esc`。
+  final bool fullscreen = false,
   final Duration seekStep = kKeyboardSeekStep,
   final Duration seekStepWithShift = kKeyboardSeekStepLong,
   final double volumeStep = kVolumeStep,
@@ -112,6 +119,11 @@ class _PlayerKeyboardShortcutsState() extends State<PlayerKeyboardShortcuts> {
         _toggleMute(state.volume);
         return KeyEventResult.handled;
       case PlayerKeyboardAction.toggleFullscreen:
+        widget.onToggleFullscreen?.call();
+        return KeyEventResult.handled;
+      case PlayerKeyboardAction.exitFullscreen:
+        // 非全屏时不消费 `Esc`，否则页面返回、弹层关闭等上层约定会失效。
+        if (!widget.fullscreen) return KeyEventResult.ignored;
         widget.onToggleFullscreen?.call();
         return KeyEventResult.handled;
       case PlayerKeyboardAction.slower:

@@ -151,16 +151,24 @@ void main() {
       playerKeyboardActionFor(LogicalKeyboardKey.keyF),
       PlayerKeyboardAction.toggleFullscreen,
     );
+    expect(
+      playerKeyboardActionFor(LogicalKeyboardKey.escape),
+      PlayerKeyboardAction.exitFullscreen,
+    );
     expect(playerKeyboardActionFor(LogicalKeyboardKey.keyQ), isNull);
   });
 
   /// 只 pump 快捷键层，不经过原生 `Video` 与手势层。
-  Future<void> pumpShortcuts(WidgetTester tester) async {
+  Future<void> pumpShortcuts(
+    WidgetTester tester, {
+    bool fullscreen = false,
+  }) async {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: PlayerKeyboardShortcuts(
             controller: controller,
+            fullscreen: fullscreen,
             onToggleFullscreen: () => fullscreenToggles++,
             child: const ColoredBox(
               color: Color(0xFF000000),
@@ -296,6 +304,23 @@ void main() {
     await press(tester, LogicalKeyboardKey.keyF);
 
     expect(fullscreenToggles, 1);
+  });
+
+  testWidgets('escape exits fullscreen when fullscreen', (tester) async {
+    await pumpShortcuts(tester, fullscreen: true);
+
+    await press(tester, LogicalKeyboardKey.escape);
+
+    expect(fullscreenToggles, 1);
+  });
+
+  testWidgets('escape is ignored when not fullscreen', (tester) async {
+    await pumpShortcuts(tester);
+
+    await press(tester, LogicalKeyboardKey.escape);
+
+    // 非全屏时不能消费 Esc，否则页面返回 / 弹层关闭会被播放器吞掉。
+    expect(fullscreenToggles, 0);
   });
 
   testWidgets('brackets step the playback rate', (tester) async {
