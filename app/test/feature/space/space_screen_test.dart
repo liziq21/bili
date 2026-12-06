@@ -1,3 +1,4 @@
+import 'package:app/app_scaffold.dart';
 import 'package:app/data/repository/channel_playlists_repository.dart';
 import 'package:app/data/repository/channel_videos_repository.dart';
 import 'package:app/data/repository/creator_profile_repository.dart';
@@ -395,6 +396,65 @@ void main() {
     await tester.pump();
 
     expect(opened, ['v1']);
+  });
+
+  testWidgets('insets the video grid to line up with the header and tab bar', (
+    tester,
+  ) async {
+    const profile = CreatorProfile(id: 'creator-1', name: 'CodeCraft');
+    final profileRepository = _FakeCreatorProfileRepository(
+      Result.success(profile),
+    );
+    final videosRepository = _FakeChannelVideosRepository({
+      1: Result.success(
+        Page(
+          number: 1,
+          totalPages: 1,
+          data: [for (var i = 0; i < 6; i++) _video('v$i')],
+        ),
+      ),
+    });
+
+    await tester.pumpWidget(
+      MultiRepositoryProvider(
+        providers: [
+          RepositoryProvider<CreatorProfileRepository>.value(
+            value: profileRepository,
+          ),
+          RepositoryProvider<ChannelVideosRepository>.value(
+            value: videosRepository,
+          ),
+        ],
+        child: MaterialApp(
+          localizationsDelegates: const [
+            ...AppLocalizations.localizationsDelegates,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('zh'),
+          home: const SpaceScreen(mid: 'creator-1'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final cards = find.byType(VideoCard);
+    expect(cards, findsNWidgets(6));
+
+    // The grid must keep the same horizontal inset as the profile card and tab
+    // bar above it; before #926 it had none and the cards hugged the viewport.
+    final inset = $styles.insets.sm;
+    final viewportWidth =
+        tester.view.physicalSize.width / tester.view.devicePixelRatio;
+    final rects = [for (var i = 0; i < 6; i++) tester.getRect(cards.at(i))];
+    final leftmost = rects
+        .map((rect) => rect.left)
+        .reduce((a, b) => a < b ? a : b);
+    final rightmost = rects
+        .map((rect) => rect.right)
+        .reduce((a, b) => a > b ? a : b);
+    expect(leftmost, closeTo(inset, 0.5));
+    expect(rightmost, closeTo(viewportWidth - inset, 0.5));
   });
 
   testWidgets('names rate limiting and blocks retry while it cools down', (
