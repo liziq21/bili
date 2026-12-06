@@ -16,6 +16,11 @@ extension BiliResultX<T> on Future<T> {
 
 final _log = Logger('BiliResult');
 
+/// B 站业务码：UP 主已关闭该视频的评论区。
+///
+/// 这是平台的永久状态，不是限流或网络失败，重试不会成功。
+const int _biliCommentsClosedCode = 12061;
+
 /// Projects a platform exception onto the neutral contracts `app` understands.
 ///
 /// Data sources that build their own [Result] instead of going through
@@ -30,6 +35,10 @@ Exception neutralizeBiliFailure(Exception error) {
     _log.warning('Bilibili risk-control rejection', error);
     return BiliRateLimitedException(error.message);
   }
+  if (error case BiliApiException(biliCode: _biliCommentsClosedCode)) {
+    // 永久关闭：界面据此显示空态且不给重试，避免用户反复点注定失败的按钮。
+    return BiliCommentsClosedException(error.message);
+  }
   return error;
 }
 
@@ -38,4 +47,11 @@ class const BiliRateLimitedException(final String message)
     implements RateLimitedFailure {
   @override
   String toString() => 'BiliRateLimitedException: $message';
+}
+
+/// 平台「UP 主已关闭评论区」在 `data` 层的投影。
+class const BiliCommentsClosedException(final String message)
+    implements CommentsClosedFailure {
+  @override
+  String toString() => 'BiliCommentsClosedException: $message';
 }

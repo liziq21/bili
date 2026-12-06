@@ -5,6 +5,8 @@ import 'package:bilibili/bilibili.dart';
 import 'package:bpi/bpi.dart';
 import 'package:data/data.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:model/model.dart';
 
 class MockNetworkVideoDataSource({
@@ -650,6 +652,42 @@ void main() {
 
       expect(result.tryGetError(), isA<RateLimitedFailure>());
     });
+
+    test('getVideoComments projects a closed comment section onto CommentsClosedFailure', () async {
+      final source = BiliVideoCommentRemoteDataSource(
+        network: networkWithReplyError(
+          const BiliApiException('UP主已关闭评论区', biliCode: 12061),
+        ),
+      );
+
+      final result = await source.getVideoComments('80431228');
+
+      final error = result.tryGetError();
+      expect(error, isA<CommentsClosedFailure>());
+      expect(error, isNot(isA<RateLimitedFailure>()));
+    });
+
+    test(
+      'getVideoComments maps a 12061 response body onto CommentsClosedFailure',
+      () async {
+        // 走真实的 Chopper/converter 路径：响应体与线上一致，确保 12061 在
+        // 解析层就被识别，而不是只测人工构造的异常。
+        final client = MockClient(
+          (request) async => http.Response(
+            jsonEncode({'code': 12061, 'message': 'UP主已关闭评论区', 'ttl': 1}),
+            200,
+            headers: {'content-type': 'application/json'},
+          ),
+        );
+        final network = BiliNetworkSearch(client: client);
+        addTearDown(network.close);
+        final source = BiliVideoCommentRemoteDataSource(network: network);
+
+        final result = await source.getVideoComments('80431228');
+
+        expect(result.tryGetError(), isA<CommentsClosedFailure>());
+      },
+    );
 
     test(
       'getVideoComments passes a non-risk failure through unchanged',

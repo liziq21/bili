@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:cached_network_image_ce/cached_network_image.dart';
 import 'package:data/data.dart';
 import 'package:flutter/services.dart';
@@ -84,6 +86,14 @@ class const VideoCommentsView({super.key}) extends StatelessWidget {
 
               if (status.error != null) {
                 final copy = AppLocalizations.of(context)!;
+                // 平台明确关闭了评论区是永久状态，重试不可能成功，显示空态
+                // 而不是「加载失败 + 重试」。
+                if (status.failure is CommentsClosedFailure) {
+                  return _CommentEmptyState(
+                    icon: AppIcons.comment,
+                    message: copy.commentsClosed,
+                  );
+                }
                 // 风控/限流拒绝时换成「稍后再试」并进入冷却，避免立刻重打同一个被拒
                 // 请求；普通失败仍是立即可点的重试。文案要求「稍后重试」，重试入口
                 // 必须真的在页面上。
@@ -110,16 +120,8 @@ class const VideoCommentsView({super.key}) extends StatelessWidget {
               }
 
               if (status.commentCount == 0) {
-                return Center(
-                  child: Padding(
-                    padding: EdgeInsets.all($styles.insets.lg),
-                    child: Text(
-                      l10n?.noComments ?? 'No comments yet',
-                      style: $styles.text.body.copyWith(
-                        color: $styles.colors.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
+                return _CommentEmptyState(
+                  message: l10n?.noComments ?? 'No comments yet',
                 );
               }
 
@@ -162,6 +164,52 @@ class const VideoCommentsView({super.key}) extends StatelessWidget {
               );
             },
           ),
+    );
+  }
+}
+
+/// 评论区的居中空态，带可滚动外壳。
+///
+/// 矮横屏（例如 800×360 两栏布局）里评论区可能只剩一百多 dp，居中且不可滚动
+/// 的 `Column` 会 `RenderFlex` 溢出。外壳与 [VideoFailurePanel] 一致：空间不够
+/// 时可滚动，够时仍居中。
+class const _CommentEmptyState({
+  required final String message,
+  final IconData? icon,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final padding = $styles.insets.lg;
+    final iconData = icon;
+    final content = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (iconData != null) ...[
+          Icon(iconData, size: padding, color: $styles.colors.onSurfaceVariant),
+          Gap($styles.insets.xs),
+        ],
+        Text(
+          message,
+          textAlign: TextAlign.center,
+          style: $styles.text.body.copyWith(
+            color: $styles.colors.onSurfaceVariant,
+          ),
+        ),
+      ],
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) => SingleChildScrollView(
+        padding: EdgeInsets.all(padding),
+        child: constraints.hasBoundedHeight
+            ? ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: math.max(0, constraints.maxHeight - padding * 2),
+                ),
+                child: Center(child: content),
+              )
+            : Center(child: content),
+      ),
     );
   }
 }
@@ -351,6 +399,18 @@ class const _CommentReplies({
                 separatorBuilder: (_, _) => const Divider(height: 8),
                 itemBuilder: (context, index) {
                   if (state.error != null && index == 0) {
+                    // 评论区被永久关闭时不给重试：重试不可能成功。
+                    if (state.failure is CommentsClosedFailure) {
+                      return Padding(
+                        padding: EdgeInsets.all($styles.insets.sm),
+                        child: Text(
+                          l10n?.commentsClosed ?? 'Comments are turned off',
+                          style: $styles.text.bodySmall.copyWith(
+                            color: $styles.colors.onSurfaceVariant,
+                          ),
+                        ),
+                      );
+                    }
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [

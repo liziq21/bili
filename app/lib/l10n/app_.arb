@@ -1039,6 +1039,10 @@
   "@commentsLoadFailed": {
     "description": "Comments section - error state"
   },
+  "commentsClosed": "Comments are turned off for this video",
+  "@commentsClosed": {
+    "description": "Comments section - empty state when the creator disabled comments"
+  },
   "noComments": "No comments yet",
   "@noComments": {
     "description": "Comments section - empty state"

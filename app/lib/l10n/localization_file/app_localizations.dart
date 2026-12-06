@@ -1364,6 +1364,12 @@ abstract class AppLocalizations {
   /// **'Failed to load comments. Try again later'**
   String get commentsLoadFailed;
 
+  /// Comments section - empty state when the creator disabled comments
+  ///
+  /// In en, this message translates to:
+  /// **'Comments are turned off for this video'**
+  String get commentsClosed;
+
   /// Comments section - empty state
   ///
   /// In en, this message translates to:

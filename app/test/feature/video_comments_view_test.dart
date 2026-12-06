@@ -158,6 +158,105 @@ class _NoReplyCapabilityRepository() implements VideoCommentRepository {
 /// 中立的限流拒绝，模拟源侧风控把评论请求拒掉。
 class _TestRateLimitedFailure() implements RateLimitedFailure;
 
+/// 中立的「评论区已关闭」永久状态，模拟平台返回 12061。
+class _TestCommentsClosedFailure() implements CommentsClosedFailure;
+
+/// 首屏评论总是返回「评论区已关闭」，用于验证空态且不给重试。
+class _CommentsClosedVideoCommentRepository()
+    implements VideoCommentRepository {
+  @override
+  bool get supportsReplies => true;
+
+  @override
+  Future<Result<Page<VideoComment>, Exception>> getVideoComments(
+    String videoId, {
+    int page = 1,
+    int pageSize = 20,
+  }) async => Result.error(_TestCommentsClosedFailure());
+
+  @override
+  Future<Result<Page<VideoComment>, Exception>> getVideoCommentReplies(
+    String videoId,
+    String rootCommentId, {
+    int page = 1,
+    int pageSize = 20,
+  }) async => Result.error(Exception('offline'));
+}
+
+/// 首屏成功、下一页返回「评论区已关闭」，用于验证分页中途关闭。
+class _ClosedOnNextPageRepository() implements VideoCommentRepository {
+  int calls = 0;
+
+  @override
+  bool get supportsReplies => true;
+
+  @override
+  Future<Result<Page<VideoComment>, Exception>> getVideoComments(
+    String videoId, {
+    int page = 1,
+    int pageSize = 20,
+  }) async {
+    calls++;
+    if (page == 1) {
+      return Result.success(
+        Page(
+          number: 1,
+          totalPages: 2,
+          data: [VideoComment(id: 'c1', authorName: 'A', content: 'hi')],
+        ),
+      );
+    }
+    return Result.error(_TestCommentsClosedFailure());
+  }
+
+  @override
+  Future<Result<Page<VideoComment>, Exception>> getVideoCommentReplies(
+    String videoId,
+    String rootCommentId, {
+    int page = 1,
+    int pageSize = 20,
+  }) async => Result.error(Exception('n/a'));
+}
+
+/// 顶层评论成功、二级回复返回「评论区已关闭」。
+class _ClosedRepliesRepository() implements VideoCommentRepository {
+  int calls = 0;
+
+  @override
+  bool get supportsReplies => true;
+
+  @override
+  Future<Result<Page<VideoComment>, Exception>> getVideoComments(
+    String videoId, {
+    int page = 1,
+    int pageSize = 20,
+  }) async => Result.success(
+    Page(
+      number: page,
+      totalPages: 1,
+      data: [
+        VideoComment(
+          id: 'c1',
+          authorName: 'Commenter',
+          content: 'Root comment',
+          replyCount: 2,
+        ),
+      ],
+    ),
+  );
+
+  @override
+  Future<Result<Page<VideoComment>, Exception>> getVideoCommentReplies(
+    String videoId,
+    String rootCommentId, {
+    int page = 1,
+    int pageSize = 20,
+  }) async {
+    calls++;
+    return Result.error(_TestCommentsClosedFailure());
+  }
+}
+
 /// 首屏评论总是返回一次风控/限流拒绝，用来覆盖冷却态。
 class _RateLimitedVideoCommentRepository() implements VideoCommentRepository {
   @override
@@ -492,6 +591,160 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+
+  testWidgets('a closed comment section shows an empty state without retry', (
+    tester,
+  ) async {
+    final bloc = VideoCommentBloc(
+      repository: _CommentsClosedVideoCommentRepository(),
+    );
+    addTearDown(bloc.close);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: appThemeData(AppColors(BrandPalette.of(Brightness.light))),
+        locale: const Locale('en'),
+        localizationsDelegates: const [
+          ...AppLocalizations.localizationsDelegates,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: AppScaffold(
+          child: Material(
+            child: SizedBox(
+              height: 600,
+              child: BlocProvider.value(
+                value: bloc,
+                child: const VideoCommentsView(),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    bloc.add(const LoadVideoComments('video-1'));
+    await tester.pump();
+    await tester.pump();
+
+    // 关闭是永久状态：显示专门空态，绝不显示「加载失败」或重试入口。
+    expect(find.text('Comments are turned off for this video'), findsOneWidget);
+    expect(find.text('Failed to load comments. Try again later'), findsNothing);
+    expect(find.widgetWithText(OutlinedButton, 'Retry'), findsNothing);
+    expect(find.widgetWithText(TextButton, 'Retry'), findsNothing);
+  });
+
+  test('a closed comment section during pagination stops requests and surfaces the closed state', () async {
+    final repository = _ClosedOnNextPageRepository();
+    final bloc = VideoCommentBloc(repository: repository);
+    addTearDown(bloc.close);
+
+    bloc.add(const LoadVideoComments('video-1'));
+    await pumpEventQueue();
+    expect(bloc.state.comments, hasLength(1));
+
+    bloc.add(const FetchNextCommentPage());
+    await pumpEventQueue();
+
+    expect(bloc.state.failure, isA<CommentsClosedFailure>());
+    expect(bloc.state.hasMore, isFalse);
+    expect(bloc.state.isLoadingMore, isFalse);
+    expect(repository.calls, 2);
+
+    // 关闭后再次滚动不会发出新的分页请求。
+    bloc.add(const FetchNextCommentPage());
+    await pumpEventQueue();
+    expect(repository.calls, 2);
+  });
+
+  testWidgets('a closed reply thread shows the closed state without retry', (
+    tester,
+  ) async {
+    final repository = _ClosedRepliesRepository();
+    final bloc = VideoCommentBloc(repository: repository);
+    addTearDown(bloc.close);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: appThemeData(AppColors(BrandPalette.of(Brightness.light))),
+        locale: const Locale('en'),
+        localizationsDelegates: const [
+          ...AppLocalizations.localizationsDelegates,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: AppScaffold(
+          child: Material(
+            child: SizedBox(
+              height: 600,
+              child: BlocProvider.value(
+                value: bloc,
+                child: const VideoCommentsView(),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    bloc.add(const LoadVideoComments('video-1'));
+    await tester.pump();
+    await tester.pump();
+
+    await tester.tap(find.byKey(const ValueKey('comment-replies-c1')));
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text('Comments are turned off for this video'), findsOneWidget);
+    expect(find.widgetWithText(TextButton, 'Retry'), findsNothing);
+    expect(repository.calls, 1);
+    expect(bloc.state.replyStates['c1']!.hasMore, isFalse);
+
+    // 关闭后再次滚动或重新展开不会再发出无效请求。
+    bloc.add(const FetchNextCommentRepliesPage('c1'));
+    await tester.pump();
+    await tester.pump();
+    expect(repository.calls, 1);
+  });
+
+  testWidgets('the closed empty state fits a short panel without overflowing', (
+    tester,
+  ) async {
+    final bloc = VideoCommentBloc(
+      repository: _CommentsClosedVideoCommentRepository(),
+    );
+    addTearDown(bloc.close);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: appThemeData(AppColors(BrandPalette.of(Brightness.light))),
+        locale: const Locale('en'),
+        localizationsDelegates: const [
+          ...AppLocalizations.localizationsDelegates,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: AppScaffold(
+          child: Material(
+            child: SizedBox(
+              height: 115,
+              child: BlocProvider.value(
+                value: bloc,
+                child: const VideoCommentsView(),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    bloc.add(const LoadVideoComments('video-1'));
+    await tester.pump();
+    await tester.pump();
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('Comments are turned off for this video'), findsOneWidget);
+  });
 
   testWidgets(
     'a successful load resets the cooldown streak for the next rejection',
