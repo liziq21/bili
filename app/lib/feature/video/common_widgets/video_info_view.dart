@@ -534,7 +534,7 @@ class const _CreatorProfileSection() extends StatelessWidget {
   ) {
     return Tooltip(
       message: isSubscribed ? l10n.unfollowCreator : l10n.followCreator,
-      // Semantics 上已带同一个 tooltip 标签，不排除会让读屏用户听到两遍。
+      // label 已含动作与创作者名；视觉 Tooltip 不参与语义，避免读屏重复播报。
       excludeFromSemantics: true,
       child: Semantics(
         button: true,
@@ -543,7 +543,6 @@ class const _CreatorProfileSection() extends StatelessWidget {
         label: isSubscribed
             ? l10n.followingCreatorNamed(creator.name)
             : l10n.followCreatorNamed(creator.name),
-        tooltip: isSubscribed ? l10n.unfollowCreator : l10n.followCreator,
         onTap: () {
           HapticFeedback.lightImpact();
           context.read<VideoBloc>().add(const ToggleCreatorSubscribe());

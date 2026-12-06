@@ -293,6 +293,7 @@ void main() {
     testWidgets('action buttons expose semantic action names and tooltips', (
       tester,
     ) async {
+      final semanticsHandle = tester.ensureSemantics();
       final mockDetail = VideoDetail(
         video: const VideoModel(
           id: 'BV1action',
@@ -376,20 +377,27 @@ void main() {
         findsOneWidget,
       );
 
-      // Check Creator Subscribe button semantics: label '关注创作者 测试UP主', tooltip '关注创作者', selected false
-      final subSemantics = tester.widget<Semantics>(
-        find.byWidgetPredicate(
-          (widget) =>
-              widget is Semantics && widget.properties.label == '关注创作者 测试UP主',
-        ),
+      // Check Creator Subscribe button semantics: label '关注创作者 测试UP主',
+      // no duplicate tooltip, selected false
+      final subscribeSemantics = find.byWidgetPredicate(
+        (widget) =>
+            widget is Semantics && widget.properties.label == '关注创作者 测试UP主',
       );
+      final subSemantics = tester.widget<Semantics>(subscribeSemantics);
       expect(subSemantics.properties.label, '关注创作者 测试UP主');
-      expect(subSemantics.properties.tooltip, '关注创作者');
+      expect(subSemantics.properties.tooltip, isNull);
       expect(subSemantics.properties.selected, false);
       // excludeSemantics: true 会吞掉子节点语义动作，必须显式验证
       // 外层节点自身携带 tap 动作（CodeRabbit Major：屏读用户须能触发订阅）
       expect(subSemantics.properties.onTap, isNotNull);
-      // Tooltip 已由内层 Semantics 提供 tooltip，外层不得再插一份语义（LIZ-319）。
+      // 语义树层面：label 只播一次，tooltip 不再重复出现在该节点上。
+      final subscribeData = tester
+          .getSemantics(subscribeSemantics)
+          .getSemanticsData();
+      expect(subscribeData.label, '关注创作者 测试UP主');
+      expect(subscribeData.tooltip, isEmpty);
+      expect(subscribeData.hasAction(SemanticsAction.tap), isTrue);
+      // 视觉 Tooltip 不参与语义，外层不得再插一份 tooltip（LIZ-319）。
       expect(
         find.ancestor(
           of: find.byWidgetPredicate(
@@ -408,6 +416,7 @@ void main() {
       expect(likeSemantics.properties.onTap, isNull);
       expect(favoriteSemantics.properties.onTap, isNotNull);
 
+      semanticsHandle.dispose();
       await mockBloc.close();
     });
 
@@ -579,8 +588,10 @@ void main() {
     });
 
     testWidgets(
-      'subscribed creator profile exposes updated semantics and tooltip',
+      'subscribed creator profile exposes updated semantics without a '
+      'duplicate tooltip',
       (tester) async {
+        final semanticsHandle = tester.ensureSemantics();
         final mockDetail = VideoDetail(
           video: const VideoModel(
             id: 'BV1sub',
@@ -615,17 +626,23 @@ void main() {
 
         await tester.pumpAndSettle();
 
-        final subSemantics = tester.widget<Semantics>(
-          find.byWidgetPredicate(
-            (widget) =>
-                widget is Semantics &&
-                widget.properties.label == '已关注创作者 测试UP主',
-          ),
+        final subscribedSemantics = find.byWidgetPredicate(
+          (widget) =>
+              widget is Semantics && widget.properties.label == '已关注创作者 测试UP主',
         );
+        final subSemantics = tester.widget<Semantics>(subscribedSemantics);
         expect(subSemantics.properties.label, '已关注创作者 测试UP主');
-        expect(subSemantics.properties.tooltip, '取消关注创作者');
+        expect(subSemantics.properties.tooltip, isNull);
         expect(subSemantics.properties.selected, true);
 
+        final data = tester
+            .getSemantics(subscribedSemantics)
+            .getSemanticsData();
+        expect(data.label, '已关注创作者 测试UP主');
+        expect(data.tooltip, isEmpty);
+        expect(data.hasAction(SemanticsAction.tap), isTrue);
+
+        semanticsHandle.dispose();
         await mockBloc.close();
       },
     );
