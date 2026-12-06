@@ -24,12 +24,13 @@ class const CreatorSubscribeButton({
 
     return Tooltip(
       message: label,
+      // Semantics 已带同一个 label，不排除会让读屏用户把同一句文案听两遍。
+      excludeFromSemantics: true,
       child: Semantics(
         button: true,
         selected: isSubscribed,
         excludeSemantics: true,
         label: label,
-        tooltip: label,
         onTap: onPressed,
         child: ElevatedButton.icon(
           style: ElevatedButton.styleFrom(

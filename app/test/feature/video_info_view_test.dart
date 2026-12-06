@@ -389,6 +389,20 @@ void main() {
       // excludeSemantics: true 会吞掉子节点语义动作，必须显式验证
       // 外层节点自身携带 tap 动作（CodeRabbit Major：屏读用户须能触发订阅）
       expect(subSemantics.properties.onTap, isNotNull);
+      // Tooltip 已由内层 Semantics 提供 tooltip，外层不得再插一份语义（LIZ-319）。
+      expect(
+        find.ancestor(
+          of: find.byWidgetPredicate(
+            (widget) =>
+                widget is Semantics && widget.properties.label == '关注创作者 测试UP主',
+          ),
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is Tooltip && widget.excludeFromSemantics == true,
+          ),
+        ),
+        findsOneWidget,
+      );
       // excludeSemantics: true 同样吞掉动作条按钮的 tap，语义节点必须自带回调。
       // 点赞是只读指标（不向平台写入），刻意没有 tap 动作。
       expect(likeSemantics.properties.onTap, isNull);

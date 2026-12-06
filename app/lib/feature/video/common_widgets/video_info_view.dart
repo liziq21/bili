@@ -534,6 +534,8 @@ class const _CreatorProfileSection() extends StatelessWidget {
   ) {
     return Tooltip(
       message: isSubscribed ? l10n.unfollowCreator : l10n.followCreator,
+      // Semantics 上已带同一个 tooltip 标签，不排除会让读屏用户听到两遍。
+      excludeFromSemantics: true,
       child: Semantics(
         button: true,
         selected: isSubscribed,
