@@ -24,8 +24,11 @@ class const VideoCommentReplyState({
   /// [error] 只保留脱敏后的文案，类型信息在字符串化时丢失；界面要靠这个原始
   /// 对象区分「评论区已关闭」等永久状态，避免给出永远失败的重试。
   final Object? failure,
+
+  /// 永久失败（如评论区被关闭）后不再分页，避免滚动或重新展开触发无效请求。
+  final bool isTerminal = false,
 }) extends Equatable {
-  bool get hasMore => !hasLoaded || currentPage < totalPages;
+  bool get hasMore => !isTerminal && (!hasLoaded || currentPage < totalPages);
 
   VideoCommentReplyState copyWith({
     List<VideoComment>? replies,
@@ -36,6 +39,7 @@ class const VideoCommentReplyState({
     int? totalPages,
     Object? error = _keepVideoCommentReplyError,
     Object? failure = _keepVideoCommentReplyFailure,
+    bool? isTerminal,
   }) {
     return VideoCommentReplyState(
       replies: replies ?? this.replies,
@@ -50,6 +54,7 @@ class const VideoCommentReplyState({
       failure: identical(failure, _keepVideoCommentReplyFailure)
           ? this.failure
           : failure,
+      isTerminal: isTerminal ?? this.isTerminal,
     );
   }
 
@@ -63,6 +68,7 @@ class const VideoCommentReplyState({
     totalPages,
     error,
     failure,
+    isTerminal,
   ];
 }
 

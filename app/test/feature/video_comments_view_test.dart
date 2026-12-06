@@ -220,6 +220,8 @@ class _ClosedOnNextPageRepository() implements VideoCommentRepository {
 
 /// 顶层评论成功、二级回复返回「评论区已关闭」。
 class _ClosedRepliesRepository() implements VideoCommentRepository {
+  int calls = 0;
+
   @override
   bool get supportsReplies => true;
 
@@ -249,7 +251,10 @@ class _ClosedRepliesRepository() implements VideoCommentRepository {
     String rootCommentId, {
     int page = 1,
     int pageSize = 20,
-  }) async => Result.error(_TestCommentsClosedFailure());
+  }) async {
+    calls++;
+    return Result.error(_TestCommentsClosedFailure());
+  }
 }
 
 /// 首屏评论总是返回一次风控/限流拒绝，用来覆盖冷却态。
@@ -655,7 +660,8 @@ void main() {
   testWidgets('a closed reply thread shows the closed state without retry', (
     tester,
   ) async {
-    final bloc = VideoCommentBloc(repository: _ClosedRepliesRepository());
+    final repository = _ClosedRepliesRepository();
+    final bloc = VideoCommentBloc(repository: repository);
     addTearDown(bloc.close);
 
     await tester.pumpWidget(
@@ -691,6 +697,14 @@ void main() {
 
     expect(find.text('Comments are turned off for this video'), findsOneWidget);
     expect(find.widgetWithText(TextButton, 'Retry'), findsNothing);
+    expect(repository.calls, 1);
+    expect(bloc.state.replyStates['c1']!.hasMore, isFalse);
+
+    // 关闭后再次滚动或重新展开不会再发出无效请求。
+    bloc.add(const FetchNextCommentRepliesPage('c1'));
+    await tester.pump();
+    await tester.pump();
+    expect(repository.calls, 1);
   });
 
   testWidgets('the closed empty state fits a short panel without overflowing', (
