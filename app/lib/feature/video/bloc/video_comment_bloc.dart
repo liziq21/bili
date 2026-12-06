@@ -125,7 +125,20 @@ class VideoCommentBloc({
         );
       case Error(:final error):
         _log.warning('Failed to fetch next comment page', error);
-        emit(state.copyWith(isLoadingMore: false));
+        if (error is CommentsClosedFailure) {
+          // 评论区在分页过程中被关闭：停止继续请求，并切到关闭空态，避免
+          // hasMore 仍为 true 时用户再次滚动触发注定失败的请求。
+          emit(
+            state.copyWith(
+              isLoadingMore: false,
+              hasMore: false,
+              error: error.toString(),
+              failure: error,
+            ),
+          );
+        } else {
+          emit(state.copyWith(isLoadingMore: false));
+        }
     }
   }
 
@@ -198,6 +211,7 @@ class VideoCommentBloc({
                 totalPages: success.totalPages,
                 replies: _mergeReplies(loaded.replies, success.data),
                 error: null,
+                failure: null,
               ),
             },
           ),
@@ -212,6 +226,7 @@ class VideoCommentBloc({
               event.commentId: loaded.copyWith(
                 isLoading: false,
                 error: error.toString(),
+                failure: error,
               ),
             },
           ),

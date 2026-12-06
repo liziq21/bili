@@ -7,6 +7,7 @@ class const _VideoCommentFailureSentinel();
 const _keepVideoCommentError = _VideoCommentErrorSentinel();
 const _keepVideoCommentReplyError = _VideoCommentErrorSentinel();
 const _keepVideoCommentFailure = _VideoCommentFailureSentinel();
+const _keepVideoCommentReplyFailure = _VideoCommentFailureSentinel();
 
 @immutable
 class const VideoCommentReplyState({
@@ -17,6 +18,12 @@ class const VideoCommentReplyState({
   final int currentPage = 0,
   final int totalPages = 1,
   final String? error,
+
+  /// 回复加载失败时的原始异常对象。
+  ///
+  /// [error] 只保留脱敏后的文案，类型信息在字符串化时丢失；界面要靠这个原始
+  /// 对象区分「评论区已关闭」等永久状态，避免给出永远失败的重试。
+  final Object? failure,
 }) extends Equatable {
   bool get hasMore => !hasLoaded || currentPage < totalPages;
 
@@ -28,6 +35,7 @@ class const VideoCommentReplyState({
     int? currentPage,
     int? totalPages,
     Object? error = _keepVideoCommentReplyError,
+    Object? failure = _keepVideoCommentReplyFailure,
   }) {
     return VideoCommentReplyState(
       replies: replies ?? this.replies,
@@ -39,6 +47,9 @@ class const VideoCommentReplyState({
       error: identical(error, _keepVideoCommentReplyError)
           ? this.error
           : error as String?,
+      failure: identical(failure, _keepVideoCommentReplyFailure)
+          ? this.failure
+          : failure,
     );
   }
 
@@ -51,6 +62,7 @@ class const VideoCommentReplyState({
     currentPage,
     totalPages,
     error,
+    failure,
   ];
 }
 
