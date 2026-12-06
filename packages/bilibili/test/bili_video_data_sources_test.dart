@@ -651,6 +651,20 @@ void main() {
       expect(result.tryGetError(), isA<RateLimitedFailure>());
     });
 
+    test('getVideoComments projects a closed comment section onto CommentsClosedFailure', () async {
+      final source = BiliVideoCommentRemoteDataSource(
+        network: networkWithReplyError(
+          const BiliApiException('UP主已关闭评论区', biliCode: 12061),
+        ),
+      );
+
+      final result = await source.getVideoComments('80431228');
+
+      final error = result.tryGetError();
+      expect(error, isA<CommentsClosedFailure>());
+      expect(error, isNot(isA<RateLimitedFailure>()));
+    });
+
     test(
       'getVideoComments passes a non-risk failure through unchanged',
       () async {

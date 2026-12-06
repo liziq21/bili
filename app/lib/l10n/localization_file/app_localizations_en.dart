@@ -745,6 +745,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get commentsLoadFailed => 'Failed to load comments. Try again later';
 
   @override
+  String get commentsClosed => 'Comments are turned off for this video';
+
+  @override
   String get noComments => 'No comments yet';
 
   @override

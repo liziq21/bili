@@ -1,5 +1,6 @@
 library;
 
+export 'src/comments_closed_failure.dart';
 export 'src/media_source.dart';
 export 'src/model/article_model.dart';
 export 'src/model/creator_profile_model.dart';

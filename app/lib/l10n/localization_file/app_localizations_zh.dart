@@ -695,6 +695,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get commentsLoadFailed => '评论加载失败，请稍后重试';
 
   @override
+  String get commentsClosed => 'UP 主已关闭评论区';
+
+  @override
   String get noComments => '暂无评论';
 
   @override

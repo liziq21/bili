@@ -158,6 +158,31 @@ class _NoReplyCapabilityRepository() implements VideoCommentRepository {
 /// 中立的限流拒绝，模拟源侧风控把评论请求拒掉。
 class _TestRateLimitedFailure() implements RateLimitedFailure;
 
+/// 中立的「评论区已关闭」永久状态，模拟平台返回 12061。
+class _TestCommentsClosedFailure() implements CommentsClosedFailure;
+
+/// 首屏评论总是返回「评论区已关闭」，用于验证空态且不给重试。
+class _CommentsClosedVideoCommentRepository()
+    implements VideoCommentRepository {
+  @override
+  bool get supportsReplies => true;
+
+  @override
+  Future<Result<Page<VideoComment>, Exception>> getVideoComments(
+    String videoId, {
+    int page = 1,
+    int pageSize = 20,
+  }) async => Result.error(_TestCommentsClosedFailure());
+
+  @override
+  Future<Result<Page<VideoComment>, Exception>> getVideoCommentReplies(
+    String videoId,
+    String rootCommentId, {
+    int page = 1,
+    int pageSize = 20,
+  }) async => Result.error(Exception('offline'));
+}
+
 /// 首屏评论总是返回一次风控/限流拒绝，用来覆盖冷却态。
 class _RateLimitedVideoCommentRepository() implements VideoCommentRepository {
   @override
@@ -492,6 +517,48 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+
+  testWidgets('a closed comment section shows an empty state without retry', (
+    tester,
+  ) async {
+    final bloc = VideoCommentBloc(
+      repository: _CommentsClosedVideoCommentRepository(),
+    );
+    addTearDown(bloc.close);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: appThemeData(AppColors(BrandPalette.of(Brightness.light))),
+        locale: const Locale('en'),
+        localizationsDelegates: const [
+          ...AppLocalizations.localizationsDelegates,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: AppScaffold(
+          child: Material(
+            child: SizedBox(
+              height: 600,
+              child: BlocProvider.value(
+                value: bloc,
+                child: const VideoCommentsView(),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    bloc.add(const LoadVideoComments('video-1'));
+    await tester.pump();
+    await tester.pump();
+
+    // 关闭是永久状态：显示专门空态，绝不显示「加载失败」或重试入口。
+    expect(find.text('Comments are turned off for this video'), findsOneWidget);
+    expect(find.text('Failed to load comments. Try again later'), findsNothing);
+    expect(find.widgetWithText(OutlinedButton, 'Retry'), findsNothing);
+    expect(find.widgetWithText(TextButton, 'Retry'), findsNothing);
+  });
 
   testWidgets(
     'a successful load resets the cooldown streak for the next rejection',

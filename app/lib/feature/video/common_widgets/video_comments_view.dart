@@ -84,6 +84,33 @@ class const VideoCommentsView({super.key}) extends StatelessWidget {
 
               if (status.error != null) {
                 final copy = AppLocalizations.of(context)!;
+                // 平台明确关闭了评论区是永久状态，重试不可能成功，显示空态
+                // 而不是「加载失败 + 重试」。
+                if (status.failure is CommentsClosedFailure) {
+                  return Center(
+                    child: Padding(
+                      padding: EdgeInsets.all($styles.insets.lg),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            AppIcons.comment,
+                            size: $styles.insets.lg,
+                            color: $styles.colors.onSurfaceVariant,
+                          ),
+                          Gap($styles.insets.xs),
+                          Text(
+                            copy.commentsClosed,
+                            textAlign: TextAlign.center,
+                            style: $styles.text.body.copyWith(
+                              color: $styles.colors.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }
                 // 风控/限流拒绝时换成「稍后再试」并进入冷却，避免立刻重打同一个被拒
                 // 请求；普通失败仍是立即可点的重试。文案要求「稍后重试」，重试入口
                 // 必须真的在页面上。
