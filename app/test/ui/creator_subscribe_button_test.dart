@@ -25,6 +25,10 @@ Widget _pumpButton({
   ),
 );
 
+Finder _semanticsWithLabel(String label) => find.byWidgetPredicate(
+  (widget) => widget is Semantics && widget.properties.label == label,
+);
+
 void main() {
   group('CreatorSubscribeButton semantics', () {
     testWidgets(
@@ -40,22 +44,18 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        final data = tester
-            .getSemantics(
-              find.byWidgetPredicate(
-                (widget) =>
-                    widget is Semantics &&
-                    widget.properties.label == 'Subscribe',
-              ),
-            )
-            .getSemanticsData();
+        final node = tester.getSemantics(_semanticsWithLabel('Subscribe'));
+        final data = node.getSemanticsData();
         expect(data.label, 'Subscribe');
         expect(data.tooltip, isEmpty);
         expect(data.flagsCollection.isButton, isTrue);
         expect(data.flagsCollection.isSelected, Tristate.isFalse);
         expect(data.hasAction(SemanticsAction.tap), isTrue);
 
-        await tester.tap(find.byType(CreatorSubscribeButton));
+        // Activate through the semantics action (what a screen reader triggers),
+        // not the visual button, so a broken semantics handler fails the test.
+        node.owner!.performAction(node.id, SemanticsAction.tap);
+        await tester.pump();
         expect(tapped, 1);
 
         handle.dispose();
@@ -72,21 +72,15 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final data = tester
-          .getSemantics(
-            find.byWidgetPredicate(
-              (widget) =>
-                  widget is Semantics &&
-                  widget.properties.label == 'Unsubscribe',
-            ),
-          )
-          .getSemanticsData();
+      final node = tester.getSemantics(_semanticsWithLabel('Unsubscribe'));
+      final data = node.getSemanticsData();
       expect(data.label, 'Unsubscribe');
       expect(data.tooltip, isEmpty);
       expect(data.flagsCollection.isSelected, Tristate.isTrue);
       expect(data.hasAction(SemanticsAction.tap), isTrue);
 
-      await tester.tap(find.byType(CreatorSubscribeButton));
+      node.owner!.performAction(node.id, SemanticsAction.tap);
+      await tester.pump();
       expect(tapped, 1);
 
       handle.dispose();
