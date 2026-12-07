@@ -174,17 +174,24 @@ void main() {
     // filter each button removes.
     expect(find.byTooltip('Delete'), findsNothing);
     expect(find.byTooltip('Remove filter: 4K'), findsWidgets);
+    expect(find.byTooltip('Remove filter: HD'), findsWidgets);
 
-    final body = tester.getSemantics(find.text('4K')).getSemanticsData();
-    expect(body.label, '4K');
-    expect(body.tooltip, 'Remove filter: 4K');
+    for (final label in const ['4K', 'HD']) {
+      final body = tester.getSemantics(find.text(label)).getSemanticsData();
+      expect(body.label, 'Remove filter: $label');
+      expect(body.tooltip, 'Remove filter: $label');
+    }
 
-    final deleteNode = tester.getSemantics(find.byIcon(AppIcons.close).first);
-    final delete = deleteNode.getSemanticsData();
-    expect(delete.tooltip, 'Remove filter: 4K');
-    expect(delete.hasAction(SemanticsAction.tap), isTrue);
-    expect(deleteNode.rect.width, greaterThanOrEqualTo(44));
-    expect(deleteNode.rect.height, greaterThanOrEqualTo(44));
+    final closeIcons = find.byIcon(AppIcons.close);
+    expect(closeIcons, findsNWidgets(2));
+    for (final (index, label) in const ['4K', 'HD'].indexed) {
+      final deleteNode = tester.getSemantics(closeIcons.at(index));
+      final delete = deleteNode.getSemanticsData();
+      expect(delete.tooltip, 'Remove filter: $label');
+      expect(delete.hasAction(SemanticsAction.tap), isTrue);
+      expect(deleteNode.rect.width, greaterThanOrEqualTo(44));
+      expect(deleteNode.rect.height, greaterThanOrEqualTo(44));
+    }
     semantics.dispose();
   });
 }

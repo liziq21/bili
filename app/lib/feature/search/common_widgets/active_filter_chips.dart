@@ -41,10 +41,10 @@ class const ActiveFilterChips({
         l10n?.removeFilterNamed(filter.label) ??
         'Remove filter: ${filter.label}';
     return InputChip(
-      label: Text(filter.label),
       // Both the chip body and its delete button clear the filter, so name the
       // action on both: a row of identical "Delete" buttons tells a
       // screen-reader user nothing about which filter goes.
+      label: Text(filter.label, semanticsLabel: removeLabel),
       tooltip: removeLabel,
       onPressed: () => _clear(filter),
       onDeleted: () => _clear(filter),
