@@ -342,6 +342,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get filters => '筛选器';
 
   @override
+  String removeFilterNamed(String label) {
+    return '移除筛选：$label';
+  }
+
+  @override
   String get reset => '重置';
 
   @override

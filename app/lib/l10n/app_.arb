@@ -499,6 +499,17 @@
   "@filters": {
     "description": "Search - button that opens the filter sheet"
   },
+  "removeFilterNamed": "Remove filter: {label}",
+  "@removeFilterNamed": {
+    "description": "Search results header - tooltip and screen-reader label for removing an applied filter; {label} is the filter value",
+    "placeholders": {
+      "label": {
+        "type": "String",
+        "example": "30-60 minutes",
+        "description": "Filter value shown on the chip"
+      }
+    }
+  },
   "reset": "Reset",
   "@reset": {
     "description": "Search filter sheet - button that clears the selected filters"

@@ -30,19 +30,26 @@ class const ActiveFilterChips({
       children: [
         for (final (index, filter) in active.indexed) ...[
           if (index > 0) SizedBox(width: $styles.insets.xs),
-          InputChip(
-            label: Text(filter.label),
-            // Both the chip body and its delete button clear the filter, so the
-            // whole chip reads as a single "remove this filter" target.
-            onPressed: () => _clear(filter),
-            onDeleted: () => _clear(filter),
-            deleteIcon: const Icon(AppIcons.close, size: 18),
-            deleteButtonTooltipMessage: l10n?.delete ?? 'Delete',
-            visualDensity: VisualDensity.compact,
-            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          ),
+          _chip(l10n, filter),
         ],
       ],
+    );
+  }
+
+  Widget _chip(AppLocalizations? l10n, _ActiveFilter filter) {
+    final removeLabel =
+        l10n?.removeFilterNamed(filter.label) ??
+        'Remove filter: ${filter.label}';
+    return InputChip(
+      // Both the chip body and its delete button clear the filter, so name the
+      // action on both: a row of identical "Delete" buttons tells a
+      // screen-reader user nothing about which filter goes.
+      label: Text(filter.label, semanticsLabel: removeLabel),
+      tooltip: removeLabel,
+      onPressed: () => _clear(filter),
+      onDeleted: () => _clear(filter),
+      deleteIcon: const Icon(AppIcons.close, size: 18),
+      deleteButtonTooltipMessage: removeLabel,
     );
   }
 

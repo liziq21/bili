@@ -719,6 +719,12 @@ abstract class AppLocalizations {
   /// **'Filters'**
   String get filters;
 
+  /// Search results header - tooltip and screen-reader label for removing an applied filter; {label} is the filter value
+  ///
+  /// In en, this message translates to:
+  /// **'Remove filter: {label}'**
+  String removeFilterNamed(String label);
+
   /// Search filter sheet - button that clears the selected filters
   ///
   /// In en, this message translates to:
