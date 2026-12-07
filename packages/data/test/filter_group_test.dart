@@ -1,28 +1,38 @@
 import 'package:data/data.dart';
 import 'package:test/test.dart';
 
-class const _Option(@override final String label) implements FilterOption {
+/// `value` and `label` are intentionally different so a test can catch a
+/// serializer that writes the user-facing label instead of the wire value.
+class const _Option(@override final String value, @override final String label)
+    implements FilterOption {
   @override
-  String get value => label;
+  bool operator ==(Object other) => other is _Option && other.value == value;
+
+  @override
+  int get hashCode => value.hashCode;
 }
+
+const _anyDuration = _Option('any', 'Any');
+const _tenTo30 = _Option('tenTo30', '10-30 min');
+const _fourK = _Option('4k', '4K');
+const _hd = _Option('hd', 'HD');
 
 void main() {
   group('SingleFilterGroup.toQueryParams', () {
     const group = SingleFilterGroup(
       key: 'duration',
       label: 'Duration',
-      options: [_Option('Any'), _Option('10-30 min')],
+      options: [_anyDuration, _tenTo30],
     );
 
     test('omits the key when nothing is selected', () {
       expect(group.toQueryParams(), isEmpty);
     });
 
-    test('writes the selected option value', () {
-      expect(
-        group.copyWith(selection: const _Option('10-30 min')).toQueryParams(),
-        {'duration': '10-30 min'},
-      );
+    test('writes the selected option value, not its label', () {
+      expect(group.copyWith(selection: _tenTo30).toQueryParams(), {
+        'duration': 'tenTo30',
+      });
     });
   });
 
@@ -30,20 +40,17 @@ void main() {
     const group = MultiFilterGroup(
       key: 'feature',
       label: 'Feature',
-      options: [_Option('4K'), _Option('HD')],
+      options: [_fourK, _hd],
     );
 
     test('omits the key when nothing is selected', () {
       expect(group.toQueryParams(), isEmpty);
     });
 
-    test('joins the selected option values', () {
-      expect(
-        group
-            .copyWith(selections: const {_Option('4K'), _Option('HD')})
-            .toQueryParams(),
-        {'feature': '4K,HD'},
-      );
+    test('joins the selected option values, not their labels', () {
+      expect(group.copyWith(selections: {_fourK, _hd}).toQueryParams(), {
+        'feature': '4k,hd',
+      });
     });
   });
 
@@ -58,12 +65,13 @@ void main() {
     });
 
     test('writes the range when set', () {
+      final range = (start: DateTime(2024), end: DateTime(2025));
       final group = DateRangeFilterGroup(
         key: 'date',
         label: 'Date',
-        range: (start: DateTime(2024), end: DateTime(2025)),
+        range: range,
       );
-      expect(group.toQueryParams().keys, ['date']);
+      expect(group.toQueryParams(), {'date': range.toString()});
     });
   });
 }
