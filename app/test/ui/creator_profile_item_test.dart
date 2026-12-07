@@ -110,6 +110,45 @@ void main() {
   );
 
   testWidgets(
+    'CreatorProfileItem labels a Bilibili audience as 粉丝, not 关注, in Chinese',
+    (WidgetTester tester) async {
+      // #924：B 站把粉丝数叫「粉丝」，原译文写成「关注」语义正好相反。
+      const creator = CreatorProfile(
+        id: '188339',
+        name: 'CodeCraft',
+        subscribers: 500,
+      );
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          localizationsDelegates: [
+            ...AppLocalizations.localizationsDelegates,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: Locale('zh'),
+          home: Scaffold(
+            body: SizedBox(
+              width: 320,
+              height: 80,
+              child: CreatorProfileItem(
+                creatorProfile: creator,
+                sourceId: 'bilibili',
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final stats = tester
+          .renderObject<RenderMetadataLine>(find.byType(MetadataLine))
+          .renderedText;
+      expect(stats, contains('500 粉丝'));
+      expect(stats, isNot(contains('关注')));
+    },
+  );
+
+  testWidgets(
     'CreatorProfileItem handles untapped/null onTap gracefully without throwing',
     (WidgetTester tester) async {
       const creator = CreatorProfile(id: '188339', name: 'CodeCraft');

@@ -998,7 +998,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String subscribersCount(String p1) {
-    return '$p1 关注';
+    return '$p1 粉丝';
   }
 
   @override

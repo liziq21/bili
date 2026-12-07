@@ -1275,7 +1275,7 @@ void main() {
       expect(find.text('2.4万 弹幕'), findsOneWidget);
       expect(find.text('3 天前'), findsOneWidget);
       expect(find.text('原创'), findsOneWidget);
-      expect(find.text('4940 关注'), findsOneWidget);
+      expect(find.text('4940 粉丝'), findsOneWidget);
     });
 
     testWidgets('hides header segments the API did not provide', (
@@ -1301,7 +1301,7 @@ void main() {
       expect(find.text('转载'), findsNothing);
       expect(find.text('2.4万 弹幕'), findsNothing);
       expect(find.text('1天前'), findsNothing);
-      expect(find.text('4940 关注'), findsNothing);
+      expect(find.text('4940 粉丝'), findsNothing);
       // the id chip still renders; fields are grouped by spacing only, so a
       // wrapped line can never start with an orphaned separator glyph.
       expect(find.text('BV1sparse001'), findsOneWidget);
