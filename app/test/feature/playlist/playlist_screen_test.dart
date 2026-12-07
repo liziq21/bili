@@ -54,6 +54,14 @@ final class _FakePlaylistContentRepository({
   }
 }
 
+class const _TestMediaSource() extends data.MediaSource {
+  @override
+  String get id => 'test';
+
+  @override
+  String get name => 'Test';
+}
+
 const _detail = data.PlaylistDetail(
   id: '2:12345',
   title: 'Flutter 入门列表',
@@ -284,5 +292,26 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text(l10n.playlistFetchAllPartial('1')), findsOneWidget);
+  });
+
+  testWidgets('exposes the per-card actions menu when a source is resolved', (
+    tester,
+  ) async {
+    await _useTallSurface(tester);
+    final repository = _FakePlaylistContentRepository(
+      pageResult: _successDetail(),
+    );
+    await tester.pumpWidget(
+      RepositoryProvider<data.MediaSource>.value(
+        value: const _TestMediaSource(),
+        child: _screenUnder(repository),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final l10n = _l10nOf(tester);
+
+    // The grid resolves the source once at build time; a non-null source is what
+    // makes `onMorePressed` non-null and renders the per-card button.
+    expect(find.byTooltip(l10n.moreOptions), findsNWidgets(2));
   });
 }

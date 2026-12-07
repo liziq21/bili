@@ -368,6 +368,9 @@ class const _ChannelVideosGrid({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
+    // The whole grid shares one MediaSource; resolve it once instead of doing an
+    // InheritedWidget lookup inside every itemBuilder call.
+    final sourceId = context.read<MediaSource?>()?.id;
     return BlocListener<ChannelVideosCubit, PagingState<int, VideoModel>>(
       listenWhen: (previous, current) =>
           !current.isLoading &&
@@ -396,10 +399,10 @@ class const _ChannelVideosGrid({
                     onTap: onVideo == null
                         ? null
                         : () => onVideo?.call(video.id),
-                    onMorePressed: switch (context.read<MediaSource?>()?.id) {
-                      final sourceId? => () => VideoActionsSheet.show(
+                    onMorePressed: switch (sourceId) {
+                      final id? => () => VideoActionsSheet.show(
                         context,
-                        sourceId: sourceId,
+                        sourceId: id,
                         video: video,
                       ),
                       null => null,
