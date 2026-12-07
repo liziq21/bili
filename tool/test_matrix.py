@@ -115,6 +115,7 @@ TEST_MATRIX = {
         'app/test/feature/notification_settings_screen_test.dart',
         'app/test/feature/playlist/playlist_screen_test.dart',
         'app/test/feature/player_settings_screen_test.dart',
+        'app/test/feature/search/active_filter_chips_test.dart',
         'app/test/feature/search/app_search_anchor_history_test.dart',
         'app/test/feature/search/search_result_screen_filters_test.dart',
         'app/test/feature/search/search_result_screen_test.dart',
