@@ -141,6 +141,9 @@ class _PlaylistScreenState() extends State<PlaylistScreen> {
     final items = useFullItems ? fullResult.items : detail.items;
 
     final spacing = $styles.insets.sm;
+    // The whole grid shares one MediaSource; resolve it once instead of doing an
+    // InheritedWidget lookup inside every itemBuilder call.
+    final sourceId = context.read<MediaSource?>()?.id;
 
     return CustomScrollView(
       slivers: [
@@ -189,10 +192,10 @@ class _PlaylistScreenState() extends State<PlaylistScreen> {
                   onTap: widget.onVideoTap == null
                       ? null
                       : () => widget.onVideoTap!(video),
-                  onMorePressed: switch (context.read<MediaSource?>()?.id) {
-                    final sourceId? => () => VideoActionsSheet.show(
+                  onMorePressed: switch (sourceId) {
+                    final id? => () => VideoActionsSheet.show(
                       context,
-                      sourceId: sourceId,
+                      sourceId: id,
                       video: video,
                     ),
                     null => null,

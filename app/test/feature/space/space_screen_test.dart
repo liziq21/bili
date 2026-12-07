@@ -398,6 +398,51 @@ void main() {
     expect(opened, ['v1']);
   });
 
+  testWidgets('exposes the per-card actions menu when a source is resolved', (
+    tester,
+  ) async {
+    const profile = CreatorProfile(id: 'creator-1', name: 'CodeCraft');
+    final profileRepository = _FakeCreatorProfileRepository(
+      Result.success(profile),
+    );
+    final videosRepository = _FakeChannelVideosRepository({
+      1: Result.success(
+        Page(number: 1, totalPages: 1, data: [_video('v1'), _video('v2')]),
+      ),
+    });
+    final l10n = AppLocalizationsZh();
+
+    await tester.pumpWidget(
+      MultiRepositoryProvider(
+        providers: [
+          RepositoryProvider<CreatorProfileRepository>.value(
+            value: profileRepository,
+          ),
+          RepositoryProvider<ChannelVideosRepository>.value(
+            value: videosRepository,
+          ),
+          RepositoryProvider<MediaSource>.value(
+            value: const _TestMediaSource(),
+          ),
+        ],
+        child: MaterialApp(
+          localizationsDelegates: const [
+            ...AppLocalizations.localizationsDelegates,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('zh'),
+          home: const SpaceScreen(mid: 'creator-1'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // The grid resolves the source once at build time; a non-null source makes
+    // `onMorePressed` non-null, so each card gets its actions button.
+    expect(find.byTooltip(l10n.moreOptions), findsNWidgets(2));
+  });
+
   testWidgets('insets the video grid to line up with the header and tab bar', (
     tester,
   ) async {
