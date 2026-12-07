@@ -358,6 +358,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get filters => 'Filters';
 
   @override
+  String removeFilterNamed(String label) {
+    return 'Remove filter: $label';
+  }
+
+  @override
   String get reset => 'Reset';
 
   @override
