@@ -1521,7 +1521,7 @@
   "@moreOptions": {
     "description": "Card and row - more-actions tooltip"
   },
-  "subscribersCount": "{p1} 关注",
+  "subscribersCount": "{p1} 粉丝",
   "@subscribersCount": {
     "description": "Creator row - follower count; {p1} is a formatted count",
     "placeholders": {
