@@ -80,6 +80,7 @@ class const DateRangeFilterGroup({
 
   @override
   Map<String, String> toQueryParams() {
-    return {key: range.toString()};
+    final current = range;
+    return {if (current != null) key: current.toString()};
   }
 }

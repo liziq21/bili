@@ -6,13 +6,13 @@
 
 | 分类 | 文件数 |
 |------|--------|
-| unit | 112 |
-| widget | 76 |
+| unit | 113 |
+| widget | 77 |
 | golden | 8 |
 | contract | 15 |
 | integration | 2 |
 | performance | 0 |
-| **合计** | **213** |
+| **合计** | **215** |
 
 ## 分类定义
 
@@ -24,7 +24,7 @@
 - **integration**：跨层组合（app 启动接线、全壳冒烟）
 - **performance**：帧率/耗时基准（当前无文件）
 
-## unit（112）
+## unit（113）
 
 - `app/test/data/local_library_repository_test.dart`
 - `app/test/data/repository/creator_profile_repository_test.dart`
@@ -129,6 +129,7 @@
 - `packages/bilibili/test/network/model/network_search_suggest_test.dart`
 - `packages/bilibili/test/video_model_test.dart`
 - `packages/data/test/danmaku_test.dart`
+- `packages/data/test/filter_group_test.dart`
 - `packages/data/test/full_playlist_fetcher_test.dart`
 - `packages/data/test/remote_data_source_test.dart`
 - `packages/youtube/test/youtube_test.dart`
@@ -139,7 +140,7 @@
 - `packages/youtube/ypi/test/youtube_service_test.dart`
 - `packages/youtube/ypi/test/youtube_search_params_test.dart`
 
-## widget（76）
+## widget（77）
 
 - `app/test/feature/appearance_settings_screen_test.dart`
 - `app/test/feature/danmaku_settings_screen_test.dart`
@@ -172,6 +173,7 @@
 - `app/test/feature/notification_settings_screen_test.dart`
 - `app/test/feature/playlist/playlist_screen_test.dart`
 - `app/test/feature/player_settings_screen_test.dart`
+- `app/test/feature/search/active_filter_chips_test.dart`
 - `app/test/feature/search/app_search_anchor_history_test.dart`
 - `app/test/feature/search/search_result_screen_filters_test.dart`
 - `app/test/feature/search/search_result_screen_test.dart`

@@ -178,6 +178,52 @@ void main() {
     expect(raw, contains('pubdate'));
     expect(jsonDecode(raw), contains('bilibili'));
   });
+
+  testWidgets('shows the applied filter as a removable chip in the header', (
+    tester,
+  ) async {
+    final videoRepo = _VideoSearchRepository();
+    final videoBloc = SearchResultBloc<VideoModel>(
+      searchContentsRepository: videoRepo,
+      query: 'flutter',
+    );
+    addTearDown(videoBloc.close);
+
+    await tester.pumpWidget(
+      _testApp(
+        MultiProvider(
+          providers: [
+            Provider<PreferencesDataSource>.value(value: preferences),
+            BlocProvider<SearchResultBloc<VideoModel>>.value(value: videoBloc),
+          ],
+          child: const SearchResultScreen(query: 'flutter', source: 'bilibili'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 默认「不限」不产生 chip，否则头部永远是满的。
+    expect(find.widgetWithText(InputChip, '10-30分钟'), findsNothing);
+
+    await tester.tap(find.byIcon(AppIcons.filter));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('10-30分钟'));
+    await tester.tap(find.text('确定'));
+    await tester.pumpAndSettle();
+
+    final chip = find.widgetWithText(InputChip, '10-30分钟');
+    expect(chip, findsOneWidget);
+
+    // 点击 chip 就地清除：回到默认筛选，chip 消失。
+    await tester.tap(chip);
+    await tester.pumpAndSettle();
+
+    expect(find.widgetWithText(InputChip, '10-30分钟'), findsNothing);
+    expect(
+      (videoRepo.queries.last.filters.single as SingleFilterGroup).selection,
+      VideoDurationFilterOption.allDuration,
+    );
+  });
 }
 
 Widget _testApp(Widget child) => Provider<SearchLabelResolver>.value(

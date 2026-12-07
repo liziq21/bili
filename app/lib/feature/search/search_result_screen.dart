@@ -23,6 +23,7 @@ import '../../ui/video_actions_sheet.dart';
 import '../../ui/video_card.dart';
 import 'app_search_anchor.dart';
 import 'bloc/search_result_bloc.dart';
+import 'common_widgets/active_filter_chips.dart';
 import 'common_widgets/filter_bar.dart';
 import 'common_widgets/sort_bar.dart';
 import 'search_filter_preferences.dart';
@@ -333,7 +334,7 @@ class _SearchResultScreenState() extends State<SearchResultScreen> {
       padding: EdgeInsets.zero,
       child: Row(
         children: [
-          if (state.sortOption.isNotEmpty)
+          if (state.sortOption.isNotEmpty) ...[
             SortBar(
               sortOptions: state.sortOption,
               current: state.currentSort,
@@ -346,7 +347,22 @@ class _SearchResultScreenState() extends State<SearchResultScreen> {
                 ),
               ),
             ),
-          const Spacer(),
+            SizedBox(width: $styles.insets.xs),
+          ],
+          // 已应用的筛选以可移除 chip 的形式留在头部：横向滚动而不是换行，
+          // 窄窗口下多个筛选也不会把排序下拉与漏斗图标挤走。
+          Expanded(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: ActiveFilterChips(
+                filters: state.filters,
+                defaults: bloc.defaultFilters,
+                onChanged: (filters) => unawaited(
+                  _applyVideoOptions(filters, bloc.state.currentSort),
+                ),
+              ),
+            ),
+          ),
           if (state.filters.isNotEmpty)
             FilterBar(
               filters: state.filters,
