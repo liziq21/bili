@@ -99,7 +99,11 @@ class const ActiveFilterChips({
             _ActiveFilter(
               original: group,
               label: '${range.start.year}-${range.end.year}',
-              cleared: DateRangeFilterGroup(key: group.key, label: group.label),
+              cleared: DateRangeFilterGroup(
+                key: group.key,
+                label: group.label,
+                range: defaultRange,
+              ),
             ),
           );
       }
@@ -117,6 +121,7 @@ class const ActiveFilterChips({
   }
 }
 
+@immutable
 class const _ActiveFilter({
   required final FilterGroup original,
   required final String label,
