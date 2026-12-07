@@ -395,4 +395,100 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(rendered(tester), 'aaaa|bbbb');
   });
+
+  testWidgets('rebuilding with value-equal parts does not relayout', (
+    WidgetTester tester,
+  ) async {
+    final author = 'aaaa';
+    final duration = 'bbbb';
+    late StateSetter rebuild;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: const [
+          ...AppLocalizations.localizationsDelegates,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('en'),
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 200,
+              child: StatefulBuilder(
+                builder: (BuildContext context, StateSetter setState) {
+                  rebuild = setState;
+                  // 卡片每次 build 都会新建一份字段列表；值相等就不该重新排版。
+                  return MetadataLine(
+                    parts: [
+                      MetadataPart(author, priority: 2),
+                      MetadataPart(duration, priority: 1),
+                    ],
+                    separator: _separator,
+                    style: _style,
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final before = renderObject(tester).layoutCount;
+    expect(rendered(tester), 'aaaa|bbbb');
+
+    rebuild(() {});
+    await tester.pump();
+
+    expect(renderObject(tester).layoutCount, before);
+    expect(rendered(tester), 'aaaa|bbbb');
+  });
+
+  testWidgets('relayouts when a part value changes', (
+    WidgetTester tester,
+  ) async {
+    var author = 'aaaa';
+    final duration = 'bbbb';
+    late StateSetter rebuild;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: const [
+          ...AppLocalizations.localizationsDelegates,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('en'),
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 200,
+              child: StatefulBuilder(
+                builder: (BuildContext context, StateSetter setState) {
+                  rebuild = setState;
+                  return MetadataLine(
+                    parts: [
+                      MetadataPart(author, priority: 2),
+                      MetadataPart(duration, priority: 1),
+                    ],
+                    separator: _separator,
+                    style: _style,
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final before = renderObject(tester).layoutCount;
+
+    rebuild(() => author = 'cccc');
+    await tester.pump();
+
+    expect(renderObject(tester).layoutCount, greaterThan(before));
+    expect(rendered(tester), 'cccc|bbbb');
+  });
 }

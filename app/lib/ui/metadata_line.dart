@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:equatable/equatable.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/semantics.dart' show SemanticsConfiguration;
 import 'package:material_ui/material_ui.dart';
 
@@ -24,7 +26,10 @@ class const MetadataPart(
   final IconData? icon,
   final int priority = 0,
   final bool truncatable = false,
-});
+}) extends Equatable {
+  @override
+  List<Object?> get props => [text, icon, priority, truncatable];
+}
 
 /// 单行元信息：字段按给定顺序排列，宽度不够时先截断 [MetadataPart.truncatable]
 /// 字段，再按 [MetadataPart.priority] 从低到高逐个丢弃，直到剩下的字段能完整
@@ -146,6 +151,7 @@ class RenderMetadataLine extends RenderBox {
   bool _textWasClipped = false;
   double _lineHeightValue = 0;
   double _baselineValue = 0;
+  int _layoutCount = 0;
 
   List<MetadataPart> _visible;
   String _separator;
@@ -157,7 +163,9 @@ class RenderMetadataLine extends RenderBox {
   // 语义标签由 `_visible` 和 `_separator` 拼成，改了它们就得让语义树重算，
   // 否则屏幕阅读器会继续播报改动前的那一串。
   set parts(List<MetadataPart> value) {
-    _visible = _withoutEmpty(value);
+    final visible = _withoutEmpty(value);
+    if (listEquals(_visible, visible)) return;
+    _visible = visible;
     markNeedsLayout();
     markNeedsSemanticsUpdate();
   }
@@ -205,6 +213,10 @@ class RenderMetadataLine extends RenderBox {
   /// 是否有字段被截断并以渐隐结尾。
   @visibleForTesting
   bool get textWasTruncated => _segments.any((segment) => segment.truncated);
+
+  /// 已执行的排版次数，用来验证值相等的重建不会触发重新排版。
+  @visibleForTesting
+  int get layoutCount => _layoutCount;
 
   double _measure(String text) {
     _scratch
@@ -376,6 +388,7 @@ class RenderMetadataLine extends RenderBox {
 
   @override
   void performLayout() {
+    _layoutCount++;
     _disposeSegments();
     _separatorPainter?.dispose();
     _separatorPainter = _buildSeparatorPainter();
