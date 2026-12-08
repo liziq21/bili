@@ -6,13 +6,13 @@
 
 | 分类 | 文件数 |
 |------|--------|
-| unit | 114 |
+| unit | 115 |
 | widget | 77 |
 | golden | 8 |
 | contract | 15 |
 | integration | 2 |
 | performance | 0 |
-| **合计** | **216** |
+| **合计** | **217** |
 
 ## 分类定义
 
@@ -24,7 +24,7 @@
 - **integration**：跨层组合（app 启动接线、全壳冒烟）
 - **performance**：帧率/耗时基准（当前无文件）
 
-## unit（114）
+## unit（115）
 
 - `app/test/data/local_library_repository_test.dart`
 - `app/test/data/repository/channel_videos_repository_test.dart`
@@ -99,6 +99,7 @@
 - `packages/bilibili/bpi/test/ranking_feed_test.dart`
 - `packages/bilibili/bpi/test/reply_pagination_test.dart`
 - `packages/bilibili/bpi/test/risk_control_interceptor_test.dart`
+- `packages/bilibili/bpi/test/search_risk_control_test.dart`
 - `packages/bilibili/bpi/test/series_archives_test.dart`
 - `packages/bilibili/bpi/test/token_manager_test.dart`
 - `packages/bilibili/bpi/test/user_articles_test.dart`
