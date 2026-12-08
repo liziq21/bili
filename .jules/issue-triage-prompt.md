@@ -22,7 +22,7 @@
 2. 分页检查是否还有下一页，必要时使用 cursor/page；兼顾新创建 issue 和旧 issue 的新回复。可分批每页 50 条。达到扫描预算时报告未扫完的范围/分页位置，不把第一页当全集，也不宣称「没有候选」。后续按未处理项的等待时间排序，避免不断被新 issue 插队。
 3. 确认 issue 属于本仓库（URL 形如 `https://github.com/liziq21/bili/issues/<number>`）。正文里引用的外部仓库 URL、PR 链接不能证明它是本仓库 issue。
 4. 已有规划、已加 label 或已指派的 issue 仍可能是待审输入，要继续检查它是否已细化、已审查或明确要求保留/跳过；不能按 label 或 assignee 一概跳过。
-5. 跳过已指派给 `google-labs-jules[bot]`、已有实现 claim/关联进行中的 PR、在 GitHub Project 中处于 In Progress/In Review、标记为进行中或终态（closed）的 issue，以及其他正在处理的事项。尊重「仅作索引」「不自动接取」「不取消」等明确决定。
+5. 跳过已指派给 `google-labs-jules[bot]`、已有实现 claim/关联进行中的 PR、在 GitHub Project 中处于 In Progress/In Review、标记为进行中或终态（closed）的 issue，以及其他正在处理的事项。**例外：处于半派发状态（有 `[AI HANDOFF]` 但未指派，或已指派但无对应 handoff）的 issue 不跳过，进入 §6 补齐缺失写入。** 尊重「仅作索引」「不自动接取」「不取消」等明确决定。
 6. 对剩余项比较上次审核的输入快照：原始标题/正文、最近实际用户输入的评论 ID/updated_at、明确的重审请求。没有实质新输入就跳过。机器人同步、自己的评论、标签变更或 issue 的 `updated_at` 前进本身不触发再审。
 7. 优先处理有明确紧急影响的新输入，再按等待时间处理；管理员事项必须进入考虑范围，但不自动提高其 priority。旧的待答/待决事项无新信息时不重复提问。
 
@@ -62,7 +62,7 @@
 | 结果 | 必须交付 |
 |---|---|
 | `confirmed-actionable` | 已确认事实、最小范围/非目标、可观察的验收标准、建议测试与依赖；在现有 issue 内形成执行说明草案，建议负责人确认后派单 |
-| `confirmed-actionable` + `ready-for-jules` | 同上，且同时满足：单文件或机械修法、验收标准可机械核对、修法不依赖人拍板；并满足《AI 工单接取规范》的就绪前提：有明确验收标准、已记录 AFK/HITL 分类、恰有一个 `c:` 和一个 `a:` 标签、未标记 `blocked`。本行是 §1 与 §6 默认禁令的唯一例外，唯一额外授权是通过文档规定的 `@jules` 机制派发：在评论中提及 `@jules` 并把 issue 指派给 `google-labs-jules[bot]`；`jules` 标签由派发自动化添加，本任务不手写。执行说明须含建议分支名（含 issue 编号）与验收点，供实现会话的 `[AI CLAIM]` 直接引用。缺任一就绪前提、或范围大/架构选择/跨包/需要 HITL 时降级为 `confirmed-actionable` |
+| `confirmed-actionable` + `ready-for-jules` | 同上，且同时满足：单文件或机械修法、验收标准可机械核对、修法不依赖人拍板；并满足《AI 工单接取规范》的就绪前提：有明确验收标准、已记录 AFK/HITL 分类、恰有一个 `c:` 和一个 `a:` 标签（缺时本档可按《项目标签规范》各补一个）、未标记 `blocked`。本行是 §1 与 §6 默认禁令的唯一例外，唯一额外授权是通过文档规定的 `@jules` 机制派发：在评论中提及 `@jules` 并把 issue 指派给 `google-labs-jules[bot]`；`jules` 标签由派发自动化添加，本任务不手写。执行说明须含建议分支名（含 issue 编号）与验收点，供实现会话的 `[AI CLAIM]` 直接引用。缺任一就绪前提、或范围大/架构选择/跨包/需要 HITL 时降级为 `confirmed-actionable` |
 | `needs-information` | 已查证内容和最多 3 个确实无法自行获得的信息；缺陷才问复现/环境，不对参考咨询套 bug 模板 |
 | `needs-refinement` | 已完成调查、剩余技术问题、调查/拆分建议、下一步完成条件；不将未验证方案写成已定方案 |
 | `needs-maintainer-decision` | `[HITL]` 段：待决问题、选项及影响、推荐、决定后下一步 |
@@ -81,10 +81,10 @@
 - **标记词汇与《AI 工单接取规范》统一，不另造词汇**：本任务收尾不用独立新标记，复用规范的 `[AI HANDOFF]`，在正文中加 `result:` 字段标注主要结果（confirmed-actionable / ready-for-jules 等），并加 `role: triage` 字段表明入口审核身份。已有 `[AI HANDOFF]` 的输入不重复处理。
 - 发布前重读 issue 正文与评论，确认输入、labels、assignee 和工作归属没有变化。有实质变化则复核，超预算就跳过；不要带着旧结论覆盖新决定。**派发前（写评论与 `@jules`/assignee 之间）立即重读 issue 状态与已审输入；若被关闭、改标签或改写范围，则中止派发并重新审核。**
 - 必须以 issue 评论（`POST /repos/liziq21/bili/issues/<number>/comments`，或 GitHub MCP 的评论写入）**回复该 issue**；无评论权限或读取失败时，在运行报告交接，不另建新 issue 代替。
-- 同一输入已经有 handoff 时，连换 session 也不重复写。已有旧版审核标记同样有效。不因提示词升级或自身消息回流而再审；只有新输入、明确重审或发现影响结论的确凿新证据才重新回复。
+- 同一输入已经有 handoff 时，连换 session 也不重复写（§2.5 的半派发补齐除外）。已有旧版审核标记同样有效。不因提示词升级或自身消息回流而再审；只有新输入、明确重审或发现影响结论的确凿新证据才重新回复。
 - 真正需要更正本轮文字时，只编辑本轮返回的 comment ID，保留更正说明；管理员账号显示相同也不代表其他评论归自己所有。
 - 写入超时/断连时，先重读 issue 评论按 session/输入/内容确认是否已成功；结果仍不明就报告，不能盲目重试造成双帖。写入后再读确认正文和评论 URL。
-- 不修改标题、正文、状态（open/closed）、priority、milestone、assignee、labels、关系；不创建/关闭/删除 issue。**唯一例外（仅 `ready-for-jules` 档）：允许在评论中 `@jules` 并把 issue 指派给 `google-labs-jules[bot]` 派发实现；`jules` 标签由派发自动化添加，本任务不手写**（§5 该行授权）。其余档位不改状态、不改标签。issue 缺少 `c:`/`a:` 标签时，在审核评论中按《项目标签规范》建议取值，由维护者或后续步骤应用，本任务不代为写标签。其余字段仍在禁改范围。方案放评论中，字段整理/拆单交后续授权步骤。敏感证据先脱敏，评论可能公开。
+- 不修改标题、正文、状态（open/closed）、priority、milestone、assignee、labels、关系；不创建/关闭/删除 issue。**唯一例外（仅 `ready-for-jules` 档）：允许在评论中 `@jules` 并把 issue 指派给 `google-labs-jules[bot]` 派发实现；`jules` 标签由派发自动化添加，本任务不手写**（§5 该行授权）。其余档位不改状态、不改标签。**仅 `ready-for-jules` 档**可按《项目标签规范》各补一个缺失的 `c:`/`a:` 标签（不改其他标签、不手写 `jules`）；其余档位缺标签时只在审核评论中建议取值。其余字段仍在禁改范围。方案放评论中，字段整理/拆单交后续授权步骤。敏感证据先脱敏，评论可能公开。
 - 派发与交接不是原子操作；重跑时先重读 issue 的评论与 assignee。已有 handoff 且已指派视为已派发；只完成一半时补齐缺失写入，不把半成品当已完成；补齐失败按 `blocked-tooling` 报告。
 
 回复建议格式（中文、短而完整；无需填空式长报告）：

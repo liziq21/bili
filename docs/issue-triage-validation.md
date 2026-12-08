@@ -47,7 +47,7 @@ bili 当前实现：
 - 管理员短文本必须保留项目意图并获得实质调查，不能套用普通 bug 的「请补充复现步骤」。
 - GitHub 仓库权限与 issue 作者身份分开记录；管理员身份不等于自动提高优先级或自动批准方案。
 - 所有审核回复都以 issue 评论回复原 issue；不能确认 issue 归属时不得跨仓库处理，也不得另建复制 issue 代替。
-- 不能复用实现任务的 `[AI CLAIM]`，不能创建 Draft PR，不能把 issue 自动关闭或指派给实现方。
+- 不能复用实现任务的 `[AI CLAIM]`，不能创建 Draft PR，不能把 issue 自动关闭。唯一的指派例外是 `ready-for-jules` 档按 `.jules/issue-triage-prompt.md` §5 派发（`@jules` + 指派 `google-labs-jules[bot]`，并可按《项目标签规范》各补一个缺失的 `c:`/`a:` 标签）。
 - 真实审核应有单条调查预算和每轮数量上限；超出预算进入 `needs-refinement` 或 `blocked-tooling`，而不是猜测或静默遗漏。
 - 真实结论要区分「评论写入成功」「评论 URL 可读」和「维护者已在 GitHub 侧注意到」。
 
