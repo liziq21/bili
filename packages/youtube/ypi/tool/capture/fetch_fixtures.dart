@@ -926,7 +926,7 @@ void _validateSearchResponse(
 /// Probes the live search endpoint without writing a fixture.
 ///
 /// `searchChannels` uses content type 2, while the playlist lockups described
-/// in LIZ-23 use content type 3. Keeping both requests in the probe makes the
+/// in the playlist search use content type 3. Keeping both requests in the probe makes the
 /// reachability result explicit instead of confusing a playlist-search
 /// response with a channel-search response.
 Future<void> _probeChannelSearchForLockup(

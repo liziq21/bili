@@ -55,9 +55,6 @@
     "outlook-oauth": {
       "mode": "managed"
     },
-    "linear-oauth": {
-      "mode": "managed"
-    },
     "github-oauth": {
       "mode": "managed"
     },

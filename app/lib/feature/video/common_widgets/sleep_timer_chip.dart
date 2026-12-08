@@ -482,7 +482,7 @@ class _SleepTimerChipState() extends State<SleepTimerChip> {
   }) => ListTile(
     title: Text(title),
     // 选中态写进 ListTile.selected，读屏才能听出当前是哪一档；标题颜色钉回
-    // 普通文本色，保持只有对勾高亮的既有视觉（LIZ-254）。
+    // 普通文本色，保持只有对勾高亮的既有视觉。
     selected: selected,
     selectedColor: $styles.colors.onSurface,
     trailing: selected

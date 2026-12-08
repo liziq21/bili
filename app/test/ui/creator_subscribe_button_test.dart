@@ -35,7 +35,7 @@ void main() {
       'announces the subscribe action once without duplicating the label as a tooltip',
       (tester) async {
         // 外层 Tooltip 与内层 Semantics 曾各自写入同一个字符串：label 报一次、
-        // tooltip 再报一次（LIZ-319）。排除 Tooltip 语义并去掉重复 tooltip 后，
+        // tooltip 再报一次。排除 Tooltip 语义并去掉重复 tooltip 后，
         // 语义节点上只保留 label。
         final handle = tester.ensureSemantics();
         var tapped = 0;

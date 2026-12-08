@@ -33,7 +33,7 @@ import time
 from pathlib import Path
 
 # ---------------------------------------------------------------------------
-# Linear string-literal scanner
+# Simple string-literal scanner
 # ---------------------------------------------------------------------------
 
 

@@ -73,5 +73,5 @@ Autonomous mode turned cause 2 into cause 3's symptom: a CI failure triggers aut
 ## Appendix
 
 - PR: [#155](https://github.com/liziq21/bili/pull/155), head branch `jules-13545492917940057472-55f7abfd` (deleted after the branch cleanup; commit history remains on the PR).
-- Branch cleanup that removed the head branch: LIZ-14, 27 branches deleted 2026-09-30.
+- Branch cleanup that removed the head branch: 27 branches deleted 2026-09-30.
 - The baseline workflow's feature-branch support is described in `AGENTS.md` under "Feature branch recording"; the line-number references in that paragraph are the known drift risk tracked separately.

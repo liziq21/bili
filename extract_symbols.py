@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Extract Dart symbols using tree-sitter for LIZ-125."""
+"""Extract Dart symbols using tree-sitter."""
 
 import sys
 import json

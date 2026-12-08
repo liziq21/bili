@@ -544,7 +544,7 @@ void main() {
   testWidgets('mouse wheel scrolls the live row horizontally', (
     WidgetTester tester,
   ) async {
-    // 回归 LIZ-198：横向列表只读取滚轮的 dx，普通滚轮只给出 dy，桌面端
+    // 回归：横向列表只读取滚轮的 dx，普通滚轮只给出 dy，桌面端
     // 鼠标停在卡片上滚动时整行纹丝不动，一屏 4 张之外的房间无法到达。
     tester.view.physicalSize = const Size(1280, 900);
     tester.view.devicePixelRatio = 1;

@@ -133,7 +133,7 @@ void main() {
     testWidgets('shrinks to a single filter group instead of a fixed 60%', (
       WidgetTester tester,
     ) async {
-      // 回归 LIZ-197：固定 initialChildSize: 0.6 让只有一组条件的弹层
+      // 回归：固定 initialChildSize: 0.6 让只有一组条件的弹层
       // 在条件区下方留出约 340px 空白。
       useDesktopWindow(tester);
       await tester.pumpWidget(host(const [VideoDurationFilter()]));

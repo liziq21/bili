@@ -262,5 +262,4 @@ final VideoNavCallback? onVideo;
 
 ## 相关 Issue
 
-- Linear: LIZ-52
 - GitHub: #331

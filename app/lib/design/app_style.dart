@@ -84,7 +84,7 @@ class AppStyle({
   /// SnackBar 的停留时长。
   ///
   /// 刻意与 [times] 分开：动画时长在系统「移除动画」时被压到 1ms，把它当
-  /// 停留时长会让提示刚滑出就消失（LIZ-296）。提示是给人读的，不随动效偏好
+  /// 停留时长会让提示刚滑出就消失。提示是给人读的，不随动效偏好
   /// 缩放，也不该复用动画令牌。
   final Duration snackBarDuration = const Duration(seconds: 3);
 

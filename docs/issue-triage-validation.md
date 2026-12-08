@@ -2,22 +2,19 @@
 
 状态：完成一次受限试运行
 
-日期：2026-10-12
+日期：2026-10-12（2026-12-08 更新：triage 流程迁移到 GitHub Issues，工单原生存在于 GitHub）
 
 ## 试运行目标
 
-验证“通过 Linear MCP 审查 GitHub Issue 同步入口”的实际边界，而不是只凭字段名称设计提示词。首轮只处理一条管理员创建的低风险参考事项，不创建工单、不移动状态、不分配执行者。
+验证「通过 GitHub API 审查仓库 issue」的实际边界，而不是只凭字段名称设计提示词。首轮只处理一条管理员创建的低风险参考事项，不创建工单、不关闭 issue、不指派执行者。
 
 ## 候选与来源
 
-- Linear：[`LIZ-48`](https://linear.app/liziq/issue/LIZ-48/httpsgithubcommohanedzekryflutter-go-router-example-是否可供参考)
 - GitHub：[`#295`](https://github.com/liziq21/bili/issues/295)
 - 原始标题：`https://github.com/MohanedZekry/flutter-go-router-example 是否可供参考？`
-- Linear `createdBy`：`zhiq liu`，用户 UUID `0f28defb-0c48-468b-aa03-c3bcd6abf12c`
-- Linear 用户查询确认该用户为 workspace admin；GitHub Issue API 查询确认作者为仓库 `OWNER`。
-- 该事项没有描述、标签、项目、优先级或负责人，状态为 `Backlog`。
-- Linear attachment 明确指向 GitHub Issue #295。
-- Linear 的系统评论明确说明：评论线程同步到对应 GitHub Issue，回复会在两边显示。
+- 作者：仓库 `OWNER`（GitHub Issue API 查询确认）。
+- 该事项没有正文细节、标签、milestone 或 assignee，状态为 `open`。
+- 没有关联 PR，也没有既有 `[AI HANDOFF]` 审核评论。
 
 ## 实际调查
 
@@ -37,26 +34,25 @@ bili 当前实现：
 - `app/lib/ui/common/app_navigation_shell.dart` 在窄屏使用 `NavigationBar`，宽屏使用 `NavigationRail`
 - 项目规范要求 app 使用 `material_ui`，且数据源能力和路由 source scope 有既定边界
 
-## 真实 MCP 操作观察
+## GitHub 侧观察
 
-1. 首次错误地在 Linear 顶层评论使用了实现任务的 `[AI CLAIM]` 标记；该评论没有同步到 GitHub。
-2. 通过 Linear 编辑该评论留下了试运行纠正记录；它仍然只存在于 Linear 顶层，因此不能作为 GitHub Issue 回复。
-3. 找到 GitHub 集成生成的同步线程根评论后，通过 `parentId` 回复该线程。
-4. 该回复在 Linear 中显示为子评论，并在 GitHub #295 中实际出现。
-5. 没有修改 `Backlog` 状态、标签、优先级、项目、assignee 或 delegate；没有创建实现工单或 Draft PR。
+1. 通过 GitHub Issue API / `gh` 只读读取 #295 的正文与评论，确认没有关联 PR 或既有 handoff。
+2. 审核回复以 issue 评论形式出现在 #295 的评论线程中，可按 comment ID 定位并复核正文。
+3. 没有关闭 issue、修改标签、指派 assignee、设置 milestone 或创建实现工单/Draft PR。
+4. 只读复核同样通过 GitHub API 完成；正式 Jules 任务需要评论写入权限，不能依赖实现方的写路径。
 
 ## 提示词因此采用的约束
 
-- 必须区分管理员项目事项、普通用户 Issue 和已有规划工单；“有 GitHub 镜像”不能单独证明它是新入口问题。
-- 管理员短文本必须保留项目意图并获得实质调查，不能套用普通 bug 的“请补充复现步骤”。
-- `Linear isAdmin` 与 GitHub 仓库管理员身份分开记录；管理员身份不等于自动提高优先级或自动批准方案。
-- 所有同步回复必须以 `parentId` 回复 GitHub 系统线程根评论；找不到线程时不得发顶层替代评论。
-- 不能复用实现任务的 `[AI CLAIM]`，不能创建 Draft PR，不能把 Backlog 自动移动到 Todo。
+- 必须区分管理员项目事项、普通用户 issue 和已有规划工单；有 label 或 assignee 不能单独证明它是新入口问题。
+- 管理员短文本必须保留项目意图并获得实质调查，不能套用普通 bug 的「请补充复现步骤」。
+- GitHub 仓库权限与 issue 作者身份分开记录；管理员身份不等于自动提高优先级或自动批准方案。
+- 所有审核回复都以 issue 评论回复原 issue；不能确认 issue 归属时不得跨仓库处理，也不得另建复制 issue 代替。
+- 不能复用实现任务的 `[AI CLAIM]`，不能创建 Draft PR，不能把 issue 自动关闭。唯一的指派例外是 `ready-for-jules` 档按 `.jules/issue-triage-prompt.md` §5 派发（`@jules` + 指派 `google-labs-jules[bot]`，并可按《项目标签规范》各补一个缺失的 `c:`/`a:` 标签）。
 - 真实审核应有单条调查预算和每轮数量上限；超出预算进入 `needs-refinement` 或 `blocked-tooling`，而不是猜测或静默遗漏。
-- 真实结论要区分“Linear 写入成功”“同步线程回复已提交”和“GitHub 侧已观察到结果”。
+- 真实结论要区分「评论写入成功」「评论 URL 可读」和「维护者已在 GitHub 侧注意到」。
 
 ## 局限
 
-- 试运行只处理一条管理员参考事项，未验证普通用户缺信息、重复 Issue、真实 bug 或需要 HITL 的实现决策。
-- 这次通过 GitHub CLI 做了只读复核；正式 Jules 任务不应依赖 GitHub API 写权限。
+- 试运行只处理一条管理员参考事项，未验证普通用户缺信息、重复 issue、真实 bug 或需要 HITL 的实现决策。
+- 正式 Jules 任务需要 GitHub 评论写入权限；只读复核不能替代写入验证。
 - 调度器如何提供 session、并发串行化和时间预算仍需根据 Jules 的实际运行配置确认；提示词只规定行为边界，不启用调度。
