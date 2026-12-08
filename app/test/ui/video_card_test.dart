@@ -63,7 +63,7 @@ void main() {
     },
   );
 
-  testWidgets('VideoCard default variant exposes a screen-reader tap action', (
+  testWidgets('VideoCard exposes a screen-reader tap action', (
     WidgetTester tester,
   ) async {
     final semantics = tester.ensureSemantics();
@@ -88,7 +88,9 @@ void main() {
       ),
     );
 
-    final node = tester.getSemantics(find.byType(VideoCard));
+    final node = tester.getSemantics(
+      find.bySemanticsLabel('Semantics tap title'),
+    );
     expect(node.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
 
     node.owner!.performAction(node.id, SemanticsAction.tap);
@@ -123,14 +125,16 @@ void main() {
       ),
     );
 
-    final node = tester.getSemantics(find.byType(VideoCard));
+    final node = tester.getSemantics(
+      find.bySemanticsLabel('Semantics disabled title'),
+    );
     expect(node.getSemanticsData().hasAction(SemanticsAction.tap), isFalse);
 
     semantics.dispose();
     await clearImageCacheDuringTest(tester);
   });
 
-  testWidgets('VideoCard feed variant renders badge and creator info', (
+  testWidgets('VideoCard renders badge and creator info', (
     WidgetTester tester,
   ) async {
     final semantics = tester.ensureSemantics();
@@ -153,7 +157,6 @@ void main() {
             width: 380,
             height: 320,
             child: VideoCard(
-              variant: VideoCardVariant.feed,
               sourceBadge: 'Bilibili',
               videoInfoBase: video,
               onTap: () {
@@ -249,7 +252,7 @@ void main() {
   );
 
   testWidgets(
-    'VideoCard feed variant enforces ellipsis and maxLines on title and creator info',
+    'VideoCard enforces ellipsis and maxLines on title and creator info',
     (WidgetTester tester) async {
       final video = VideoModel(
         id: 'BV1feedLayout',
@@ -266,10 +269,7 @@ void main() {
             body: SizedBox(
               width: 320,
               height: 300,
-              child: VideoCard(
-                variant: VideoCardVariant.feed,
-                videoInfoBase: video,
-              ),
+              child: VideoCard(videoInfoBase: video),
             ),
           ),
         ),
@@ -317,11 +317,7 @@ void main() {
           body: SizedBox(
             width: 320,
             height: 300,
-            child: VideoCard(
-              variant: VideoCardVariant.feed,
-              rank: 1,
-              videoInfoBase: video,
-            ),
+            child: VideoCard(rank: 1, videoInfoBase: video),
           ),
         ),
       ),
@@ -374,7 +370,6 @@ void main() {
                   width: width,
                   height: 300,
                   child: VideoCard(
-                    variant: VideoCardVariant.feed,
                     compact: compact,
                     videoInfoBase: VideoModel(
                       id: 'BV1placement$width',
@@ -490,7 +485,6 @@ void main() {
                     width: 320,
                     height: 260,
                     child: VideoCard(
-                      variant: VideoCardVariant.feed,
                       videoInfoBase: VideoModel(
                         id: 'BV1pressed',
                         title: 'Pressed state',
@@ -776,11 +770,7 @@ void main() {
       creatorProfileName: creator,
     );
 
-    Future<void> pumpCard(
-      WidgetTester tester, {
-      required double width,
-      VideoCardVariant variant = VideoCardVariant.feed,
-    }) async {
+    Future<void> pumpCard(WidgetTester tester, {required double width}) async {
       await tester.pumpWidget(
         MaterialApp(
           theme: goldenTestTheme(),
@@ -795,7 +785,7 @@ void main() {
               child: SizedBox(
                 width: width,
                 height: 300,
-                child: VideoCard(variant: variant, videoInfoBase: video()),
+                child: VideoCard(videoInfoBase: video()),
               ),
             ),
           ),
@@ -834,7 +824,7 @@ void main() {
       WidgetTester tester,
     ) async {
       // 名字再长也不该挤掉时间：先丢名字，剩下的两个数字才完整。
-      await pumpCard(tester, width: 160);
+      await pumpCard(tester, width: 140);
 
       final line = metadataLine(tester);
       expect(line.renderedText, '$viewsLabel$gap$dateText');
@@ -906,7 +896,7 @@ void main() {
         ),
       );
       final views = line.parts.singleWhere((part) => part.icon != null);
-      expect(views.icon, AppIcons.play);
+      expect(views.icon, AppIcons.playCircle);
       expect(views.text, viewsLabel);
       // 图标取代了「观看」二字，语义仍由卡片整体标签补齐。
       expect(metadataLine(tester).renderedText, isNot(contains('观看')));
@@ -914,12 +904,12 @@ void main() {
       await clearImageCacheDuringTest(tester);
     });
 
-    testWidgets('truncates the creator on a default card and keeps the date', (
+    testWidgets('truncates the creator on a narrow card and keeps the date', (
       WidgetTester tester,
     ) async {
       // 搜索结果的两列网格用的也是这个变体：作者名放不下时截断它，播放量
       // 与时间留在行内（#682）。
-      await pumpCard(tester, width: 164, variant: VideoCardVariant.defaultCard);
+      await pumpCard(tester, width: 164);
 
       final line = metadataLine(tester);
       expect(line.renderedText, contains(viewsLabel));

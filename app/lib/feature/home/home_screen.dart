@@ -1,22 +1,22 @@
+import 'package:data/data.dart';
 import 'package:equatable/equatable.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:data/data.dart';
 
+import '../../app_scaffold.dart' show $styles;
 import '../../design/design.dart';
 import '../../l10n/localization_file/app_localizations.dart';
-import '../../app_scaffold.dart' show $styles;
 import '../../providers/media_sources_provider.dart';
 import '../../routing/navigation_callbacks.dart';
+import '../../ui/media_source_selector.dart';
+import '../../ui/video_actions_sheet.dart';
 import 'bloc/home_bloc.dart';
 import 'feed_title_resolver.dart';
 import 'widgets/feed_status_view.dart';
 import 'widgets/home_filter_tabs.dart';
-import 'widgets/home_source_selector.dart';
 import 'widgets/live_feed_section.dart';
 import 'widgets/video_feed_section.dart';
-import '../../ui/video_actions_sheet.dart';
 
 class const HomeScreen({
   super.key,
@@ -93,7 +93,12 @@ class const HomeScreen({
         // 创作者空间直达是按 ID 跳的调试入口，日常路径里没有使用价值。
         actionsPadding: $styles.appBarActionPadding,
         actions: [
-          HomeSourceSelector(sources: sources, activeSourceId: activeSource.id),
+          MediaSourceSelector(
+            sources: sources,
+            activeSourceId: activeSource.id,
+            onSourceChanged: (sourceId) =>
+                context.read<HomeBloc>().add(ServiceSourceChanged(sourceId)),
+          ),
           IconButton(
             icon: const Icon(AppIcons.settings),
             tooltip: AppLocalizations.of(context)!.navSettings,

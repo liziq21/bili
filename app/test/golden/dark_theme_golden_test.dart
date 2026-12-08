@@ -82,7 +82,6 @@ void main() {
                 creatorProfileName: '测试UP主',
                 creatorProfileId: '123456',
               ),
-              variant: VideoCardVariant.feed,
               sourceBadge: '哔哩哔哩',
             ),
           ),

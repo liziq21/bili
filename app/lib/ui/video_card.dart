@@ -11,16 +11,15 @@ import '../l10n/localization_file/app_localizations.dart';
 import '../main.dart';
 import 'metadata_line.dart';
 
-enum VideoCardVariant() {
-  defaultCard,
-  feed,
-}
-
+/// 全应用统一的视频卡片。
+///
+/// 封面在上、信息块在下，卡片本身不带表面色与描边：封面自带上圆角并内缩
+/// 一圈，文字直接落在页面背景上。发现页、搜索结果、创作者页与播放列表页
+/// 共用这一套版式，不再各画一种卡片。
 class const VideoCard({
   super.key,
   required final VideoModel videoInfoBase,
   final GestureTapCallback? onTap,
-  final VideoCardVariant variant = VideoCardVariant.defaultCard,
   final String? sourceBadge,
   final String? creatorAvatarUrl,
   final VoidCallback? onMorePressed,
@@ -45,7 +44,7 @@ class const VideoCard({
   /// `Table` 就按 intrinsic 宽度排布场景）直接抛错。
   final bool compact = false,
 }) extends StatelessWidget {
-  /// Feed 格子窄于这个宽度时改用紧凑排版。
+  /// 格子窄于这个宽度时改用紧凑排版。
   static const double feedCompactWidth = 240;
 
   static String formatDuration(int? seconds) {
@@ -109,202 +108,31 @@ class const VideoCard({
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    if (variant == VideoCardVariant.feed) {
-      final formattedViews = formatViewCount(videoInfoBase.viewCount, l10n);
-      final formattedDate = formatRelativeDate(videoInfoBase.uploadDate, l10n);
-      final creatorName =
-          videoInfoBase.creatorProfileName ??
-          (l10n?.unknownCreator ?? 'Unknown');
-      // 没有本地化时 `formattedDate` 为空，但上传日期本身还在：副标题会退回
-      // 显示它，元信息行也必须跟着显示，否则两条信息对不上。
-      final displayDate = formattedDate.isNotEmpty
-          ? formattedDate
-          : (videoInfoBase.uploadDate != null
-                ? '${videoInfoBase.uploadDate}'
-                : '');
-      final feedSubtitle = formattedViews.isNotEmpty
-          ? (formattedDate.isNotEmpty
-                ? l10n?.viewsWithDate(formattedViews, formattedDate) ?? ''
-                : l10n?.viewsCount(formattedViews) ?? '')
-          : (formattedDate.isNotEmpty
-                ? formattedDate
-                : (videoInfoBase.uploadDate != null
-                      ? '${videoInfoBase.uploadDate}'
-                      : ''));
-      return _buildFeedCard(
-        context,
-        creatorName: creatorName,
-        subtitleText: feedSubtitle,
-        metadataParts: [
-          MetadataPart(creatorName, priority: 2, truncatable: true),
-          if (formattedViews.isNotEmpty)
-            MetadataPart(formattedViews, icon: AppIcons.play, priority: 3),
-          if (displayDate.isNotEmpty) MetadataPart(displayDate, priority: 1),
-        ],
-      );
-    }
-
     final formattedViews = formatViewCount(videoInfoBase.viewCount, l10n);
     final formattedDate = formatRelativeDate(videoInfoBase.uploadDate, l10n);
-    final creatorName = videoInfoBase.creatorProfileName;
-    final durationStr = formatDuration(videoInfoBase.duration);
+    final creatorName =
+        videoInfoBase.creatorProfileName ?? (l10n?.unknownCreator ?? 'Unknown');
+    // 没有本地化时 `formattedDate` 为空，但上传日期本身还在：副标题会退回
+    // 显示它，元信息行也必须跟着显示，否则两条信息对不上。
     final displayDate = formattedDate.isNotEmpty
         ? formattedDate
         : (videoInfoBase.uploadDate != null
               ? '${videoInfoBase.uploadDate}'
               : '');
-
-    final subtitleParts = <String>[
-      if (creatorName != null && creatorName.isNotEmpty) creatorName,
-      if (formattedViews.isNotEmpty) l10n?.viewsCount(formattedViews) ?? '',
-      if (formattedDate.isNotEmpty) formattedDate,
-    ];
-    final subtitleText = subtitleParts.isNotEmpty
-        ? subtitleParts.join(l10n?.spacedBullet ?? ' - ')
-        : (videoInfoBase.uploadDate != null
-              ? '${videoInfoBase.uploadDate}'
-              : '');
-    // 显示用的字段与语义标签分开：语义标签保留完整的一串，显示则按优先级
-    // 决定在窄卡片上留下哪几个（#682）。
-    final metadataParts = subtitleParts.isEmpty
-        ? [MetadataPart(subtitleText)]
-        : [
-            if (creatorName != null && creatorName.isNotEmpty)
-              MetadataPart(creatorName, priority: 2, truncatable: true),
-            if (formattedViews.isNotEmpty)
-              MetadataPart(formattedViews, icon: AppIcons.play, priority: 3),
-            if (displayDate.isNotEmpty) MetadataPart(displayDate, priority: 1),
-          ];
-
-    final semanticLabelParts = <String?>[
-      videoInfoBase.title,
-      if (creatorName != null && creatorName.isNotEmpty)
-        l10n?.creatorLabel(creatorName),
-      if (durationStr.isNotEmpty) l10n?.durationPrefix(durationStr),
-      if (subtitleText.isNotEmpty) subtitleText,
-    ];
-    final semanticLabel = semanticLabelParts.whereType<String>().join(
-      l10n?.commaSeparator ?? ',',
-    );
-
-    // `excludeSemantics: true` drops the InkWell's own semantics, so the tap
-    // action has to be declared on the Semantics node too; otherwise the card
-    // is announced as a button that TalkBack/VoiceOver cannot activate.
-    final handleTap = onTap == null
-        ? null
-        : () {
-            HapticFeedback.lightImpact();
-            onTap!();
-          };
-
-    final card = Card(
-      clipBehavior: Clip.antiAlias,
-      child: Tooltip(
-        message: videoInfoBase.title,
-        child: Semantics(
-          button: true,
-          enabled: onTap != null,
-          label: semanticLabel,
-          onTap: handleTap,
-          excludeSemantics: true,
-          child: InkWell(
-            onTap: handleTap,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // 封面图区域
-                AspectRatio(
-                  aspectRatio: 16 / 9,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      _thumbnail(Theme.of(context).colorScheme),
-                      if (durationStr.isNotEmpty)
-                        Positioned(
-                          bottom: $styles.insets.xs,
-                          right: $styles.insets.xs,
-                          child: Container(
-                            padding: EdgeInsets.symmetric(
-                              horizontal: $styles.insets.xs,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: $styles.colors.scrim.withValues(
-                                alpha: 0.75,
-                              ),
-                              borderRadius: BorderRadius.circular(
-                                $styles.corners.sm,
-                              ),
-                            ),
-                            child: Text(
-                              durationStr,
-                              style: $styles.text.bodySmall.copyWith(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                                color: $styles.colors.onScrim,
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                // 文字区域：用 Expanded 承接剩下的所有空间
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.all(8.0),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        // 网格给的高度由 [videoCardExtent] 按两行标题算出来，
-                        // 正常不会挤到标题；Flexible 只是兜底，让极端字号下
-                        // 缺的几像素由标题让出，而不是整列溢出被圆角裁掉。
-                        Flexible(
-                          child: Text(
-                            videoInfoBase.title,
-                            maxLines: titleMaxLines,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                        if (subtitleText.isNotEmpty)
-                          MetadataLine(
-                            parts: metadataParts,
-                            separator: _metadataGap,
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: $styles.colors.onSurfaceVariant,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-    return _withMoreButton(l10n, card);
-  }
-
-  /// 默认卡片的更多操作按钮浮在封面右上角，不占文字宽度；它留在卡片
-  /// `Semantics` 之外，读屏仍能单独聚焦。
-  Widget _withMoreButton(AppLocalizations? l10n, Widget card) {
-    if (onMorePressed == null) return card;
-    return Stack(
-      children: [
-        card,
-        Positioned(
-          top: $styles.insets.xs,
-          right: $styles.insets.xs,
-          child: _scrimMoreButton(l10n),
-        ),
+    final subtitleText = formattedViews.isNotEmpty
+        ? (formattedDate.isNotEmpty
+              ? l10n?.viewsWithDate(formattedViews, formattedDate) ?? ''
+              : l10n?.viewsCount(formattedViews) ?? '')
+        : displayDate;
+    return _buildCard(
+      context,
+      creatorName: creatorName,
+      subtitleText: subtitleText,
+      metadataParts: [
+        MetadataPart(creatorName, priority: 2, truncatable: true),
+        if (formattedViews.isNotEmpty)
+          MetadataPart(formattedViews, icon: AppIcons.playCircle, priority: 3),
+        if (displayDate.isNotEmpty) MetadataPart(displayDate, priority: 1),
       ],
     );
   }
@@ -332,7 +160,7 @@ class const VideoCard({
     );
   }
 
-  Widget _buildFeedCard(
+  Widget _buildCard(
     BuildContext context, {
     required String creatorName,
     required String subtitleText,
@@ -353,22 +181,32 @@ class const VideoCard({
       if (subtitleText.isNotEmpty) subtitleText,
     ].whereType<String>().join(l10n?.commaSeparator ?? ',');
 
-    // Feed 卡片不再自带表面色与描边：封面自身带圆角并内缩一圈，信息块直接
-    // 落在页面背景上，整张卡片看起来像「封面 + 文字」而不是一张灰盒子。
+    // 卡片不带表面色与描边：封面自身带圆角并内缩一圈，信息块直接落在页面
+    // 背景上，整张卡片看起来像「封面 + 文字」而不是一张灰盒子。
     // `Material` 只保留承载 `InkWell` 按压层的作用。
+    //
+    // 不能像旧卡片那样 `excludeSemantics: true`：`⋮` 按钮就在这棵子树里，
+    // 排掉子语义会让它无法被读屏单独聚焦。这里只把 tap 动作补到外层节点上，
+    // 子节点保留自己的语义。
+    final handleTap = onTap == null
+        ? null
+        : () {
+            HapticFeedback.lightImpact();
+            onTap!();
+          };
     return Material(
       type: MaterialType.transparency,
       child: Semantics(
+        container: true,
         button: true,
         enabled: onTap != null,
         label: semanticLabel,
+        onTap: handleTap,
         child: InkWell(
-          onTap: onTap != null
-              ? () {
-                  HapticFeedback.lightImpact();
-                  onTap!();
-                }
-              : null,
+          onTap: handleTap,
+          // 外层 Semantics 已经提供 tap；InkWell 再建一个会让读屏在卡片与
+          // 封面之间多停一次。`⋮` 按钮在子树里，仍保留自己的语义节点。
+          excludeFromSemantics: true,
           borderRadius: BorderRadius.circular($styles.corners.md),
           child: Padding(
             padding: EdgeInsets.all(_feedInset()),
@@ -512,9 +350,9 @@ class const VideoCard({
                                         message: videoInfoBase.title,
                                         child: Text(
                                           videoInfoBase.title,
-                                          maxLines: 2,
+                                          maxLines: titleMaxLines,
                                           overflow: TextOverflow.ellipsis,
-                                          style: _feedTitleStyle().copyWith(
+                                          style: _cardTitleStyle().copyWith(
                                             color: colorScheme.onSurface,
                                           ),
                                         ),
@@ -524,7 +362,7 @@ class const VideoCard({
                                     MetadataLine(
                                       parts: metadataParts,
                                       separator: _metadataGap,
-                                      style: _feedMetadataStyle().copyWith(
+                                      style: _cardMetadataStyle().copyWith(
                                         color: colorScheme.onSurfaceVariant,
                                       ),
                                     ),
@@ -589,18 +427,18 @@ class const VideoCard({
   }
 }
 
-/// Feed 卡片标题：用正文的 16px 字号，行高压到 1.25 让两行标题更紧凑。
-TextStyle _feedTitleStyle() => $styles.text.bodyBold.copyWith(height: 1.25);
+/// 卡片标题：用正文的 16px 字号，行高压到 1.25 让两行标题更紧凑。
+TextStyle _cardTitleStyle() => $styles.text.bodyBold.copyWith(height: 1.25);
 
-/// Feed 卡片元信息行：单行，字号介于标题与默认卡片元信息之间。
-TextStyle _feedMetadataStyle() =>
+/// 卡片元信息行：单行，字号介于标题与正文之间。
+TextStyle _cardMetadataStyle() =>
     $styles.text.bodySmall.copyWith(fontSize: 13, height: 1.4);
 
 /// 网格卡片在给定宽度下需要的高度。
 ///
-/// 两个变体的文字高度都用 [TextPainter] 按卡片真实的 [TextStyle] 量出来，
-/// 而不是用 `fontSize * height * 行数` 估算。估算会漏掉两件事：引擎把每行
-/// 行高向上取整到整数逻辑像素；CJK 回退字体的自然 ascent+descent 可能超过
+/// 文字高度用 [TextPainter] 按卡片真实的 [TextStyle] 量出来，而不是用
+/// `fontSize * height * 行数` 估算。估算会漏掉两件事：引擎把每行行高向上
+/// 取整到整数逻辑像素；CJK 回退字体的自然 ascent+descent 可能超过
 /// `fontSize * height`。任一遗漏都让预算比实际矮零点几到几像素，卡片底部的
 /// `Column` 就会触发 `RenderFlex overflow`（#662）。
 ///
@@ -608,10 +446,8 @@ TextStyle _feedMetadataStyle() =>
 /// `Material` 提供的 `DefaultTextStyle`（`theme.textTheme.bodyMedium`）上，
 /// 只量裸 token 会漏掉继承来的行高与字体（#678）。
 ///
-/// 封面高度按卡片里 `AspectRatio` 实际拿到的宽度计算，两种变体的内缩不同：
-/// 默认卡片扣掉 `Material` 内层的 1px 边框，Feed 卡片扣掉左右各一圈
-/// [_feedInset]。旧公式统一用卡片外宽，多算出的那一点恰好掩盖了文字预算的
-/// 缺口，掩盖多少又随宽度变化，所以同一个偏差在某些宽度不溢出、某些宽度溢出。
+/// 封面高度按卡片里 `AspectRatio` 实际拿到的宽度计算：卡片内容四周内缩
+/// [_feedInset]，封面宽度是卡片外宽扣掉左右各一圈内缩。
 ///
 /// 返回值末尾加 [_extentSlack]：不同引擎/字体下 [TextPainter] 的单行高度与
 /// 最终排版仍可能差零点几像素，格子留一点余量，副标题才不会被卡片圆角裁掉。
@@ -620,7 +456,6 @@ TextStyle _feedMetadataStyle() =>
 double videoCardExtent(
   BuildContext context,
   double cardWidth, {
-  VideoCardVariant variant = VideoCardVariant.defaultCard,
   int titleMaxLines = 2,
 }) {
   final textScaler = MediaQuery.textScalerOf(context);
@@ -629,44 +464,64 @@ double videoCardExtent(
   // 第二行会被卡片圆角裁掉。
   final inherited = Theme.of(context).textTheme.bodyMedium ?? const TextStyle();
 
-  switch (variant) {
-    case VideoCardVariant.feed:
-      final inset = _feedInset();
-      final coverHeight = (cardWidth - inset * 2) * 9 / 16;
-      final textHeight = math.max(
-        _lineHeight(inherited.merge(_feedTitleStyle()), textScaler) *
-                titleMaxLines +
-            $styles.insets.xxs +
-            _lineHeight(inherited.merge(_feedMetadataStyle()), textScaler),
-        _feedAvatarDiameter,
-      );
-      return (coverHeight +
-              inset * 2 + // 卡片内容四周内缩
-              inset + // 封面与信息块之间的间距
-              textHeight +
-              _extentSlack)
-          .ceilToDouble();
-    case VideoCardVariant.defaultCard:
-      final coverHeight = (cardWidth - _cardBorder * 2) * 9 / 16;
-      final textHeight =
-          _lineHeight(
-                inherited.merge(
-                  const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                ),
-                textScaler,
-              ) *
-              titleMaxLines +
-          _lineHeight(
-            inherited.merge(const TextStyle(fontSize: 11)),
-            textScaler,
-          );
-      return (coverHeight +
-              _cardBorder * 2 +
-              _defaultCardPadding * 2 +
-              textHeight +
-              _extentSlack)
-          .ceilToDouble();
+  final inset = _feedInset();
+  final coverHeight = (cardWidth - inset * 2) * 9 / 16;
+  final textHeight = math.max(
+    _lineHeight(inherited.merge(_cardTitleStyle()), textScaler) *
+            titleMaxLines +
+        $styles.insets.xxs +
+        _lineHeight(inherited.merge(_cardMetadataStyle()), textScaler),
+    _feedAvatarDiameter,
+  );
+  return (coverHeight +
+          inset * 2 + // 卡片内容四周内缩
+          inset + // 封面与信息块之间的间距
+          textHeight +
+          _extentSlack)
+      .ceilToDouble();
+}
+
+/// 视频网格的列数与卡片宽度。
+///
+/// 规则与 [SliverGridDelegateWithMaxCrossAxisExtent] 一致：列数是
+/// `ceil(width / maxCrossAxisExtent)`，列间距先扣掉再均分。抽出纯函数是为了
+/// 让所有视频网格（搜索结果、创作者页、播放列表）在算格子高度时拿到与
+/// delegate 完全相同的卡片宽度——按上限估算高度会让卡片底部多出一条空白。
+({int columns, double cardWidth}) videoGridMetrics(
+  double availableWidth, {
+  double maxCrossAxisExtent = 200,
+  double spacing = 0,
+}) {
+  if (!availableWidth.isFinite || availableWidth <= 0) {
+    return (columns: 1, cardWidth: 0);
   }
+  final rawColumns = (availableWidth / (maxCrossAxisExtent + spacing)).ceil();
+  final columns = rawColumns < 1 ? 1 : rawColumns;
+  final usable = availableWidth - spacing * (columns - 1);
+  return (columns: columns, cardWidth: usable <= 0 ? 0 : usable / columns);
+}
+
+/// 与 [videoCardExtent] 配套的网格 delegate。
+///
+/// 调用方在 [SliverWidthBuilder] 里拿到实际可用宽度后调用本函数，就能保证
+/// 格子高度与卡片内容一致；卡片自己仍会在四周内缩一圈，网格间距因此通常传 0。
+SliverGridDelegateWithFixedCrossAxisCount videoGridDelegate(
+  BuildContext context,
+  double availableWidth, {
+  double maxCrossAxisExtent = 200,
+  double spacing = 0,
+}) {
+  final metrics = videoGridMetrics(
+    availableWidth,
+    maxCrossAxisExtent: maxCrossAxisExtent,
+    spacing: spacing,
+  );
+  return SliverGridDelegateWithFixedCrossAxisCount(
+    crossAxisCount: metrics.columns,
+    mainAxisSpacing: spacing,
+    crossAxisSpacing: spacing,
+    mainAxisExtent: videoCardExtent(context, metrics.cardWidth),
+  );
 }
 
 /// 元信息字段之间的留白。
@@ -679,13 +534,7 @@ const String _metadataGap = '  ';
 /// 格子高度相对量测值的余量，吸收字体回退与子像素取整的差异。
 const double _extentSlack = 2;
 
-/// `Material` 内层 `Padding(EdgeInsets.all(1))` 的边框宽度。
-const double _cardBorder = 1;
-
-/// 默认卡片文字区 `Padding(EdgeInsets.all(8.0))` 的边距。
-const double _defaultCardPadding = 8;
-
-/// Feed 卡片内容四周内缩（`$styles.insets.xs`）。
+/// 卡片内容四周内缩（`$styles.insets.xs`）。
 double _feedInset() => $styles.insets.xs;
 
 /// 信息区头像直径：`CircleAvatar(radius: 20)`。

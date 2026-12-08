@@ -151,7 +151,9 @@ List<AppNavDestination> _navDestinations(BuildContext context) {
       label: l10n.search,
       icon: AppIcons.search,
       selectedIcon: AppIcons.searchSelected,
-      // 已在搜索分支时再点搜索，把焦点交回输入框而不是把页面重置一遍。
+      // 切到搜索分支与重复点按都把焦点交回输入框：第一次点「搜索」就应
+      // 能直接打字，而不是先落到一个没有键盘的页面再点一次。
+      onSelected: () => context.read<SearchFocusController>().requestFocus(),
       onReselect: () => context.read<SearchFocusController>().requestFocus(),
     ),
     AppNavDestination(

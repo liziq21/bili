@@ -9,6 +9,7 @@ import '../../data/repository/playlist_content_repository.dart';
 import '../../design/design.dart';
 import '../../l10n/localization_file/app_localizations.dart';
 import '../../main.dart';
+import '../../ui/common/sliver_width_builder.dart';
 import '../../ui/video_actions_sheet.dart';
 import '../../ui/video_card.dart';
 
@@ -173,32 +174,40 @@ class _PlaylistScreenState() extends State<PlaylistScreen> {
           )
         else
           SliverPadding(
-            padding: EdgeInsets.symmetric(horizontal: spacing),
-            sliver: SliverGrid.builder(
-              // 卡片高度按 16:9 封面再加两行标题与一行副标题推算，不写死像素：
-              // 写死高度在窄屏上会让 [VideoCard] 的垂直 Column 溢出，标题的
-              // 第二行还会被垂直裁掉半截（#645）。
-              gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-                maxCrossAxisExtent: 240,
-                mainAxisExtent: videoCardExtent(context, 240),
-                mainAxisSpacing: 8,
-                crossAxisSpacing: 8,
-              ),
-              itemCount: items.length,
-              itemBuilder: (context, index) {
-                final video = items[index];
-                return VideoCard(
-                  videoInfoBase: video,
-                  onTap: widget.onVideoTap == null
-                      ? null
-                      : () => widget.onVideoTap!(video),
-                  onMorePressed: switch (sourceId) {
-                    final id? => () => VideoActionsSheet.show(
-                      context,
-                      sourceId: id,
-                      video: video,
-                    ),
-                    null => null,
+            padding: EdgeInsets.symmetric(horizontal: $styles.insets.xs),
+            sliver: SliverWidthBuilder(
+              builder: (context, width) {
+                final cardWidth = videoGridMetrics(
+                  width,
+                  maxCrossAxisExtent: 240,
+                ).cardWidth;
+                return SliverGrid.builder(
+                  // 卡片高度按卡片自己量出的预算算，不写死像素：写死高度在窄屏
+                  // 上会让 [VideoCard] 的垂直 Column 溢出，标题的第二行还会被
+                  // 垂直裁掉半截（#645）。
+                  gridDelegate: videoGridDelegate(
+                    context,
+                    width,
+                    maxCrossAxisExtent: 240,
+                  ),
+                  itemCount: items.length,
+                  itemBuilder: (context, index) {
+                    final video = items[index];
+                    return VideoCard(
+                      compact: cardWidth < VideoCard.feedCompactWidth,
+                      videoInfoBase: video,
+                      onTap: widget.onVideoTap == null
+                          ? null
+                          : () => widget.onVideoTap!(video),
+                      onMorePressed: switch (sourceId) {
+                        final id? => () => VideoActionsSheet.show(
+                          context,
+                          sourceId: id,
+                          video: video,
+                        ),
+                        null => null,
+                      },
+                    );
                   },
                 );
               },

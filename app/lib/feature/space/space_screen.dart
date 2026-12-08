@@ -21,6 +21,7 @@ import '../../l10n/source_labels.dart';
 import '../../main.dart';
 import '../../routing/navigation_callbacks.dart';
 import '../../ui/common/rate_limit_retry.dart';
+import '../../ui/common/sliver_width_builder.dart';
 import '../../ui/creator_subscribe_button.dart';
 import '../../ui/video_actions_sheet.dart';
 import '../../ui/video_card.dart';
@@ -384,61 +385,64 @@ class const _ChannelVideosGrid({
       child: BlocBuilder<ChannelVideosCubit, PagingState<int, VideoModel>>(
         builder: (context, state) => CustomScrollView(
           slivers: [
-            // 与资料卡、tab bar 及播放列表 tab 共用同一条水平内边距，避免网格
-            // 顶到视口边缘（#926）。
+            // 卡片自己四周内缩一圈，网格只留一半的外边距，封面左缘就与
+            // 资料卡、tab bar 及播放列表 tab 的 16 对齐。
             SliverPadding(
-              padding: EdgeInsets.symmetric(horizontal: $styles.insets.sm),
-              sliver: PagedSliverGrid<int, VideoModel>(
-                state: state,
-                fetchNextPage: () =>
-                    context.read<ChannelVideosCubit>().fetchNextPage(),
-                builderDelegate: PagedChildBuilderDelegate<VideoModel>(
-                  itemBuilder: (context, video, index) => VideoCard(
-                    key: ValueKey(video.id),
-                    videoInfoBase: video,
-                    onTap: onVideo == null
-                        ? null
-                        : () => onVideo?.call(video.id),
-                    onMorePressed: switch (sourceId) {
-                      final id? => () => VideoActionsSheet.show(
-                        context,
-                        sourceId: id,
-                        video: video,
+              padding: EdgeInsets.symmetric(horizontal: $styles.insets.xs),
+              sliver: SliverWidthBuilder(
+                builder: (context, width) {
+                  final cardWidth = videoGridMetrics(width).cardWidth;
+                  return PagedSliverGrid<int, VideoModel>(
+                    state: state,
+                    fetchNextPage: () =>
+                        context.read<ChannelVideosCubit>().fetchNextPage(),
+                    builderDelegate: PagedChildBuilderDelegate<VideoModel>(
+                      itemBuilder: (context, video, index) => VideoCard(
+                        key: ValueKey(video.id),
+                        compact: cardWidth < VideoCard.feedCompactWidth,
+                        videoInfoBase: video,
+                        onTap: onVideo == null
+                            ? null
+                            : () => onVideo?.call(video.id),
+                        onMorePressed: switch (sourceId) {
+                          final id? => () => VideoActionsSheet.show(
+                            context,
+                            sourceId: id,
+                            video: video,
+                          ),
+                          null => null,
+                        },
                       ),
-                      null => null,
-                    },
-                  ),
-                  firstPageProgressIndicatorBuilder: (context) => Center(
-                    child: CircularProgressIndicator(
-                      color: $styles.colors.accentFill,
+                      firstPageProgressIndicatorBuilder: (context) => Center(
+                        child: CircularProgressIndicator(
+                          color: $styles.colors.accentFill,
+                        ),
+                      ),
+                      firstPageErrorIndicatorBuilder: (context, error) =>
+                          _ChannelSectionError(
+                            error: error,
+                            // scope 按 mid 分开：换一个 UP 主就是另一份额度，不能沿用
+                            // 上一个 UP 主的连击次数。
+                            scope: 'space.videos.$mid',
+                            onRetry: () => context
+                                .read<ChannelVideosCubit>()
+                                .fetchNextPage(),
+                          ),
+                      newPageErrorIndicatorBuilder: (context, error) =>
+                          _ChannelSectionPageError(
+                            error: error,
+                            scope: 'space.videos.$mid.next',
+                            onRetry: () => context
+                                .read<ChannelVideosCubit>()
+                                .fetchNextPage(),
+                          ),
+                      noItemsFoundIndicatorBuilder: (context) =>
+                          const _ChannelVideosEmpty(),
                     ),
-                  ),
-                  firstPageErrorIndicatorBuilder: (context, error) =>
-                      _ChannelSectionError(
-                        error: error,
-                        // scope 按 mid 分开：换一个 UP 主就是另一份额度，不能沿用
-                        // 上一个 UP 主的连击次数。
-                        scope: 'space.videos.$mid',
-                        onRetry: () =>
-                            context.read<ChannelVideosCubit>().fetchNextPage(),
-                      ),
-                  newPageErrorIndicatorBuilder: (context, error) =>
-                      _ChannelSectionPageError(
-                        error: error,
-                        scope: 'space.videos.$mid.next',
-                        onRetry: () =>
-                            context.read<ChannelVideosCubit>().fetchNextPage(),
-                      ),
-                  noItemsFoundIndicatorBuilder: (context) =>
-                      const _ChannelVideosEmpty(),
-                ),
-                gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-                  maxCrossAxisExtent: 200,
-                  mainAxisSpacing: $styles.insets.sm,
-                  crossAxisSpacing: $styles.insets.sm,
-                  // 高度按卡片文字块的预算算，比例写死会随字号变化把标题挤掉。
-                  mainAxisExtent: videoCardExtent(context, 200),
-                ),
+                    // 高度按卡片文字块的预算算，比例写死会随字号变化把标题挤掉。
+                    gridDelegate: videoGridDelegate(context, width),
+                  );
+                },
               ),
             ),
           ],

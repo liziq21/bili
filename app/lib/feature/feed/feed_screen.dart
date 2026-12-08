@@ -1,15 +1,19 @@
 import 'dart:async';
 
+import 'package:data/data.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../database/app_database.dart';
+import '../../data/repository/user_data/user_data_repository.dart';
 import '../../database/table/local_library.dart';
 import '../../design/design.dart';
 import '../../l10n/localization_file/app_localizations.dart';
 import '../../main.dart';
+import '../../providers/media_sources_provider.dart';
 import '../../routing/navigation_callbacks.dart';
+import '../../ui/media_source_selector.dart';
 import '../home/widgets/feed_status_view.dart';
 import 'feed_cubit.dart';
 import 'widgets/feed_channel_header.dart';
@@ -59,6 +63,9 @@ class const FeedScreen({
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final colorScheme = Theme.of(context).colorScheme;
+    final sources =
+        context.read<MediaSourceCatalog?>()?.definitions ?? const [];
+    final activeSourceId = context.read<MediaSource?>()?.id;
 
     return _RefreshOnVisible(
       child: Scaffold(
@@ -67,6 +74,16 @@ class const FeedScreen({
           title: Text(l10n?.feedTitle ?? 'Subscription feed'),
           actionsPadding: $styles.appBarActionPadding,
           actions: [
+            // 订阅动态同样只展示当前来源的条目：切换入口必须在这里可见，
+            // 否则读者要先回发现页换源再回来。
+            if (sources.length > 1 && activeSourceId != null)
+              MediaSourceSelector(
+                sources: sources,
+                activeSourceId: activeSourceId,
+                onSourceChanged: (sourceId) => unawaited(
+                  context.read<UserDataRepository>().setSourceId(sourceId),
+                ),
+              ),
             if (sourceSupportsFeed)
               // 桌面端没有下拉手势，必须给一个可见的刷新入口；数据源没有
               // feed 能力时刷新没有可加载的内容，按钮隐藏。

@@ -1,52 +1,16 @@
-import 'dart:async';
-
-import 'package:app/data/repository/user_data/user_data_repository.dart';
-import 'package:app/feature/home/bloc/home_bloc.dart';
-import 'package:app/feature/home/widgets/home_source_selector.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:app/l10n/localization_file/app_localizations_en.dart';
 import 'package:app/providers/media_sources_provider.dart';
+import 'package:app/ui/media_source_selector.dart';
 import 'package:data/data.dart';
 import 'package:flutter/semantics.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:model/model.dart';
 
 class const FakeMediaSource(
   @override final String id,
   @override final String name,
 ) extends MediaSource;
-
-class RecordingUserDataRepository() implements UserDataRepository {
-  final _controller = StreamController<UserData>.broadcast();
-  String? lastSourceId;
-
-  @override
-  Stream<UserData> get data => _controller.stream;
-
-  @override
-  Future<Result<void, Exception>> setSourceId(String sourceId) async {
-    lastSourceId = sourceId;
-    return const Result.success(null);
-  }
-
-  @override
-  Future<Result<void, Exception>> setDynamicColorPreference(
-    bool useDynamicColor,
-  ) async => const Result.success(null);
-
-  @override
-  Future<Result<void, Exception>> setThemeConfig(
-    ThemeConfig themeConfig,
-  ) async => const Result.success(null);
-
-  @override
-  Future<Result<void, Exception>> setFontScale(double fontScale) async =>
-      const Result.success(null);
-
-  void dispose() => _controller.close();
-}
 
 void main() {
   final sources = [
@@ -62,21 +26,19 @@ void main() {
     ),
   ];
 
-  Widget buildSelector(HomeBloc bloc) => BlocProvider<HomeBloc>.value(
-    value: bloc,
-    child: MaterialApp(
-      locale: const Locale('en'),
-      localizationsDelegates: const [
-        ...AppLocalizations.localizationsDelegates,
-        ...GlobalMaterialLocalizations.delegates,
-      ],
-      supportedLocales: AppLocalizations.supportedLocales,
-      home: Scaffold(
-        appBar: AppBar(
-          title: HomeSourceSelector(
-            sources: sources,
-            activeSourceId: 'bilibili',
-          ),
+  Widget buildSelector(ValueChanged<String> onSourceChanged) => MaterialApp(
+    locale: const Locale('en'),
+    localizationsDelegates: const [
+      ...AppLocalizations.localizationsDelegates,
+      ...GlobalMaterialLocalizations.delegates,
+    ],
+    supportedLocales: AppLocalizations.supportedLocales,
+    home: Scaffold(
+      appBar: AppBar(
+        title: MediaSourceSelector(
+          sources: sources,
+          activeSourceId: 'bilibili',
+          onSourceChanged: onSourceChanged,
         ),
       ),
     ),
@@ -87,18 +49,8 @@ void main() {
   ) async {
     final semantics = tester.ensureSemantics();
     final l10n = AppLocalizationsEn();
-    final repository = RecordingUserDataRepository();
-    final bloc = HomeBloc(
-      userDataRepository: repository,
-      preferences: null,
-      source: const FakeMediaSource('bilibili', 'Bilibili'),
-    );
-    addTearDown(() {
-      bloc.close();
-      repository.dispose();
-    });
 
-    await tester.pumpWidget(buildSelector(bloc));
+    await tester.pumpWidget(buildSelector((_) {}));
 
     expect(find.text('Bilibili'), findsOneWidget);
     final tooltip = tester.widget<Tooltip>(find.byType(Tooltip));
@@ -119,18 +71,8 @@ void main() {
     WidgetTester tester,
   ) async {
     final semantics = tester.ensureSemantics();
-    final repository = RecordingUserDataRepository();
-    final bloc = HomeBloc(
-      userDataRepository: repository,
-      preferences: null,
-      source: const FakeMediaSource('bilibili', 'Bilibili'),
-    );
-    addTearDown(() {
-      bloc.close();
-      repository.dispose();
-    });
-
-    await tester.pumpWidget(buildSelector(bloc));
+    String? changed;
+    await tester.pumpWidget(buildSelector((sourceId) => changed = sourceId));
 
     final node = tester.getSemantics(find.byType(DropdownButton<String>));
     expect(node.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
@@ -145,7 +87,7 @@ void main() {
     item.owner!.performAction(item.id, SemanticsAction.tap);
     await tester.pumpAndSettle();
 
-    expect(repository.lastSourceId, 'youtube');
+    expect(changed, 'youtube');
     semantics.dispose();
   });
 }

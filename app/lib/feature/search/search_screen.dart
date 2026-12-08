@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:data/data.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,10 +8,13 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/model/recent_search_query.dart';
 import '../../data/repository/recent_search_query/recent_search_query_repository.dart';
 import '../../data/repository/search_suggest_repository.dart';
+import '../../data/repository/user_data/user_data_repository.dart';
 import '../../design/design.dart';
 import '../../l10n/localization_file/app_localizations.dart';
 import '../../main.dart';
+import '../../providers/media_sources_provider.dart';
 import '../../routing/navigation_callbacks.dart';
+import '../../ui/media_source_selector.dart';
 import 'app_search_anchor.dart';
 import 'bloc/search_bloc.dart';
 
@@ -33,7 +37,27 @@ class const SearchScreen({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final sources =
+        context.read<MediaSourceCatalog?>()?.definitions ?? const [];
+    final activeSourceId = context.read<MediaSource?>()?.id;
     return Scaffold(
+      appBar: AppBar(
+        titleSpacing: $styles.insets.sm,
+        title: Text(l10n?.search ?? 'Search'),
+        actionsPadding: $styles.appBarActionPadding,
+        actions: [
+          // 搜索结果来自当前来源：入口页就要能换源，否则只能回发现页操作。
+          if (sources.length > 1 && activeSourceId != null)
+            MediaSourceSelector(
+              sources: sources,
+              activeSourceId: activeSourceId,
+              onSourceChanged: (sourceId) => unawaited(
+                context.read<UserDataRepository>().setSourceId(sourceId),
+              ),
+            ),
+        ],
+      ),
       body: SafeArea(
         // 搜索框固定在页首，不进滚动区：Android 的 Material 3 拉伸回弹会把
         // 滚动区里的内容整体拉长，搜索框跟着变高变扁，松手再缩回去。

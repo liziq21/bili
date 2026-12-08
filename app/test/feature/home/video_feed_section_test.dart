@@ -378,7 +378,7 @@ void main() {
       );
 
       testWidgets(
-        'default cards do not overflow at ${width.toInt()} wide, text scale $scale',
+        'video cards do not overflow at ${width.toInt()} wide, text scale $scale',
         (tester) async {
           await pump(
             tester,

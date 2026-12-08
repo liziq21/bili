@@ -3,7 +3,6 @@ import 'package:data/data.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../design/design.dart';
 import '../../l10n/compact_count.dart';
 import '../../l10n/localization_file/app_localizations.dart';
 import '../../l10n/source_labels.dart';
@@ -103,7 +102,7 @@ class const CreatorProfileItem({
         child: InkWell(
           onTap: handleTap,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12.0),
+            padding: EdgeInsets.all($styles.insets.xs),
             child: Row(
               children: [
                 CircleAvatar(
@@ -164,8 +163,6 @@ class const CreatorProfileItem({
                     ],
                   ),
                 ),
-                if (!showSubscribe)
-                  Icon(AppIcons.chevronRight, color: $styles.colors.outline),
               ],
             ),
           ),
@@ -173,8 +170,11 @@ class const CreatorProfileItem({
       ),
     );
 
-    return Card(
-      clipBehavior: Clip.antiAlias,
+    // 与视频卡片一样不带表面色与描边：整行直接落在页面背景上，只靠头像、
+    // 名字与统计信息分组。此前这里的 `Card` 和右侧 chevron 让它看起来像
+    // 另一套列表，和同页的视频结果不是一种东西。
+    return Material(
+      type: MaterialType.transparency,
       child: showSubscribe
           ? Row(
               children: [
