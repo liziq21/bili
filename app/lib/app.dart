@@ -110,7 +110,7 @@ class const App({
 /// This widget renders above [MaterialApp], so no Material/Scaffold ancestor
 /// exists: it must not rely on Material widgets (SnackBar, IconButton themes,
 /// etc.). Text is selectable and a plain button copies the full error to the
-/// clipboard so failures can be reported without screenshots (LIZ-50).
+/// clipboard so failures can be reported without screenshots.
 class const AppFailureView({super.key, required final Object error})
     extends StatefulWidget {
   @override
@@ -131,7 +131,7 @@ class _AppFailureViewState() extends State<AppFailureView> {
 
   @override
   Widget build(BuildContext context) {
-    // No Directionality ancestor above MaterialApp (LIZ-50).
+    // No Directionality ancestor above MaterialApp.
     return Directionality(
       textDirection: TextDirection.ltr,
       child: Material(

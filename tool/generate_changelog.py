@@ -15,8 +15,8 @@ Sections come from tags, not from a version bump commit:
 The oldest tag absorbs everything merged before it, so no merged pull request is
 ever dropped just because it predates the first release.
 
-Pull requests are bucketed by their `c:` label when the Linear/GitHub label sync
-has attached one, and otherwise by the conventional-commit prefix (or the agent
+Pull requests are bucketed by their `c:` label when the pull request carries
+one, and otherwise by the conventional-commit prefix (or the agent
 emoji prefix) in the title. Anything unrecognised lands in `Other` rather than
 being dropped.
 
@@ -60,7 +60,7 @@ SECTIONS: tuple[str, ...] = (
 # which carry the same label but are real history.
 GENERATED_BRANCH = "ci/changelog"
 
-# `c:` labels synced from Linear take precedence over the title heuristics.
+# `c:` labels take precedence over the title heuristics.
 LABEL_SECTIONS: dict[str, str] = {
     "c: feature": "Added",
     "c: tech-debt": "Fixed",

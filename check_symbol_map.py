@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CI gate: verify symbol map is up to date with changed files for LIZ-125.
+"""CI gate: verify symbol map is up to date with changed files.
 
 Usage:
   - In CI: python3 check_symbol_map.py (uses CI_BASE_REF env var, defaults to origin/main)

@@ -135,7 +135,7 @@ class _LiveQualityChipState() extends State<LiveQualityChip> {
 
   /// 以目标 qn 重新请求流地址。与当前档相同则不发事件。
   /// 一档直播画质。选中态写进 [ListTile.selected]，读屏才能听出当前是哪一档；
-  /// 标题颜色钉回普通文本色，保持只有对勾高亮的既有视觉（LIZ-254）。
+  /// 标题颜色钉回普通文本色，保持只有对勾高亮的既有视觉。
   Widget _optionTile({
     required BuildContext sheetContext,
     required MediaQualityOption option,

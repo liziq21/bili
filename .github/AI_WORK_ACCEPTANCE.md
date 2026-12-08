@@ -1,7 +1,6 @@
 # AI Work Item Acceptance Rules (for GitHub Issues)
 
 **Authoritative version:** this file in the repository.  
-**Linear sync:** when Linear is connected, these rules apply to mirrored issues. The rules are platform-agnostic.  
 **Scope:** governs how AI agents (including Jules, local agents, and any future agents) accept, claim, and deliver work items tracked as GitHub Issues.
 
 ---
@@ -92,7 +91,7 @@ When the agent believes the work is complete:
 - Known limitations: <none or list>
 ```
 
-- If GitHub Issue is the primary tracker (not mirrored from Linear), the agent **closes the issue** with a closing comment referencing the merge commit.
+- The agent **closes the issue** with a closing comment referencing the merge commit.
 
 ---
 
@@ -189,12 +188,3 @@ At any point, a human maintainer may:
 - Close the issue as wontfix/duplicate
 
 The agent must respect human override immediately.
-
----
-
-## Migration from Linear (when connected)
-
-If Linear has existing AI work items:
-1. On sync, the `[AI CLAIM]` / `[AI READY]` / `[AI HANDOFF]` comments are mirrored
-2. Future claims follow this GitHub-native workflow
-3. Linear's "delegate" field maps to the agent identity string

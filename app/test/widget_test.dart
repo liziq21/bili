@@ -377,7 +377,7 @@ void main() {
       }
     },
   );
-  // LIZ-50 follow-up: the failure view renders above MaterialApp (no
+  // The failure view renders above MaterialApp (no
   // Material/Directionality ancestor), shows selectable text, and copies the
   // full error to the clipboard on tap.
   testWidgets('AppFailureView shows selectable text and copies error', (

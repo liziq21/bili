@@ -1,7 +1,7 @@
 # Backlog Classification: HITL / AFK (for GitHub Issues)
 
 **Authoritative version:** this file in the repository.  
-**Linear sync:** when Linear is connected, this classification is tracked via issue comments or custom fields.  
+**Tracking:** this classification is tracked via GitHub issue comments or labels.  
 **Purpose:** classify every backlog issue by whether it requires a human decision point (HITL) or can be executed autonomously (AFK). This is **orthogonal to priority** (P0–P3).
 
 ---
@@ -117,13 +117,3 @@ When tagging HITL, add a comment with the sub-type:
 | "Needs review, so HITL" | Code review is a quality gate, not a decision fork. AFK work still gets reviewed. |
 | "Stakeholder might care, so HITL" | Only if stakeholder must choose between valid options. If they just need to be informed, it's AFK. |
 | Using priority (P0–P3) as proxy for HITL/AFK | Priority = urgency/importance. HITL/AFK = decision autonomy. They are orthogonal. |
-
----
-
-## Migration from Linear (when connected)
-
-If Linear has existing HITL/AFK tags on issues:
-1. On next sync, read the Linear classification
-2. Write it to the GitHub issue body (as above)
-3. Optionally add `hitl`/`afk` label for filtering
-4. Future classifications happen in GitHub first

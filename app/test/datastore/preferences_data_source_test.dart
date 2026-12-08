@@ -398,7 +398,7 @@ void main() {
     test(
       'propagates a read failure as a stream error instead of hanging',
       () async {
-        // LIZ-50: UserData.fromJson or _pref.getAll() throwing inside the
+        // UserData.fromJson or _pref.getAll() throwing inside the
         // onListen callback must surface as a stream error; previously the
         // exception was swallowed and AppBloc stayed on Loading forever.
         SharedPreferencesAsyncPlatform.instance = _ThrowingPlatform();

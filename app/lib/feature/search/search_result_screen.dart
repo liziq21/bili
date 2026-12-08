@@ -425,7 +425,7 @@ class const _LiveRoomResultCard({
         liveRoom.creatorProfileName ?? (l10n?.unknownStreamer ?? 'Unknown');
     final viewerCount = liveRoom.viewerCount;
     // 直播状态与观看人数必须进语义标签：角标是 ExcludeSemantics 的画布产物，
-    // 读屏用户否则只会听到标题与主播名（#902 / LIZ-300）。
+    // 读屏用户否则只会听到标题与主播名（#902）。
     final semanticLabel = <String?>[
       if (liveRoom.isLive) l10n?.liveNow,
       liveRoom.title,

@@ -312,7 +312,7 @@ void main() {
 
         // Then only the retention row is visible: the bookmark-sync switch
         // promised remote sync the read-only client cannot offer, so it was
-        // removed (issue LIZ-213).
+        // removed.
         final context = tester.element(find.byType(LibrarySettingsScreen));
         final l10n = AppLocalizations.of(context)!;
         expect(

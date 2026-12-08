@@ -234,7 +234,7 @@ class const _LiveRoomCard({
                         // 直播卡片此前与视频卡片同构，封面上的时长/角标都是上游
                         // 烧进图里的，应用无法移除。这里补上应用自己绘制的
                         // LIVE 标识和观看人数，让「正在直播」成为卡片上最显眼
-                        // 的信息（#869 / LIZ-282）。
+                        // 的信息（#869）。
                         if (liveRoom.isLive ||
                             (l10n != null && viewerCount != null))
                           Positioned(

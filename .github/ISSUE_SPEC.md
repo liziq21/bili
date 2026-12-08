@@ -1,8 +1,7 @@
 # GitHub Issue Label Specification (Project `bili`)
 
 **Authoritative version:** this file in the repository.  
-**Linear sync:** when Linear is connected, these labels are mirrored to Linear via bidirectional sync.  
-**Do not edit in Linear** — changes made in Linear may be overwritten by the next sync from GitHub. Edit here, push to `main`, and let sync propagate.
+**Tracking:** these labels live in GitHub. Edit here, push to `main`, and apply them via GitHub.
 
 ---
 
@@ -16,7 +15,7 @@ This project uses a **two-dimensional label system** for issues (not PRs):
 | **Area** (which product area) | `a:` | identifies the codebase surface | `#55ddbb` | **Yes** — exactly one per issue |
 | **Blocked** | `blocked` | issue cannot proceed without external input | `#000000` | No — orthogonal flag |
 
-**Priority is NOT a label.** Priority is expressed via GitHub's native issue priority field (or Linear's native priority when synced). Do not create `P0`–`P3` labels — they create a second source of truth.
+**Priority is NOT a label.** Priority is expressed via GitHub's native issue priority field. Do not create `P0`–`P3` labels — they create a second source of truth.
 
 ---
 
@@ -67,7 +66,7 @@ This project uses a **two-dimensional label system** for issues (not PRs):
 
 1. **Every issue must have exactly one `c:` label and exactly one `a:` label** at creation (or triage).
 2. **`blocked` is optional** — add when the issue hits a hard external dependency.
-3. **Labels are applied via GitHub** (web UI, CLI, or API). Linear sync will mirror them.
+3. **Labels are applied via GitHub** (web UI, CLI, or API).
 4. **Do not create ad-hoc labels.** If a new category/area is needed, propose it here first (PR to this file), then add to GitHub.
 5. **When an issue moves to `Done`/closed**, labels are preserved for history.
 
@@ -96,12 +95,3 @@ gh label create "a:settings" --color 55ddbb --description "App preferences, acco
 # Blocked
 gh label create "blocked" --color 000000 --description "Work blocked on external dependency or decision"
 ```
-
----
-
-## Sync with Linear (when connected)
-
-- GitHub → Linear: labels sync bidirectionally in real time (seconds).
-- Linear → GitHub: labels added in Linear appear in GitHub within seconds.
-- **Source of truth remains this file.** If drift occurs, re-apply from this spec.
-- Linear's native priority field maps to GitHub's issue priority (no label needed).

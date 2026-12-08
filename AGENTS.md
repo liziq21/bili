@@ -41,15 +41,14 @@ Before writing or modifying code in this repository, read the specification file
 - [`docs/postmortems/`](docs/postmortems/README.md) — incident write-ups: root causes and the follow-up actions each one left open. Read before dispatching a task to an external coding agent, and before changing a rule that CI depends on.
 - [`docs/performance-baseline.md`](docs/performance-baseline.md) — profile-mode frame-time baseline procedure (named Linux desktop target, scenarios, sample size, metrics, JSON schema) and the `tool/compare_perf_baselines.py` comparison workflow. Read before making or claiming a `⚡ Bolt:` performance improvement; also documents why scheduled agent containers cannot collect a baseline.
 
-### Linear 规范
+### Issue 规范（GitHub Issues）
 
-Linear is the authoritative project tracking, scheduling, and progress synchronization system. Its specifications live in:
+GitHub Issues is the authoritative project tracking, scheduling, and progress synchronization system. Its specifications live in:
 
-- [`docs/issue-triage-validation.md`](docs/issue-triage-validation.md) — real trial record of Linear MCP reviewing GitHub Issue sync entries; documents the sync boundary, comment threading, and evidence standards.
-- [`.jules/issue-triage-prompt.md`](.jules/issue-triage-prompt.md) — the Jules agent prompt for Linear issue triage (entry review). Defines configuration, scope, identity verification, review budget, result taxonomy, write protocol, and handoff format. Versioned (current v3 — §3.5 gates triage on [`docs/product-boundary.md`](docs/product-boundary.md)).
-- [`CHANGELOG.md`](CHANGELOG.md) — generated changelog; bucketing uses `c:` label attached by Linear sync (see Release section).
-- Linear team: `LIZ`; project: `bili` / `P-LIZ-2`. Sync entry issues may not yet be added to the project — **do not only query project-scoped issues**.
-- GitHub mirror issues are an intentional sync mechanism; do not propose disabling it. Close the mirror issue in the same turn after verifying the work is landed (PATCH `state=closed` + closing rationale comment).
+- [`docs/issue-triage-validation.md`](docs/issue-triage-validation.md) — trial record of the GitHub-issue triage flow; documents the review boundary, comment threading, and evidence standards.
+- [`.jules/issue-triage-prompt.md`](.jules/issue-triage-prompt.md) — the Jules agent prompt for GitHub issue triage (entry review). Defines configuration, scope, identity verification, review budget, result taxonomy, write protocol, and handoff format. Versioned (current v4 — §3.5 gates triage on [`docs/product-boundary.md`](docs/product-boundary.md)).
+- [`CHANGELOG.md`](CHANGELOG.md) — generated changelog; bucketing uses the `c:` label on the pull request when present (see Release section).
+- Issues and pull requests live natively in GitHub; there is no external tracker to sync. Close an issue in the same turn the fix lands, with a closing rationale comment.
 
 **何时读哪个文件：**
 
@@ -96,7 +95,7 @@ Linear is the authoritative project tracking, scheduling, and progress synchroni
 - **Release signing is mandatory.** `app/android/app/build.gradle.kts` throws `GradleException` when a release build has no `key.properties`, so a release build can never silently fall back to the debug keystore. `BILI_ALLOW_UNSIGNED_RELEASE=1` is the single opt-out; CI sets it to verify that the release variant compiles, and artifacts built that way are not publishable.
 - **Status check names carry a version suffix for matrix jobs.** `ci-test.yml` and `ci-build.yml` emit check names like `Run Flutter Test (<flutter>, <dart>)` and `Build Flutter App (android) (<flutter>, <dart>)`, where the versions are dynamically expanded from the `environment` block in the root `pubspec.yaml` by `pubspec-matrix-action`; `Check Formatting` is an independent, single-version job. The GitHub ruleset decides which emitted checks are required. **Upgrading Flutter or Dart requires updating the ruleset's required names in the same change**, or every PR can block on a missing check.
 
-- **`CHANGELOG.md` is generated, never hand-edited.** `tool/generate_changelog.py` rebuilds it from git tags plus the GitHub pulls API on every run, so the file is derived state and manual edits do not survive. `.github/workflows/ci-changelog.yml`（由 `ci.yml` 在 push 到 `main` 时调用）运行生成器，把差异提交到 `ci/changelog` 分支并开 PR，用 uhibot App token 推送。**这是当前实际行为**：`4758c4c` 曾改为直推 main，`4281fe2` 又改回开 PR 并沿用至今——旧版本文档曾写成「已改为直推」，与配置不符，以本段为准。 Each tag becomes one `## vX.Y.Z - <tag date>` section holding the pull requests merged after the previous tag and no later than this one; the range newer than the newest tag lands under `## [Unreleased]`; the oldest tag absorbs everything merged before it so nothing is dropped. Section headings come from the tag, which means cutting a release needs no manual edit. Bucketing is by `c:` label when the Linear sync attached one, otherwise by the conventional-commit or agent-emoji prefix in the pull request title, with `Other` as the fallback rather than dropping the entry. When the bucketing looks wrong, change the generator, not the file. `generate_changelog.py` 排除来自 `ci/changelog` 分支的 PR（`GENERATED_BRANCH`）——历史 `ci/changelog` PR 仍在仓库中，不排除会让每个已合 changelog PR 产生下一个。该排除按分支名匹配，不按 `ci-generated` label 匹配——golden 基线 workflow 也用同一 label，重录基线是真实历史。 Its unit tests run in the `Tool Tests` job: `python3 -m unittest discover -s tool -p 'test_*.py'`.
+- **`CHANGELOG.md` is generated, never hand-edited.** `tool/generate_changelog.py` rebuilds it from git tags plus the GitHub pulls API on every run, so the file is derived state and manual edits do not survive. `.github/workflows/ci-changelog.yml`（由 `ci.yml` 在 push 到 `main` 时调用）运行生成器，把差异提交到 `ci/changelog` 分支并开 PR，用 uhibot App token 推送。**这是当前实际行为**：`4758c4c` 曾改为直推 main，`4281fe2` 又改回开 PR 并沿用至今——旧版本文档曾写成「已改为直推」，与配置不符，以本段为准。 Each tag becomes one `## vX.Y.Z - <tag date>` section holding the pull requests merged after the previous tag and no later than this one; the range newer than the newest tag lands under `## [Unreleased]`; the oldest tag absorbs everything merged before it so nothing is dropped. Section headings come from the tag, which means cutting a release needs no manual edit. Bucketing is by the `c:` label on the pull request when present, otherwise by the conventional-commit or agent-emoji prefix in the pull request title, with `Other` as the fallback rather than dropping the entry. When the bucketing looks wrong, change the generator, not the file. `generate_changelog.py` 排除来自 `ci/changelog` 分支的 PR（`GENERATED_BRANCH`）——历史 `ci/changelog` PR 仍在仓库中，不排除会让每个已合 changelog PR 产生下一个。该排除按分支名匹配，不按 `ci-generated` label 匹配——golden 基线 workflow 也用同一 label，重录基线是真实历史。 Its unit tests run in the `Tool Tests` job: `python3 -m unittest discover -s tool -p 'test_*.py'`.
 
 For architectural walkthroughs — not prescriptive rules, but context on why boundaries fall where they do:
 - [`docs/architecture-learning-journey.md`](docs/architecture-learning-journey.md).
@@ -121,7 +120,7 @@ PR 标题的 conventional-commit 前缀决定 CHANGELOG.md 的分桶（`tool/gen
 | `🛡️ Sentinel:` | Fixed |
 | 无前缀（中文标题含「修复」「修正」等关键词） | Fixed / Other |
 
-Linear sync 附带的 `c:` 标签优先于标题前缀分桶。agent 派单时须在 brief 中指定 PR 标题前缀。
+PR 上的 `c:` 标签优先于标题前缀分桶。agent 派单时须在 brief 中指定 PR 标题前缀。
 
 ### 不得触碰
 
