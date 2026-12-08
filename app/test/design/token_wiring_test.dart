@@ -56,42 +56,12 @@ void main() {
       await clearImageCacheDuringTest(tester);
     });
 
-    testWidgets('CreatorProfileItem 的箭头图标取 outline', (
+    testWidgets('VideoCard 的副标题取 onSurfaceVariant', (
       WidgetTester tester,
     ) async {
       await tester.pumpWidget(
         MaterialApp(
-          home: Scaffold(
-            body: SizedBox(
-              width: 320,
-              height: 80,
-              child: CreatorProfileItem(
-                creatorProfile: const CreatorProfile(
-                  id: '188339',
-                  name: 'CodeCraft',
-                  thumbnailUrl: 'https://example.com/avatar.jpg',
-                ),
-                onTap: () {},
-              ),
-            ),
-          ),
-        ),
-      );
-
-      final chevron = tester.widget<Icon>(find.byIcon(AppIcons.chevronRight));
-      expect(
-        chevron.color,
-        $styles.colors.outline,
-        reason: '箭头属弱图形，与分隔线同取 outline',
-      );
-      await clearImageCacheDuringTest(tester);
-    });
-
-    testWidgets('VideoCard 默认样式的副标题取 onSurfaceVariant', (
-      WidgetTester tester,
-    ) async {
-      await tester.pumpWidget(
-        MaterialApp(
+          theme: appThemeData(AppColors(BrandPalette.of(Brightness.light))),
           home: Scaffold(
             body: SizedBox(
               width: 320,
@@ -123,7 +93,7 @@ void main() {
       await clearImageCacheDuringTest(tester);
     });
 
-    testWidgets('VideoCard feed 样式的时长角标取 scrim / onScrim', (
+    testWidgets('VideoCard 的时长角标取 scrim / onScrim', (
       WidgetTester tester,
     ) async {
       await tester.pumpWidget(
@@ -133,7 +103,6 @@ void main() {
               width: 320,
               height: 280,
               child: VideoCard(
-                variant: VideoCardVariant.feed,
                 videoInfoBase: VideoModel(
                   id: 'BV1xx411c7mD',
                   title: '标题',

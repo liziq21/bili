@@ -42,6 +42,24 @@ void main() {
       expect(callCount, 1);
     });
 
+    test('an older registration cannot unregister a newer one', () {
+      final controller = SearchFocusController();
+      addTearDown(controller.dispose);
+
+      var oldCalls = 0;
+      var newCalls = 0;
+
+      // 源切换重建搜索分支：新输入框先注册，旧输入框随后在 dispose 里注销。
+      controller.register(() => oldCalls++);
+      controller.register(() => newCalls++);
+      controller.register(null);
+
+      controller.requestFocus();
+
+      expect(oldCalls, 0);
+      expect(newCalls, 1);
+    });
+
     test('multiple register calls replace the callback', () {
       final controller = SearchFocusController();
       addTearDown(controller.dispose);

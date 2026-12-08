@@ -1,18 +1,20 @@
 import 'package:flutter/services.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../design/design.dart';
-import '../../../l10n/localization_file/app_localizations.dart';
-import '../../../main.dart';
-import '../../../providers/media_sources_provider.dart';
-import '../bloc/home_bloc.dart';
+import '../design/design.dart';
+import '../l10n/localization_file/app_localizations.dart';
+import '../main.dart';
+import '../providers/media_sources_provider.dart';
 
-/// 主页 AppBar 中的「数据源切换」下拉按钮
-class const HomeSourceSelector({
+/// 数据源切换下拉按钮。
+///
+/// 发现页、订阅动态页与搜索页共用：这三页的内容都来自当前选中的来源，
+/// 切换入口必须跟着内容走，而不是只在发现页提供。
+class const MediaSourceSelector({
   super.key,
   required final List<MediaSourceDefinition> sources,
   required final String activeSourceId,
+  required final ValueChanged<String> onSourceChanged,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -48,11 +50,9 @@ class const HomeSourceSelector({
                 ),
             ],
             onChanged: (newSource) {
-              if (newSource == null) return;
-              if (newSource != activeSourceId) {
-                HapticFeedback.selectionClick();
-              }
-              context.read<HomeBloc>().add(ServiceSourceChanged(newSource));
+              if (newSource == null || newSource == activeSourceId) return;
+              HapticFeedback.selectionClick();
+              onSourceChanged(newSource);
             },
           ),
         ),

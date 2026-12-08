@@ -30,6 +30,7 @@ import '../providers/media_sources_provider.dart';
 import '../ui/common/app_navigation_shell.dart';
 import 'routes.dart';
 import 'search_focus_controller.dart';
+import 'search_query_draft.dart';
 import '../feature/home/home_config_editor_screen.dart';
 import '../feature/home/home_screen.dart';
 import '../feature/live/live_screen.dart';
@@ -151,7 +152,9 @@ List<AppNavDestination> _navDestinations(BuildContext context) {
       label: l10n.search,
       icon: AppIcons.search,
       selectedIcon: AppIcons.searchSelected,
-      // 已在搜索分支时再点搜索，把焦点交回输入框而不是把页面重置一遍。
+      // 切到搜索分支与重复点按都把焦点交回输入框：第一次点「搜索」就应
+      // 能直接打字，而不是先落到一个没有键盘的页面再点一次。
+      onSelected: () => context.read<SearchFocusController>().requestFocus(),
       onReselect: () => context.read<SearchFocusController>().requestFocus(),
     ),
     AppNavDestination(
@@ -189,8 +192,11 @@ final GoRouter router = GoRouter(
     // 底部导航的四个主分支。用 indexedStack 而非普通 ShellRoute：切分支时
     // 保留各分支的导航栈，从详情页返回时回到离开前的那一屏而不是分支根。
     StatefulShellRoute.indexedStack(
-      builder: (context, state, navigationShell) => ChangeNotifierProvider(
-        create: (_) => SearchFocusController(),
+      builder: (context, state, navigationShell) => MultiProvider(
+        providers: [
+          ChangeNotifierProvider(create: (_) => SearchFocusController()),
+          ChangeNotifierProvider(create: (_) => SearchQueryDraft()),
+        ],
         child: FeedNotificationListener(
           child: Builder(
             builder: (context) => AppScaffold(
@@ -414,7 +420,8 @@ Widget _buildSearchEntry(BuildContext context) {
         context,
         SearchScreen(
           onFocusInputReady: context.read<SearchFocusController?>()?.register,
-          onSearch: context.defaultNavigateToSearchResult,
+          onSearchWithSource: (query, sourceId) =>
+              context.navigateToSearchResult(query, source: sourceId),
         ),
       );
     },

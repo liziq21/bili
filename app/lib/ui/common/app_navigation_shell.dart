@@ -19,6 +19,13 @@ final class const AppNavDestination({
   /// 选中图标（实心，R10）。没有空心/实心两套字形的图标（如搜索）传 [icon]。
   required final IconData selectedIcon,
 
+  /// 首次切换到该目的地后执行的动作
+  ///
+  /// 搜索分支用它把焦点交回输入框：从别的 tab 点「搜索」时，用户同样期待
+  /// 落地后能直接打字。分支此时可能还没挂载，[SearchFocusController] 会把
+  /// 这次请求挂起，等搜索页注册时补发。
+  final VoidCallback? onSelected,
+
   /// 重复点按当前目的地时额外执行的动作
   ///
   /// 默认无动作：回到分支根已经够了。搜索分支用它把焦点交回输入框 ——
@@ -46,6 +53,7 @@ final class const AppNavigationShell({
     final isReselect = index == navigationShell.currentIndex;
     if (!isReselect) {
       navigationShell.goBranch(index);
+      destinations[index].onSelected?.call();
       return;
     }
     // 重复点当前目的地：交给目的地自己决定。默认回到该分支的根，

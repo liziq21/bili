@@ -248,7 +248,7 @@ void main() {
           locale: const Locale('zh'),
           home: const Scaffold(
             body: SizedBox(
-              width: 360,
+              width: 320,
               height: 80,
               child: CreatorProfileItem(creatorProfile: creator),
             ),
@@ -342,7 +342,9 @@ void main() {
       ),
     );
 
-    final node = tester.getSemantics(find.byType(CreatorProfileItem));
+    final node = tester.getSemantics(
+      find.bySemanticsLabel(RegExp('CodeCraft')),
+    );
     expect(node.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
 
     node.owner!.performAction(node.id, SemanticsAction.tap);

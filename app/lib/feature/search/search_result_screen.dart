@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:cached_network_image_ce/cached_network_image.dart';
 import 'package:data/data.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -12,12 +11,14 @@ import '../../data/repository/recent_search_query/recent_search_query_repository
 import '../../database/app_database.dart';
 import '../../datastore/preferences_data_source.dart';
 import '../../design/design.dart';
-import '../live/widgets/live_cover_badges.dart';
-import '../../l10n/compact_count.dart';
 import '../../l10n/localization_file/app_localizations.dart';
 import '../../main.dart';
+import '../../providers/media_sources_provider.dart';
 import '../../routing/navigation_callbacks.dart';
 import '../../routing/router.dart';
+import '../../ui/live_room_card.dart';
+import '../../ui/media_source_selector.dart';
+import '../../ui/media_source_switch.dart';
 import '../../ui/search/creator_profile_item.dart';
 import '../../ui/video_actions_sheet.dart';
 import '../../ui/video_card.dart';
@@ -174,6 +175,9 @@ class _SearchResultScreenState() extends State<SearchResultScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final backTooltip = l10n?.back ?? 'Back';
+    final sources =
+        context.read<MediaSourceCatalog?>()?.definitions ?? const [];
+    final activeSourceId = widget.source;
 
     final tabs = <Tab>[];
     final views = <Widget>[];
@@ -213,6 +217,24 @@ class _SearchResultScreenState() extends State<SearchResultScreen> {
               },
             ),
           ),
+          actionsPadding: $styles.appBarActionPadding,
+          actions: [
+            // 结果页固定了一个来源；换源后按同一个关键词重新请求，并替换当前
+            // 路由，避免返回时回到旧来源的结果页。
+            if (sources.length > 1 && activeSourceId != null)
+              MediaSourceSelector(
+                sources: sources,
+                activeSourceId: activeSourceId,
+                onSourceChanged: (sourceId) async {
+                  final saved = await saveMediaSourceSelection(
+                    context,
+                    sourceId,
+                  );
+                  if (!saved || !context.mounted) return;
+                  context.replaceSearchResult(widget.query, source: sourceId);
+                },
+              ),
+          ],
           bottom: tabs.isEmpty
               ? null
               : TabBar(
@@ -257,16 +279,19 @@ class _SearchResultScreenState() extends State<SearchResultScreen> {
     int index,
   ) {
     final sourceId = _sourceId;
-    return VideoCard(
-      videoInfoBase: videoInfoBase,
-      onTap: () => widget.onVideo?.call(videoInfoBase.id),
-      onMorePressed: sourceId == null
-          ? null
-          : () => VideoActionsSheet.show(
-              context,
-              sourceId: sourceId,
-              video: videoInfoBase,
-            ),
+    return LayoutBuilder(
+      builder: (context, constraints) => VideoCard(
+        compact: constraints.maxWidth < VideoCard.feedCompactWidth,
+        videoInfoBase: videoInfoBase,
+        onTap: () => widget.onVideo?.call(videoInfoBase.id),
+        onMorePressed: sourceId == null
+            ? null
+            : () => VideoActionsSheet.show(
+                context,
+                sourceId: sourceId,
+                video: videoInfoBase,
+              ),
+      ),
     );
   }
 
@@ -290,7 +315,7 @@ class _SearchResultScreenState() extends State<SearchResultScreen> {
     BuildContext context,
     LiveRoomModel liveRoom,
     int index,
-  ) => _LiveRoomResultCard(
+  ) => LiveRoomCard(
     liveRoom: liveRoom,
     onTap: widget.onLive == null
         ? null
@@ -313,7 +338,9 @@ class _SearchResultScreenState() extends State<SearchResultScreen> {
           scope: _resultScope(SearchResultType.video),
           maxCrossAxisExtent: 240.0,
           maxColumns: 5,
-          itemExtentBuilder: videoCardExtent,
+          gridSpacing: 0,
+          itemExtentBuilder: (context, itemWidth) =>
+              videoCardExtent(context, itemWidth),
           itemBuilder: _buildVideoItem,
         ),
       ),
@@ -394,7 +421,7 @@ class _SearchResultScreenState() extends State<SearchResultScreen> {
       scope: _resultScope(SearchResultType.live),
       maxCrossAxisExtent: 280.0,
       maxColumns: 4,
-      itemAspectRatio: 0.9,
+      itemExtentBuilder: LiveRoomCard.extent,
       itemBuilder: _buildLiveRoomItem,
     );
   }
@@ -411,138 +438,4 @@ class const _ResultBody({
       Expanded(child: child),
     ],
   );
-}
-
-class const _LiveRoomResultCard({
-  required final LiveRoomModel liveRoom,
-  final VoidCallback? onTap,
-}) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final l10n = AppLocalizations.of(context);
-    final streamerName =
-        liveRoom.creatorProfileName ?? (l10n?.unknownStreamer ?? 'Unknown');
-    final viewerCount = liveRoom.viewerCount;
-    // 直播状态与观看人数必须进语义标签：角标是 ExcludeSemantics 的画布产物，
-    // 读屏用户否则只会听到标题与主播名（#902）。
-    final semanticLabel = <String?>[
-      if (liveRoom.isLive) l10n?.liveNow,
-      liveRoom.title,
-      l10n?.streamerLabel(streamerName),
-      if (l10n != null && viewerCount != null)
-        '${formatCompactCount(viewerCount, l10n)} ${l10n.liveViewers}',
-    ].whereType<String>().join(l10n?.commaSeparator ?? ',');
-
-    // `excludeSemantics: true` drops the InkWell's tap action, so the same
-    // callback has to be declared on the Semantics node as well.
-    final handleTap = onTap == null
-        ? null
-        : () {
-            HapticFeedback.lightImpact();
-            onTap!();
-          };
-
-    return Material(
-      elevation: 1.0,
-      color: colorScheme.surfaceContainerLow,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular($styles.corners.md),
-        side: BorderSide(
-          color: colorScheme.outlineVariant.withValues(alpha: 0.4),
-        ),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Tooltip(
-        message: liveRoom.title,
-        child: Semantics(
-          button: onTap != null,
-          label: semanticLabel,
-          onTap: handleTap,
-          excludeSemantics: true,
-          child: InkWell(
-            onTap: handleTap,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // 缩略图吃掉单元格的剩余高度：网格单元宽度由列数决定，
-                // 固定 16:9 会在宽卡片底部留下大片空白。
-                Expanded(
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      switch (liveRoom.thumbnailUrl) {
-                        final String url when url.isNotEmpty =>
-                          CachedNetworkImage(
-                            imageUrl: url,
-                            memCacheWidth: 320,
-                            fit: BoxFit.cover,
-                            errorBuilder: (context, url, error) => Container(
-                              color: $styles.colors.surfaceContainerHighest,
-                              child: Icon(
-                                AppIcons.liveTv,
-                                color: $styles.colors.onSurfaceVariant,
-                              ),
-                            ),
-                          ),
-                        _ => Container(
-                          color: $styles.colors.surfaceContainerHighest,
-                          child: Icon(
-                            AppIcons.liveTv,
-                            color: $styles.colors.onSurfaceVariant,
-                          ),
-                        ),
-                      },
-                      // 与首页直播卡片同一套角标：搜索结果此前只有封面和标题，
-                      // 正在直播的房间与已结束的录像看起来完全一样。
-                      if (liveRoom.isLive ||
-                          (l10n != null && viewerCount != null))
-                        Positioned(
-                          left: $styles.insets.xs,
-                          right: $styles.insets.xs,
-                          top: $styles.insets.xs,
-                          child: LiveCoverBadges(
-                            isLive: liveRoom.isLive,
-                            liveLabel: l10n?.liveNow ?? 'LIVE',
-                            viewerCountLabel:
-                                l10n != null && viewerCount != null
-                                ? formatCompactCount(viewerCount, l10n)
-                                : null,
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                Padding(
-                  padding: EdgeInsets.all($styles.insets.xs),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        liveRoom.title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: $styles.text.bodySmallBold.copyWith(
-                          color: $styles.colors.onSurfaceStrong,
-                        ),
-                      ),
-                      SizedBox(height: $styles.insets.xxs),
-                      Text(
-                        streamerName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: $styles.text.bodySmall.copyWith(
-                          color: $styles.colors.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }

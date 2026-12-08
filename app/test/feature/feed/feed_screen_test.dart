@@ -8,12 +8,17 @@ import 'package:app/feature/feed/feed_screen.dart';
 import 'package:app/feature/feed/widgets/feed_channel_header.dart';
 import 'package:app/feature/feed/widgets/feed_entry_tile.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
+import 'package:app/providers/media_sources_provider.dart';
+import 'package:app/ui/media_source_selector.dart';
 import 'package:drift/drift.dart' hide isNotNull, isNull;
 import 'package:drift/native.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import '../../helpers/media_source_fakes.dart';
 
 void main() {
   late AppDatabase db;
@@ -83,18 +88,35 @@ void main() {
   Future<void> pumpFeed(
     WidgetTester tester, {
     bool sourceSupportsFeed = true,
+    List<MediaSourceDefinition>? sources,
+    MediaSource? activeSource,
+    UserDataRepository? userData,
   }) async {
-    await tester.pumpWidget(
-      BlocProvider<FeedCubit>.value(
-        value: cubit,
-        child: MaterialApp(
-          // material_ui fork 的 MaterialApp 要配 fork 的本地化代理：
-          // Flutter 自身的 MaterialApp 不提供 fork 的 MaterialLocalizations。
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: FeedScreen(sourceSupportsFeed: sourceSupportsFeed),
-        ),
+    final app = BlocProvider<FeedCubit>.value(
+      value: cubit,
+      child: MaterialApp(
+        // material_ui fork 的 MaterialApp 要配 fork 的本地化代理：
+        // Flutter 自身的 MaterialApp 不提供 fork 的 MaterialLocalizations。
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: FeedScreen(sourceSupportsFeed: sourceSupportsFeed),
       ),
+    );
+    await tester.pumpWidget(
+      sources == null
+          ? app
+          : MultiProvider(
+              providers: [
+                Provider<MediaSourceCatalog>.value(
+                  value: MediaSourceCatalog(sources),
+                ),
+                if (activeSource != null)
+                  Provider<MediaSource>.value(value: activeSource),
+                if (userData != null)
+                  Provider<UserDataRepository>.value(value: userData),
+              ],
+              child: app,
+            ),
     );
   }
 
@@ -147,6 +169,40 @@ void main() {
     expect(find.text('Channel Two'), findsOneWidget);
     expect(find.text('First channel video'), findsOneWidget);
     expect(find.text('Second channel video'), findsOneWidget);
+  });
+
+  testWidgets('switches source from the feed app bar when several exist', (
+    tester,
+  ) async {
+    final userData = RecordingUserDataRepository();
+    await pumpFeed(
+      tester,
+      sources: [
+        MediaSourceDefinition(
+          id: 'bilibili',
+          name: 'Bilibili',
+          create: TestMediaSource.new,
+        ),
+        MediaSourceDefinition(
+          id: 'youtube',
+          name: 'YouTube',
+          create: () => const TestMediaSource(id: 'youtube', name: 'YouTube'),
+        ),
+      ],
+      activeSource: const TestMediaSource(),
+      userData: userData,
+    );
+
+    expect(find.byType(MediaSourceSelector), findsOneWidget);
+
+    await tester.tap(find.byType(DropdownButton<String>));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text('YouTube').last);
+    // 切换源会让 feed 重新加载，加载动画永远不会 settle；这里只验证回调。
+    await tester.pump();
+
+    expect(userData.sourceIds, ['youtube']);
   });
 
   testWidgets('tapping the channel header collapses and expands its entries', (

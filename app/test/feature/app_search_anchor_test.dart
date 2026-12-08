@@ -451,7 +451,7 @@ void main() {
       await tester.tap(fillButtonFinder);
       await tester.pumpAndSettle();
 
-      final field = tester.widget<TextField>(find.byType(TextField));
+      final field = tester.widget<TextField>(find.byType(TextField).first);
       expect(field.controller!.text, 'Flutter 教程');
     },
   );
@@ -471,7 +471,7 @@ void main() {
     await tester.enterText(find.byType(TextField), tooLong);
     await tester.pumpAndSettle();
 
-    final field = tester.widget<TextField>(find.byType(TextField));
+    final field = tester.widget<TextField>(find.byType(TextField).first);
     expect(field.controller!.text.length, 200);
   });
 
@@ -493,7 +493,7 @@ void main() {
     await tester.enterText(find.byType(TextField), emoji * 250);
     await tester.pumpAndSettle();
 
-    final field = tester.widget<TextField>(find.byType(TextField));
+    final field = tester.widget<TextField>(find.byType(TextField).first);
     final text = field.controller!.text;
     expect(text.characters.length, 200);
     // 截断处不能留下半个代理对
@@ -582,6 +582,43 @@ void main() {
     await pumpPastDebounce(tester);
 
     expect(submitted, contains('keyboard query'));
+  });
+
+  testWidgets('rebuild with the same typed text keeps the cursor position', (
+    tester,
+  ) async {
+    var query = '';
+    late StateSetter rebuild;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StatefulBuilder(
+            builder: (context, setState) {
+              rebuild = setState;
+              return AppSearchAnchor(
+                onSearch: (_) {},
+                initialQuery: query,
+                onQueryChanged: (value) => query = value,
+              );
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField).first, 'abc');
+    await tester.pump();
+    final controller = tester
+        .widget<TextField>(find.byType(TextField).first)
+        .controller!;
+    controller.selection = const TextSelection.collapsed(offset: 1);
+
+    rebuild(() {});
+    await tester.pump();
+
+    expect(controller.selection.baseOffset, 1);
   });
 
   testWidgets('bar mode view also truncates to maxQueryLength', (tester) async {

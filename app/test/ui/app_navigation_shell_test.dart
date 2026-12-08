@@ -11,6 +11,7 @@ void main() {
   testWidgets('reselect with a callback does not reset the branch', (
     tester,
   ) async {
+    var selected = 0;
     var reselected = 0;
     final branch1Key = GlobalKey<NavigatorState>(debugLabel: 'branch1');
 
@@ -32,6 +33,7 @@ void main() {
                 label: '搜索',
                 icon: AppIcons.search,
                 selectedIcon: AppIcons.searchSelected,
+                onSelected: () => selected++,
                 onReselect: () => reselected++,
               ),
             ],
@@ -79,6 +81,8 @@ void main() {
     // 重复点按时若先导航回分支根，用户已被带离搜索结果页。
     await tester.tap(find.text('搜索'));
     await tester.pumpAndSettle();
+    // 首次切到搜索分支也要触发 onSelected：点一次就该能直接打字。
+    expect(selected, 1);
     router.go('/search/result');
     await tester.pumpAndSettle();
     expect(find.text('search result'), findsOneWidget);
@@ -87,6 +91,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // 回调必须执行，且页面不能被重置回分支根。
+    expect(selected, 1);
     expect(reselected, 1);
     expect(find.text('search result'), findsOneWidget);
   });

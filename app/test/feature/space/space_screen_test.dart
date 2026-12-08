@@ -486,16 +486,24 @@ void main() {
     final cards = find.byType(VideoCard);
     expect(cards, findsNWidgets(6));
 
-    // The grid must keep the same horizontal inset as the profile card and tab
-    // bar above it; before #926 it had none and the cards hugged the viewport.
+    // The cover — not the card's outer box — must line up with the profile card
+    // and tab bar above it. The card reserves half the inset for its own padding
+    // and the grid supplies the other half.
     final inset = $styles.insets.sm;
     final viewportWidth =
         tester.view.physicalSize.width / tester.view.devicePixelRatio;
-    final rects = [for (var i = 0; i < 6; i++) tester.getRect(cards.at(i))];
-    final leftmost = rects
+    final covers = [
+      for (var i = 0; i < 6; i++)
+        tester.getRect(
+          find
+              .descendant(of: cards.at(i), matching: find.byType(AspectRatio))
+              .first,
+        ),
+    ];
+    final leftmost = covers
         .map((rect) => rect.left)
         .reduce((a, b) => a < b ? a : b);
-    final rightmost = rects
+    final rightmost = covers
         .map((rect) => rect.right)
         .reduce((a, b) => a > b ? a : b);
     expect(leftmost, closeTo(inset, 0.5));

@@ -1,7 +1,7 @@
 import 'package:app/design/design.dart';
 import 'package:app/feature/home/widgets/home_filter_tabs.dart';
-import 'package:app/feature/home/widgets/home_source_selector.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
+import 'package:app/ui/media_source_selector.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -68,7 +68,7 @@ void main() {
     await pumpHome(tester);
 
     final tabs = tester.getRect(find.byType(HomeFilterTabs));
-    final selector = tester.getRect(find.byType(HomeSourceSelector));
+    final selector = tester.getRect(find.byType(MediaSourceSelector));
     final action = tester.getRect(find.byIcon(AppIcons.settings));
 
     // 顺序：tab → 数据源 → 设置，三个都在顶栏同一条水平线上。
@@ -90,7 +90,7 @@ void main() {
     expect(tester.takeException(), isNull);
     final action = tester.getRect(find.byIcon(AppIcons.settings));
     expect(action.right, moreOrLessEquals(screenWidth - 16));
-    expect(find.byType(HomeSourceSelector), findsOneWidget);
+    expect(find.byType(MediaSourceSelector), findsOneWidget);
   });
 
   testWidgets('reports the status bar in its own height', (

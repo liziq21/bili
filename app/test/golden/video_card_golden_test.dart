@@ -58,11 +58,11 @@ void main() {
         ),
         children: [
           GoldenTestScenario(
-            name: 'default card',
+            name: 'card',
             child: VideoCard(videoInfoBase: _video()),
           ),
           GoldenTestScenario(
-            name: 'default card without thumbnail',
+            name: 'card without thumbnail',
             child: VideoCard(
               videoInfoBase: VideoModel(
                 id: 'BV1noThumb',
@@ -72,19 +72,17 @@ void main() {
             ),
           ),
           GoldenTestScenario(
-            name: 'feed variant with badge',
+            name: 'card with badge',
             child: VideoCard(
               videoInfoBase: _video(id: 'BV1feed01'),
-              variant: VideoCardVariant.feed,
               sourceBadge: '哔哩哔哩',
               creatorAvatarUrl: 'https://example.com/avatar.jpg',
             ),
           ),
           GoldenTestScenario(
-            name: 'feed variant zero views',
+            name: 'card zero views',
             child: VideoCard(
               videoInfoBase: _video(id: 'BV1feed02', viewCount: 0),
-              variant: VideoCardVariant.feed,
               sourceBadge: 'YouTube',
             ),
           ),
