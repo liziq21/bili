@@ -182,7 +182,8 @@ class _AppSearchAnchorState() extends State<AppSearchAnchor> {
   @override
   void didUpdateWidget(AppSearchAnchor oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.initialQuery != widget.initialQuery) {
+    if (oldWidget.initialQuery != widget.initialQuery &&
+        _controller.text != widget.initialQuery) {
       _controller.text = widget.initialQuery;
     }
     if (!_sameQueries(oldWidget.recentSearchQuery, widget.recentSearchQuery)) {
