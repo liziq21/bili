@@ -818,7 +818,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // 搜索结果直播卡片与首页直播卡片共用同一套角标（LIZ-282 的遗留）。
+    // 搜索结果直播卡片与首页直播卡片共用同一套角标。
     expect(find.text('直播中'), findsOneWidget);
     expect(find.text('1.2万'), findsOneWidget);
 

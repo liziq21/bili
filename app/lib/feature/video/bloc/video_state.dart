@@ -3,7 +3,7 @@ part of 'video_bloc.dart';
 /// 视频写操作失败的类别。
 ///
 /// 存类别而不是文案：面向用户的提示必须来自 ARB，由 UI 层用
-/// `AppLocalizations` 渲染（LIZ-298）。把 `String` 换成枚举也让「写一段
+/// `AppLocalizations` 渲染。把 `String` 换成枚举也让「写一段
 /// 英文再原样渲染」在类型上不再可能。
 enum VideoActionFailure() {
   like,

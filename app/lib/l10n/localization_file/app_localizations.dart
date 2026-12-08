@@ -2135,7 +2135,7 @@ abstract class AppLocalizations {
   /// **'Hidden'**
   String get homeConfigHidden;
 
-  /// LIZ-84 live room detail and stream
+  /// live room detail and stream
   ///
   /// In en, this message translates to:
   /// **'Loading live room'**
@@ -2147,25 +2147,25 @@ abstract class AppLocalizations {
   /// **'Live'**
   String get liveScreenTitle;
 
-  /// LIZ-84 live room detail and stream
+  /// live room detail and stream
   ///
   /// In en, this message translates to:
   /// **'Failed to load live room'**
   String get liveRoomError;
 
-  /// LIZ-84 live room detail and stream
+  /// live room detail and stream
   ///
   /// In en, this message translates to:
   /// **'Failed to load live stream'**
   String get liveStreamError;
 
-  /// LIZ-84 live room detail and stream
+  /// live room detail and stream
   ///
   /// In en, this message translates to:
   /// **'watching'**
   String get liveViewers;
 
-  /// LIZ-113 live room badge when the anchor is no longer live
+  /// live room badge when the anchor is no longer live
   ///
   /// In en, this message translates to:
   /// **'Stream ended'**
@@ -2225,55 +2225,55 @@ abstract class AppLocalizations {
   /// **'Delete \"{p1}\" from history?'**
   String deleteHistoryItemConfirm(String p1);
 
-  /// LIZ-77 remote playlist detail page title
+  /// remote playlist detail page title
   ///
   /// In en, this message translates to:
   /// **'Playlist'**
   String get playlistTitle;
 
-  /// LIZ-77 shown when no media source can resolve the playlist route
+  /// shown when no media source can resolve the playlist route
   ///
   /// In en, this message translates to:
   /// **'The source of this playlist is unavailable'**
   String get playlistSourceUnavailable;
 
-  /// LIZ-77 empty state for a playlist without videos
+  /// empty state for a playlist without videos
   ///
   /// In en, this message translates to:
   /// **'This playlist has no videos yet'**
   String get playlistEmpty;
 
-  /// LIZ-77 placeholder when the playlist has no description
+  /// placeholder when the playlist has no description
   ///
   /// In en, this message translates to:
   /// **'No description'**
   String get playlistDescriptionUnavailable;
 
-  /// LIZ-77 number of videos advertised by the playlist
+  /// number of videos advertised by the playlist
   ///
   /// In en, this message translates to:
   /// **'{count} videos'**
   String playlistItemCount(String count);
 
-  /// LIZ-77 button that fetches every page of the playlist
+  /// button that fetches every page of the playlist
   ///
   /// In en, this message translates to:
   /// **'Fetch all'**
   String get playlistFetchAll;
 
-  /// LIZ-77 progress shown while fetching all playlist pages
+  /// progress shown while fetching all playlist pages
   ///
   /// In en, this message translates to:
   /// **'Fetched {count}'**
   String playlistFetchAllProgress(String count);
 
-  /// LIZ-77 progress shown after every playlist page was fetched
+  /// progress shown after every playlist page was fetched
   ///
   /// In en, this message translates to:
   /// **'Fetched all {count} videos'**
   String playlistFetchAllDone(String count);
 
-  /// LIZ-77 progress shown when fetching all pages was interrupted
+  /// progress shown when fetching all pages was interrupted
   ///
   /// In en, this message translates to:
   /// **'Fetched {count} videos before the fetch stopped'**

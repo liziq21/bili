@@ -608,7 +608,7 @@ class _ActionButtonsSectionState()
   /// 弹幕总开关，唯一事实源是持久化设置 [PreferencesKey.danmakuEnabled]。
   ///
   /// 播放器浮层读的是同一个 key，所以这里的开关与「弹幕设置」页的开关
-  /// 是同一个值（LIZ-294）。本地字段只是该 key 的镜像。
+  /// 是同一个值。本地字段只是该 key 的镜像。
   bool _danmakuEnabled = true;
   PreferencesDataSource? _preferences;
   StreamSubscription<bool>? _danmakuSubscription;
@@ -725,7 +725,7 @@ class _ActionButtonsSectionState()
           children: [
             // 只读客户端不向平台写点赞（docs/product-boundary.md），数据源
             // 也没有本地记账：把它渲染成可点按钮只会「乐观置位→立刻回滚」，
-            // 用户看到的是一个永远点不亮的控件（LIZ-297）。这里只展示计数。
+            // 用户看到的是一个永远点不亮的控件。这里只展示计数。
             _ActionButton(
               icon: AppIcons.like,
               activeIcon: AppIcons.likeSelected,

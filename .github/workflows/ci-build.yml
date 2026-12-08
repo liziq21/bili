@@ -56,7 +56,7 @@ jobs:
           --delete-conflicting-outputs \
           --verbose
 
-      # LIZ-50 debugging: build both variants. The debug APK installs cleanly
+      # Build both variants. The debug APK installs cleanly
       # for reproduction; the release APK (debug-keystore signed, CI-only,
       # not publishable) carries the real data path for on-device diagnosis
       # without adb: with the stream-error fix, a startup failure now shows

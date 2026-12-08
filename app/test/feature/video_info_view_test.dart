@@ -397,7 +397,7 @@ void main() {
       expect(subscribeData.label, '关注创作者 测试UP主');
       expect(subscribeData.tooltip, isEmpty);
       expect(subscribeData.hasAction(SemanticsAction.tap), isTrue);
-      // 视觉 Tooltip 不参与语义，外层不得再插一份 tooltip（LIZ-319）。
+      // 视觉 Tooltip 不参与语义，外层不得再插一份 tooltip。
       expect(
         find.ancestor(
           of: find.byWidgetPredicate(
@@ -491,7 +491,7 @@ void main() {
     ) async {
       // 只读客户端不向平台写点赞（docs/product-boundary.md），也没有本地记账。
       // 渲染成可点按钮只会「乐观置位→立刻回滚」，所以这里只展示计数：
-      // 读屏不能念出一个点了必然失败的按钮（LIZ-297）。
+      // 读屏不能念出一个点了必然失败的按钮。
       final semantics = tester.ensureSemantics();
       final mockDetail = VideoDetail(
         video: const VideoModel(
@@ -850,7 +850,7 @@ void main() {
 
     testWidgets('the prompt follows the active locale', (tester) async {
       // 文案来自 ARB：同一个失败在英文界面必须渲染英文，而不是硬编码的
-      // 任何一种语言（LIZ-298）。
+      // 任何一种语言。
       final bloc = MockVideoBloc(VideoState(videoDetail: sampleDetail()));
       addTearDown(bloc.close);
 
@@ -1468,7 +1468,7 @@ void main() {
       tester,
     ) async {
       // 操作栏的开关和播放器浮层必须共用 PreferencesKey.danmakuEnabled：
-      // 只翻转本地布尔量的话，浮层照画，按钮却显示「弹幕关」（LIZ-294）。
+      // 只翻转本地布尔量的话，浮层照画，按钮却显示「弹幕关」。
       await pumpActions(tester);
       expect(find.text('弹幕开'), findsOneWidget);
 

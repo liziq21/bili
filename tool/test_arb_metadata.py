@@ -21,7 +21,7 @@ ARB_DIR = REPO_ROOT / 'app' / 'lib' / 'l10n'
 TEMPLATE = ARB_DIR / 'app_.arb'
 LOCALES = {'zh': ARB_DIR / 'app_zh.arb'}
 
-# Written by the LIZ-51 migration and its follow-ups: they record where a
+# Written by the hardcoded-copy migration and its follow-ups: they record where a
 # string came from, not what it means, so they carry no information for a
 # translator. Match the prefix so a new variant cannot slip through.
 _LEGACY_DESCRIPTION = re.compile(r'^Migrated from hardcoded literal\b')

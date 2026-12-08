@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Clean symbol map and build inverted index for LIZ-125."""
+"""Clean symbol map and build inverted index."""
 
 import sys
 import json

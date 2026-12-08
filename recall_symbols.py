@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Symbol index recall tool for LIZ-125."""
+"""Symbol index recall tool."""
 
 import sys
 import json
