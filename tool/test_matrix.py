@@ -164,6 +164,7 @@ TEST_MATRIX = {
     ],
     'unit': [
         'app/test/data/local_library_repository_test.dart',
+        'app/test/data/repository/channel_videos_repository_test.dart',
         'app/test/data/repository/creator_profile_repository_test.dart',
         'app/test/data/repository/feed_repository_test.dart',
         'app/test/data/repository/playlist_content_repository_test.dart',
