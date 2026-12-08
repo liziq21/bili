@@ -58,6 +58,15 @@ void main() {
     tag: 'WBI',
   );
 
+  Request searchRequest({String path = '/x/web-interface/wbi/search/type'}) =>
+      Request(
+        'GET',
+        Uri.parse(path),
+        _baseUrl,
+        parameters: {'keyword': 'fate'},
+        tag: 'WBI',
+      );
+
   final success = Response<Object?>(http.Response('{"code":0}', 200), 'ok');
 
   test(
@@ -116,6 +125,64 @@ void main() {
     expect(chain.forwarded!.headers.containsKey('cookie'), isFalse);
     expect(chain.forwarded!.parameters.containsKey('dm_img_str'), isFalse);
   });
+
+  test(
+    'adds buvid cookies to search requests without space-only headers',
+    () async {
+      final interceptor = buildInterceptor();
+      final chain = _CapturingChain<Object?>(searchRequest(), success);
+
+      await interceptor.intercept(chain);
+
+      final forwarded = chain.forwarded!;
+      expect(forwarded.headers['cookie'], 'buvid3=B3; buvid4=B4');
+      expect(forwarded.headers.containsKey('referer'), isFalse);
+      expect(forwarded.headers.containsKey('origin'), isFalse);
+      expect(forwarded.parameters.containsKey('dm_img_str'), isFalse);
+      expect(spiCalls, 1);
+    },
+  );
+
+  test('adds buvid cookies to the aggregate search endpoint', () async {
+    final interceptor = buildInterceptor();
+    final chain = _CapturingChain<Object?>(
+      searchRequest(path: '/x/web-interface/wbi/search/all/v2'),
+      success,
+    );
+
+    await interceptor.intercept(chain);
+
+    expect(chain.forwarded!.headers['cookie'], 'buvid3=B3; buvid4=B4');
+    expect(spiCalls, 1);
+  });
+
+  test(
+    'reuses the fingerprint cookie across space and search requests',
+    () async {
+      final interceptor = buildInterceptor();
+      final space = _CapturingChain<Object?>(spaceRequest(), success);
+      final search = _CapturingChain<Object?>(searchRequest(), success);
+
+      await interceptor.intercept(space);
+      await interceptor.intercept(search);
+
+      expect(spiCalls, 1);
+      expect(space.forwarded!.headers['cookie'], 'buvid3=B3; buvid4=B4');
+      expect(search.forwarded!.headers['cookie'], 'buvid3=B3; buvid4=B4');
+    },
+  );
+
+  test(
+    'search proceeds without cookies when the fingerprint endpoint fails',
+    () async {
+      final interceptor = buildInterceptor(throwError: true);
+      final chain = _CapturingChain<Object?>(searchRequest(), success);
+
+      await interceptor.intercept(chain);
+
+      expect(chain.forwarded!.headers.containsKey('cookie'), isFalse);
+    },
+  );
 
   test(
     'proceeds without cookies when the fingerprint endpoint fails',

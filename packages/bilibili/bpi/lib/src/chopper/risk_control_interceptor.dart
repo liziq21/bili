@@ -6,9 +6,10 @@ import 'package:http/http.dart' as http;
 
 import '../device/bili_device_fingerprint.dart';
 
-/// Bilibili 的 space 投稿接口除了 WBI 签名，还要求浏览器会话指纹：
-/// 缺少 `buvid3`/`buvid4` cookie 或 `dm_img_*` 参数时，匿名请求会被风控
-/// 拒绝（-352 / 799「操作过快」），签名正确也拿不到数据（#854）。
+/// Bilibili 的风控接口除了 WBI 签名，还要求浏览器会话指纹：
+/// 缺少 `buvid3`/`buvid4` cookie 时，匿名请求会被风控拒绝（-352 / 799
+/// 「操作过快」），签名正确也拿不到数据（#854、#930）。space 投稿接口额外
+/// 要求 `dm_img_*` 参数与空间 referer。
 final class BiliRiskControlInterceptor implements Interceptor {
   BiliRiskControlInterceptor({required this.client, required this.device});
 
@@ -16,6 +17,12 @@ final class BiliRiskControlInterceptor implements Interceptor {
   final BiliDeviceFingerprint device;
 
   static final RegExp _spaceVideoPath = RegExp(r'/x/space/wbi/arc/search$');
+
+  /// 搜索接口（聚合搜索与分类搜索）同样要求 buvid 指纹，但不需要 space 的
+  /// `dm_img_*` 参数与 referer。
+  static final RegExp _searchPath = RegExp(
+    r'/x/web-interface/(?:wbi/)?search/(?:all/v2|type)$',
+  );
   static final Uri _fingerUri = Uri.parse(
     'https://api.bilibili.com/x/frontend/finger/spi',
   );
@@ -31,11 +38,19 @@ final class BiliRiskControlInterceptor implements Interceptor {
   @override
   Future<Response<BodyType>> intercept<BodyType>(Chain<BodyType> chain) async {
     final request = chain.request;
-    if (!_spaceVideoPath.hasMatch(request.uri.path)) {
+    final path = request.uri.path;
+    final isSpaceVideo = _spaceVideoPath.hasMatch(path);
+    if (!isSpaceVideo && !_searchPath.hasMatch(path)) {
       return chain.proceed(request);
     }
 
     final cookie = await _cookieHeader();
+    if (!isSpaceVideo) {
+      return chain.proceed(
+        request.copyWith(headers: {...request.headers, 'cookie': ?cookie}),
+      );
+    }
+
     final mid = request.parameters['mid'];
     return chain.proceed(
       request.copyWith(
