@@ -30,6 +30,7 @@ import '../providers/media_sources_provider.dart';
 import '../ui/common/app_navigation_shell.dart';
 import 'routes.dart';
 import 'search_focus_controller.dart';
+import 'search_query_draft.dart';
 import '../feature/home/home_config_editor_screen.dart';
 import '../feature/home/home_screen.dart';
 import '../feature/live/live_screen.dart';
@@ -191,8 +192,11 @@ final GoRouter router = GoRouter(
     // 底部导航的四个主分支。用 indexedStack 而非普通 ShellRoute：切分支时
     // 保留各分支的导航栈，从详情页返回时回到离开前的那一屏而不是分支根。
     StatefulShellRoute.indexedStack(
-      builder: (context, state, navigationShell) => ChangeNotifierProvider(
-        create: (_) => SearchFocusController(),
+      builder: (context, state, navigationShell) => MultiProvider(
+        providers: [
+          ChangeNotifierProvider(create: (_) => SearchFocusController()),
+          ChangeNotifierProvider(create: (_) => SearchQueryDraft()),
+        ],
         child: FeedNotificationListener(
           child: Builder(
             builder: (context) => AppScaffold(

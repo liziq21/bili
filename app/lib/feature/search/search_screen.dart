@@ -13,6 +13,7 @@ import '../../l10n/localization_file/app_localizations.dart';
 import '../../main.dart';
 import '../../providers/media_sources_provider.dart';
 import '../../routing/navigation_callbacks.dart';
+import '../../routing/search_query_draft.dart';
 import '../../ui/media_source_selector.dart';
 import '../../ui/media_source_switch.dart';
 import 'app_search_anchor.dart';
@@ -47,10 +48,12 @@ class _SearchScreenState() extends State<SearchScreen> {
   String? _selectedSourceId;
   String? _lastContextSourceId;
   bool _changingSource = false;
+  SearchQueryDraft? _draft;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _draft = context.read<SearchQueryDraft?>();
     final contextSourceId = context.read<MediaSource?>()?.id;
     // 别的页面换源后回到搜索页：本页可能一直留在导航栈里，必须跟随全局
     // 来源。写入偏好期间不能覆盖用户刚选的值，否则会闪回旧来源。
@@ -167,6 +170,8 @@ class _SearchScreenState() extends State<SearchScreen> {
     if (suggest == null) {
       return AppSearchAnchor(
         onFocusInputReady: widget.onFocusInputReady,
+        initialQuery: _draft?.query ?? '',
+        onQueryChanged: _draft?.update,
         recentSearchQuery: history,
         onDeleteRecentSearch: repository == null ? null : deleteHistory,
         onClearRecentSearch: repository == null ? null : clearHistory,
@@ -178,6 +183,8 @@ class _SearchScreenState() extends State<SearchScreen> {
     }
     return AppSearchAnchor(
       onFocusInputReady: widget.onFocusInputReady,
+      initialQuery: _draft?.query ?? '',
+      onQueryChanged: _draft?.update,
       recentSearchQuery: history,
       onDeleteRecentSearch: repository == null ? null : deleteHistory,
       onClearRecentSearch: repository == null ? null : clearHistory,

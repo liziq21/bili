@@ -46,6 +46,9 @@ class const AppSearchAnchor({
   /// 初始填入输入框的关键词。搜索结果页用它回显当前查询。
   final String initialQuery = '',
 
+  /// 输入内容变化时回调，用于把未提交的关键词保存到重建边界之外。
+  final ValueChanged<String>? onQueryChanged,
+
   /// bar 模式下搜索框自身的尺寸约束。
   ///
   /// 默认最大宽度 800，宽屏下会与右侧内容之间留下大片空白；搜索结果页传入
@@ -168,10 +171,13 @@ class _AppSearchAnchorState() extends State<AppSearchAnchor> {
     super.initState();
     _history.value = widget.recentSearchQuery;
     _controller.text = widget.initialQuery;
+    _controller.addListener(_reportQuery);
     // 只在注册与注销之间持有回调：外部可能在 dispose 之后仍持有它，
     // 那时调用会打到已销毁的 controller。
     widget.onFocusInputReady?.call(focusInput);
   }
+
+  void _reportQuery() => widget.onQueryChanged?.call(_controller.text);
 
   @override
   void didUpdateWidget(AppSearchAnchor oldWidget) {
@@ -198,6 +204,7 @@ class _AppSearchAnchorState() extends State<AppSearchAnchor> {
   @override
   void dispose() {
     widget.onFocusInputReady?.call(null);
+    _controller.removeListener(_reportQuery);
     _history.dispose();
     _controller.dispose();
     super.dispose();

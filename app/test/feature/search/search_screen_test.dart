@@ -1,6 +1,7 @@
 import 'package:app/feature/search/search_screen.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:app/providers/media_sources_provider.dart';
+import 'package:app/routing/search_query_draft.dart';
 import 'package:app/ui/media_source_selector.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -102,6 +103,53 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(submitted, [('flutter', 'youtube')]);
+  });
+
+  testWidgets('keeps the typed query when the source branch rebuilds', (
+    tester,
+  ) async {
+    final draft = SearchQueryDraft();
+    addTearDown(draft.dispose);
+
+    Widget build(String branchKey) => MultiProvider(
+      providers: [
+        ChangeNotifierProvider<SearchQueryDraft>.value(value: draft),
+        Provider<MediaSourceCatalog>.value(
+          value: MediaSourceCatalog([
+            MediaSourceDefinition(
+              id: 'bilibili',
+              name: 'Bilibili',
+              create: TestMediaSource.new,
+            ),
+          ]),
+        ),
+        Provider<MediaSource>.value(value: const TestMediaSource()),
+        Provider<UserDataRepository>.value(
+          value: RecordingUserDataRepository(),
+        ),
+      ],
+      child: MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: KeyedSubtree(
+          key: ValueKey(branchKey),
+          child: const SearchScreen(),
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(build('bilibili'));
+    await tester.tap(find.byType(TextField).first);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'flutter');
+    await tester.pumpAndSettle();
+    expect(draft.query, 'flutter');
+
+    // `_ScopedSourceBuilder` 换源时按新 key 重建整棵子树。
+    await tester.pumpWidget(build('youtube'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('flutter'), findsOneWidget);
   });
 
   testWidgets('reports a failed source preference write', (tester) async {
