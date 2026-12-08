@@ -156,6 +156,34 @@ void main() {
     expect(spiCalls, 1);
   });
 
+  test('adds buvid cookies to non-WBI search paths', () async {
+    final interceptor = buildInterceptor();
+    final chain = _CapturingChain<Object?>(
+      searchRequest(path: '/x/web-interface/search/type'),
+      success,
+    );
+
+    await interceptor.intercept(chain);
+
+    expect(chain.forwarded!.headers['cookie'], 'buvid3=B3; buvid4=B4');
+    expect(spiCalls, 1);
+  });
+
+  test(
+    'caches fingerprint failures so consecutive searches do not re-wait',
+    () async {
+      final interceptor = buildInterceptor(throwError: true);
+      final first = _CapturingChain<Object?>(searchRequest(), success);
+      final second = _CapturingChain<Object?>(searchRequest(), success);
+
+      await interceptor.intercept(first);
+      await interceptor.intercept(second);
+
+      expect(spiCalls, 1);
+      expect(second.forwarded!.headers.containsKey('cookie'), isFalse);
+    },
+  );
+
   test(
     'reuses the fingerprint cookie across space and search requests',
     () async {
