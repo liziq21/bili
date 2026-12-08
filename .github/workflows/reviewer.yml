@@ -18,6 +18,6 @@ jobs:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           llm_api_key: ${{ secrets.LLM_API_KEY }}
           llm_provider: openrouter # Or groq
-          llm_model: openrouter/free # Use world-class models for $0
+          llm_model: nvidia/nemotron-3-ultra-550b-a55b:free # Use world-class models for $0
           review_mode: both
           tone_mode: balanced
