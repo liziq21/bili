@@ -1,13 +1,16 @@
 import 'package:flutter/widgets.dart';
 
 /// 管理搜索页输入框的聚焦请求，替代全局可变闭包。
+///
+/// 底栏「搜索」首次进入与重复点按都走这里：两种情况下用户都期待落地后
+/// 直接能打字。
 class SearchFocusController() extends ChangeNotifier {
   VoidCallback? _focusCallback;
 
   /// 搜索页还没挂载时收到的聚焦请求。
   ///
-  /// 用户从别的页连点两下「搜索」时，第二下往往落在搜索分支构建完成之前：
-  /// 那时还没有回调可调用，直接丢掉这次点按，用户看到的就是「只进了搜索页，
+  /// 用户从别的页点「搜索」时，点按往往落在搜索分支构建完成之前：那时
+  /// 还没有回调可调用，直接丢掉这次点按，用户看到的就是「只进了搜索页，
   /// 键盘没起来」。记下来，等搜索页注册时补发。
   bool _pending = false;
 
@@ -33,7 +36,7 @@ class SearchFocusController() extends ChangeNotifier {
     if (_pending) _scheduleDelivery(registration);
   }
 
-  /// 底栏重复点击搜索 Tab 时触发聚焦。
+  /// 底栏点按搜索 Tab（首次进入或重复点按）时触发聚焦。
   ///
   /// 搜索页尚未挂载时记下请求，等它注册时再补发。
   void requestFocus() {

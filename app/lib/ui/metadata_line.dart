@@ -140,6 +140,12 @@ class RenderMetadataLine extends RenderBox {
   /// 结尾渐隐的长度。
   static const double _fadeWidth = 16;
 
+  /// 拉丁数字的大写字高（cap height）相对字号的近似比例。
+  ///
+  /// Roboto 与 Noto Sans 的大写字高都在 0.7em 附近；这里只用来把图标对准
+  /// 数字墨迹的中心，不参与任何宽度预算。
+  static const double _capHeightRatio = 0.72;
+
   final TextPainter _scratch = TextPainter(maxLines: 1);
 
   /// 字段之间的分隔符。排版时按 [_separator] 建一次，绘制时复用它，
@@ -272,7 +278,9 @@ class RenderMetadataLine extends RenderBox {
         style: TextStyle(
           fontFamily: icon.fontFamily,
           package: icon.fontPackage,
-          fontSize: (_style.fontSize ?? 14) * 1.2,
+          // 略大于正文，让空心图标在小字号下仍有清晰轮廓；不要按整行行高
+          // 放大，否则它会在数字旁显得比数字本身高一头。
+          fontSize: (_style.fontSize ?? 14) * 1.1,
           height: 1,
           color: _style.color,
         ),
@@ -486,18 +494,18 @@ class RenderMetadataLine extends RenderBox {
   @override
   bool hitTestSelf(Offset position) => true;
 
-  /// 第 [index] 个字段里图标与正文各自的绘制矩形（本地坐标）。
+  /// 第 [index] 个字段里图标、正文与文字大写字高区域的绘制矩形（本地坐标）。
   ///
-  /// 图标与正文分开定位，才谈得上「对齐」：断言两者的垂直中心重合，比断言
-  /// 某个具体偏移更能说明这条规则。
+  /// 图标对准的是数字墨迹的中心（[cap]），不是整行行框的中心：断言图标
+  /// 中心与 [cap] 中心重合，比断言某个具体偏移更能说明这条规则。
   @visibleForTesting
-  ({Rect? icon, Rect text}) fieldRects(int index) {
+  ({Rect? icon, Rect text, Rect cap}) fieldRects(int index) {
     final placed = _place(_segments[index], 0);
-    return (icon: placed.icon, text: placed.text);
+    return (icon: placed.icon, text: placed.text, cap: placed.cap);
   }
 
   /// 字段在游标 [cursor] 处的图标 / 正文矩形，以及下一个字段的起始位置。
-  ({Rect? icon, Rect text, double next}) _place(
+  ({Rect? icon, Rect text, Rect cap, double next}) _place(
     _Segment segment,
     double cursor,
   ) {
@@ -511,14 +519,22 @@ class RenderMetadataLine extends RenderBox {
         );
     final textLeft = rtl ? left : left + segment.iconWidth;
     final iconLeft = rtl ? left + segment.painter.width : left;
+    // 图标对准数字的视觉中心，而不是整行行框的中心。数字没有下伸部，
+    // 行框中心落在数字下方（行高越大偏得越多），图标若按行框居中就会
+    // 浮在数字与上一行之间，看起来像一支指向数字的箭头。这里用基线与
+    // 大写字高（cap height）算出数字墨迹的中心。
+    final textBaseline =
+        textTop +
+        segment.painter.computeDistanceToActualBaseline(
+          TextBaseline.alphabetic,
+        );
+    final capHeight = (_style.fontSize ?? 14) * _capHeightRatio;
     return (
       icon: iconPainter == null
           ? null
-          // 图标与正文的光学中心对齐：作为字形参与整段排版时它只能落在基线
-          // 上，视觉上会整体偏高。
           : Rect.fromLTWH(
               iconLeft,
-              (size.height - iconPainter.height) / 2,
+              textBaseline - capHeight / 2 - iconPainter.height / 2,
               iconPainter.width,
               iconPainter.height,
             ),
@@ -527,6 +543,12 @@ class RenderMetadataLine extends RenderBox {
         textTop,
         segment.painter.width,
         segment.painter.height,
+      ),
+      cap: Rect.fromLTWH(
+        textLeft,
+        textBaseline - capHeight,
+        segment.painter.width,
+        capHeight,
       ),
       next: rtl ? left : cursor + segment.width,
     );

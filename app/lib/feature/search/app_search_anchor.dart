@@ -121,6 +121,10 @@ class _AppSearchAnchorState() extends State<AppSearchAnchor> {
   final _log = Logger('AppSearchAnchor');
   int _submitId = 0;
   final SearchController _controller = SearchController();
+
+  /// 视图已打开但输入框尚未就位时的重试次数，避免无限追帧。
+  static const int _maxFocusRetries = 3;
+  int _focusRetries = 0;
   late Iterable<Widget> _lastOptions = <Widget>[];
 
   /// 浮层当前展示的历史快照。
@@ -209,26 +213,47 @@ class _AppSearchAnchorState() extends State<AppSearchAnchor> {
   /// 交给视图里的输入框。
   void focusInput() {
     if (!_controller.isAttached) {
-      // 分支刚建好、SearchBar 还没 attach 控制器时，这里之前直接 return，
-      // 那次点按就被静默丢掉了。推迟一帧再试一次：帧末 SearchBar 一定已经
-      // build 过，控制器可用了。
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || !_controller.isAttached) return;
-        focusInput();
-      });
-      WidgetsBinding.instance.scheduleFrame();
+      // 分支刚建好、SearchBar 还没 attach 控制器时，直接 return 会让那次
+      // 点按被静默丢掉。推迟到帧末再试，最多三帧：低端机上首帧可能还没
+      // build 完搜索栏，只试一次仍会漏掉。
+      if (_focusRetries < _maxFocusRetries) {
+        _focusRetries++;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          focusInput();
+        });
+        WidgetsBinding.instance.scheduleFrame();
+      }
       return;
     }
+    _focusRetries = 0;
     if (_controller.isOpen) {
       // 视图展开后点过空白处，焦点已经离开输入框，输入连接随之关闭：此时只
       // 调 `TextInput.show` 什么也不会发生，键盘弹不出来。必须先把焦点交回
       // 视图输入框，键盘才会跟着起来。
-      if (_focusViewInput()) return;
-      // 找不到视图输入框（例如视图正在收起）时兜底：焦点若仍留在输入框上，
+      if (_focusViewInput()) {
+        _focusRetries = 0;
+        return;
+      }
+      // 刚打开视图的那一两帧里 `_viewRoute` 可能还没被建议回调赋值，
+      // 输入框也还没 build：直接放弃会让这次点按静默失效，表现为「有时
+      // 键盘不起来」。等下一帧再试，最多三帧。
+      if (_focusRetries < _maxFocusRetries) {
+        _focusRetries++;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          focusInput();
+        });
+        WidgetsBinding.instance.scheduleFrame();
+        return;
+      }
+      _focusRetries = 0;
+      // 视图正在收起、确实找不到输入框时兜底：焦点若仍留在输入框上，
       // 重新 show 就能把被返回键收起的键盘唤回。
       unawaited(SystemChannels.textInput.invokeMethod<void>('TextInput.show'));
       return;
     }
+    _focusRetries = 0;
     _controller.openView();
   }
 

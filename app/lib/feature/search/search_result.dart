@@ -21,6 +21,13 @@ class const SearchResult<T>({
   final double itemAspectRatio = 1.0,
   final double maxCrossAxisExtent = 200.0,
 
+  /// 格子之间的水平与垂直间距。
+  ///
+  /// 视频卡片自己四周内缩一圈，网格再留间距会让相邻封面之间空出双份；
+  /// 视频结果页因此传 0，让卡片内缩独自决定留白。创作者与直播卡片没有
+  /// 内缩，沿用默认间距。
+  final double gridSpacing = 10.0,
+
   /// 由格子宽度计算主轴高度；为 null 时按 [itemAspectRatio] 计算。
   ///
   /// `childAspectRatio` 只能表达固定比例。卡片的高度由封面与文字共同决定，
@@ -44,8 +51,6 @@ class _SearchResultState<T>() extends State<SearchResult<T>> {
   String get _firstPageScope => 'search.${widget.scope}.first';
   String get _nextPageScope => 'search.${widget.scope}.next';
 
-  static const double _gridSpacing = 10.0;
-
   /// 把 [maxCrossAxisExtent] 放大到刚好只排得下 [SearchResult.maxColumns] 列。
   ///
   /// [SliverGridDelegateWithMaxCrossAxisExtent] 的列数是
@@ -57,7 +62,7 @@ class _SearchResultState<T>() extends State<SearchResult<T>> {
     if (maxColumns == null || maxColumns <= 0) return extent;
 
     final widthForColumns =
-        (availableWidth - _gridSpacing * (maxColumns - 1)) / maxColumns;
+        (availableWidth - widget.gridSpacing * (maxColumns - 1)) / maxColumns;
     return widthForColumns > extent && widthForColumns.isFinite
         ? widthForColumns
         : extent;
@@ -66,8 +71,9 @@ class _SearchResultState<T>() extends State<SearchResult<T>> {
   /// [SliverGridDelegateWithMaxCrossAxisExtent] 实际分给每个格子的宽度。
   double _itemWidth(double availableWidth, double maxExtent) {
     if (!availableWidth.isFinite) return maxExtent;
-    final crossAxisCount = (availableWidth / (maxExtent + _gridSpacing)).ceil();
-    final usable = availableWidth - _gridSpacing * (crossAxisCount - 1);
+    final crossAxisCount = (availableWidth / (maxExtent + widget.gridSpacing))
+        .ceil();
+    final usable = availableWidth - widget.gridSpacing * (crossAxisCount - 1);
     return usable / crossAxisCount;
   }
 
@@ -129,8 +135,8 @@ class _SearchResultState<T>() extends State<SearchResult<T>> {
                         ),
                         gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
                           maxCrossAxisExtent: maxExtent,
-                          mainAxisSpacing: _gridSpacing,
-                          crossAxisSpacing: _gridSpacing,
+                          mainAxisSpacing: widget.gridSpacing,
+                          crossAxisSpacing: widget.gridSpacing,
                           mainAxisExtent: mainAxisExtent,
                           childAspectRatio: widget.itemAspectRatio,
                         ),

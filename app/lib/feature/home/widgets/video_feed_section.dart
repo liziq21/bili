@@ -80,11 +80,7 @@ class const VideoFeedSection({
         // 两张相邻卡片的封面之间自然就是 16。
         mainAxisSpacing: 0,
         crossAxisSpacing: 0,
-        mainAxisExtent: videoCardExtent(
-          context,
-          cardWidth,
-          variant: VideoCardVariant.feed,
-        ),
+        mainAxisExtent: videoCardExtent(context, cardWidth),
       ),
       delegate: SliverChildBuilderDelegate((context, index) {
         if (section.isInitialLoading) {
@@ -96,7 +92,6 @@ class const VideoFeedSection({
         }
         final video = section.items[index];
         return VideoCard(
-          variant: VideoCardVariant.feed,
           compact: cardWidth < VideoCard.feedCompactWidth,
           rank: section.ranked ? index + 1 : null,
           videoInfoBase: video,

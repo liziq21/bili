@@ -288,9 +288,9 @@ void main() {
 
     final rects = renderObject(tester).fieldRects(0);
     expect(rects.icon, isNotNull);
-    // 图标与正文的垂直中心重合；作为字形参与整段排版时它只能落在基线上，
-    // 会比文字高出 2dp 左右。
-    expect(rects.icon!.center.dy, closeTo(rects.text.center.dy, 0.5));
+    // 图标对准数字的大写字高区域中心，而不是整行行框中心：行框含下伸部与
+    // 行距，按行框居中会让图标浮在数字上方，看起来像指向数字的箭头。
+    expect(rects.icon!.center.dy, closeTo(rects.cap.center.dy, 0.5));
     expect(rects.icon!.height, greaterThan(rects.text.height * 0.6));
   });
 
