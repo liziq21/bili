@@ -226,7 +226,6 @@ class _AppSearchAnchorState() extends State<AppSearchAnchor> {
       }
       return;
     }
-    _focusRetries = 0;
     if (_controller.isOpen) {
       // 视图展开后点过空白处，焦点已经离开输入框，输入连接随之关闭：此时只
       // 调 `TextInput.show` 什么也不会发生，键盘弹不出来。必须先把焦点交回

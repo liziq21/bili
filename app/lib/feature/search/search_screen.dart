@@ -8,13 +8,13 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/model/recent_search_query.dart';
 import '../../data/repository/recent_search_query/recent_search_query_repository.dart';
 import '../../data/repository/search_suggest_repository.dart';
-import '../../data/repository/user_data/user_data_repository.dart';
 import '../../design/design.dart';
 import '../../l10n/localization_file/app_localizations.dart';
 import '../../main.dart';
 import '../../providers/media_sources_provider.dart';
 import '../../routing/navigation_callbacks.dart';
 import '../../ui/media_source_selector.dart';
+import '../../ui/media_source_switch.dart';
 import 'app_search_anchor.dart';
 import 'bloc/search_bloc.dart';
 
@@ -27,6 +27,10 @@ class const SearchScreen({
   super.key,
   final SearchNavCallback? onSearch,
 
+  /// 带来源的提交回调。来源取用户在当前页选中的值，而不是 AppBloc 里的
+  /// 持久化值：写偏好是异步的，用户选完源立刻提交时 AppBloc 可能还没更新。
+  final void Function(String query, String? sourceId)? onSearchWithSource,
+
   /// 登记聚焦入口的回调，由页面内的搜索框在挂载时以聚焦函数调用、销毁时以 null 调用
   ///
   /// 底栏重复点「搜索」时用它：已经在搜索页就继续打字，而不是回到页首。
@@ -34,13 +38,57 @@ class const SearchScreen({
 
   /// 最近搜索最多展示的条数
   final int recentQueryLimit = 20,
-}) extends StatelessWidget {
+}) extends StatefulWidget {
+  @override
+  State<SearchScreen> createState() => _SearchScreenState();
+}
+
+class _SearchScreenState() extends State<SearchScreen> {
+  String? _selectedSourceId;
+  String? _lastContextSourceId;
+  bool _changingSource = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final contextSourceId = context.read<MediaSource?>()?.id;
+    // 别的页面换源后回到搜索页：本页可能一直留在导航栈里，必须跟随全局
+    // 来源。写入偏好期间不能覆盖用户刚选的值，否则会闪回旧来源。
+    if (_selectedSourceId == null ||
+        (!_changingSource && contextSourceId != _lastContextSourceId)) {
+      _selectedSourceId = contextSourceId;
+    }
+    _lastContextSourceId = contextSourceId;
+  }
+
+  void _submit(String query) {
+    final withSource = widget.onSearchWithSource;
+    if (withSource != null) {
+      withSource(query, _selectedSourceId);
+      return;
+    }
+    widget.onSearch?.call(query);
+  }
+
+  Future<void> _changeSource(String sourceId) async {
+    final previous = _selectedSourceId;
+    _changingSource = true;
+    setState(() => _selectedSourceId = sourceId);
+    final bool saved;
+    try {
+      saved = await saveMediaSourceSelection(context, sourceId);
+    } finally {
+      _changingSource = false;
+    }
+    if (!saved && mounted) setState(() => _selectedSourceId = previous);
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final sources =
         context.read<MediaSourceCatalog?>()?.definitions ?? const [];
-    final activeSourceId = context.read<MediaSource?>()?.id;
+    final activeSourceId = _selectedSourceId;
     return Scaffold(
       appBar: AppBar(
         titleSpacing: $styles.insets.sm,
@@ -52,9 +100,7 @@ class const SearchScreen({
             MediaSourceSelector(
               sources: sources,
               activeSourceId: activeSourceId,
-              onSourceChanged: (sourceId) => unawaited(
-                context.read<UserDataRepository>().setSourceId(sourceId),
-              ),
+              onSourceChanged: (sourceId) => unawaited(_changeSource(sourceId)),
             ),
         ],
       ),
@@ -75,7 +121,10 @@ class const SearchScreen({
             Expanded(
               child: CustomScrollView(
                 slivers: [
-                  _RecentSearches(limit: recentQueryLimit, onSearch: onSearch),
+                  _RecentSearches(
+                    limit: widget.recentQueryLimit,
+                    onSearch: _submit,
+                  ),
                 ],
               ),
             ),
@@ -117,18 +166,18 @@ class const SearchScreen({
 
     if (suggest == null) {
       return AppSearchAnchor(
-        onFocusInputReady: onFocusInputReady,
+        onFocusInputReady: widget.onFocusInputReady,
         recentSearchQuery: history,
         onDeleteRecentSearch: repository == null ? null : deleteHistory,
         onClearRecentSearch: repository == null ? null : clearHistory,
         // 数据源无建议能力时 navigateToSearchResult 必须留空：
         // AppSearchAnchor._handleSearch 会把 onSearch 与 navigateToSearchResult
         // 两个都调一遍，两者指同一个函数就会跳两次结果页。
-        onSearch: (query) => onSearch?.call(query),
+        onSearch: _submit,
       );
     }
     return AppSearchAnchor(
-      onFocusInputReady: onFocusInputReady,
+      onFocusInputReady: widget.onFocusInputReady,
       recentSearchQuery: history,
       onDeleteRecentSearch: repository == null ? null : deleteHistory,
       onClearRecentSearch: repository == null ? null : clearHistory,
@@ -136,7 +185,7 @@ class const SearchScreen({
       // 它与 navigateToSearchResult 在 _handleSearch 里都会被调一遍，
       // 给它一个真实现等于把同一次提交执行两次。
       onSearch: (_) {},
-      navigateToSearchResult: (query) => onSearch?.call(query),
+      navigateToSearchResult: _submit,
     );
   }
 }

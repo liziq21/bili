@@ -50,4 +50,101 @@ void main() {
 
     expect(userData.sourceIds, ['youtube']);
   });
+
+  testWidgets('submits with the source selected on this screen', (
+    tester,
+  ) async {
+    final userData = RecordingUserDataRepository();
+    final submitted = <(String, String?)>[];
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          Provider<MediaSourceCatalog>.value(
+            value: MediaSourceCatalog([
+              MediaSourceDefinition(
+                id: 'bilibili',
+                name: 'Bilibili',
+                create: TestMediaSource.new,
+              ),
+              MediaSourceDefinition(
+                id: 'youtube',
+                name: 'YouTube',
+                create: () =>
+                    const TestMediaSource(id: 'youtube', name: 'YouTube'),
+              ),
+            ]),
+          ),
+          Provider<MediaSource>.value(value: const TestMediaSource()),
+          Provider<UserDataRepository>.value(value: userData),
+        ],
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: SearchScreen(
+            onSearchWithSource: (query, sourceId) =>
+                submitted.add((query, sourceId)),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.byType(DropdownButton<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('YouTube').last);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byType(TextField).first);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'flutter');
+    await tester.pumpAndSettle();
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+
+    expect(submitted, [('flutter', 'youtube')]);
+  });
+
+  testWidgets('reports a failed source preference write', (tester) async {
+    final userData = RecordingUserDataRepository(failOnSetSource: true);
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          Provider<MediaSourceCatalog>.value(
+            value: MediaSourceCatalog([
+              MediaSourceDefinition(
+                id: 'bilibili',
+                name: 'Bilibili',
+                create: TestMediaSource.new,
+              ),
+              MediaSourceDefinition(
+                id: 'youtube',
+                name: 'YouTube',
+                create: () =>
+                    const TestMediaSource(id: 'youtube', name: 'YouTube'),
+              ),
+            ]),
+          ),
+          Provider<MediaSource>.value(value: const TestMediaSource()),
+          Provider<UserDataRepository>.value(value: userData),
+        ],
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('en'),
+          home: const SearchScreen(),
+        ),
+      ),
+    );
+
+    await tester.tap(find.byType(DropdownButton<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('YouTube').last);
+    await tester.pumpAndSettle();
+
+    expect(userData.sourceIds, ['youtube']);
+    expect(find.text('Operation failed. Please try again.'), findsOneWidget);
+    // 写入失败时选择器回到已保存的来源，不能显示一个并未生效的选择。
+    expect(find.text('Bilibili'), findsOneWidget);
+  });
 }

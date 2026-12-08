@@ -8,7 +8,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/repository/local_library_repository.dart';
 import '../../data/repository/recent_search_query/recent_search_query_repository.dart';
-import '../../data/repository/user_data/user_data_repository.dart';
 import '../../database/app_database.dart';
 import '../../datastore/preferences_data_source.dart';
 import '../../design/design.dart';
@@ -19,6 +18,7 @@ import '../../routing/navigation_callbacks.dart';
 import '../../routing/router.dart';
 import '../../ui/live_room_card.dart';
 import '../../ui/media_source_selector.dart';
+import '../../ui/media_source_switch.dart';
 import '../../ui/search/creator_profile_item.dart';
 import '../../ui/video_actions_sheet.dart';
 import '../../ui/video_card.dart';
@@ -225,11 +225,12 @@ class _SearchResultScreenState() extends State<SearchResultScreen> {
               MediaSourceSelector(
                 sources: sources,
                 activeSourceId: activeSourceId,
-                onSourceChanged: (sourceId) {
-                  unawaited(
-                    context.read<UserDataRepository>().setSourceId(sourceId),
+                onSourceChanged: (sourceId) async {
+                  final saved = await saveMediaSourceSelection(
+                    context,
+                    sourceId,
                   );
-                  if (widget.query.isEmpty) return;
+                  if (!saved || !context.mounted) return;
                   context.replaceSearchResult(widget.query, source: sourceId);
                 },
               ),

@@ -294,6 +294,23 @@ void main() {
     expect(rects.icon!.height, greaterThan(rects.text.height * 0.6));
   });
 
+  testWidgets('keeps the icon aligned with scaled text', (
+    WidgetTester tester,
+  ) async {
+    await pumpLine(
+      tester,
+      width: 200,
+      textScale: 2,
+      parts: const [MetadataPart('21', icon: AppIcons.play, priority: 3)],
+    );
+
+    final rects = renderObject(tester).fieldRects(0);
+    expect(rects.icon, isNotNull);
+    // 字体放大后 cap height 也要跟着放大，否则图标会按未缩放的数字高度
+    // 居中，在大字号下重新偏到数字上方。
+    expect(rects.icon!.center.dy, closeTo(rects.cap.center.dy, 0.5));
+  });
+
   testWidgets('skips empty fields and renders nothing when all are empty', (
     WidgetTester tester,
   ) async {

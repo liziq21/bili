@@ -68,6 +68,48 @@ void main() {
     },
   );
 
+  testWidgets('falls back to the localized unknown streamer name', (
+    WidgetTester tester,
+  ) async {
+    final room = LiveRoomModel(
+      id: 1001,
+      title: '直播标题',
+      url: 'https://live.bilibili.com/1001',
+      isLive: true,
+    );
+    final section = FeedSectionState<LiveRoomModel>(
+      id: 'live_section',
+      title: '推荐直播',
+      status: FeedStatus.success,
+      items: [room],
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: const [
+          ...AppLocalizations.localizationsDelegates,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('zh'),
+        home: Scaffold(
+          body: CustomScrollView(
+            slivers: [
+              LiveFeedSection(
+                section: section,
+                onLiveTap: (_) {},
+                onRetry: () {},
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('未知主播'), findsOneWidget);
+  });
+
   testWidgets('marks live cards with a LIVE badge and viewer count', (
     WidgetTester tester,
   ) async {

@@ -528,7 +528,8 @@ class RenderMetadataLine extends RenderBox {
         segment.painter.computeDistanceToActualBaseline(
           TextBaseline.alphabetic,
         );
-    final capHeight = (_style.fontSize ?? 14) * _capHeightRatio;
+    final capHeight =
+        _textScaler.scale(_style.fontSize ?? 14) * _capHeightRatio;
     return (
       icon: iconPainter == null
           ? null

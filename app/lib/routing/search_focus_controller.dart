@@ -5,7 +5,15 @@ import 'package:flutter/widgets.dart';
 /// 底栏「搜索」首次进入与重复点按都走这里：两种情况下用户都期待落地后
 /// 直接能打字。
 class SearchFocusController() extends ChangeNotifier {
-  VoidCallback? _focusCallback;
+  /// 活跃注册按注册顺序排列。
+  ///
+  /// 源切换会让带 key 的搜索分支重建：新输入框先注册，旧输入框随后在
+  /// dispose 里以 null 注销。若注销无条件清空回调，旧注册会把新注册抹掉，
+  /// 底栏的聚焦请求从此悬空。用栈按顺序注销，旧注册只移除自己。
+  final List<VoidCallback> _focusCallbacks = [];
+
+  VoidCallback? get _focusCallback =>
+      _focusCallbacks.isEmpty ? null : _focusCallbacks.last;
 
   /// 搜索页还没挂载时收到的聚焦请求。
   ///
@@ -24,12 +32,16 @@ class SearchFocusController() extends ChangeNotifier {
   /// 由 SearchScreen 在挂载时注册聚焦动作，销毁时传入 null 注销。
   ///
   /// 注册时若已有待处理的请求，补发一次：请求是在搜索页还不可用时发出的。
-  /// 注销时丢弃待处理请求——搜索页正在离开，那次点按已经没有意义，留着会在
-  /// 下次进入搜索页时莫名弹出搜索视图。
+  /// 最后一个注册注销时丢弃待处理请求——搜索页正在离开，那次点按已经没有
+  /// 意义，留着会在下次进入搜索页时莫名弹出搜索视图。
   void register(VoidCallback? callback) {
-    _focusCallback = callback;
-    final registration = ++_registration;
     if (callback == null) {
+      if (_focusCallbacks.isNotEmpty) _focusCallbacks.removeAt(0);
+    } else {
+      _focusCallbacks.add(callback);
+    }
+    final registration = ++_registration;
+    if (_focusCallbacks.isEmpty) {
       _pending = false;
       return;
     }

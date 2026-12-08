@@ -27,16 +27,19 @@ class const LiveRoomCard({
   /// `videoCardExtent` 一致，避免亚像素误差再次挤掉文字。
   static double extent(BuildContext context, double cardWidth) {
     final textScaler = MediaQuery.textScalerOf(context);
+    // Text scales the font size before applying TextStyle.height, so scale
+    // each font size first; scaling the already-multiplied line height is
+    // wrong under nonlinear text scalers.
     final titleLineHeight =
-        ($styles.text.bodySmallBold.fontSize ?? 14) *
+        textScaler.scale($styles.text.bodySmallBold.fontSize ?? 14) *
         ($styles.text.bodySmallBold.height ?? 1.643);
     final streamerLineHeight =
-        ($styles.text.bodySmall.fontSize ?? 14) *
+        textScaler.scale($styles.text.bodySmall.fontSize ?? 14) *
         ($styles.text.bodySmall.height ?? 1.643);
 
     return (cardWidth * 9 / 16 +
-            textScaler.scale(titleLineHeight) +
-            textScaler.scale(streamerLineHeight) +
+            titleLineHeight +
+            streamerLineHeight +
             $styles.insets.xs * 2 +
             $styles.insets.xxs)
         .ceilToDouble();
@@ -146,7 +149,7 @@ class const LiveRoomCard({
                           ),
                           Flexible(
                             child: Text(
-                              liveRoom.creatorProfileName ?? '',
+                              streamerName,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: $styles.text.bodySmall.copyWith(

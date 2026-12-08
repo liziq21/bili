@@ -12,7 +12,8 @@ class const TestMediaSource({
 }) extends MediaSource;
 
 /// 记录 `setSourceId` 调用的 UserDataRepository，其余写操作直接成功。
-class RecordingUserDataRepository() implements UserDataRepository {
+class RecordingUserDataRepository({final bool failOnSetSource = false})
+    implements UserDataRepository {
   final sourceIds = <String>[];
 
   @override
@@ -21,6 +22,9 @@ class RecordingUserDataRepository() implements UserDataRepository {
   @override
   Future<Result<void, Exception>> setSourceId(String sourceId) async {
     sourceIds.add(sourceId);
+    if (failOnSetSource) {
+      return Result.error(Exception('write failed'));
+    }
     return const Result.success(null);
   }
 

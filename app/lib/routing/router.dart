@@ -416,7 +416,8 @@ Widget _buildSearchEntry(BuildContext context) {
         context,
         SearchScreen(
           onFocusInputReady: context.read<SearchFocusController?>()?.register,
-          onSearch: context.defaultNavigateToSearchResult,
+          onSearchWithSource: (query, sourceId) =>
+              context.navigateToSearchResult(query, source: sourceId),
         ),
       );
     },
