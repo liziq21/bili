@@ -1,7 +1,7 @@
 # Backlog Classification: HITL / AFK (for GitHub Issues)
 
 **Authoritative version:** this file in the repository.  
-**Tracking:** this classification is tracked via GitHub issue comments or labels.  
+**Tracking:** the classification is recorded in the GitHub issue body; comments record HITL sub-types, and optional labels aid filtering.  
 **Purpose:** classify every backlog issue by whether it requires a human decision point (HITL) or can be executed autonomously (AFK). This is **orthogonal to priority** (P0–P3).
 
 ---

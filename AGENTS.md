@@ -43,7 +43,7 @@ Before writing or modifying code in this repository, read the specification file
 
 ### Issue 规范（GitHub Issues）
 
-GitHub Issues is the authoritative project tracking, scheduling, and progress synchronization system. Its specifications live in:
+GitHub Issues is the authoritative project tracking and scheduling system. Its specifications live in:
 
 - [`docs/issue-triage-validation.md`](docs/issue-triage-validation.md) — trial record of the GitHub-issue triage flow; documents the review boundary, comment threading, and evidence standards.
 - [`.jules/issue-triage-prompt.md`](.jules/issue-triage-prompt.md) — the Jules agent prompt for GitHub issue triage (entry review). Defines configuration, scope, identity verification, review budget, result taxonomy, write protocol, and handoff format. Versioned (current v4 — §3.5 gates triage on [`docs/product-boundary.md`](docs/product-boundary.md)).
