@@ -1,6 +1,6 @@
 # ypi API 包规范
 
-本文件只记录 `packages/youtube/ypi` 的平台特有规则。通用 API 包规则见 [`packages/AGENTS.md`](../../AGENTS.md)，根目录规则见 [`AGENTS.md`](../../../AGENTS.md)。
+本文件只记录 `packages/youtube/ypi` 的平台特有规则。通用 API 子包边界、DTO、fixture 与测试要求以 [`packages/AGENTS.md`](../../AGENTS.md) 为准；本文件仅补充 YouTube InnerTube 端点事实和平台差异。发生冲突时，通用规则由父级文档维护，平台特有事实以本文件为准。根目录通用规则见 [`AGENTS.md`](../../../AGENTS.md)。
 
 ## 范围与依赖
 
