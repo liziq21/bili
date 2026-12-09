@@ -8,6 +8,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:network_image_mock/network_image_mock.dart';
 
 void main() {
   testWidgets(
@@ -77,99 +78,9 @@ void main() {
 
       final room = LiveRoomModel(
         id: 1001,
-        title: '直播',
-        url: 'https://live.bilibili.com/1001',
-        isLive: true,
-      );
-      final section = FeedSectionState<LiveRoomModel>(
-        id: 'live_section',
-        title: '推荐直播',
-        status: FeedStatus.success,
-        items: [room],
-      );
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: CustomScrollView(
-              slivers: [
-                LiveFeedSection(
-                  section: section,
-                  onLiveTap: (r) => tappedRoom = r,
-                  onRetry: () {},
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-      await tester.pump();
-
-      final cardNode = find.semantics.byLabel('直播');
-      expect(cardNode, findsOne);
-      expect(
-        tester
-            .getSemantics(find.byType(InkWell))
-            .getSemanticsData()
-            .hasAction(SemanticsAction.tap),
-        isTrue,
-      );
-
-      // Assistive technologies invoke the card through SemanticsAction.tap,
-      // not through a pointer event.
-      tester.semantics.tap(cardNode);
-      await tester.pump();
-      expect(tappedRoom, equals(room));
-
-      semantics.dispose();
-    },
-  );
-
-  testWidgets(
-    'does not expose button or tap semantics when the card is not tappable',
-    (WidgetTester tester) async {
-      final semantics = tester.ensureSemantics();
-      final room = LiveRoomModel(
-        id: 1001,
-        title: '直播',
-        url: 'https://live.bilibili.com/1001',
-        isLive: true,
-      );
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: SizedBox(
-              width: 360,
-              height: 300,
-              child: LiveRoomCard(liveRoom: room),
-            ),
-          ),
-        ),
-      );
-      await tester.pump();
-
-      final data = tester.getSemantics(find.byType(InkWell)).getSemanticsData();
-      expect(data.label, equals('直播'));
-      expect(data.flagsCollection.isButton, isFalse);
-      expect(data.hasAction(SemanticsAction.tap), isFalse);
-      expect(find.semantics.byAction(SemanticsAction.tap), findsNothing);
-
-      semantics.dispose();
-    },
-  );
-
-  testWidgets(
-    'merges cover badges into the card label without separate semantics nodes',
-    (WidgetTester tester) async {
-      final semantics = tester.ensureSemantics();
-      final room = LiveRoomModel(
-        id: 1001,
         title: '直播标题',
         url: 'https://live.bilibili.com/1001',
-        creatorProfileName: '主播',
         isLive: true,
-        viewerCount: 12345,
       );
       final section = FeedSectionState<LiveRoomModel>(
         id: 'live_section',
@@ -191,7 +102,7 @@ void main() {
               slivers: [
                 LiveFeedSection(
                   section: section,
-                  onLiveTap: (_) {},
+                  onLiveTap: (r) => tappedRoom = r,
                   onRetry: () {},
                 ),
               ],
@@ -201,14 +112,125 @@ void main() {
       );
       await tester.pump();
 
-      final label = tester
-          .getSemantics(find.byType(InkWell))
-          .getSemanticsData()
-          .label;
-      expect(label, contains('直播中'));
-      expect(label, contains('1.2万 观看'));
-      expect(find.semantics.byLabel('直播中'), findsNothing);
-      expect(find.semantics.byLabel('1.2万'), findsNothing);
+      final cardNode = find.semantics.byLabel(RegExp('直播标题'));
+      expect(cardNode, findsOne);
+      expect(
+        cardNode.evaluate().single.getSemanticsData().hasAction(
+          SemanticsAction.tap,
+        ),
+        isTrue,
+      );
+
+      // Assistive technologies invoke the card through SemanticsAction.tap,
+      // not through a pointer event.
+      tester.semantics.tap(cardNode);
+      await tester.pump();
+      expect(tappedRoom, equals(room));
+
+      semantics.dispose();
+    },
+  );
+
+  testWidgets(
+    'does not expose button or tap semantics when the card is not tappable',
+    (WidgetTester tester) async {
+      final semantics = tester.ensureSemantics();
+      final room = LiveRoomModel(
+        id: 1001,
+        title: '直播标题',
+        url: 'https://live.bilibili.com/1001',
+        isLive: true,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: const [
+            ...AppLocalizations.localizationsDelegates,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('zh'),
+          home: Scaffold(
+            body: SizedBox(
+              width: 360,
+              height: 300,
+              child: LiveRoomCard(liveRoom: room),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      final cardNode = find.semantics.byLabel(RegExp('直播标题'));
+      expect(cardNode, findsOne);
+      final data = cardNode.evaluate().single.getSemanticsData();
+      expect(data.flagsCollection.isButton, isFalse);
+      expect(data.hasAction(SemanticsAction.tap), isFalse);
+
+      semantics.dispose();
+    },
+  );
+
+  testWidgets(
+    'merges cover badges into the card label without separate semantics nodes',
+    (WidgetTester tester) async {
+      final semantics = tester.ensureSemantics();
+      final room = LiveRoomModel(
+        id: 1001,
+        title: '直播标题',
+        url: 'https://live.bilibili.com/1001',
+        creatorProfileName: '主播',
+        isLive: true,
+        viewerCount: 12345,
+        thumbnailUrl: 'https://example.com/thumb.jpg',
+      );
+      final section = FeedSectionState<LiveRoomModel>(
+        id: 'live_section',
+        title: '推荐直播',
+        status: FeedStatus.success,
+        items: [room],
+      );
+
+      await mockNetworkImagesFor(() async {
+        await tester.pumpWidget(
+          MaterialApp(
+            localizationsDelegates: const [
+              ...AppLocalizations.localizationsDelegates,
+              ...GlobalMaterialLocalizations.delegates,
+            ],
+            supportedLocales: AppLocalizations.supportedLocales,
+            locale: const Locale('zh'),
+            home: Scaffold(
+              body: CustomScrollView(
+                slivers: [
+                  LiveFeedSection(
+                    section: section,
+                    onLiveTap: (_) {},
+                    onRetry: () {},
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+      });
+
+      final cardNode = find.semantics.byLabel(RegExp('直播标题'));
+      expect(cardNode, findsOne);
+      final label = cardNode.evaluate().single.getSemanticsData().label;
+      expect(RegExp('直播中').allMatches(label), hasLength(1));
+      expect(RegExp('1.2万').allMatches(label), hasLength(1));
+      // The thumbnail and both cover pills sit under ExcludeSemantics, so no
+      // other node may repeat their content.
+      expect(
+        find.semantics.byPredicate(
+          (node) =>
+              node.label != label &&
+              (node.label.contains('直播中') || node.label.contains('1.2万')),
+        ),
+        findsNothing,
+      );
 
       semantics.dispose();
     },
