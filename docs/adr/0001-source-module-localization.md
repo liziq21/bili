@@ -73,7 +73,7 @@ bili 通过中立能力接口和具体数据源模块组合不同平台的数据
 - `packages/data` 是中立纯 Dart 契约层，不引入 `BuildContext`、`Localizations`、Flutter SDK 或 App 依赖。
 - 不把 Flutter 本地化 Adapter 接口放入 `packages/data` 或纯 Dart `packages/model`。
 - 当前阶段保留 App 的 `SearchLabelResolver` / 来源标签解析职责；可以逐步扩展为覆盖 source name、filter option、filter group、sort、feed title 的 App-owned resolver/registry。
-- Feed 标题已有独立的 `FeedTitleResolver` 契约（`app/lib/feature/home/feed_title_resolver.dart`）和组合根实现 `MediaSourceFeedTitleResolver`（`app/lib/providers/feed_title_provider.dart`），后者已经按 sourceId 分发并调用来源包的 feed title 本地化 API。该实现是现有能力，不得另造重复的 Feed resolver。迁移时保留 `FeedTitleResolver` 的调用契约和 fallback 语义；本地化注册机制应复用其 sourceId 分发经验。是否将搜索标签与 Feed 标题的底层注册表收敛为同一 Registry 属于实现选择，只有在不破坏现有调用方/测试且确实减少重复时才做；不要求把两个面向不同 UI 能力的 resolver facade 强行合并。
+- Feed 标题已有独立的 `FeedTitleResolver` 契约（`app/lib/feature/home/feed_title_resolver.dart`）和组合根实现 `MediaSourceFeedTitleResolver`（`app/lib/providers/feed_title_provider.dart`），后者已经按 sourceId 分发并调用来源包的 feed title 本地化 API。该实现是现有能力，不得另造重复的 Feed resolver。迁移时只保留 `FeedTitleResolver` 的调用契约（接口形状及调用方依赖），不保留现有实现中“当前 Locale 缺失时直接使用调用方数据层标题快照”的旧回退顺序；实际回退优先级必须按本 ADR §4.5 执行，即当前 Locale、来源配置的备用 Locale，最后才是调用方传入的 fallback。不得将旧实现行为误当作需要兼容的 fallback 语义。本地化注册机制应复用其 sourceId 分发经验。是否将搜索标签与 Feed 标题的底层注册表收敛为同一 Registry 属于实现选择，只有在不破坏现有调用方/测试且确实减少重复时才做；不要求把两个面向不同 UI 能力的 resolver facade 强行合并。
 - 解析接口的输入应包含规范化 `sourceId` 和稳定业务标识/中立对象；在需要来源专属对象时允许组合根适配，但共享 UI 不得对具体来源类型做 switch。
 - 来源模块继续通过自己的 Extension/函数暴露 Localizations 访问；App 组合根注册闭包/Adapter，将中立请求委派给正确来源包。
 - App-owned Adapter 是组装时的适配对象，不意味着来源包依赖 App。禁止反向依赖。
