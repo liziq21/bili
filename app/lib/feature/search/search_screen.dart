@@ -33,10 +33,10 @@ class const SearchScreen({
   /// 持久化值：写偏好是异步的，用户选完源立刻提交时 AppBloc 可能还没更新。
   final void Function(String query, String? sourceId)? onSearchWithSource,
 
-  /// 登记聚焦入口的回调，由页面内的搜索框在挂载时以聚焦函数调用、销毁时以 null 调用
+  /// 登记聚焦入口的回调，由页面内的搜索框在挂载时以聚焦函数调用，返回注销句柄
   ///
   /// 底栏重复点「搜索」时用它：已经在搜索页就继续打字，而不是回到页首。
-  final void Function(void Function()? focus)? onFocusInputReady,
+  final VoidCallback Function(VoidCallback focus)? onFocusInputReady,
 
   /// 最近搜索最多展示的条数
   final int recentQueryLimit = 20,

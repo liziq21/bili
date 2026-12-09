@@ -24,17 +24,16 @@ class FocusRegistrationLog() {
   final List<void Function()> calls = [];
   void Function()? current;
 
-  void register(void Function()? focus) {
-    if (focus == null) {
-      calls.add(_unregister);
-      current = null;
-      return;
-    }
+  void Function() register(void Function() focus) {
     calls.add(focus);
     current = focus;
+    return _cancel;
   }
 
-  static void _unregister() {}
+  void _cancel() {
+    calls.add(_cancel);
+    current = null;
+  }
 
   bool get isRegistered => current != null;
 }
@@ -207,9 +206,11 @@ void main() {
               body: AppSearchAnchor(
                 onSearch: _noop,
                 onFocusInputReady: (focusInput) {
-                  if (fired) return;
-                  fired = true;
-                  focusInput?.call();
+                  if (!fired) {
+                    fired = true;
+                    focusInput();
+                  }
+                  return _noopCancel;
                 },
               ),
             ),
@@ -350,3 +351,5 @@ void main() {
 }
 
 void _noop(String _) {}
+
+void _noopCancel() {}

@@ -118,7 +118,7 @@ Widget buildAnchor({
   required void Function(String) onSearch,
   void Function(String)? onNavigate,
   bool useBar = false,
-  void Function(void Function()? focus)? onFocusInputReady,
+  VoidCallback Function(VoidCallback focus)? onFocusInputReady,
 }) {
   // BlocProvider 必须放在 MaterialApp 内部、Navigator 之下，才和线上一致：
   // SearchAnchor 打开的浮层是一条推到 Navigator overlay 上的路由，位于这个
@@ -230,7 +230,10 @@ void main() {
       buildAnchor(
         bloc: bloc,
         onSearch: (_) {},
-        onFocusInputReady: (focus) => focusInput = focus,
+        onFocusInputReady: (focus) {
+          focusInput = focus;
+          return () {};
+        },
       ),
     );
     await tester.pumpAndSettle();

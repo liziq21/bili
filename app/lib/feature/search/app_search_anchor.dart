@@ -30,13 +30,14 @@ class const AppSearchAnchor({
   /// 清空全部搜索历史的回调。为 null 时不展示「清空」入口。
   final void Function()? onClearRecentSearch,
 
-  /// 登记聚焦入口的回调，由本组件在挂载时以 `focusInput` 调用、销毁时以 null 调用
+  /// 登记聚焦入口的回调，由本组件在挂载时以 `focusInput` 调用
   ///
   /// 外部（底栏导航的搜索目的地）需要在「已在搜索页又点一次搜索」时把焦点移回
   /// 输入框。bar 模式的输入框由 `SearchBar` 自建焦点节点且 `SearchAnchor.bar`
   /// 不透传 `focusNode`，外部拿不到那个节点，所以只能由本组件自己暴露入口。
+  /// 传入聚焦函数，返回注销句柄；句柄按注册身份注销，乱序销毁不会误删他人。
   /// 为 null 时不注册，组件内部仍照常工作。
-  final void Function(void Function()? focus)? onFocusInputReady,
+  final VoidCallback Function(VoidCallback focus)? onFocusInputReady,
 
   /// 搜索关键词的最大长度。SearchAnchor 的 SearchBar 没有暴露 maxLength，
   /// 这里在 viewOnChanged 里截断，等价于旧 TextField 的
@@ -125,6 +126,9 @@ class _AppSearchAnchorState() extends State<AppSearchAnchor> {
   int _submitId = 0;
   final SearchController _controller = SearchController();
 
+  /// 当前聚焦入口注册的注销句柄；为 null 表示未注册。
+  VoidCallback? _cancelFocusRegistration;
+
   /// 视图已打开但输入框尚未就位时的重试次数，避免无限追帧。
   static const int _maxFocusRetries = 3;
   int _focusRetries = 0;
@@ -172,9 +176,18 @@ class _AppSearchAnchorState() extends State<AppSearchAnchor> {
     _history.value = widget.recentSearchQuery;
     _controller.text = widget.initialQuery;
     _controller.addListener(_reportQuery);
-    // 只在注册与注销之间持有回调：外部可能在 dispose 之后仍持有它，
-    // 那时调用会打到已销毁的 controller。
-    widget.onFocusInputReady?.call(focusInput);
+    _registerFocusEntry();
+  }
+
+  /// 登记聚焦入口，保留注销句柄。只在注册与注销之间持有回调：外部可能在
+  /// dispose 之后仍持有它，那时调用会打到已销毁的 controller。
+  void _registerFocusEntry() {
+    _cancelFocusRegistration = widget.onFocusInputReady?.call(focusInput);
+  }
+
+  void _unregisterFocusEntry() {
+    _cancelFocusRegistration?.call();
+    _cancelFocusRegistration = null;
   }
 
   void _reportQuery() => widget.onQueryChanged?.call(_controller.text);
@@ -197,14 +210,14 @@ class _AppSearchAnchorState() extends State<AppSearchAnchor> {
       });
     }
     if (oldWidget.onFocusInputReady != widget.onFocusInputReady) {
-      oldWidget.onFocusInputReady?.call(null);
-      widget.onFocusInputReady?.call(focusInput);
+      _unregisterFocusEntry();
+      _registerFocusEntry();
     }
   }
 
   @override
   void dispose() {
-    widget.onFocusInputReady?.call(null);
+    _unregisterFocusEntry();
     _controller.removeListener(_reportQuery);
     _history.dispose();
     _controller.dispose();
