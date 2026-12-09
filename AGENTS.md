@@ -39,6 +39,7 @@ Before writing or modifying code in this repository, read the specification file
 - [`.fvmrc`](.fvmrc), [`pubspec.yaml`](pubspec.yaml), [`analysis_options.yaml`](analysis_options.yaml), and [`.github/workflows/`](.github/workflows/) — executable SDK, dependency, analysis, and CI behavior; consult these when a rule mentions a command, version, or gate.
 - [`docs/runbook.md`](docs/runbook.md) — incident recovery: reverting merged PRs, re-recording golden baselines, unsticking stale CHANGES_REQUESTED.
 - [`docs/product-boundary.md`](docs/product-boundary.md) — 产品边界：只读客户端，不登录、不向平台写。**新增功能、评审工单、triage 判档前必读**；工单标题/描述与它冲突时以它为准。
+- [`docs/adr/0001-source-module-localization.md`](docs/adr/0001-source-module-localization.md) — ADR-0001：数据源模块的用户可见文案本地化；来源文案所有权、稳定标识、组合根解析、fallback 和迁移决策的事实源。
 - [`docs/postmortems/`](docs/postmortems/README.md) — incident write-ups: root causes and the follow-up actions each one left open. Read before dispatching a task to an external coding agent, and before changing a rule that CI depends on.
 - [`docs/performance-baseline.md`](docs/performance-baseline.md) — profile-mode frame-time baseline procedure (named Linux desktop target, scenarios, sample size, metrics, JSON schema) and the `tool/compare_perf_baselines.py` comparison workflow. Read before making or claiming a `⚡ Bolt:` performance improvement; also documents why scheduled agent containers cannot collect a baseline.
 
@@ -198,7 +199,7 @@ dart format --set-exit-if-changed <本次改动触及的 Dart 文件，逐个列
 ### 文案与本地化
 
 - 应用自有的面向用户文案（label、title、tooltip、hint、SnackBar、错误提示、空态文案）必须放在 `app/lib/l10n/app_.arb`（英文，gen-l10n 模板）与 `app/lib/l10n/app_zh.arb`（中文），两个文件**键必须完全一致**，值分别为英文与中文。通过 `AppLocalizations.of(context)` 读取，不得硬编码在 Dart 源文件里。
-- 平台来源专属的文案（例如某个来源的搜索筛选/排序标签）由该来源包的本地化资源拥有，经组合根的 `SearchLabelResolver` 解析；不要把它们搬进应用 ARB，也不要在共享组件里硬编码。`hardcoded_copy_test.dart` 只扫描 `app/lib`，来源包文案不受应用 ARB 键约束。
+- 平台来源专属的文案（例如某个来源的搜索筛选/排序标签）由该来源包的本地化资源拥有；当前搜索标签由组合根的 `SearchLabelResolver` 解析，Feed 标题由 `FeedTitleResolver` / `MediaSourceFeedTitleResolver` 解析。目标边界、稳定标识、来源注册与 fallback 决策以 [ADR-0001](docs/adr/0001-source-module-localization.md) 为准；后续实现按关联 Issues 分阶段迁移。不要把来源文案搬进应用 ARB，也不要在共享组件里硬编码。`hardcoded_copy_test.dart` 只扫描 `app/lib`，来源包文案不受应用 ARB 键约束。
 - **日志与错误类文案可以硬编码英文**。这是本规则唯一需要的例外，且不需要任何豁免机制：护栏断言的是「不得有非 ASCII 字面量」，ASCII 天然满足。不要为此引入 ignore 注释或白名单。
 - 注释、文档、commit message 不受本规则约束（见 Language Flexibility 段）。
 - 这条规则由 `app/test/golden/hardcoded_copy_test.dart` 机器执行，不是纸面约定：断言 `app/lib` 下非生成的 `.dart` 文件里不存在非 ASCII 字符串字面量。唯一的路径级排除是 gen-l10n 的产物目录 `app/lib/l10n/localization_file/`（ARB 的值是它的源，不是硬编码处）。
