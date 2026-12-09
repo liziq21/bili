@@ -15,7 +15,7 @@ Before writing or modifying code in this repository, read the specification file
 
 - Executable configuration is authoritative for what the tooling actually does: `.fvmrc`, the root `pubspec.yaml`, `analysis_options.yaml`, package `pubspec.yaml` files, and `.github/workflows/`.
 - `AGENTS.md` rules apply to the directory they are in. When rules overlap, the most specific applicable `AGENTS.md` wins; a package rule may narrow a root rule but must not silently contradict it.
-- `app/AGENTS.md` owns application-wide rules; `app/lib/AGENTS.md` owns app-source responsibilities and dependency boundaries. `app/docs/design-system.md` owns color, theme, token, contrast, and icon policy. `packages/AGENTS.md` owns shared-package and generic API-package boundaries; `bpi/AGENTS.md` and `ypi/AGENTS.md` record platform-specific facts and application details, not a second copy of the generic API rules.
+- `app/AGENTS.md` owns application-wide rules; `app/lib/AGENTS.md` owns app-source responsibilities and dependency boundaries. `app/docs/design-system.md` owns color, theme, token, contrast, and icon policy. `packages/AGENTS.md` owns shared-package and generic API-package boundaries; `bpi/AGENTS.md` and `ypi/AGENTS.md` record platform-specific facts and platform implementation details, not a second copy of the generic API rules.
 - `README.md`, learning journeys, journals, and postmortems provide context or history. They must link to the owning rule instead of creating a second source of truth. `docs/runbook.md` is normative only for incident recovery steps.
 - If a document and executable configuration disagree, do not guess: fix the document or configuration in the same change, and state which behavior is intended.
 

@@ -133,7 +133,7 @@ Feature 需要导航时优先使用稳定回调或导航契约。当前入口包
 
 - Design 的唯一入口为 `design/design.dart`；业务代码遵循 `$styles`、`AppIcons` 和设计系统文档。
 - 颜色/Token/图标/主题的规则由 [`app/docs/design-system.md`](../docs/design-system.md) 管理。
-- 用户可见文案通过 ARB 与 `AppLocalizations` 提供；根规范拥有 ARB 键、语言回退和字体子集要求。
+- 应用自有用户可见文案通过应用 ARB 与 `AppLocalizations` 提供；平台来源专属的搜索筛选/排序标签由来源包本地化，经组合根的 `SearchLabelResolver` 解析，不进入应用 ARB。根规范拥有 ARB 键、语言回退和字体子集要求。
 - 本文件不复制颜色白名单、Token 数值、ARB 细则或 golden 字体配置。
 
 ## 8. 架构修改检查

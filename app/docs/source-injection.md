@@ -50,7 +50,7 @@
 - 该实例及其派生 Repository 只属于当前作用域；作用域销毁时必须调用源的 `close()`
   且只能调用一次。
 - 同一作用域中的所有 Repository 必须由同一个源实例的 capability getter 创建。
-- 嵌套作用域不得继承外层作用域的数据源能力；能力缺失时查找失败必须表现为明确的不可用状态，而不是回退到外层 Repository。
+- 源作用域不得嵌套：`ServiceSourceProviders` 在子树中检测到外层源实例时必须抛出 `StateError`，不得继承外层作用域的数据源能力或回退到外层 Repository。
 - Repository 不拥有也不关闭源实例。
 - 需要切换源时，作用域的 key 必须包含规范化 source ID，以便旧作用域先销毁、新
   作用域再创建。
@@ -88,6 +88,7 @@ DanmakuRemoteDataSource                -> DanmakuRepository
 - 空目录解析为 `null`，且不创建源实例；
 - 自定义源可以通过目录和作用域注入；
 - 未注册 source 在建树前抛 `ArgumentError`；
+- 嵌套源作用域被拒绝（`StateError`），不会继承外层能力；
 - 同一作用域的 Repository 来自同一源实例；
 - 作用域卸载时源实例被关闭一次；
 - 每个源只注入它实际实现的能力；
