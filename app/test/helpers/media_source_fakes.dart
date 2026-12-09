@@ -51,7 +51,8 @@ class RecordingUserDataRepository({final bool failOnSetSource = false})
 /// 决定成功/失败与完成顺序，用来验证连续换源时的并发行为。
 class DeferredUserDataRepository() implements UserDataRepository {
   final sourceIds = <String>[];
-  final _pending = <String, Completer<Result<void, Exception>>>{};
+  final _pending =
+      <({String sourceId, Completer<Result<void, Exception>> completer})>[];
 
   @override
   Stream<UserData> get data => const Stream.empty();
@@ -60,18 +61,21 @@ class DeferredUserDataRepository() implements UserDataRepository {
   Future<Result<void, Exception>> setSourceId(String sourceId) {
     sourceIds.add(sourceId);
     final completer = Completer<Result<void, Exception>>();
-    _pending[sourceId] = completer;
+    _pending.add((sourceId: sourceId, completer: completer));
     return completer.future;
   }
 
-  bool hasPending(String sourceId) => _pending.containsKey(sourceId);
+  bool hasPending(String sourceId) =>
+      _pending.any((entry) => entry.sourceId == sourceId);
 
+  /// 完成该来源最早的一次待处理写入，重复来源也能各自完成。
   void completeSource(String sourceId, {bool success = true}) {
-    final completer = _pending.remove(sourceId);
-    if (completer == null) {
+    final index = _pending.indexWhere((entry) => entry.sourceId == sourceId);
+    if (index < 0) {
       throw StateError('No pending source write for $sourceId');
     }
-    completer.complete(
+    final entry = _pending.removeAt(index);
+    entry.completer.complete(
       success
           ? const Result.success(null)
           : Result.error(Exception('write failed')),

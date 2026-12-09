@@ -57,9 +57,6 @@ class _SearchScreenState() extends State<SearchScreen> {
   /// 每次换源递增；只有最新请求可以提交 UI 状态或执行回滚。
   int _sourceRequestId = 0;
 
-  /// 串行化换源写入，保证按点击顺序落盘：最后一次选择最后写入。
-  Future<void> _sourceSaveChain = Future<void>.value();
-
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -87,8 +84,8 @@ class _SearchScreenState() extends State<SearchScreen> {
 
   Future<void> _changeSource(String sourceId) async {
     final requestId = ++_sourceRequestId;
-    // 写入会被串行化，可能在 await 期间被新一次切换重建子树并销毁本 State，
-    // 因此在持有 context 时先把依赖取好。
+    // 写入可能在 await 期间重建子树并销毁本 State，因此在持有 context 时
+    // 先把依赖取好；串行化在 persistMediaSourceSelection 内按仓库实例完成。
     final repository = context.read<UserDataRepository?>();
     final messenger = ScaffoldMessenger.maybeOf(context);
     final failureMessage = AppLocalizations.of(context)!.operationFailedRetry;
@@ -96,23 +93,21 @@ class _SearchScreenState() extends State<SearchScreen> {
     _changingSource = true;
     setState(() => _selectedSourceId = sourceId);
 
-    final save = _sourceSaveChain.then((_) async {
-      final saved = await persistMediaSourceSelection(
+    var saved = false;
+    try {
+      saved = await persistMediaSourceSelection(
         repository: repository,
         messenger: messenger,
         failureMessage: failureMessage,
         sourceId: sourceId,
       );
-      if (saved) _persistedSourceId = sourceId;
-      return saved;
-    });
-    // 一次写入失败不能中断后续写入，队列始终延续。
-    _sourceSaveChain = save.then<void>((_) {}, onError: (Object _) {});
-    final saved = await save;
+    } finally {
+      if (requestId == _sourceRequestId) _changingSource = false;
+    }
 
+    if (saved) _persistedSourceId = sourceId;
     // 已有更新的请求接管状态：旧请求无论成功或失败都不再改动 UI。
     if (requestId != _sourceRequestId) return;
-    _changingSource = false;
     if (!saved && mounted) {
       setState(() => _selectedSourceId = _persistedSourceId);
     }

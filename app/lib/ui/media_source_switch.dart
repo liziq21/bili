@@ -20,27 +20,40 @@ Future<bool> saveMediaSourceSelection(BuildContext context, String sourceId) {
 
 /// [saveMediaSourceSelection] 的无 [BuildContext] 版本。
 ///
-/// 需要把多次写入串行化、因而无法在 await 期间持有 context 的调用方（例如
-/// 连续切换来源）应同步取好 [repository] 与 [messenger]，再在写队列里调用本
-/// 函数。写入失败时通过 [messenger] 提示用户，并返回 false。
+/// 写入按 [repository] 实例串行化：同一实例上的多次来源写入排队执行，保证
+/// 最后一次选择最后落盘。队列挂在实例上（[Expando]）而不是某个页面 State 上，
+/// 所以换源重建子树、销毁页面后队列仍在，旧写入不会与新页面的写入并发乱序。
 Future<bool> persistMediaSourceSelection({
   required UserDataRepository? repository,
   required ScaffoldMessengerState? messenger,
   required String failureMessage,
   required String sourceId,
-}) async {
-  if (repository == null) return true;
+}) {
+  if (repository == null) return Future<bool>.value(true);
 
-  final result = await repository.setSourceId(sourceId);
-  if (result.isSuccess()) return true;
+  final previous = _sourceWriteQueues[repository] ?? Future<void>.value();
+  final write = previous.then((_) async {
+    final result = await repository.setSourceId(sourceId);
+    if (result.isSuccess()) return true;
 
-  if (messenger != null && messenger.mounted) {
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(failureMessage),
-        duration: $styles.snackBarDuration,
-      ),
-    );
-  }
-  return false;
+    if (messenger != null && messenger.mounted) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(failureMessage),
+          duration: $styles.snackBarDuration,
+        ),
+      );
+    }
+    return false;
+  });
+  // 一次写入失败不能中断后续写入，队列始终延续。
+  _sourceWriteQueues[repository] = write.then<void>(
+    (_) {},
+    onError: (Object _) {},
+  );
+  return write;
 }
+
+/// 每个 [UserDataRepository] 实例一条写入队列。以实例身份为键、随实例回收，
+/// 避免静态 Map 持有仓库造成泄漏。
+final Expando<Future<void>> _sourceWriteQueues = Expando<Future<void>>();
