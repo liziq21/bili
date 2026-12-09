@@ -193,10 +193,11 @@ void main() {
   ) async {
     // The trailing constant counts the providers defined directly in
     // `repoProviders`: UserDataRepository, RecentSearchQueryRepository,
-    // LocalLibraryRepository, GetRecentSearchQueriesUseCase,
-    // FeedUpdateNotifier, FeedLoadCoordinator and SleepTimerNotifier.
+    // MediaHistoryRepository, LocalLibraryRepository,
+    // GetRecentSearchQueriesUseCase, FeedUpdateNotifier, FeedLoadCoordinator
+    // and SleepTimerNotifier.
     expect(
-      databaseProviders.length + preferencesProviders.length + 7,
+      databaseProviders.length + preferencesProviders.length + 8,
       repoProviders.length,
     );
   });

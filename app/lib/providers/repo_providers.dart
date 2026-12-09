@@ -1,6 +1,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:logging/logging.dart';
 
+import '../data/repository/media_history_repository.dart';
 import '../data/repository/recent_search_query/default_recent_search_query_repository.dart';
 import '../data/repository/recent_search_query/recent_search_query_repository.dart';
 import '../data/repository/local_library_repository.dart';
@@ -71,6 +72,9 @@ List<RepositoryProvider> get repoProviders => [
     create: ((context) => DefaultRecentSearchQueryRepository(
       recentSearchQueryDao: context.read(),
     )),
+  ),
+  RepositoryProvider<MediaHistoryRepository>(
+    create: (context) => LocalMediaHistoryRepository(dao: context.read()),
   ),
   RepositoryProvider<LocalLibraryRepository>(
     create: (context) => LocalLibraryRepository(dao: context.read()),
