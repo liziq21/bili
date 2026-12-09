@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../data/model/recent_search_query.dart';
 import '../../data/repository/recent_search_query/recent_search_query_repository.dart';
 import '../../data/repository/search_suggest_repository.dart';
+import '../../data/repository/user_data/user_data_repository.dart';
 import '../../design/design.dart';
 import '../../l10n/localization_file/app_localizations.dart';
 import '../../main.dart';
@@ -50,6 +51,12 @@ class _SearchScreenState() extends State<SearchScreen> {
   bool _changingSource = false;
   SearchQueryDraft? _draft;
 
+  /// 最近一次成功写入持久化层的来源，写入失败时回滚到它。
+  String? _persistedSourceId;
+
+  /// 每次换源递增；只有最新请求可以提交 UI 状态或执行回滚。
+  int _sourceRequestId = 0;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -60,6 +67,8 @@ class _SearchScreenState() extends State<SearchScreen> {
     if (_selectedSourceId == null ||
         (!_changingSource && contextSourceId != _lastContextSourceId)) {
       _selectedSourceId = contextSourceId;
+      // 来自 AppBloc 的全局来源即已持久化的值，作为失败回滚的目标。
+      _persistedSourceId = contextSourceId;
     }
     _lastContextSourceId = contextSourceId;
   }
@@ -74,16 +83,34 @@ class _SearchScreenState() extends State<SearchScreen> {
   }
 
   Future<void> _changeSource(String sourceId) async {
-    final previous = _selectedSourceId;
+    final requestId = ++_sourceRequestId;
+    // 写入可能在 await 期间重建子树并销毁本 State，因此在持有 context 时
+    // 先把依赖取好；串行化在 persistMediaSourceSelection 内按仓库实例完成。
+    final repository = context.read<UserDataRepository?>();
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final failureMessage = AppLocalizations.of(context)!.operationFailedRetry;
+
     _changingSource = true;
     setState(() => _selectedSourceId = sourceId);
-    final bool saved;
+
+    var saved = false;
     try {
-      saved = await saveMediaSourceSelection(context, sourceId);
+      saved = await persistMediaSourceSelection(
+        repository: repository,
+        messenger: messenger,
+        failureMessage: failureMessage,
+        sourceId: sourceId,
+      );
     } finally {
-      _changingSource = false;
+      if (requestId == _sourceRequestId) _changingSource = false;
     }
-    if (!saved && mounted) setState(() => _selectedSourceId = previous);
+
+    if (saved) _persistedSourceId = sourceId;
+    // 已有更新的请求接管状态：旧请求无论成功或失败都不再改动 UI。
+    if (requestId != _sourceRequestId) return;
+    if (!saved && mounted) {
+      setState(() => _selectedSourceId = _persistedSourceId);
+    }
   }
 
   @override
