@@ -108,7 +108,9 @@ flutter test test/ui/ui_layer_imports_test.dart
 护栏检查：
 
 - `lib/ui/**/*.dart` 是否 import/export `feature/`、`data/repository/`、`database/`、`datastore/`、`routing/`、`providers/`。
-- allowlist 条目是否过期、是否有原因和跟踪事项、是否存在不再命中的陈旧条目。
+- 相对 URI 先按导入文件所在目录规范化（`.`、`..`、`../ui/../feature`），再判断层级。
+- 条件 import/export 的所有 URI 都会被检查，不只检查第一个。
+- allowlist 条目是否过期、是否有原因和跟踪事项、是否存在重复键或不再命中的陈旧条目。
 
 护栏不检查：
 

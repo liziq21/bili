@@ -17,22 +17,25 @@ void main() {
     for (final entity in Directory('lib/ui').listSync(recursive: true)) {
       if (entity is! File || !entity.path.endsWith('.dart')) continue;
       final path = entity.path.replaceAll(r'\', '/');
-      for (final match in _directive.allMatches(entity.readAsStringSync())) {
-        final uri = match.group(1)!;
-        final rule = _forbiddenRule(uri);
-        if (rule == null) continue;
-
-        final key = '$path|$uri';
+      for (final violation in _forbiddenImports(
+        entity.readAsStringSync(),
+        path,
+      )) {
+        final key = '${violation.path}|${violation.uri}';
         final entry = allowlist[key];
         if (entry == null) {
-          errors.add('$path -> $uri (${rule.label})');
+          errors.add(
+            '${violation.path} -> ${violation.uri} '
+            '(${violation.rule.label})',
+          );
           continue;
         }
         used.add(key);
         final expiresAfter = entry.expires.add(const Duration(days: 1));
         if (DateTime.now().isAfter(expiresAfter)) {
           errors.add(
-            '$path -> $uri (${rule.label}) exception expired on '
+            '${violation.path} -> ${violation.uri} '
+            '(${violation.rule.label}) exception expired on '
             '${_date(entry.expires)}; ${entry.tracking}',
           );
         }
@@ -57,16 +60,78 @@ void main() {
           'in test/ui/shared_ui_boundary_allowlist.txt.\n${errors.join('\n')}',
     );
   });
+
+  test('normalizes nested relative imports before applying boundary rules', () {
+    final violations = _forbiddenImports(
+      "import './../../data/repository/example.dart';",
+      'lib/ui/live/card.dart',
+    ).toList();
+
+    expect(violations, hasLength(1));
+    expect(violations.single.uri, './../../data/repository/example.dart');
+    expect(violations.single.rule.label, 'App Repository');
+  });
+
+  test('checks every URI in conditional import and export alternatives', () {
+    final imported = _forbiddenImports(
+      "import 'stub.dart' if (dart.library.io) '../feature/io.dart';",
+      'lib/ui/card.dart',
+    ).toList();
+    final exported = _forbiddenImports(
+      "export 'stub.dart' if (dart.library.io) '../database/io.dart';",
+      'lib/ui/card.dart',
+    ).toList();
+
+    expect(imported.map((violation) => violation.uri).toList(), [
+      '../feature/io.dart',
+    ]);
+    expect(exported.map((violation) => violation.uri).toList(), [
+      '../database/io.dart',
+    ]);
+  });
+
+  test('allows neutral models and foundation imports', () {
+    final violations = _forbiddenImports(
+      "import 'package:data/data.dart';\n"
+          "import '../design/design.dart';\n"
+          "import '../main.dart';",
+      'lib/ui/card.dart',
+    );
+
+    expect(violations, isEmpty);
+  });
 }
 
 final _directive = RegExp(
-  r'''^\s*(?:import|export)\s+['"]([^'"]+)['"]''',
+  r'''^\s*(?:import|export)\s+([\s\S]*?);''',
   multiLine: true,
 );
+final _uri = RegExp('''['"]([^'"]+)['"]''');
 
 class const _ForbiddenRule(final String label);
 
-_ForbiddenRule? _forbiddenRule(String uri) {
+class const _Violation(
+  final String path,
+  final String uri,
+  final _ForbiddenRule rule,
+);
+
+class const _AllowlistEntry(final DateTime expires, final String tracking);
+
+Iterable<_Violation> _forbiddenImports(String source, String sourcePath) sync* {
+  for (final directive in _directive.allMatches(source)) {
+    final body = directive.group(1)!;
+    for (final match in _uri.allMatches(body)) {
+      final uri = match.group(1)!;
+      final rule = _forbiddenRule(_normalizeImport(sourcePath, uri));
+      if (rule != null) {
+        yield _Violation(sourcePath, uri, rule);
+      }
+    }
+  }
+}
+
+_ForbiddenRule? _forbiddenRule(String path) {
   const rules = <String, String>{
     'feature': 'Feature layer',
     'data/repository': 'App Repository',
@@ -76,16 +141,33 @@ _ForbiddenRule? _forbiddenRule(String uri) {
     'providers': 'composition-root Provider',
   };
   for (final entry in rules.entries) {
-    final segment = RegExp.escape(entry.key);
-    if (RegExp('^(?:\\.\\./)+$segment/').hasMatch(uri) ||
-        uri.startsWith('package:app/${entry.key}/')) {
+    final prefix = 'lib/${entry.key}';
+    if (path == prefix || path.startsWith('$prefix/')) {
       return _ForbiddenRule(entry.value);
     }
   }
   return null;
 }
 
-class const _AllowlistEntry(final DateTime expires, final String tracking);
+String _normalizeImport(String sourcePath, String uri) {
+  const packagePrefix = 'package:app/';
+  if (uri.startsWith(packagePrefix)) {
+    return 'lib/${uri.substring(packagePrefix.length)}';
+  }
+  if (uri.startsWith('package:') || uri.startsWith('dart:')) return uri;
+
+  final segments = <String>[...sourcePath.split('/')];
+  segments.removeLast();
+  for (final segment in uri.split('/')) {
+    if (segment.isEmpty || segment == '.') continue;
+    if (segment == '..') {
+      if (segments.isNotEmpty) segments.removeLast();
+    } else {
+      segments.add(segment);
+    }
+  }
+  return segments.join('/');
+}
 
 Map<String, _AllowlistEntry> _readAllowlist() {
   final file = File('test/ui/shared_ui_boundary_allowlist.txt');
