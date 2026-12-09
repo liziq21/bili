@@ -1,92 +1,90 @@
 # App Layer Guidelines
 
-> **Important**: If you are not familiar with the contents of the root [`AGENTS.md`](../AGENTS.md) (such as Primary Constructors guidelines, UI framework constraints, Dart version rules, etc.), you **must** read it first before proceeding.
->
-> Primary Constructors 规则见根 AGENTS.md。
+本文件约束 `app/` Flutter 应用层。仓库通用语言、Dart 语法、生成文件、静态分析、测试及提交规则以根目录 [`AGENTS.md`](../AGENTS.md) 为准。
 
-This directory contains the main Flutter application (`app/`).
+应用源码的模块职责和依赖方向以 [`lib/AGENTS.md`](lib/AGENTS.md) 为准；本文件只保留应用层特有的事实与约定。
 
-## 应用结构与架构
+## 目录与职责
 
-- `lib/`: Application source code
-  - `feature/`: Screen-level UI features (`home/`, `search/`, `live/`, `video/`, `space/`, `setting/`, `theme/`, `not_found/`).
-  - `data/`: Repository implementations and local data models bridging database to domain layer.
-    - `repository/`: Repository implementations (`AppVideoSearchRepository`, `AppCreatorProfileSearchRepository`, `AppLiveRoomSearchRepository`, etc.).
-    - `repository/recent_search_query/`: History repository backed by Drift.
-    - `repository/user_data/`: Preferences repository backed by `PreferencesDataSource`.
-  - `database/`: Drift (SQLite) database, table definitions, DAOs.
-  - `datastore/`: Shared preferences / persistent key-value storage (`PreferencesDataSource`).
-  - `domain/`: Use cases and business logic (`GetRecentSearchQueriesUseCase`, `GetSearchContentsUseCase`).
-  - `l10n/`: ARB files and generated localizations (`AppLocalizations`).
-  - `providers/`: Dependency injection wiring via `flutter_bloc` `RepositoryProvider`.
-  - `routing/`: `go_router` route configuration.
-  - `design/`, `ui/`, `utils/`: Design-system tokens, shared UI utilities, and general helpers.
-- Platform code: `android/`, `ios/`, `linux/`, `web/`.
-- `test/`: Unit and widget tests mirroring `lib/`.
+- `lib/`: 应用入口、Feature、路由、依赖组装、Repository、数据库和 UI。详细边界见 [`lib/AGENTS.md`](lib/AGENTS.md)。
+- `android/`、`ios/`、`linux/`、`web/`: 平台工程。
+- `test/`: 应用单元、Widget、Golden、契约和集成测试；分类以 `test/TEST_MATRIX.md` 为准。
 
-## 核心原则与设计模式
+不要仅为符合目录模板而移动代码。新增功能优先放入对应 Feature；跨应用复用的中立能力再考虑共享包。
 
-### 可扩展数据源与本地个性化
-- The application relies on third-party extensible data sources without platform login, online commenting, or platform-specific coin features.
-- Personalization features such as subscriptions, favorites, and watch history are strictly managed in local storage (Drift SQLite / SharedPreferences).
-- **产品边界（只读客户端）的完整规则见 [`docs/product-boundary.md`](../docs/product-boundary.md)**：不登录，因此不向平台写任何东西（发评论、回复、发弹幕、投币、点赞、平台侧收藏/订阅/播放列表编辑全部不做，不是「暂缓」）；只读能力（评论列表、弹幕渲染、Feed、远端播放列表内容、直播信息）不受影响。新增功能、评审工单、triage 判档前先读它。
+## 产品边界
 
-### 全局样式访问（`$styles`）
-- Defined in `lib/main.dart` as `AppStyle get $styles => AppScaffold.style`.
-- Access the live singleton directly (`$styles.colors`, `$styles.corners`, `$styles.insets`, `$styles.text`, etc.) — do not create local copies.
-- **Strict Rule**: When writing or updating UI components (including Stitch designs), strictly map visual elements to `$styles` design tokens. Never hardcode colors or stitch-specific style constants.
-- **官方部件优先**：新增或修改 widget 前先检索官方现成部件，完整规则见根 [`AGENTS.md`](../AGENTS.md) 的「UI 框架」段。
-- **Icons**: take every icon from `AppIcons` (`lib/design/app_icons.dart`, re-exported by `design/design.dart`). `app/lib` must not reference `Icons.*` outside that file — `app/test/design/hardcoded_icon_test.dart` enforces it (R9). Selectable icons use the `x` (unselected, hollow) / `xSelected` (selected, solid) pair; `AppNavDestination` requires both `icon` and `selectedIcon` (R10).
-- See [`docs/design-system.md`](docs/design-system.md) for the color-literal policy, token roles, contrast requirements, and icon rules. Within `app/lib/`, [`lib/design/brand_palette.dart`](lib/design/brand_palette.dart) is the **only** file where color literals are allowed. Decision rationale and measurements are deliberately kept out of the repository — read them from the git history of the commits that established each rule.
+bili 是只读客户端：不登录，不向平台发送评论、回复、弹幕、点赞、投币等写操作，也不编辑平台侧收藏、订阅或播放列表。
 
-### 依赖注入与源提供者（`ServiceSourceProviders`）
-- The complete source-injection contract is [`docs/source-injection.md`](docs/source-injection.md).
-- `app/lib/data/` depends only on neutral capability interfaces from `packages/data`; it must not import concrete service packages such as `bilibili` or `youtube`.
-- The composition root (`providers/media_sources_provider.dart`) registers source definitions and factories. The root tree injects `MediaSourceCatalog`, never live source instances.
-- Shared widgets above the sources get localized copy from the resolver the composition root registers (`providers/search_label_provider.dart` implements `SearchLabelResolver`). `app/lib` outside `providers/` must not import `package:bilibili/` or `package:youtube/`; `test/providers/media_sources_provider_test.dart` scans the imports and fails on a violation.
-- An empty source catalog is valid. Resolution returns `null` when no source exists; an empty string is not a no-source sentinel.
-- `ServiceSourceProviders` creates and owns one route-scoped source instance, injects repositories from that instance's capabilities, and closes it exactly once on disposal.
-- Repository injection is capability-driven, not a source-ID switch. A missing optional capability omits its provider and the UI must show an explicit unavailable state.
-- Screen-level BlocProviders are assembled at the route/route-data composition point and receive dependencies from the source scope.
+本地收藏、历史、设置和播放进度等本地个性化数据允许写入。
 
-### 可选能力接口与路由验证
-- Data source features (such as `VideoDetailRemoteDataSource` or `VideoCommentRemoteDataSource`) are optional capability interfaces.
-- Navigation and route build logic must validate explicit source IDs and required context capabilities before showing source-dependent screens.
-- Explicit source IDs attached to media records must not silently fall back to another source.
+完整且唯一的产品边界事实源是 [`docs/product-boundary.md`](../docs/product-boundary.md)。新增功能、Issue 评估和 Review 前先检查该文件；不要在本文件复制完整清单。
 
-## 数据与缓存策略
+## 设计系统
 
-- **Single Source of Truth (SSOT)**: `app/lib/data` acts as coordinator between remote sources (`packages/bilibili`, `packages/youtube`) and local cache (`app/lib/database`).
-- **Offline-First**: For persistent lists (history, followed creators). Listen to local database streams; background fetches upsert into SQLite.
-- **Network-First (Cache Fallback)**: For time-sensitive data (e.g. Trending). Fetch network first; upsert on success or fallback to cached database rows on error.
+- 全局样式入口为 `$styles`，定义于 `lib/main.dart`；使用现有颜色、间距、圆角、文字和主题 Token，不创建局部的平行样式体系。
+- 图标统一使用 `AppIcons`，从 `package:app/design/design.dart` 引入。除 `lib/design/app_icons.dart` 外，不得直接使用 `Icons.*`。
+- 用户可见文案必须进入应用 ARB 并通过 `AppLocalizations` 读取；日志和错误诊断文案按根规范处理。
+- 新增或修改颜色、图标、主题、Token、对比度时，必须先阅读 [`docs/design-system.md`](docs/design-system.md)。该文件拥有所有设计系统细节，不在此重复色值白名单和图标规则。
+- 新增 Widget 前优先使用仓库提供的 `material_ui` 组件；禁止直接导入 `flutter/material.dart` 或 `flutter/cupertino.dart`。
 
-## 数据库层约定（Drift / SQLite）
+## 数据源与依赖注入
 
-- **Media Polymorphism**: `Media` is a base table. `Video`, `Article`, `Post` link via `mediaId` (FK with `onDelete: KeyAction.cascade`). Enforce `type` via `customConstraints` CHECK.
-- **Type Constants**: Use `Media.typeVideo`, `Media.typeArticle`, `Media.typePost` string constants — never hardcode raw strings.
-- **Upsert Pattern**: Use `insertReturning` with explicit `DoUpdate(target: [media.serviceId, media.type, media.originalId])`. Do not rely solely on `insertOnConflictUpdate`.
-- **Foreign Keys**: Enabled via `PRAGMA foreign_keys = ON` in `AppDatabase.migration.beforeOpen`.
-- **autoIncrement**: Do NOT override `primaryKey` on tables using `autoIncrement()`.
-- **`customConstraints`**: Must be `const` string literals.
+完整数据源生命周期契约见 [`docs/source-injection.md`](docs/source-injection.md)。
 
-## 工具与命令
+必须保持以下事实：
 
-Use `flutter` commands for `app`:
+- `providers/media_sources_provider.dart` 是具体平台 wrapper 的组合入口，注册数据源定义与工厂。
+- 应用根级注入数据源目录/定义，不创建一个由整个应用共享的 live source 实例。
+- `ServiceSourceProviders` 为路由作用域创建并拥有数据源实例；同一作用域的 Repository 使用该实例的能力。
+- Repository 是否注入由可选 capability interface 决定，不得用 source ID / 平台名称 switch 代替能力判断。
+- `app/lib/data/repository/` 依赖 `packages/data` 的中立能力接口，不得导入 `package:bilibili` 或 `package:youtube`。
+- 数据源实例由其作用域负责关闭；Repository 不得重复关闭它。
+- 缺少可选能力是合法状态，页面必须明确呈现不可用状态；显式 source ID 不得静默回退到其他平台。
 
-| Task | Command |
-|------|---------|
-| Analyze | `flutter analyze --fatal-infos --fatal-warnings`（在 `app/` 执行只覆盖本包；CI 在仓库根目录执行，覆盖 workspace 全部包，含 `app/test/`） |
-| Test | `flutter test` |
-| Test (single file) | `flutter test test/feature/home_bloc_test.dart` |
-| Test (single case) | `flutter test test/feature/home_bloc_test.dart --plain-name "Refresh with no source emits refreshing then not refreshing"` |
-| Build Runner (Drift) | `dart run build_runner build --build-filter="lib/database/**"` |
-| Build Runner (go_router) | `dart run build_runner build --build-filter="lib/routing/**"` |
-| Full Code Generation | `dart run build_runner build --delete-conflicting-outputs` |
-| Pub Get | `flutter pub get` |
+不要在 Feature 或 Widget 中创建具体平台数据源、HTTP Client 或平台 wrapper。
 
-静态分析统一使用严格档：CI 的 `Run analyze` 步骤对 push 与 PR 一律执行 `flutter analyze --fatal-infos --fatal-warnings`，info 与 warning 都会让检查失败。规则见根 [`AGENTS.md`](../AGENTS.md#静态分析)。
+## Repository 与缓存
 
-Generated outputs are committed, but never hand-edit them: change the source, run the narrowest generator above (or the full command when several generators are affected), then review the generated diff.
+`app/lib/data/repository/` 协调远端中立能力、本地数据库和应用模型；它不是具体平台 API 的实现层。
 
-Database unit tests live in `app/test/database/` using `NativeDatabase.memory()`.
-Note: Import `package:drift/drift.dart` with `hide isNotNull` to avoid collision with `package:flutter_test`.
+- **持久化列表**（如本地历史、订阅和收藏）：优先以本地数据库流作为 UI 数据源，远端增量成功后写入 SQLite。
+- **时效性数据**（如推荐内容）：优先请求网络，成功后更新缓存；网络失败时是否回退缓存由该数据的业务语义决定。
+- Repository 不负责 Widget、BuildContext、SnackBar 或导航；错误呈现由 Feature 根据用户场景决定。
+- 不要在多个 Repository 中复制不同版本的缓存、分页或错误转换机制；先检查已有实现和契约。
+
+## Drift / SQLite
+
+- `Media` 是媒体基表；`Video`、`Article`、`Post` 通过 `mediaId` 外键关联，并保持现有类型 CHECK 约束。
+- 使用 `Media.typeVideo`、`Media.typeArticle`、`Media.typePost`，不要硬编码类型字符串。
+- Upsert 使用显式冲突目标 `[media.serviceId, media.type, media.originalId]`；不要只依赖无目标的 `insertOnConflictUpdate`。
+- 外键由 `AppDatabase.migration.beforeOpen` 中的 `PRAGMA foreign_keys = ON` 启用。
+- 使用 `autoIncrement()` 的表不要额外覆盖 primary key。
+- `customConstraints` 必须使用 const 字符串。
+- Schema 变化必须考虑已有用户数据和迁移兼容性；生成文件只能由生成器更新。
+
+## 工具命令
+
+先按根目录规则确认 `.fvmrc` 对应的 Flutter/Dart 工具链，再执行命令。以下命令从 `app/` 目录运行：
+
+| 任务 | 命令 |
+|---|---|
+| 静态分析 | `flutter analyze --fatal-infos --fatal-warnings` |
+| 全部测试 | `flutter test` |
+| 单文件测试 | `flutter test test/<path>_test.dart` |
+| Drift / build_runner | `dart run build_runner build --build-filter="lib/database/**"` |
+| go_router 生成 | `dart run build_runner build --build-filter="lib/routing/**"` |
+| 全量生成（仅确有多类生成产物变更时） | `dart run build_runner build --delete-conflicting-outputs` |
+| 依赖解析 | `flutter pub get` |
+
+根目录的 workspace analyze 覆盖所有 workspace 包和 `app/test/`，是提交前的最终静态分析范围。包级测试命令见 [`packages/AGENTS.md`](../packages/AGENTS.md)。
+
+生成产物必须与对应源文件一起更新，但不得手工编辑生成文件。优先运行最窄的生成命令，并审查生成 diff。
+
+## 测试补充
+
+- 数据库单元测试位于 `test/database/`，使用 `NativeDatabase.memory()`。
+- 同时导入 Drift 与 Flutter test 时，按现有测试约定使用 `import 'package:drift/drift.dart' hide isNotNull;` 避免 matcher 名称冲突。
+- Widget 测试涉及图片加载、异步数据库 I/O、全局样式或 Material Localizations 时，遵循根目录测试规则和现有 `flutter_test_config.dart`。
+- 新增/移动测试文件时同步更新 `test/TEST_MATRIX.md`（通过仓库脚本维护），不得手工猜测测试分类。
+
