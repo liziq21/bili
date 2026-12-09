@@ -5,15 +5,15 @@ import 'package:flutter/widgets.dart';
 /// 底栏「搜索」首次进入与重复点按都走这里：两种情况下用户都期待落地后
 /// 直接能打字。
 class SearchFocusController() extends ChangeNotifier {
-  /// 活跃注册按注册顺序排列。
+  /// 活跃注册，按注册顺序排列；最近注册的排在最后。
   ///
-  /// 源切换会让带 key 的搜索分支重建：新输入框先注册，旧输入框随后在
-  /// dispose 里以 null 注销。若注销无条件清空回调，旧注册会把新注册抹掉，
-  /// 底栏的聚焦请求从此悬空。用栈按顺序注销，旧注册只移除自己。
-  final List<VoidCallback> _focusCallbacks = [];
+  /// 每个注册持有独立身份，注销按身份移除，不依赖 dispose 的先后顺序：
+  /// 源切换让带 key 的搜索分支重建时，新输入框先注册、旧输入框随后销毁，
+  /// 乱序注销也只会移除自己的注册，不会误删别的页面的回调。
+  final List<_FocusRegistration> _registrations = [];
 
   VoidCallback? get _focusCallback =>
-      _focusCallbacks.isEmpty ? null : _focusCallbacks.last;
+      _registrations.isEmpty ? null : _registrations.last.callback;
 
   /// 搜索页还没挂载时收到的聚焦请求。
   ///
@@ -22,30 +22,40 @@ class SearchFocusController() extends ChangeNotifier {
   /// 键盘没起来」。记下来，等搜索页注册时补发。
   bool _pending = false;
 
-  /// 每次注册递增。补发闭包捕获注册时的值，注册已变化就不再补发——
-  /// 方法 tear-off 不保证同一性，不能拿回调本身当身份。
-  int _registration = 0;
+  /// 注册集合每变化一次就递增。补发闭包捕获排期时的值，集合已变化就不再
+  /// 补发——方法 tear-off 不保证同一性，不能拿回调本身当身份。
+  int _revision = 0;
 
-  /// 已经排到帧末的那次补发对应哪个注册，避免重复排期。
+  /// 已经排到帧末的那次补发对应哪个修订，避免重复排期。
   int? _scheduled;
 
-  /// 由 SearchScreen 在挂载时注册聚焦动作，销毁时传入 null 注销。
+  /// 由 SearchScreen 在挂载时登记聚焦动作，返回注销句柄。
+  ///
+  /// 句柄按注册身份注销，与注册/销毁的先后顺序无关：乱序销毁只会移除自己的
+  /// 注册，不会误删其他页面留下的回调。返回的函数可重复调用，重复注销是
+  /// 无害的空操作。
   ///
   /// 注册时若已有待处理的请求，补发一次：请求是在搜索页还不可用时发出的。
   /// 最后一个注册注销时丢弃待处理请求——搜索页正在离开，那次点按已经没有
   /// 意义，留着会在下次进入搜索页时莫名弹出搜索视图。
-  void register(VoidCallback? callback) {
-    if (callback == null) {
-      if (_focusCallbacks.isNotEmpty) _focusCallbacks.removeAt(0);
-    } else {
-      _focusCallbacks.add(callback);
-    }
-    final registration = ++_registration;
-    if (_focusCallbacks.isEmpty) {
+  VoidCallback register(VoidCallback callback) {
+    final entry = _FocusRegistration(callback);
+    _registrations.add(entry);
+    _afterRegistrationsChanged();
+    return () => _unregister(entry);
+  }
+
+  void _unregister(_FocusRegistration entry) {
+    if (_registrations.remove(entry)) _afterRegistrationsChanged();
+  }
+
+  void _afterRegistrationsChanged() {
+    final revision = ++_revision;
+    if (_registrations.isEmpty) {
       _pending = false;
       return;
     }
-    if (_pending) _scheduleDelivery(registration);
+    if (_pending) _scheduleDelivery(revision);
   }
 
   /// 底栏点按搜索 Tab（首次进入或重复点按）时触发聚焦。
@@ -64,17 +74,20 @@ class SearchFocusController() extends ChangeNotifier {
   /// 期间不允许改导航栈」的断言，推到帧末再执行。注册通常发生在 build 中、
   /// 帧本来就会到来，但 scheduleFrame 保证这一点不依赖调用时机。
   ///
-  /// 请求在送达前一直保持 pending：帧末发现注册已经换人（`didUpdateWidget`
-  /// 先注销再注册）时交给最新一次注册重新排期，而不是连同这次点按一起丢掉。
-  void _scheduleDelivery(int registration) {
-    if (_scheduled == registration) return;
-    _scheduled = registration;
+  /// 请求在送达前一直保持 pending：帧末发现注册集合已变化（如源切换时新
+  /// 输入框先注册、旧的随后注销）时交给最新一次注册重新排期，而不是连同这次
+  /// 点按一起丢掉。若这次变化让注册集合清空，pending 按 [register] 的规则丢弃
+  /// ——例如唯一注册在 `didUpdateWidget` 里先注销、同一帧再注册时，这次点按
+  /// 不会补发。
+  void _scheduleDelivery(int revision) {
+    if (_scheduled == revision) return;
+    _scheduled = revision;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_scheduled != registration) return;
+      if (_scheduled != revision) return;
       _scheduled = null;
-      if (registration != _registration) {
+      if (revision != _revision) {
         if (_pending && _focusCallback != null) {
-          _scheduleDelivery(_registration);
+          _scheduleDelivery(_revision);
         }
         return;
       }
@@ -84,3 +97,9 @@ class SearchFocusController() extends ChangeNotifier {
     WidgetsBinding.instance.scheduleFrame();
   }
 }
+
+/// 一次聚焦回调注册。
+///
+/// 只承载回调本身，身份由对象相等性（默认按引用）决定：注销时从列表里移除
+/// 这一个对象，不会影响其他注册。
+final class _FocusRegistration(final VoidCallback callback);

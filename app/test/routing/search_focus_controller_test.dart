@@ -16,29 +16,25 @@ void main() {
       addTearDown(controller.dispose);
 
       var callCount = 0;
-      void callback() => callCount++;
-
-      controller.register(callback);
+      controller.register(() => callCount++);
       controller.requestFocus();
 
       expect(callCount, 1);
     });
 
-    test('registering null unregisters the callback', () {
+    test('cancelling the handle unregisters the callback', () {
       final controller = SearchFocusController();
       addTearDown(controller.dispose);
 
       var callCount = 0;
-      void callback() => callCount++;
-
-      controller.register(callback);
+      final cancel = controller.register(() => callCount++);
       controller.requestFocus();
       expect(callCount, 1);
 
-      controller.register(null);
+      cancel();
       controller.requestFocus();
 
-      // After unregistering, calling requestFocus should not invoke the old callback.
+      // 注销后不再触发旧回调。
       expect(callCount, 1);
     });
 
@@ -49,10 +45,10 @@ void main() {
       var oldCalls = 0;
       var newCalls = 0;
 
-      // 源切换重建搜索分支：新输入框先注册，旧输入框随后在 dispose 里注销。
-      controller.register(() => oldCalls++);
+      // 源切换重建搜索分支：新输入框先注册，旧输入框随后注销自己的句柄。
+      final cancelOld = controller.register(() => oldCalls++);
       controller.register(() => newCalls++);
-      controller.register(null);
+      cancelOld();
 
       controller.requestFocus();
 
@@ -60,22 +56,63 @@ void main() {
       expect(newCalls, 1);
     });
 
-    test('multiple register calls replace the callback', () {
+    test('multiple registrations deliver to the most recent one', () {
       final controller = SearchFocusController();
       addTearDown(controller.dispose);
 
       var firstCalls = 0;
       var secondCalls = 0;
-      void first() => firstCalls++;
-      void second() => secondCalls++;
 
-      controller.register(first);
-      controller.register(second);
+      controller.register(() => firstCalls++);
+      controller.register(() => secondCalls++);
       controller.requestFocus();
 
-      // Only the second callback should be called.
+      // 只有最近注册的回调被触发。
       expect(firstCalls, 0);
       expect(secondCalls, 1);
+    });
+
+    test('cancelling out of order removes only the matching registration', () {
+      final controller = SearchFocusController();
+      addTearDown(controller.dispose);
+
+      var aCalls = 0;
+      var bCalls = 0;
+      var cCalls = 0;
+
+      final cancelA = controller.register(() => aCalls++);
+      final cancelB = controller.register(() => bCalls++);
+      final cancelC = controller.register(() => cCalls++);
+
+      // 乱序注销中间的注册：前后两个都还在，焦点落在最近注册的 c。
+      cancelB();
+      controller.requestFocus();
+      expect(cCalls, 1);
+      expect(bCalls, 0);
+      expect(aCalls, 0);
+
+      // 注销最近的 c，焦点回退到仍存活的 a，而不是已注销的 b。
+      cancelC();
+      controller.requestFocus();
+      expect(aCalls, 1);
+      expect(bCalls, 0);
+
+      // 注销最后一个后无人可交付，再点不抛。
+      cancelA();
+      expect(controller.requestFocus, returnsNormally);
+    });
+
+    test('cancelling the same handle twice is a no-op', () {
+      final controller = SearchFocusController();
+      addTearDown(controller.dispose);
+
+      var calls = 0;
+      final cancel = controller.register(() => calls++);
+      cancel();
+      cancel();
+
+      controller.requestFocus();
+      expect(calls, 0);
     });
 
     testWidgets('replays a request made before the search page mounted', (
@@ -85,7 +122,6 @@ void main() {
       addTearDown(controller.dispose);
 
       var calls = 0;
-      void callback() => calls++;
 
       // 从别的页连点两下「搜索」：第二下往往落在搜索分支构建完成之前，
       // 那时还没有回调可注册。旧实现直接丢掉这次点按。
@@ -93,7 +129,7 @@ void main() {
       await tester.pump();
       expect(calls, 0);
 
-      controller.register(callback);
+      controller.register(() => calls++);
       await tester.pump();
       expect(calls, 1);
 
@@ -105,20 +141,41 @@ void main() {
       expect(calls, 2);
     });
 
-    testWidgets('drops the pending request when it is unregistered first', (
+    testWidgets(
+      'drops the pending request when the registration is cancelled',
+      (tester) async {
+        final controller = SearchFocusController();
+        addTearDown(controller.dispose);
+
+        // 请求排期后、帧末之前注册被注销：没有回调可交付，补发不能落地，
+        // 也不能留到下次注册再触发。
+        controller.requestFocus();
+        final cancel = controller.register(() {});
+        cancel();
+        await tester.pump();
+
+        var calls = 0;
+        controller.register(() => calls++);
+        await tester.pump();
+        expect(calls, 0);
+      },
+    );
+
+    testWidgets('a sole-registration rebind drops the pending request', (
       tester,
     ) async {
       final controller = SearchFocusController();
       addTearDown(controller.dispose);
 
-      controller.requestFocus();
-      controller.register(null);
-      await tester.pump();
-
-      // 没有回调可交付：补发既不能抛，也不能留到下次注册再触发。
+      // didUpdateWidget 换绑唯一注册：先注销、同一帧再注册。注销让集合清空，
+      // pending 按规则丢弃，换绑后的新注册不会收到这次点按（与改动前一致）。
       var calls = 0;
+      controller.requestFocus();
+      final cancel = controller.register(() {});
+      cancel();
       controller.register(() => calls++);
       await tester.pump();
+
       expect(calls, 0);
     });
 
