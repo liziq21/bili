@@ -4,10 +4,10 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../design/design.dart';
-import '../feature/live/widgets/live_cover_badges.dart';
 import '../l10n/compact_count.dart';
 import '../l10n/localization_file/app_localizations.dart';
 import '../main.dart';
+import 'live/live_cover_badges.dart';
 
 /// 全应用统一的直播卡片。
 ///

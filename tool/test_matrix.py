@@ -66,6 +66,7 @@ TEST_MATRIX = {
         'app/test/platform/android_splash_contract_test.dart',
         'app/test/routing/router_security_test.dart',
         'app/test/routing/router_structure_test.dart',
+        'app/test/ui/ui_layer_dependency_test.dart',
         'packages/bilibili/bpi/test/doc_guardrail_test.dart',
         'packages/youtube/ypi/test/doc_guardrail_test.dart',
     ],
