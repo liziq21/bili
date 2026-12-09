@@ -29,11 +29,20 @@ abstract interface class MediaHistoryRepository() {
   });
 
   /// 保存某条视频的播放进度（秒）。
+  ///
+  /// 可同时带上详情元数据：历史行与进度在同一次 upsert 里完成，避免先
+  /// [upsertHistory] 再取一次 id 的重复事务。
   Future<void> saveProgress({
     required String sourceId,
     required String videoId,
     required int progressSeconds,
     String type = Media.typeVideo,
+    String? title,
+    String? url,
+    String? thumbnailUrl,
+    String? creatorProfileName,
+    String? creatorProfileId,
+    DateTime? uploadDate,
   });
 }
 
@@ -82,8 +91,24 @@ class LocalMediaHistoryRepository({required final MediaHistoryDao dao})
     required String videoId,
     required int progressSeconds,
     String type = Media.typeVideo,
+    String? title,
+    String? url,
+    String? thumbnailUrl,
+    String? creatorProfileName,
+    String? creatorProfileId,
+    DateTime? uploadDate,
   }) async {
-    final mediaId = await dao.getOrCreateMediaId(sourceId, videoId, type);
+    final mediaId = await dao.getOrCreateMediaId(
+      sourceId,
+      videoId,
+      type,
+      title: title,
+      url: url,
+      thumbnailUrl: thumbnailUrl,
+      creatorProfileName: creatorProfileName,
+      creatorProfileId: creatorProfileId,
+      uploadDate: uploadDate,
+    );
     await dao.saveProgress(mediaId, progressSeconds);
   }
 }

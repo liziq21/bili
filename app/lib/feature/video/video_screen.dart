@@ -214,6 +214,33 @@ class VideoScreenState() extends State<VideoScreen> {
     } catch (_) {}
   }
 
+  /// 保存一条视频的进度，并顺带补写详情元数据。
+  ///
+  /// 历史行与进度在同一次 upsert 中落库：先 [upsertHistory] 再取一次 id
+  /// 会让每次保存多跑一个事务。
+  Future<void> _persistProgress(
+    MediaHistoryRepository repository,
+    String sourceId,
+    String videoId,
+    int positionSeconds,
+  ) async {
+    final video = _videoModel;
+    final matches = video != null && video.id == videoId;
+    try {
+      await repository.saveProgress(
+        sourceId: sourceId,
+        videoId: videoId,
+        progressSeconds: positionSeconds,
+        title: matches ? video.title : null,
+        url: matches ? video.url : null,
+        thumbnailUrl: matches ? video.thumbnailUrl : null,
+        creatorProfileName: matches ? video.creatorProfileName : null,
+        creatorProfileId: matches ? video.creatorProfileId : null,
+        uploadDate: matches ? video.uploadDate : null,
+      );
+    } catch (_) {}
+  }
+
   @override
   void didUpdateWidget(covariant VideoScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -289,14 +316,12 @@ class VideoScreenState() extends State<VideoScreen> {
     final positionSeconds = controller.state.position.inSeconds;
     if (positionSeconds < 10) return;
 
-    try {
-      await _upsertHistoryMedia(widget.videoId);
-      await repository.saveProgress(
-        sourceId: _sourceId!,
-        videoId: widget.videoId,
-        progressSeconds: positionSeconds,
-      );
-    } catch (_) {}
+    await _persistProgress(
+      repository,
+      _sourceId!,
+      widget.videoId,
+      positionSeconds,
+    );
   }
 
   /// 把当前播放位置写回 [media_history]，供下次进入本视频时 seek 起播。
@@ -310,14 +335,12 @@ class VideoScreenState() extends State<VideoScreen> {
     if (controller == null || repository == null || _sourceId == null) return;
     final positionSeconds = controller.state.position.inSeconds;
     if (positionSeconds < 10) return;
-    try {
-      await _upsertHistoryMedia(widget.videoId);
-      await repository.saveProgress(
-        sourceId: _sourceId!,
-        videoId: widget.videoId,
-        progressSeconds: positionSeconds,
-      );
-    } catch (_) {}
+    await _persistProgress(
+      repository,
+      _sourceId!,
+      widget.videoId,
+      positionSeconds,
+    );
   }
 
   @override

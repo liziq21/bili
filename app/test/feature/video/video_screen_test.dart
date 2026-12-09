@@ -553,8 +553,15 @@ void main() {
       );
 
       expect(repository.saveProgressCalls, [
-        (sourceId: 'test', videoId: 'BV1repo', progressSeconds: 42),
+        (
+          sourceId: 'test',
+          videoId: 'BV1repo',
+          progressSeconds: 42,
+          title: null,
+        ),
       ]);
+      // 详情没到达时不该额外写一条只有 id 的历史行。
+      expect(repository.upsertCalls, isEmpty);
     });
   });
 
@@ -814,7 +821,9 @@ final class _FakeMediaHistoryRepository({final int? savedProgress})
     implements MediaHistoryRepository {
   final findProgressCalls = <({String sourceId, String videoId})>[];
   final saveProgressCalls =
-      <({String sourceId, String videoId, int progressSeconds})>[];
+      <
+        ({String sourceId, String videoId, int progressSeconds, String? title})
+      >[];
   final upsertCalls = <({String sourceId, String videoId, String? title})>[];
 
   @override
@@ -848,11 +857,18 @@ final class _FakeMediaHistoryRepository({final int? savedProgress})
     required String videoId,
     required int progressSeconds,
     String type = Media.typeVideo,
+    String? title,
+    String? url,
+    String? thumbnailUrl,
+    String? creatorProfileName,
+    String? creatorProfileId,
+    DateTime? uploadDate,
   }) async {
     saveProgressCalls.add((
       sourceId: sourceId,
       videoId: videoId,
       progressSeconds: progressSeconds,
+      title: title,
     ));
   }
 }
