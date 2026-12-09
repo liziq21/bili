@@ -38,7 +38,7 @@ bili 是只读客户端：不登录，不向平台发送评论、回复、弹幕
 - 应用根级注入数据源目录/定义，不创建一个由整个应用共享的 live source 实例。
 - `ServiceSourceProviders` 为路由作用域创建并拥有数据源实例；同一作用域的 Repository 使用该实例的能力。
 - Repository 是否注入由可选 capability interface 决定，不得用 source ID / 平台名称 switch 代替能力判断。
-- `app/lib` 中除 `providers/`（组合根）外，任何文件不得 import `package:bilibili/` 或 `package:youtube/`；`test/providers/media_sources_provider_test.dart` 扫描 import 并在违规时失败。`app/lib/data/repository/` 只依赖 `packages/data` 的中立能力接口。
+- `app/lib` 中除 `providers/`（组合根）外，任何文件不得 import `package:bilibili/` 或 `package:youtube/`；`test/providers/media_sources_provider_test.dart` 扫描 import 并在违规时失败。`app/lib/data/repository/` 的远端能力只通过 `packages/data` 的中立能力接口获取，本地持久化使用 `database/` 与 `datastore/`。
 - 数据源实例由其作用域负责关闭；Repository 不得重复关闭它。
 - 缺少可选能力是合法状态，页面必须明确呈现不可用状态；显式 source ID 不得静默回退到其他平台。
 

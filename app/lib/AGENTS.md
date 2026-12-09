@@ -51,7 +51,7 @@
 ### 2.3 禁止的依赖
 
 1. `ui/` 不得 import/export `feature/`、Feature Bloc/State/Event、Feature Repository 或 Routing 实现。
-2. `app/lib` 中除 `providers/`（组合根）外，任何文件不得 import `package:bilibili` 或 `package:youtube`；`data/repository/` 只依赖 `packages/data` 的中立能力接口。
+2. `app/lib` 中除 `providers/`（组合根）外，任何文件不得 import `package:bilibili` 或 `package:youtube`；`data/repository/` 的远端能力只通过 `packages/data` 的中立能力接口获取。
 3. Feature 不得创建具体平台数据源或 HTTP Client。
 4. Feature 不得绕过 Repository 直接操作 Drift DAO；只有已有明确契约的基础设施代码可例外。
 5. Feature 不得依赖 `router.g.dart`、Router 私有实现或其他页面内部路由对象。
