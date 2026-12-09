@@ -1,6 +1,6 @@
 # ypi API 包规范
 
-本文件只记录 `packages/youtube/ypi` 的平台特有规则。通用 API 包规则见 [`packages/AGENTS.md`](../../AGENTS.md)，根目录规则见 [`AGENTS.md`](../../../AGENTS.md)。
+本文件记录 `packages/youtube/ypi` 的平台特有规则和 YouTube InnerTube 落地细节。通用 API 子包边界、DTO、fixture 与测试要求以 [`packages/AGENTS.md`](../../AGENTS.md) 为准；发生冲突时，通用规则由父级文档维护，平台特有事实以本文件为准。根目录通用规则见 [`AGENTS.md`](../../../AGENTS.md)。
 
 ## 范围与依赖
 
@@ -61,7 +61,7 @@
 - 写盘前脚本递归剔除 `trackingParams`、`clickTrackingParams`、`visitorData` 等追踪字段。
 - 结构合法但业务无效的响应（如失效频道返回的 200 且 `alerts[].alertRenderer.type` 为 `ERROR`）默认仍属业务失败，不得写入，人工确认也不能例外。若该响应是已登记的公开失败/受限能力边界，才可以保存为明确标记的 negative fixture，并只由失败/能力边界测试引用。
 - fixture 文件名：同端点多变体用 `<endpoint>_<variant>.json`；分页续页单独存 `<endpoint>_continuation.json`。
-- 每个新增 endpoint 必须包含真实成功 fixture；若端点只实现或必须覆盖公开失败/受限形态，可额外保留明确标记的 negative fixture，但不得用它替代成功 fixture。两者都要配套 MockClient 请求形状测试、fixture 解析测试和失败路径测试。
+- 每个新增 endpoint 必须固定包含四项测试；若端点本身只用于记录公开失败/受限能力边界，可以用明确标记的 negative fixture 作为该边界的响应样本，但不得用它冒充普通成功响应。两者都要配套 MockClient 请求形状测试、fixture 解析测试和失败路径测试。
 
 通用抓取规则（`tool/capture/` 脚本管理、离线测试、`--force` 覆盖行为等）见 [`packages/AGENTS.md`](../../AGENTS.md) 的「API 子包通用规范」段。
 

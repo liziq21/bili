@@ -1,75 +1,84 @@
 # Packages Guidelines
 
-> **Important**: If you are not familiar with the contents of the root [`AGENTS.md`](../AGENTS.md) (such as Primary Constructors guidelines, UI framework constraints, Dart version rules, etc.), you **must** read it first before proceeding.
->
-> Primary Constructors 规则见根 AGENTS.md。
+本文件约束 `packages/` 下的 workspace packages。仓库通用语言、Dart 语法、生成文件、静态分析、测试和提交规则以根目录 [`AGENTS.md`](../AGENTS.md) 为准。
 
-This directory contains shared packages and modules (`packages/*`). A directory is a workspace package only when it has its own `pubspec.yaml`; `packages/components/` is reserved and currently empty.
+目录只有在包含自己的 `pubspec.yaml` 时才是 workspace package；`packages/components/` 当前是预留目录，不是 workspace package。
 
-## Packages Overview
+## Package Map
 
-- `bilibili/`: Bilibili API wrapper (`bpi`), remote data sources (`BiliVideoSearchRemoteDataSource`, etc.), models, and `BilibiliLocalizations` (l10n).
-- `youtube/`: YouTube API wrapper (`ypi`), remote data sources (`YouTubeVideoSearchRemoteDataSource`, etc.), Chopper REST client, the InnerTube search params encoder (`YoutubeSearchParams`) for filter/sort requests, the discovery feed sources (`YouTubeLiveDirectoryVideoFeedRemoteDataSource`, `YouTubeTrendingGamingVideoFeedRemoteDataSource`, `YouTubeTrendingPodcastEpisodesVideoFeedRemoteDataSource`), plus `YoutubeLocalizations` (l10n).
-- `data/`: Core canonical models (`VideoModel`, `LiveRoomModel`, `CreatorProfile`, etc.), abstract `RemoteDataSource`, `SearchQuery`, filter/pagination primitives, and optional capability interfaces.
-- `model/`: Shared domain models (`UserData` with `ServiceSource` & `ThemeConfig`, `Result<T>`).
+| Package | 职责 | 依赖边界 |
+|---|---|---|
+| `model` | 跨包共享的应用模型，如 `UserData`、`ServiceSource`、`ThemeConfig`、`Result<T>` | 不依赖其他 workspace package |
+| `data` | 中立媒体模型、`RemoteDataSource`、搜索/分页原语和可选 capability interfaces | 可依赖 `model`；不依赖具体平台包或 App |
+| `bilibili` | Bilibili 平台 wrapper、远端数据源实现和平台本地化 | 依赖 `data`、`model` 和内部 `bpi` |
+| `youtube` | YouTube 平台 wrapper、远端数据源实现、InnerTube 参数编码和平台本地化 | 依赖 `data`、`model` 和内部 `ypi` |
+| `bilibili/bpi` | 纯 Dart Bilibili Web API 网络包 | 不依赖 workspace package 或 Flutter |
+| `youtube/ypi` | 纯 Dart YouTube InnerTube 网络包 | 不依赖 workspace package 或 Flutter |
 
-## Package Classification & Tooling Commands
+App 源码的职责和依赖边界见 [`app/lib/AGENTS.md`](../app/lib/AGENTS.md)。
 
-| Package | Type | Analysis Command | Test Command | Notes |
-|---------|------|------------------|--------------|-------|
-| `packages/bilibili` | Flutter | `flutter analyze --fatal-infos --fatal-warnings` | `flutter test` | API client & l10n (imports Flutter SDK) |
-| `packages/youtube` | Flutter | `flutter analyze --fatal-infos --fatal-warnings` | `flutter test` | API client (`ypi`), l10n, Chopper & Protobuf encoder |
-| `packages/bilibili/bpi` | Dart-only | `dart analyze --fatal-infos --fatal-warnings` | `dart test` | Bilibili Web API client, no Flutter SDK dependency |
-| `packages/youtube/ypi` | Dart-only | `dart analyze --fatal-infos --fatal-warnings` | `dart test` | YouTube InnerTube API client, no Flutter SDK dependency |
-| `packages/data` | Dart-only | `dart analyze --fatal-infos --fatal-warnings` | `dart test` | Shared models & RemoteDataSource abstraction |
-| `packages/model` | Dart-only | `dart analyze --fatal-infos --fatal-warnings` | — (no `test/` currently) | Shared models (`UserData`, `Result<T>`) |
+## Package Type 与命令
 
-**Rule**: For Dart-only packages (`model`, `data`, `bilibili/bpi`, `youtube/ypi`), use `dart` commands from the package directory. For Flutter packages (`bilibili`, `youtube`), use `flutter` commands. Every analysis command runs in strict mode with `--fatal-infos --fatal-warnings`; the policy is owned by the root [`AGENTS.md`](../AGENTS.md#静态分析). The two API sub-packages must not declare a Flutter SDK dependency in their `pubspec.yaml`; a new `flutter:` key under `environment` or a `flutter` entry under `dependencies` is the signal the boundary has been broken.
+| Package | 类型 | Analyze | Test |
+|---|---|---|---|
+| `packages/model` | Dart-only | `dart analyze --fatal-infos --fatal-warnings` | 当前无 test 目录 |
+| `packages/data` | Dart-only | `dart analyze --fatal-infos --fatal-warnings` | `dart test` |
+| `packages/bilibili` | Flutter | `flutter analyze --fatal-infos --fatal-warnings` | `flutter test` |
+| `packages/bilibili/bpi` | Dart-only | `dart analyze --fatal-infos --fatal-warnings` | `dart test` |
+| `packages/youtube` | Flutter | `flutter analyze --fatal-infos --fatal-warnings` | `flutter test` |
+| `packages/youtube/ypi` | Dart-only | `dart analyze --fatal-infos --fatal-warnings` | `dart test` |
 
-**CI scope**: The CI test step runs `app/` and every workspace package that has tests: `packages/bilibili`, `packages/bilibili/bpi`, `packages/youtube`, `packages/youtube/ypi`, and `packages/data` — see `.github/workflows/ci-test.yml` for the authoritative list. `packages/model` currently has no test files, but remains covered by workspace analysis. Every change to a package with tests must pass its own test command locally before being considered done; packages without a `test/` directory must at least pass analysis. CI uses `flutter test` for Flutter packages and `dart test` for Dart-only packages that have tests; the runner choice does not change a package's dependency boundary.
+从对应包目录运行命令。执行前先按根规范确认 SDK 与 `.fvmrc` 一致。根目录 workspace analyze 是全仓静态分析最终范围；包级命令用于缩小反馈范围。
 
-## Data Layer & Remote Data Source Conventions
+CI 测试范围以 [`.github/workflows/ci-test.yml`](../.github/workflows/ci-test.yml) 为准：PR 的 `Run Flutter Test` job 只跑 app 测试；包含 bilibili、bpi、youtube、ypi 和 data 的完整 `Test Matrix Report` 矩阵仅在 push 到 `main` 时运行。受影响包的测试必须在提交 PR 前本地运行（命令见 [`CONTRIBUTING.md`](../CONTRIBUTING.md)），不能依赖 PR CI 覆盖。model 当前没有 test 目录，但仍由 workspace analysis 覆盖。新增测试目录或 package 时，同步检查 CI 是否纳入。
 
-- `packages/data` owns domain models, `RemoteDataSource`, and `SearchQuery`.
-- **`sourceId` Placement**: Each service module overrides `sourceId` on its `RemoteDataSource` implementation to identify origin — `sourceId` lives on the source, not on model instances.
-- **Canonical Models**: Use `VideoModel` / `LiveRoomModel` (avoid deprecated `VideoInfoBase` / `LiveRoom` aliases).
-- **Optional Capability Interfaces**: Design specific features as mixins or optional interfaces (e.g. `VideoDetailRemoteDataSource`, `VideoCommentRemoteDataSource`, `VideoFeedRemoteDataSource`, `LiveRoomFeedRemoteDataSource`). Implementations pick and choose supported capabilities; consumers check interface availability before invocation.
-- A service source may implement any subset of the capability interfaces. Missing support in one source is a runtime availability boundary for that source, not a boundary on the app feature itself; app code must depend on the neutral interface and must not branch on service names.
+API 子包必须保持纯 Dart：不得在 `pubspec.yaml` 中添加 Flutter SDK 环境约束或 Flutter 依赖。
+
+## 中立 Data 契约
+
+- `packages/data` 拥有跨平台 canonical models、`RemoteDataSource`、`SearchQuery`、分页原语和可选 capability interfaces。
+- `sourceId` 属于具体 `RemoteDataSource` 实例，不放在媒体模型实例上。
+- 使用 `VideoModel`、`LiveRoomModel` 等 canonical models；不要新增对已弃用 `VideoInfoBase` / `LiveRoom` alias 的依赖。
+- 可选能力以接口/mixin 表达，例如 `VideoDetailRemoteDataSource`、`VideoCommentRemoteDataSource`、`VideoFeedRemoteDataSource`、`LiveRoomFeedRemoteDataSource`。
+- 一个数据源可以只实现部分能力。消费者必须先检查能力是否存在；缺少能力是该来源的运行时支持边界。
+- App 和共享包依赖中立接口，不得通过 source ID 或平台名称分支调用平台专用实现。
 
 ## API 子包通用规范
 
-以下规则适用于 `packages/bilibili/bpi` 和 `packages/youtube/ypi`。包级 `AGENTS.md` 只记录平台特有规则，不得复制本节。
+以下规则适用于 `packages/bilibili/bpi` 和 `packages/youtube/ypi`。通用边界、DTO、fixture 与测试要求由本节拥有；平台特有端点、字段、fixture 形态和实现细节写在对应子包的 `AGENTS.md`，子包文档只记录平台落地差异，不重新定义通用规则。
 
-### 边界与依赖
+### 边界
 
 - API 子包只负责平台请求、响应 envelope/DTO、网络错误和客户端配置。
-- API 子包不得依赖任何 workspace 包，包括 `data`、`model`、平台 wrapper、`app` 或 UI 包。API 子包只允许依赖 Dart 第三方包和自身源码。
-- API 子包不得返回或接收 `VideoModel`、`CreatorProfile`、`Page`、`Result` 等外层领域模型，也不得负责外层分页状态。
-- `lib/<package>.dart` 的公共导出只包含 service、网络 DTO、包级 typed exception、Token/客户端配置；内部 parser、fixture、tool 和测试代码不导出。
+- 不依赖任何 workspace package（包括 `data`、`model`、平台 wrapper、App 或 UI），也不依赖 Flutter SDK。
+- 不接收或返回 `VideoModel`、`CreatorProfile`、`Page`、`Result` 等外层领域模型，不管理外层分页/continuation 状态。
+- 公共入口只导出正式 service、网络 DTO、typed exception 和必要客户端配置；parser、fixture、tool、测试保持内部。
+- 不使用第三方聚合 API 或抓取服务作为运行时数据源。
 
-### Endpoint 与来源
+### Endpoint 来源与文档
 
-- 没有可复核来源和真实响应 fixture 的 endpoint 不得实现。
-- 每个 endpoint 必须记录来源 URL、HTTP method、path、请求参数、鉴权/签名要求、实测日期和对应 fixture；记录在包级 `AGENTS.md`，fixture 抓取元数据记录在包级 `testing/README.md`。
-- 平台 Web/App 客户端的实际请求是最高事实来源；社区逆向文档和开源实现是参考，不等同于官方稳定性保证。
-- 不得使用第三方聚合 API 或抓取服务作为应用运行时数据源。
+- 没有可复核来源和真实响应 fixture，不实现 endpoint。
+- 平台客户端实际请求和响应是首要事实来源；社区逆向文档/开源实现只作请求格式参考，不代表官方稳定性保证。
+- 每个 endpoint 在对应平台子包 `AGENTS.md` 记录 method/path、参数、鉴权/签名、来源、fixture 和实测日期；`testing/README.md` 记录 fixture 的非敏感请求元数据。
+- 不将 Cookie、Token、签名密钥、追踪 ID 或其他秘密写入 fixture、日志和测试输出。
 
-### DTO 与响应解析
+### DTO、解析与异常
 
-- DTO 使用 `Network` 前缀加平台或域标识加端点语义命名，例如 `NetworkBiliPopularVideo`、`NetworkYouTubeBrowseResponse`；不得强行合并不同平台或不同端点的模型。平台标识可按域拆分：`bpi` 用 `NetworkBili*`（通用端点）、`NetworkLive*`（直播）、`NetworkReply*`（回复），`ypi` 统一用 `NetworkYouTube*`。
-- DTO 尽量保持平台 JSON 的语义和层级，包括 envelope、`owner`、`stat` 等嵌套对象；不得在 API 包内提前转换为领域模型。
-- DTO 只声明已确认的稳定业务字段，不在 DTO 中保存完整 raw JSON Map；未知字段允许被忽略。
-- 稳定且扁平的字段可以使用 `json_serializable`；复杂 renderer、平台嵌套结构和不稳定字段使用手写 `fromJson` factory。生成代码只能由生成命令更新。
-- 解析采用宽松策略：缺失或变化的非核心字段返回 `null`/默认值；缺少核心 ID 的 item 丢弃并继续处理；完整 envelope 或 HTTP/API 错误必须由 API 包明确处理。
-- API 包的成功结果返回 DTO，失败抛出该包自己的 typed exception；不得把网络失败静默转换成空列表。
+- DTO 使用 `Network` 前缀并包含平台/域/端点语义；不要强行合并不同平台或不同 endpoint 的 JSON 模型。
+- 保留平台响应 envelope 和稳定嵌套语义；API 包内不提前映射成 App 领域模型。
+- 只声明已确认的稳定业务字段；未知字段允许忽略，不保存完整 raw JSON Map 作为 DTO 的常规字段。
+- 稳定扁平结构可使用 `json_serializable`；复杂或不稳定结构使用手写容错解析。生成代码只能由生成器更新。
+- 非核心字段缺失时使用 null/合理默认值；缺少核心标识的 item 可丢弃并继续解析。
+- 网络、HTTP、平台业务错误、解码和签名/上下文错误必须通过包内明确异常表达；不得把失败静默转换为空列表。
+- API 子包各自定义异常类型，不引入跨平台 workspace 异常基类。
 
-### 测试与真实请求
+### 测试与 fixture
 
-- 单元测试和 CI 不得访问真实网络；使用固定 JSON fixture、fake client 或 `MockClient`。
-- 每个新增 endpoint 固定包含四项测试：成功响应 fixture（或明确标记的负面响应 fixture）、MockClient 请求形状测试、fixture 解析测试、失败路径测试。负面 fixture 只用于验证公开的失败/受限响应行为，必须在 `testing/README.md` 标明类型，不能冒充成功路径 fixture。
-- 真实请求只能通过 `tool/capture/` 下的抓取脚本手动执行，输出到 `testing/<endpoint>.json`；脚本不得进入 CI。
-- 成功 fixture 只保存按包级规则处理后的 HTTP response body，不保存 headers、Cookie、Token 或追踪凭据。媒体流 URL 自带的时效签名参数（`e=`、`uparams`、`equery`）必须原样保留，DASH/durl 的解析测试依赖完整查询串；账号级凭据（WBI key、Cookie、SESSDATA、access_key）仍然禁止。若必须保存负面响应以覆盖失败分支，文件名、表格和测试必须明确标记其 `negative` 用途，且不得替代成功 fixture。
-- 抓取遇到非 2xx、业务失败或无法识别的响应结构时不得写入或覆盖成功 fixture，必须返回非零并打印状态；公开失败/受限契约的 negative fixture 只能按显式标记保留，不能混入成功路径。
-- 抓取脚本默认跳过已存在的 fixture 并打印跳过清单，`--force` 才覆盖，因此新增 endpoint 时其余 fixture 被跳过而抓取可正常进行。校验通过只代表结构可识别；结构合法但业务无效的响应仍属业务失败，默认不得写入或覆盖。只有包级文档明确登记为公开失败/受限能力边界的 `negative` fixture，才可按其专用校验和测试保存，且不得冒充成功 fixture。
-- 抓取脚本写盘前必须拦截凭据字段：B站侧按 JSON 键拒绝写入含 WBI key、Token、Cookie 的响应且不改写响应内容，YouTube 侧递归剔除 `trackingParams`、`clickTrackingParams`、`visitorData` 等追踪字段。
-- 抓取元数据、来源和非敏感请求参数记录在包级 `testing/README.md`，不得记录秘密。
+- 单元测试和 CI 不得访问真实网络；使用固定 fixture、fake client 或 `MockClient`。
+- 每个新增 endpoint 必须固定包含四项测试：响应 fixture（正常成功响应，或该 endpoint 仅记录的公开失败/受限响应）、MockClient 请求形状、fixture 解析、失败路径。若 endpoint 本身只用于记录公开失败/受限能力边界，可以用明确标记的 negative fixture 作为该边界的响应样本，但不得用它冒充普通成功响应。
+- 真实请求只能通过 `tool/capture/` 下的手动抓取脚本执行；脚本不得进入 CI。
+- 抓取默认不得覆盖已有 fixture；只有显式 `--force` 才能覆盖。未登记为 negative fixture 的非 2xx、业务失败或未知结构不得写入成功 fixture，并必须以非零退出码和明确状态诊断报告失败；已登记且通过专用校验的 negative fixture 抓取成功不算失败。
+- 结构合法不等于业务有效。negative fixture 只有在平台子包文档明确登记公开失败/受限契约时才可保存。
+- 写盘前按平台规则剔除或拒绝凭据和追踪字段。媒体流 URL 中用于播放的时效签名参数若为解析契约的一部分，必须按平台子包规则保留；不能与账号级凭据混为一谈。
+- 抓取元数据、来源、HTTP 状态和非敏感参数写入对应 `testing/README.md`。
+

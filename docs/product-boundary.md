@@ -3,7 +3,7 @@
 状态：生效（2026-11-10）
 
 本文件是「哪些功能在这个 app 里根本不做」的唯一事实源。`app/AGENTS.md` 的
-「可扩展数据源与本地个性化」段、`.jules/issue-triage-prompt.md` 的审核判据，以及
+「产品边界」段、`.jules/issue-triage-prompt.md` 的审核判据，以及
 GitHub 工单的取舍，都引用这里，不各自重写一遍。
 
 ## 1. 只读，不登录

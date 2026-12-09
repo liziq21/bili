@@ -18,10 +18,8 @@
 
 ## 2. 依赖边界
 
-- `app/lib/data/` **只能**依赖 `packages/data` 的中立能力接口、`packages/model`
-  和 app 内部的通用接口。
-- `app/lib/data/` **不得**导入 `package:bilibili`、`package:youtube` 或其他具体
-  服务包，也不得使用带平台名称的远程数据源类型。
+- `app/lib/data/repository/` 可以依赖 `packages/data` 的中立能力接口、`packages/model`、app 的 `database/` / `datastore/` 本地持久化层，以及 app 内部通用接口。
+- `app/lib/data/` **不得**导入 `package:bilibili`、`package:youtube` 或其他具体服务包，也不得使用带平台名称的远程数据源类型。
 - 具体服务包只允许由 app 的组合根导入。组合根是 `app/lib/providers/`：
   `media_sources_provider.dart` 登记源定义和工厂；`search_label_provider.dart`
   为共享搜索控件提供按源分发的本地化标签（`SearchLabelResolver`），避免控件导入
@@ -52,6 +50,7 @@
 - 该实例及其派生 Repository 只属于当前作用域；作用域销毁时必须调用源的 `close()`
   且只能调用一次。
 - 同一作用域中的所有 Repository 必须由同一个源实例的 capability getter 创建。
+- 源作用域不得嵌套：`ServiceSourceProviders` 在子树中检测到外层源实例时必须抛出 `StateError`，不得继承外层作用域的数据源能力或回退到外层 Repository。
 - Repository 不拥有也不关闭源实例。
 - 需要切换源时，作用域的 key 必须包含规范化 source ID，以便旧作用域先销毁、新
   作用域再创建。
@@ -89,6 +88,7 @@ DanmakuRemoteDataSource                -> DanmakuRepository
 - 空目录解析为 `null`，且不创建源实例；
 - 自定义源可以通过目录和作用域注入；
 - 未注册 source 在建树前抛 `ArgumentError`；
+- 嵌套源作用域被拒绝（`StateError`），不会继承外层能力；
 - 同一作用域的 Repository 来自同一源实例；
 - 作用域卸载时源实例被关闭一次；
 - 每个源只注入它实际实现的能力；

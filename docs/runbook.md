@@ -43,7 +43,7 @@
 
 ## 重录截图基线
 
-遵循根 [Screenshot Tests](../AGENTS.md#screenshot-tests)，在 Actions 页面手动触发 [`rerecord-goldens.yml`](../.github/workflows/rerecord-goldens.yml)：
+遵循根 [Screenshot Tests](../AGENTS.md#截图测试)，在 Actions 页面手动触发 [`rerecord-goldens.yml`](../.github/workflows/rerecord-goldens.yml)：
 
 - `reason` 写明重录原因。
 - `target_ref` 必须是目标仓库内存在、可作为 PR base 的**分支名**，不是 tag 或 commit SHA。新 golden 填功能分支，已合并改动的后续修复可填 `main`。
