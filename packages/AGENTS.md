@@ -75,9 +75,9 @@ API 子包必须保持纯 Dart：不得在 `pubspec.yaml` 中添加 Flutter SDK 
 ### 测试与 fixture
 
 - 单元测试和 CI 不得访问真实网络；使用固定 fixture、fake client 或 `MockClient`。
-- 每个新增 endpoint 必须固定包含四项测试：成功 fixture（或明确标记的 negative fixture）、MockClient 请求形状、fixture 解析、失败路径。若 endpoint 本身只用于记录公开失败/受限能力边界，negative fixture 必须明确标记并仅覆盖该边界，不能冒充成功响应。
+- 每个新增 endpoint 必须固定包含四项测试：响应 fixture（正常成功响应，或该 endpoint 仅记录的公开失败/受限响应）、MockClient 请求形状、fixture 解析、失败路径。若 endpoint 本身只用于记录公开失败/受限能力边界，可以用明确标记的 negative fixture 作为该边界的响应样本，但不得用它冒充普通成功响应。
 - 真实请求只能通过 `tool/capture/` 下的手动抓取脚本执行；脚本不得进入 CI。
-- 抓取默认不得覆盖已有 fixture；只有显式 `--force` 才能覆盖。非 2xx、业务失败或未知结构不得写入成功 fixture，并必须以非零退出码和明确状态诊断报告失败。
+- 抓取默认不得覆盖已有 fixture；只有显式 `--force` 才能覆盖。未登记为 negative fixture 的非 2xx、业务失败或未知结构不得写入成功 fixture，并必须以非零退出码和明确状态诊断报告失败；已登记且通过专用校验的 negative fixture 抓取成功不算失败。
 - 结构合法不等于业务有效。negative fixture 只有在平台子包文档明确登记公开失败/受限契约时才可保存。
 - 写盘前按平台规则剔除或拒绝凭据和追踪字段。媒体流 URL 中用于播放的时效签名参数若为解析契约的一部分，必须按平台子包规则保留；不能与账号级凭据混为一谈。
 - 抓取元数据、来源、HTTP 状态和非敏感参数写入对应 `testing/README.md`。
