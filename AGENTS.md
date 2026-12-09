@@ -15,7 +15,7 @@ Before writing or modifying code in this repository, read the specification file
 
 - Executable configuration is authoritative for what the tooling actually does: `.fvmrc`, the root `pubspec.yaml`, `analysis_options.yaml`, package `pubspec.yaml` files, and `.github/workflows/`.
 - `AGENTS.md` rules apply to the directory they are in. When rules overlap, the most specific applicable `AGENTS.md` wins; a package rule may narrow a root rule but must not silently contradict it.
-- `app/docs/design-system.md` owns color, theme, token, contrast, and icon policy. `packages/AGENTS.md` owns shared package and API-package boundaries; `bpi/AGENTS.md` and `ypi/AGENTS.md` add platform-specific details only.
+- `app/lib/AGENTS.md` owns app-source responsibilities and dependency boundaries; `app/docs/design-system.md` owns color, theme, token, contrast, and icon policy. `packages/AGENTS.md` owns shared-package and generic API-package boundaries; `bpi/AGENTS.md` and `ypi/AGENTS.md` add platform-specific details only.
 - `README.md`, learning journeys, journals, and postmortems provide context or history. They must link to the owning rule instead of creating a second source of truth. `docs/runbook.md` is normative only for incident recovery steps.
 - If a document and executable configuration disagree, do not guess: fix the document or configuration in the same change, and state which behavior is intended.
 
@@ -28,7 +28,8 @@ Before writing or modifying code in this repository, read the specification file
 **开工前必读：**
 
 - [`AGENTS.md`](AGENTS.md) (root) — universal guidelines: language, module separation, UI framework constraints, generated files, strict static analysis, screenshot testing, primary constructor syntax, immutability, testing.
-- [`app/AGENTS.md`](app/AGENTS.md) — application layer: architecture, `$styles` token usage, Drift database conventions, DI patterns, caching strategy.
+- [`app/AGENTS.md`](app/AGENTS.md) — application-wide Flutter rules, styling entry points, Drift conventions, DI overview and caching strategy.
+- [`app/lib/AGENTS.md`](app/lib/AGENTS.md) — detailed source-level module responsibilities and dependency rules.
 - [`packages/AGENTS.md`](packages/AGENTS.md) — package classification, data layer rules, API sub-package conventions (`bilibili`/`youtube`), CI test scope.
 - [`app/docs/design-system.md`](app/docs/design-system.md) — design token policy: color literal allow-list, contrast requirements, token roles, icon single source and selected/unselected icon pairs. **Must read before touching any UI colors, icons, tokens, or theme code.**
 - [`packages/bilibili/bpi/AGENTS.md`](packages/bilibili/bpi/AGENTS.md) — Bilibili API sub-package rules.
@@ -54,8 +55,8 @@ GitHub Issues is the authoritative project tracking and scheduling system. Its s
 
 | You are about to… | Read first |
 |---|---|
-| Write or change any app/ widget, Bloc, or repository | `app/AGENTS.md` |
-| Touch colors, themes, or design tokens | `app/docs/design-system.md` + `app/AGENTS.md` (Global Style Access section) |
+| Write or change any app widget, Bloc, or repository | `app/AGENTS.md` + `app/lib/AGENTS.md` |
+| Touch colors, themes, or design tokens | `app/docs/design-system.md` + `app/AGENTS.md` |
 | Add or change an icon, or an icon's selected/unselected style | `app/docs/design-system.md` (R9/R10/G3) + `app/lib/design/app_icons.dart` |
 | Add or modify a package under `packages/` | `packages/AGENTS.md` + the relevant sub-package `AGENTS.md` |
 | Add a new API endpoint or DTO in `bpi` or `ypi` | The corresponding sub-package `AGENTS.md` (API 子包通用规范 section) |
