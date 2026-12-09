@@ -195,4 +195,136 @@ void main() {
     // 写入失败时选择器回到已保存的来源，不能显示一个并未生效的选择。
     expect(find.text('Bilibili'), findsOneWidget);
   });
+
+  group('rapid source switching', () {
+    Widget buildSearch(DeferredUserDataRepository userData) => MultiProvider(
+      providers: [
+        Provider<MediaSourceCatalog>.value(
+          value: MediaSourceCatalog([
+            MediaSourceDefinition(
+              id: 'bilibili',
+              name: 'Bilibili',
+              create: TestMediaSource.new,
+            ),
+            MediaSourceDefinition(
+              id: 'youtube',
+              name: 'YouTube',
+              create: () =>
+                  const TestMediaSource(id: 'youtube', name: 'YouTube'),
+            ),
+            MediaSourceDefinition(
+              id: 'niconico',
+              name: 'NicoNico',
+              create: () =>
+                  const TestMediaSource(id: 'niconico', name: 'NicoNico'),
+            ),
+          ]),
+        ),
+        Provider<MediaSource>.value(value: const TestMediaSource()),
+        Provider<UserDataRepository>.value(value: userData),
+      ],
+      child: MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('en'),
+        home: const SearchScreen(),
+      ),
+    );
+
+    Future<void> selectSource(WidgetTester tester, String name) async {
+      await tester.tap(find.byType(DropdownButton<String>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(name).last);
+      await tester.pumpAndSettle();
+    }
+
+    // DropdownButton 用 IndexedStack 常驻所有条目，find.text 无法区分选中项，
+    // 直接读按钮的 value 才是真实选择。
+    String? selectedSource(WidgetTester tester) => tester
+        .widget<DropdownButton<String>>(find.byType(DropdownButton<String>))
+        .value;
+
+    testWidgets('serializes writes so the last selection is written last', (
+      tester,
+    ) async {
+      final userData = DeferredUserDataRepository();
+      await tester.pumpWidget(buildSearch(userData));
+
+      await selectSource(tester, 'YouTube');
+      // 第一次写入未完成时，第二次切换只排队，不并发写。
+      expect(userData.sourceIds, ['youtube']);
+      expect(selectedSource(tester), 'youtube');
+
+      await selectSource(tester, 'NicoNico');
+      expect(userData.sourceIds, ['youtube']);
+      expect(selectedSource(tester), 'niconico');
+
+      userData.completeSource('youtube');
+      await tester.pumpAndSettle();
+      // 前一次写入完成后才开始下一次，落盘顺序与点击顺序一致。
+      expect(userData.sourceIds, ['youtube', 'niconico']);
+      expect(userData.hasPending('niconico'), isTrue);
+      expect(selectedSource(tester), 'niconico');
+
+      userData.completeSource('niconico');
+      await tester.pumpAndSettle();
+      expect(selectedSource(tester), 'niconico');
+    });
+
+    testWidgets('an earlier failed write does not roll back the latest', (
+      tester,
+    ) async {
+      final userData = DeferredUserDataRepository();
+      await tester.pumpWidget(buildSearch(userData));
+
+      await selectSource(tester, 'YouTube');
+      await selectSource(tester, 'NicoNico');
+
+      userData.completeSource('youtube', success: false);
+      await tester.pumpAndSettle();
+      // 较早的请求失败，但已有更新的选择，不能回滚。
+      expect(selectedSource(tester), 'niconico');
+      expect(userData.hasPending('niconico'), isTrue);
+
+      userData.completeSource('niconico');
+      await tester.pumpAndSettle();
+      expect(selectedSource(tester), 'niconico');
+    });
+
+    testWidgets('a failed latest write rolls back to the initial source', (
+      tester,
+    ) async {
+      final userData = DeferredUserDataRepository();
+      await tester.pumpWidget(buildSearch(userData));
+
+      await selectSource(tester, 'YouTube');
+      await selectSource(tester, 'NicoNico');
+
+      userData.completeSource('youtube', success: false);
+      await tester.pumpAndSettle();
+      userData.completeSource('niconico', success: false);
+      await tester.pumpAndSettle();
+
+      // 两次都失败，持久化仍是初始来源。
+      expect(selectedSource(tester), 'bilibili');
+    });
+
+    testWidgets('a failed latest write rolls back to the earlier success', (
+      tester,
+    ) async {
+      final userData = DeferredUserDataRepository();
+      await tester.pumpWidget(buildSearch(userData));
+
+      await selectSource(tester, 'YouTube');
+      await selectSource(tester, 'NicoNico');
+
+      userData.completeSource('youtube');
+      await tester.pumpAndSettle();
+      userData.completeSource('niconico', success: false);
+      await tester.pumpAndSettle();
+
+      // YouTube 已写入成功，最新一次失败后回滚到它而不是初始来源。
+      expect(selectedSource(tester), 'youtube');
+    });
+  });
 }
