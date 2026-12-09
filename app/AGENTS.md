@@ -7,6 +7,7 @@
 ## 目录与职责
 
 - `lib/`: 应用入口、Feature、路由、依赖组装、Repository、数据库和 UI。详细边界见 [`lib/AGENTS.md`](lib/AGENTS.md)。
+- `lib/ui/`: 跨 Feature 共享 UI；准入标准、依赖盘点和例外清单见 [`docs/ui-boundaries.md`](docs/ui-boundaries.md)。
 - `android/`、`ios/`、`linux/`、`web/`: 平台工程。
 - `test/`: 应用单元、Widget、Golden、契约和集成测试；分类以 `test/TEST_MATRIX.md` 为准。
 

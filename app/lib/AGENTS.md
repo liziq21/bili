@@ -50,7 +50,7 @@
 
 ### 2.3 禁止的依赖
 
-1. `ui/` 不得 import/export `feature/`、Feature Bloc/State/Event、Feature Repository 或 Routing 实现。
+1. `ui/` 不得 import/export `feature/`、`data/repository/`、`database/`、`datastore/`、`routing/` 或 `providers/`；共享 UI 只依赖 Design、l10n、utils、Flutter 基础能力和 `package:data` 的中立展示模型。历史例外必须登记在 `test/ui/shared_ui_boundary_allowlist.txt`，并有原因、跟踪事项和到期日。
 2. `app/lib` 中除 `providers/`（组合根）外，任何文件不得 import `package:bilibili` 或 `package:youtube`；`data/repository/` 的远端能力只通过 `packages/data` 的中立能力接口获取。
 3. Feature 不得创建具体平台数据源或 HTTP Client。
 4. Feature 不得绕过 Repository 直接操作 Drift DAO；只有已有明确契约的基础设施代码可例外。
@@ -81,7 +81,7 @@
 
 视觉相似不代表交互和业务语义相同。抽取前确认重复是真实的、输入契约稳定、差异可由少量参数表达，且不会把业务逻辑提升到共享层。
 
-`app/test/ui/ui_layer_imports_test.dart` 是该边界的自动化护栏；修改边界时更新测试，不得通过放宽扫描规则掩盖反向依赖。
+共享 UI 的准入标准、当前违规清单和例外见 [`docs/ui-boundaries.md`](../docs/ui-boundaries.md)。`app/test/ui/ui_layer_imports_test.dart` 是该边界的自动化护栏；例外登记在 `app/test/ui/shared_ui_boundary_allowlist.txt`。修改边界时更新测试和文档，不得通过放宽扫描规则掩盖反向依赖。
 
 ## 5. Repository、Domain 与本地存储
 

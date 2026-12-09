@@ -56,6 +56,7 @@ GitHub Issues is the authoritative project tracking and scheduling system. Its s
 | You are about to… | Read first |
 |---|---|
 | Write or change any app widget, Bloc, or repository | `app/AGENTS.md` + `app/lib/AGENTS.md` |
+| Add or change a shared UI component under `app/lib/ui/` | `app/docs/ui-boundaries.md` + `app/lib/AGENTS.md` (Shared UI section) |
 | Touch colors, themes, or design tokens | `app/docs/design-system.md` + `app/AGENTS.md` |
 | Add or change an icon, or an icon's selected/unselected style | `app/docs/design-system.md` (R9/R10/G3) + `app/lib/design/app_icons.dart` |
 | Add or modify a package under `packages/` | `packages/AGENTS.md` + the relevant sub-package `AGENTS.md` |

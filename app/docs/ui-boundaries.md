@@ -1,0 +1,123 @@
+# Shared UI Boundary Inventory
+
+本文件记录 `app/lib/ui/` 的依赖盘点、准入标准、历史例外和自动化护栏。规范性规则以 [`app/lib/AGENTS.md`](../lib/AGENTS.md) §2.3/§4 为准；本文件提供证据、清单和操作说明，不复制完整的层级规则。
+
+## 1. 依赖方向
+
+```text
+Feature ──► Shared UI ──► Design / l10n / utils
+   │                         └──► package:data neutral display models
+   ├──► App Repository ──► Database / Datastore / packages:data capabilities
+   ├──► Domain
+   └──► Routing (composition)
+
+Routing ──► Feature
+Providers ──► App Repository
+```
+
+共享 UI 的禁止方向：
+
+```text
+Shared UI ──✕──► Feature
+Shared UI ──✕──► data/repository
+Shared UI ──✕──► database
+Shared UI ──✕──► datastore
+Shared UI ──✕──► routing
+Shared UI ──✕──► providers
+```
+
+`package:data` 的中立模型、`design/`、`l10n/`、`utils/`、Flutter 基础能力，以及为 `$styles` 读取 `main.dart` / `app_scaffold.dart` 的既有模式不属于违规。
+
+## 2. 层职责
+
+| 层 | 职责 | 不应承担 |
+|---|---|---|
+| Feature | 页面编排、页面状态、业务决策、Feature 私有 Widget | 被共享 UI 反向依赖 |
+| Shared UI | 跨 Feature 的通用展示组件、交互外观、无业务归属的 UI 原语 | 业务流程、Repository/DAO 访问、持久化、导航决策 |
+| Design / Foundation | 设计 Token、主题、图标、样式、本地化辅助和通用工具 | Feature 业务语义 |
+| Data / Repository | 远端能力协调、本地持久化、模型转换、分页和缓存 | Widget、BuildContext、SnackBar、导航 |
+| Domain | 有明确业务语义的 Use Case / 协调逻辑 | UI、Routing |
+| Routing / App composition | 路由声明、参数解析、依赖装配、应用级协调 | 被 Feature 反向依赖内部实现 |
+
+## 3. 共享 UI 准入标准
+
+一个组件进入 `app/lib/ui/` 前，至少满足以下条件：
+
+1. 已被两个或更多 Feature 使用，或它是稳定的跨 Feature UI 原语。
+2. 公共 API 业务中立：只接收展示模型、基础类型、`Widget` 或回调。
+3. 不读取 Feature Bloc/Cubit、Repository、DAO、Database、Datastore、Provider 或 Routing 实现。
+4. 名称和参数不携带某个 Feature 的专属概念。
+5. 可以用普通 Widget 测试覆盖，不需要搭建某个 Feature 的 Repository/Bloc。
+6. 如果只有一个 Feature 使用，保留在该 Feature 内；不要为了目录整洁提前提升。
+
+视觉相似不代表业务语义相同。空态、错误态、消息和输入弹窗只有在交互语义、错误处理和提交行为都能保持中立时才适合共享。
+
+## 4. 当前盘点
+
+### 4.1 确定违规（已有例外）
+
+这些依赖违反共享 UI 的依赖方向。具体修复拆到独立事项，本文件只登记有期限的例外，避免普通 PR 顺手做大迁移。
+
+| 文件 | 禁止依赖 | 影响 | 跟踪 | 例外到期 |
+|---|---|---|---|---|
+| `app/lib/ui/media_source_switch.dart` | `data/repository/user_data/user_data_repository.dart` | 共享 helper 读取 Repository、持久化并展示 SnackBar | #982 | 2027-03-31 |
+| `app/lib/ui/video_actions_sheet.dart` | `data/repository/local_library_repository.dart` | 共享 bottom sheet 读取/写入稍后观看数据并导航 | #992 | 2027-03-31 |
+| `app/lib/ui/video_actions_sheet.dart` | `database/app_database.dart` | 直接使用 Drift 的 `LocalWatchLaterEntity` | #992 | 2027-03-31 |
+| `app/lib/ui/media_source_selector.dart` | `providers/media_sources_provider.dart` | 从组合根导入 `MediaSourceDefinition` 值类型 | #992 | 2027-03-31 |
+
+### 4.2 需要业务判断
+
+以下依赖需要业务判断；其中已列入 4.1 的条目按有期限例外处理：
+
+- `ui/media_source_selector.dart` 只使用 `MediaSourceDefinition` 值类型，没有读取 Provider 状态；风险低于读取 Repository，但依赖方向仍在组合根，长期应移到 `data/model` 或 `packages/data`（#992）。
+- `ui/live_room_card.dart` 使用 `ui/live/live_cover_badges.dart`，属于 UI 内部复用，不是 Feature 依赖。
+- `ui/common/rate_limit_retry.dart`、`ui/video_card.dart`、`ui/live_room_card.dart`、`ui/search/creator_profile_item.dart` 使用 `package:data/data.dart` 的中立模型/失败类型，属于允许依赖。
+- `ui/common/utils/duration_utils.dart`、`ui/creator_subscribe_button.dart`、`ui/live_room_card.dart`、`ui/video_card.dart`、`ui/media_source_selector.dart` 等为 `$styles` 读取 `main.dart`；这是现有全局样式入口约定，不属于 Feature 反向依赖。
+
+### 4.3 仅结构复杂但不违反边界
+
+Feature 之间的横向依赖由 #962 单独跟踪，不在本工单重复修复。当前盘点：
+
+- `live → video` 的播放器、弹幕和错误展示复用，是有意的领域复用，但直接 import 了 `video` 的私有目录；长期应把共享播放/弹幕能力上移到共享层（#962）。
+- `video ↔ setting` 的 `app_settings`、睡眠定时器和弹幕设置入口，属于配置模型与 UI 入口的交叉；需要区分纯配置模型与 Feature 页面（#962）。
+- `feed → home/widgets/feed_status_view.dart`、`video → media_library/playlist_picker.dart` 等跨 Feature 内部 Widget 引用，应由 #962 统一处理。
+
+## 5. 例外机制
+
+例外登记在 [`app/test/ui/shared_ui_boundary_allowlist.txt`](../test/ui/shared_ui_boundary_allowlist.txt)，格式为：
+
+```text
+# path | import | expires | reason | tracking
+lib/ui/example.dart | ../data/repository/example.dart | 2027-03-31 | Why this cannot move yet. | #123
+```
+
+规则：
+
+- 每条例外必须有原因和跟踪 Issue。
+- 默认到期日为 90 天内；延期必须在同一行更新原因、跟踪事项和到期日。
+- 已过期或已不再命中的条目会让护栏失败，必须删除或修复依赖。
+- 不得通过放宽扫描规则、删除测试或加入无跟踪事项的例外来让门禁变绿。
+
+## 6. 自动化
+
+```bash
+cd app
+flutter test test/ui/ui_layer_imports_test.dart
+```
+
+护栏检查：
+
+- `lib/ui/**/*.dart` 是否 import/export `feature/`、`data/repository/`、`database/`、`datastore/`、`routing/`、`providers/`。
+- allowlist 条目是否过期、是否有原因和跟踪事项、是否存在不再命中的陈旧条目。
+
+护栏不检查：
+
+- `package:data` 的中立模型、`design/`、`l10n/`、`utils/` 和 `$styles` 入口。
+- Feature 之间的横向依赖（由 #962 跟踪）。
+- 组件行为、布局或可访问性（由现有 Widget/Golden 测试覆盖）。
+
+## 7. 后续事项
+
+- #982：拆分 `media_source_switch.dart` 的持久化与 UI 提示。
+- #992：移除 `video_actions_sheet.dart` 和 `media_source_selector.dart` 对 Repository/DAO/Provider 的直接依赖。
+- #962：处理 Feature 之间的横向依赖和私有 Widget 引用。
