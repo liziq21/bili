@@ -58,30 +58,39 @@ Shared UI ──✕──► providers
 
 这些依赖违反共享 UI 的依赖方向。具体修复拆到独立事项，本文件只登记有期限的例外，避免普通 PR 顺手做大迁移。
 
-| 文件 | 禁止依赖 | 影响 | 跟踪 | 例外到期 |
-|---|---|---|---|---|
-| `app/lib/ui/media_source_switch.dart` | `data/repository/user_data/user_data_repository.dart` | 共享 helper 读取 Repository、持久化并展示 SnackBar | #982 | 2027-03-09 |
-| `app/lib/ui/video_actions_sheet.dart` | `data/repository/local_library_repository.dart` | 共享 bottom sheet 读取/写入稍后观看数据并导航 | #992 | 2027-03-09 |
-| `app/lib/ui/video_actions_sheet.dart` | `database/app_database.dart` | 直接使用 Drift 的 `LocalWatchLaterEntity` | #992 | 2027-03-09 |
-| `app/lib/ui/media_source_selector.dart` | `providers/media_sources_provider.dart` | 从组合根导入 `MediaSourceDefinition` 值类型 | #992 | 2027-03-09 |
+| 文件 | 禁止依赖 | 影响 | 建议归属 | 跟踪 | 例外到期 |
+|---|---|---|---|---|---|
+| `app/lib/ui/media_source_switch.dart` | `data/repository/user_data/user_data_repository.dart` | 共享 helper 读取 Repository、持久化并展示 SnackBar | Feature 层持有 Repository 与提示，共享 helper 只做展示/回调 | #982 | 2027-03-09 |
+| `app/lib/ui/video_actions_sheet.dart` | `data/repository/local_library_repository.dart` | 共享 bottom sheet 读取/写入稍后观看数据并导航 | Feature 层（video/media_library）持有数据与导航，sheet 只接收回调/展示模型 | #992 | 2027-03-09 |
+| `app/lib/ui/video_actions_sheet.dart` | `database/app_database.dart` | 直接使用 Drift 的 `LocalWatchLaterEntity` | 同上，实体转换留在 Repository | #992 | 2027-03-09 |
+| `app/lib/ui/media_source_selector.dart` | `providers/media_sources_provider.dart` | 从组合根导入 `MediaSourceDefinition` 值类型 | selector 留在共享 UI，`MediaSourceDefinition` 移到 `data/model` 或 `packages/data` | #992 | 2027-03-09 |
 
-### 4.2 需要业务判断
+### 4.2 允许依赖（已确认）
 
-以下依赖需要业务判断；其中已列入 4.1 的条目按有期限例外处理：
+以下依赖经盘点确认不违反共享 UI 边界：
 
-- `ui/media_source_selector.dart` 只使用 `MediaSourceDefinition` 值类型，没有读取 Provider 状态；风险低于读取 Repository，但依赖方向仍在组合根，长期应移到 `data/model` 或 `packages/data`（#992）。
 - `ui/live_room_card.dart` 使用 `ui/live/live_cover_badges.dart`，属于 UI 内部复用，不是 Feature 依赖。
 - `ui/common/rate_limit_retry.dart`、`ui/video_card.dart`、`ui/live_room_card.dart`、`ui/search/creator_profile_item.dart` 使用 `package:data/data.dart` 的中立模型/失败类型，属于允许依赖。
 - `ui/common/utils/duration_utils.dart`、`ui/creator_subscribe_button.dart`、`ui/live_room_card.dart`、`ui/video_card.dart`、`ui/media_source_selector.dart` 等为 `$styles` 读取 `main.dart`；这是现有全局样式入口约定，不属于 Feature 反向依赖。
-- `ui/common/app_navigation_shell.dart` 是应用级导航骨架，接收 `StatefulNavigationShell` 并处理分支切换/重置；它依赖的是 `package:go_router` 的公开 API，不是应用内 `routing/` 实现，因此当前留在共享 UI。若分支决策继续增长，应把决策逻辑上移到 Routing / App composition，组件只保留展示骨架。
+- `AppNavigationShell`（原 `ui/common/app_navigation_shell.dart`）已移至 `app/lib/routing/app_navigation_shell.dart`；它接收 `StatefulNavigationShell` 并调用 `goBranch`，属于应用级导航协调，不是共享展示组件。护栏禁止 `lib/ui` 引入 `package:go_router`。
 
-### 4.3 仅结构复杂但不违反边界
+### 4.3 需要业务判断
+
+- `ui/media_source_selector.dart` 只使用 `MediaSourceDefinition` 值类型，没有读取 Provider 状态；风险低于读取 Repository，但依赖方向仍在组合根，长期应移到 `data/model` 或 `packages/data`（#992）。
+
+### 4.4 仅结构复杂但不违反边界
 
 Feature 之间的横向依赖由 #962 单独跟踪，不在本工单重复修复。当前盘点：
 
 - `live → video` 的播放器、弹幕和错误展示复用，是有意的领域复用，但直接 import 了 `video` 的私有目录；长期应把共享播放/弹幕能力上移到共享层（#962）。
 - `video ↔ setting` 的 `app_settings`、睡眠定时器和弹幕设置入口，属于配置模型与 UI 入口的交叉；需要区分纯配置模型与 Feature 页面（#962）。
 - `feed → home/widgets/feed_status_view.dart`、`video → media_library/playlist_picker.dart` 等跨 Feature 内部 Widget 引用，应由 #962 统一处理。
+
+### 4.5 循环依赖与隐式边界
+
+- 循环依赖：`ui/` 不得 import Feature，因此 Shared UI 与 Feature 之间不存在反向环。Feature 之间检测到 `setting ↔ video` 双向依赖：`setting/advanced_settings_screen.dart` → `video/danmaku/danmaku_settings_screen.dart`，`video/common_widgets/*` → `setting/app_settings.dart` / `sleep_timer_duration_dialog.dart`。这是当前唯一的 Feature 级 2-cycle，由 #962 收敛；建议让 `setting` 只暴露中立配置模型，`video` 不再依赖 `setting` 页面。
+- 其他横向边（`live → video`、`video → media_library`、`video → notification`、`feed → home`、`home → setting`、`space → setting`、`setting → notification`）为单向，仍由 #962 统一评估。
+- 隐式边界：`$styles` 经 `main.dart` / `app_scaffold.dart` 的入口约定；`package:data` / `data/model` 的中立模型；`AppNavigationShell` 已移到 `routing/`；`MediaSourceDefinition` 仍从 `providers/` 导入，是 #992 的有期限例外。
 
 ## 5. 例外机制
 
@@ -95,8 +104,8 @@ lib/ui/example.dart | ../data/repository/example.dart | 2027-03-09 | Why this ca
 规则：
 
 - 每条例外必须有原因和跟踪 Issue；跟踪字段必须是 `#<issue-number>`，例如 `#992`，`TODO` 等占位文字会让护栏失败。
-- 到期日必须是真实日历日期（`YYYY-MM-DD`）；`2027-02-30` 这类会被 `DateTime` 自动进位的日期会让护栏失败。
-- 默认到期日为 90 天内；延期必须在同一行更新原因、跟踪事项和到期日。
+- 到期日必须是真实日历日期（`YYYY-MM-DD`），且不得超过今天 + 90 天；`2027-02-30` 这类会被 `DateTime` 自动进位的日期和超窗日期都会让护栏失败。
+- 延期必须在同一行更新原因、跟踪事项和到期日，且新到期日同样受 90 天上限约束。
 - 已过期、重复键或已不再命中的条目会让护栏失败，必须删除或修复依赖。
 - 不得通过放宽扫描规则、删除测试或加入无跟踪事项的例外来让门禁变绿。
 
@@ -109,10 +118,10 @@ flutter test test/ui/ui_layer_imports_test.dart
 
 护栏检查：
 
-- `lib/ui/**/*.dart` 是否 import/export `feature/`、`data/repository/`、`database/`、`datastore/`、`routing/`、`providers/`，或 `package:bilibili` / `package:youtube`。
+- `lib/ui/**/*.dart` 是否 import/export `feature/`、`data/repository/`、`database/`、`datastore/`、`routing/`、`providers/`，或 `package:bilibili` / `package:youtube` / `package:go_router`。
 - 使用 `package:analyzer` 解析 import/export 指令；注释里的 URI 不会误报，条件分支的 URI 全部检查。
 - 相对 URI 先按导入文件所在目录规范化（`.`、`..`、`../ui/../feature`），`package:app/` 中的点路径段同样规范化，再判断层级。
-- allowlist 条目是否过期、日期是否真实、是否有原因和 `#issue` 跟踪、是否存在重复键或不再命中的陈旧条目。
+- allowlist 条目是否过期、日期是否真实且不超过今天 + 90 天、是否有原因和 `#issue` 跟踪、是否存在重复键或不再命中的陈旧条目。
 
 护栏不检查：
 

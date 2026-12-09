@@ -145,6 +145,15 @@ void main() {
     expect(violations, isEmpty);
   });
 
+  test('rejects go_router navigation APIs', () {
+    final violations = _forbiddenImports(
+      "import 'package:go_router/go_router.dart';",
+      'lib/ui/card.dart',
+    ).toList();
+
+    expect(violations.single.rule.label, 'go_router navigation API');
+  });
+
   test('rejects impossible allowlist dates', () {
     expect(
       () => _parseAllowlistLine(
@@ -165,14 +174,26 @@ void main() {
     );
   });
 
+  test('rejects allowlist dates beyond 90 days', () {
+    final tooLate = DateTime.now().add(const Duration(days: 91));
+    expect(
+      () => _parseAllowlistLine(
+        'lib/ui/a.dart | ../x.dart | ${_date(tooLate)} | reason | #1',
+        0,
+      ),
+      throwsFormatException,
+    );
+  });
+
   test('parses a valid allowlist line', () {
+    final withinWindow = DateTime.now().add(const Duration(days: 30));
     final parsed = _parseAllowlistLine(
-      'lib/ui/a.dart | ../x.dart | 2027-03-09 | reason | #1',
+      'lib/ui/a.dart | ../x.dart | ${_date(withinWindow)} | reason | #1',
       0,
     );
 
     expect(parsed.key, 'lib/ui/a.dart|../x.dart');
-    expect(_date(parsed.entry.expires), '2027-03-09');
+    expect(_date(parsed.entry.expires), _date(withinWindow));
     expect(parsed.entry.tracking, '#1');
   });
 }
@@ -238,6 +259,7 @@ _ForbiddenRule? _forbiddenRule(String path) {
     'lib/providers': 'composition-root Provider',
     'package:bilibili': 'Bilibili platform package',
     'package:youtube': 'YouTube platform package',
+    'package:go_router': 'go_router navigation API',
   };
   for (final entry in rules.entries) {
     if (path == entry.key || path.startsWith('${entry.key}/')) {
@@ -320,6 +342,13 @@ Map<String, _AllowlistEntry> _readAllowlist() {
   if (date == null || _date(date) != expires) {
     throw FormatException(
       'Allowlist line ${index + 1} has invalid date: $expires',
+    );
+  }
+  final maxExpiry = DateTime.now().add(const Duration(days: 90));
+  if (date.isAfter(maxExpiry)) {
+    throw FormatException(
+      'Allowlist line ${index + 1} expires more than 90 days from now: '
+      '$expires',
     );
   }
   return (key: '$path|$uri', entry: _AllowlistEntry(date, tracking));

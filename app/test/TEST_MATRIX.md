@@ -205,12 +205,12 @@
 - `app/test/providers/bloc_providers_test.dart`
 - `app/test/providers/repo_providers_test.dart`
 - `app/test/providers/service_source_providers_test.dart`
+- `app/test/routing/app_navigation_shell_test.dart`
 - `app/test/routing/route_data_build_test.dart`
 - `app/test/routing/router_resolve_source_test.dart`
 - `app/test/routing/router_search_focus_test.dart`
 - `app/test/routing/router_settings_test.dart`
 - `app/test/routing/router_test.dart`
-- `app/test/ui/app_navigation_shell_test.dart`
 - `app/test/ui/app_scroll_behavior_test.dart`
 - `app/test/ui/app_text_scale_test.dart`
 - `app/test/ui/creator_profile_item_test.dart`
