@@ -153,6 +153,23 @@ void main() {
     expect(catalog.resolvePersisted(null), isNull);
   });
 
+  testWidgets('nested source scopes are rejected', (tester) async {
+    await tester.pumpWidget(
+      buildWithCatalog(
+        ServiceSourceProviders(
+          source: 'bilibili',
+          child: ServiceSourceProviders(
+            source: 'youtube',
+            child: const Text('nested scope'),
+          ),
+        ),
+      ),
+    );
+
+    expect(tester.takeException(), isStateError);
+    expect(find.text('nested scope'), findsNothing);
+  });
+
   testWidgets('route scope closes the source it created', (tester) async {
     late _TrackingSource created;
     final catalog = MediaSourceCatalog([
