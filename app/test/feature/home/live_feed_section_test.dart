@@ -2,6 +2,7 @@ import 'package:app/app_scaffold.dart';
 import 'package:app/feature/home/bloc/home_bloc.dart';
 import 'package:app/feature/home/widgets/live_feed_section.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
+import 'package:app/ui/live_room_card.dart';
 import 'package:data/data.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
@@ -63,6 +64,151 @@ void main() {
       // Tap live room card
       await tester.tap(find.byTooltip('直播'));
       expect(tappedRoom, equals(room));
+
+      semantics.dispose();
+    },
+  );
+
+  testWidgets(
+    'exposes a Semantics tap action that invokes the same handler as a physical tap',
+    (WidgetTester tester) async {
+      final semantics = tester.ensureSemantics();
+      LiveRoomModel? tappedRoom;
+
+      final room = LiveRoomModel(
+        id: 1001,
+        title: '直播',
+        url: 'https://live.bilibili.com/1001',
+        isLive: true,
+      );
+      final section = FeedSectionState<LiveRoomModel>(
+        id: 'live_section',
+        title: '推荐直播',
+        status: FeedStatus.success,
+        items: [room],
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: CustomScrollView(
+              slivers: [
+                LiveFeedSection(
+                  section: section,
+                  onLiveTap: (r) => tappedRoom = r,
+                  onRetry: () {},
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      final cardNode = find.semantics.byLabel('直播');
+      expect(cardNode, findsOne);
+      expect(
+        tester
+            .getSemantics(find.byType(InkWell))
+            .getSemanticsData()
+            .hasAction(SemanticsAction.tap),
+        isTrue,
+      );
+
+      // Assistive technologies invoke the card through SemanticsAction.tap,
+      // not through a pointer event.
+      tester.semantics.tap(cardNode);
+      await tester.pump();
+      expect(tappedRoom, equals(room));
+
+      semantics.dispose();
+    },
+  );
+
+  testWidgets(
+    'does not expose button or tap semantics when the card is not tappable',
+    (WidgetTester tester) async {
+      final semantics = tester.ensureSemantics();
+      final room = LiveRoomModel(
+        id: 1001,
+        title: '直播',
+        url: 'https://live.bilibili.com/1001',
+        isLive: true,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 360,
+              height: 300,
+              child: LiveRoomCard(liveRoom: room),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      final data = tester.getSemantics(find.byType(InkWell)).getSemanticsData();
+      expect(data.label, equals('直播'));
+      expect(data.flagsCollection.isButton, isFalse);
+      expect(data.hasAction(SemanticsAction.tap), isFalse);
+      expect(find.semantics.byAction(SemanticsAction.tap), findsNothing);
+
+      semantics.dispose();
+    },
+  );
+
+  testWidgets(
+    'merges cover badges into the card label without separate semantics nodes',
+    (WidgetTester tester) async {
+      final semantics = tester.ensureSemantics();
+      final room = LiveRoomModel(
+        id: 1001,
+        title: '直播标题',
+        url: 'https://live.bilibili.com/1001',
+        creatorProfileName: '主播',
+        isLive: true,
+        viewerCount: 12345,
+      );
+      final section = FeedSectionState<LiveRoomModel>(
+        id: 'live_section',
+        title: '推荐直播',
+        status: FeedStatus.success,
+        items: [room],
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: const [
+            ...AppLocalizations.localizationsDelegates,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('zh'),
+          home: Scaffold(
+            body: CustomScrollView(
+              slivers: [
+                LiveFeedSection(
+                  section: section,
+                  onLiveTap: (_) {},
+                  onRetry: () {},
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      final label = tester
+          .getSemantics(find.byType(InkWell))
+          .getSemanticsData()
+          .label;
+      expect(label, contains('直播中'));
+      expect(label, contains('1.2万 观看'));
+      expect(find.semantics.byLabel('直播中'), findsNothing);
+      expect(find.semantics.byLabel('1.2万'), findsNothing);
 
       semantics.dispose();
     },
