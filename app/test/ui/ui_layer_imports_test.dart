@@ -170,6 +170,24 @@ void main() {
     expect(violations.single.rule.label, 'go_router navigation API');
   });
 
+  test('rejects absolute filesystem paths', () {
+    final violations = _forbiddenImports(
+      "import '/tmp/bili/app/lib/feature/x.dart';",
+      'lib/ui/card.dart',
+    ).toList();
+
+    expect(violations.single.rule.label, 'unsupported import URI scheme');
+  });
+
+  test('rejects backslash paths', () {
+    final violations = _forbiddenImports(
+      r"import '..\\..\\feature\\x.dart';",
+      'lib/ui/card.dart',
+    ).toList();
+
+    expect(violations.single.rule.label, 'unsupported import URI');
+  });
+
   test('rejects absolute file URIs', () {
     final violations = _forbiddenImports(
       "import 'file:///tmp/bili/app/lib/feature/x.dart';",
@@ -177,6 +195,15 @@ void main() {
     ).toList();
 
     expect(violations.single.rule.label, 'unsupported import URI scheme');
+  });
+
+  test('rejects package URIs with parent segments', () {
+    final violations = _forbiddenImports(
+      "import 'package:flutter/../../shared_preferences/shared_preferences.dart';",
+      'lib/ui/card.dart',
+    ).toList();
+
+    expect(violations.single.rule.label, 'package URI contains parent segment');
   });
 
   test('rejects unlisted package imports', () {
@@ -396,6 +423,9 @@ _ForbiddenRule? _unlistedLibRule(String path) {
 }
 
 _ForbiddenRule? _unlistedSchemeRule(String path) {
+  if (path.contains('\\')) {
+    return const _ForbiddenRule('unsupported import URI');
+  }
   if (!path.contains(':')) return null;
   if (path.startsWith('package:') || path.startsWith('dart:')) return null;
   return const _ForbiddenRule('unsupported import URI scheme');
@@ -403,6 +433,9 @@ _ForbiddenRule? _unlistedSchemeRule(String path) {
 
 _ForbiddenRule? _unlistedPackageRule(String path) {
   if (!path.startsWith('package:')) return null;
+  if (path.split('/').contains('..')) {
+    return const _ForbiddenRule('package URI contains parent segment');
+  }
   const allowed = [
     'package:flutter/',
     'package:material_ui/',
@@ -452,6 +485,7 @@ String _normalizeImport(String sourcePath, String uri) {
       'lib',
     ], uri.substring(packagePrefix.length));
   }
+  if (uri.startsWith('/')) return 'file:$uri';
   if (uri.contains(':')) return uri;
 
   final base = <String>[...sourcePath.split('/')];
