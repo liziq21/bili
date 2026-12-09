@@ -4,7 +4,7 @@
 - **日期**：2026-12-09
 - **决策范围**：数据源名称、搜索过滤器组/选项、排序选项、Feed/分区标题等由数据源模块拥有的用户可见文案
 - **相关规范**：`AGENTS.md`、`packages/AGENTS.md`、`app/AGENTS.md`、`app/docs/source-injection.md`
-- **关联实现**：`app/lib/feature/search/search_label_resolver.dart`、`app/lib/providers/search_label_provider.dart`、`app/lib/providers/media_sources_provider.dart`、`packages/bilibili/`、`packages/youtube/`
+- **关联实现**：`app/lib/feature/search/search_label_resolver.dart`、`app/lib/providers/search_label_provider.dart`、`app/lib/feature/home/feed_title_resolver.dart`、`app/lib/providers/feed_title_provider.dart`、`app/lib/providers/media_sources_provider.dart`、`packages/bilibili/`、`packages/youtube/`
 
 ## 1. 背景与问题
 
@@ -73,6 +73,7 @@ bili 通过中立能力接口和具体数据源模块组合不同平台的数据
 - `packages/data` 是中立纯 Dart 契约层，不引入 `BuildContext`、`Localizations`、Flutter SDK 或 App 依赖。
 - 不把 Flutter 本地化 Adapter 接口放入 `packages/data` 或纯 Dart `packages/model`。
 - 当前阶段保留 App 的 `SearchLabelResolver` / 来源标签解析职责；可以逐步扩展为覆盖 source name、filter option、filter group、sort、feed title 的 App-owned resolver/registry。
+- Feed 标题已有独立的 `FeedTitleResolver` 契约（`app/lib/feature/home/feed_title_resolver.dart`）和组合根实现 `MediaSourceFeedTitleResolver`（`app/lib/providers/feed_title_provider.dart`），后者已经按 sourceId 分发并调用来源包的 feed title 本地化 API。该实现是现有能力，不得另造重复的 Feed resolver。迁移时保留 `FeedTitleResolver` 的调用契约和 fallback 语义；本地化注册机制应复用其 sourceId 分发经验。是否将搜索标签与 Feed 标题的底层注册表收敛为同一 Registry 属于实现选择，只有在不破坏现有调用方/测试且确实减少重复时才做；不要求把两个面向不同 UI 能力的 resolver facade 强行合并。
 - 解析接口的输入应包含规范化 `sourceId` 和稳定业务标识/中立对象；在需要来源专属对象时允许组合根适配，但共享 UI 不得对具体来源类型做 switch。
 - 来源模块继续通过自己的 Extension/函数暴露 Localizations 访问；App 组合根注册闭包/Adapter，将中立请求委派给正确来源包。
 - App-owned Adapter 是组装时的适配对象，不意味着来源包依赖 App。禁止反向依赖。
@@ -93,14 +94,17 @@ bili 通过中立能力接口和具体数据源模块组合不同平台的数据
 解析顺序应明确且统一：
 
 1. 按规范化 source ID 找到来源 Adapter。
-2. 按稳定 option/group/sort/feed ID 解析当前 Locale 的来源翻译。
-3. 若该项没有专属翻译，使用该模型明确提供的中立 fallback（仅在其语义确实是可显示文案时）。
-4. 若无安全的中立 fallback，显示 App 定义的通用占位/可诊断 fallback；不得把内部 key、空字符串或 null 直接展示给用户。
-5. 未注册来源、重复注册和未知业务标识必须可测试；开发期应有足够诊断，不得静默把某来源选项交给另一个来源的翻译器。
+2. 尝试当前 App Locale 对应的来源翻译资源，按稳定 option/group/sort/feed ID 解析。
+3. 如果来源没有当前 App Locale 的资源，先尝试该来源明确配置且实际可用的备用 Locale（例如该来源约定回退到英文）；备用 Locale 是来源级策略，必须可发现、可测试，不能由某个 resolver 随意猜测。
+4. 当前 Locale 和来源备用 Locale 均没有该条翻译时，使用该模型明确提供的中立 fallback（仅在其语义确实是可显示文案时）。
+5. 若无安全的中立 fallback，显示 App 定义的通用占位/可诊断 fallback；不得把内部 key、空字符串或 null 直接展示给用户。
+6. 未注册来源、重复注册和未知业务标识必须可测试；开发期应有足够诊断，不得静默把某来源选项交给另一个来源的翻译器。
+
+来源 delegate 自身通过 Flutter Locale resolution 返回备用语言资源，或 Adapter/resolver 显式读取备用 Locale，均可作为实现方式；但两条路径对用户必须产生一致结果。不得因某来源 delegate 直接返回 fallback Locale，而 resolver 却跳过该资源。
 
 不得把 YouTube 的 Localizations 当作全局默认翻译器，也不得因为两个来源碰巧使用相同 key 就共享来源专属翻译。
 
-移除现有跨来源默认翻译路径之前，必须先补齐所有来源当前实际展示的组标题翻译。例如当前 Bilibili 的 `VideoDurationFilter` 使用 `duration` 组 key，英文显示曾借用 YouTube 的 `filterGroupDuration`；Bilibili 必须先拥有自己的中英文时长组标题资源，并确保原始组与转换后的中立 `SingleFilterGroup` 都能解析。不得在切换后让英文界面退回中文、空白或内部 key。
+移除现有跨来源默认翻译路径之前，必须先补齐所有来源当前实际展示的组标题翻译。例如当前 Bilibili 的 `VideoDurationFilter` 使用 `duration` 组 key，英文显示当前借用 YouTube 的 `filterGroupDuration`；Bilibili 必须先拥有自己的中英文时长组标题资源，并确保原始组与转换后的中立 `SingleFilterGroup` 都能解析。不得在切换后让英文界面退回中文、空白或内部 key。
 
 ### 4.6 FilterGroup 在交互转换后的身份
 
@@ -187,8 +191,8 @@ abstract interface class SourceLocalizationAdapter {
 3. Bilibili/YouTube 各自提供 Adapter 回调；共享 UI 不导入具体来源包。
 4. 将每个来源 Adapter 与其 LocalizationsDelegate 配套注册，并验证 App 支持的 Locale 都能取得安全的来源 Localizations；对部分 Locale 覆盖定义显式回退。
 5. 在删除跨来源默认翻译器前，补齐 Bilibili 等来源当前依赖该默认路径的组标题翻译（至少覆盖 Bilibili duration group 的中英文），并验证原始 FilterGroup 与中立副本。
-6. 删除对某一来源作为默认翻译器的隐式依赖。
-7. 为未知来源、未知 key、缺失翻译定义 fallback。
+7. 删除对某一来源作为默认翻译器的隐式依赖。
+8. 为未知来源、未知 key、缺失翻译定义 fallback。
 
 ### 阶段 3：模型清理与功能覆盖
 
@@ -217,6 +221,7 @@ abstract interface class SourceLocalizationAdapter {
 - 共享 UI 不得 import `package:bilibili` / `package:youtube`。
 - `packages/data` 不得依赖 Flutter、本地化生成类或 App。
 - 测试使用固定 Locale、fake adapter 和纯内存数据，不访问真实网络。
+- fake adapter 单元测试之外，必须至少通过真实 App 的 `MaterialApp` / `localizationsDelegates` 配置验证来源 delegate 确实注册、受支持 Locale 能读取资源、来源缺少当前 Locale 时按备用 Locale 回退且不触发强制解包异常。测试应复用 `sourceLocalizationsDelegates` 与 `media_sources_provider_test.dart` 的现有模式；仅 mock resolver 返回预设字符串不满足该验收项。
 
 ## 9. 被考虑的方案
 
