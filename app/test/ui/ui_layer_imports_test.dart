@@ -109,7 +109,11 @@ Map<String, _AllowlistEntry> _readAllowlist() {
     if (date == null) {
       fail('Allowlist line ${index + 1} has invalid date: $expires');
     }
-    entries['$path|$uri'] = _AllowlistEntry(date, tracking);
+    final key = '$path|$uri';
+    if (entries.containsKey(key)) {
+      fail('Duplicate allowlist entry on line ${index + 1}: $key');
+    }
+    entries[key] = _AllowlistEntry(date, tracking);
   }
   return entries;
 }

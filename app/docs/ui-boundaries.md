@@ -60,10 +60,10 @@ Shared UI ──✕──► providers
 
 | 文件 | 禁止依赖 | 影响 | 跟踪 | 例外到期 |
 |---|---|---|---|---|
-| `app/lib/ui/media_source_switch.dart` | `data/repository/user_data/user_data_repository.dart` | 共享 helper 读取 Repository、持久化并展示 SnackBar | #982 | 2027-03-31 |
-| `app/lib/ui/video_actions_sheet.dart` | `data/repository/local_library_repository.dart` | 共享 bottom sheet 读取/写入稍后观看数据并导航 | #992 | 2027-03-31 |
-| `app/lib/ui/video_actions_sheet.dart` | `database/app_database.dart` | 直接使用 Drift 的 `LocalWatchLaterEntity` | #992 | 2027-03-31 |
-| `app/lib/ui/media_source_selector.dart` | `providers/media_sources_provider.dart` | 从组合根导入 `MediaSourceDefinition` 值类型 | #992 | 2027-03-31 |
+| `app/lib/ui/media_source_switch.dart` | `data/repository/user_data/user_data_repository.dart` | 共享 helper 读取 Repository、持久化并展示 SnackBar | #982 | 2027-03-09 |
+| `app/lib/ui/video_actions_sheet.dart` | `data/repository/local_library_repository.dart` | 共享 bottom sheet 读取/写入稍后观看数据并导航 | #992 | 2027-03-09 |
+| `app/lib/ui/video_actions_sheet.dart` | `database/app_database.dart` | 直接使用 Drift 的 `LocalWatchLaterEntity` | #992 | 2027-03-09 |
+| `app/lib/ui/media_source_selector.dart` | `providers/media_sources_provider.dart` | 从组合根导入 `MediaSourceDefinition` 值类型 | #992 | 2027-03-09 |
 
 ### 4.2 需要业务判断
 
@@ -88,7 +88,7 @@ Feature 之间的横向依赖由 #962 单独跟踪，不在本工单重复修复
 
 ```text
 # path | import | expires | reason | tracking
-lib/ui/example.dart | ../data/repository/example.dart | 2027-03-31 | Why this cannot move yet. | #123
+lib/ui/example.dart | ../data/repository/example.dart | 2027-03-09 | Why this cannot move yet. | #123
 ```
 
 规则：
