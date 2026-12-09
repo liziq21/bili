@@ -1,6 +1,6 @@
+import 'package:app/data/repository/media_history_repository.dart';
 import 'package:app/data/repository/video_detail_repository.dart';
 import 'package:app/database/app_database.dart';
-import 'package:app/database/dao/media_history_dao.dart';
 import 'package:app/database/table/media.dart';
 import 'package:app/datastore/media_history_settings.dart';
 import 'package:app/datastore/preferences_data_source.dart';
@@ -298,8 +298,8 @@ void main() {
             value: repository,
             child: RepositoryProvider<AppDatabase>.value(
               value: db,
-              child: RepositoryProvider<MediaHistoryDao>.value(
-                value: db.mediaHistoryDao,
+              child: RepositoryProvider<MediaHistoryRepository>.value(
+                value: LocalMediaHistoryRepository(dao: db.mediaHistoryDao),
                 child: RepositoryProvider<PreferencesDataSource>.value(
                   value: preferences,
                   child: MaterialApp(
@@ -458,6 +458,113 @@ void main() {
     });
   });
 
+  group('progress persistence goes through the repository', () {
+    late PreferencesDataSource preferences;
+
+    setUp(() {
+      SharedPreferencesAsyncPlatform.instance =
+          InMemorySharedPreferencesAsync.empty();
+      preferences = PreferencesDataSource(
+        sharedPreferences: SharedPreferencesAsync(),
+      );
+    });
+
+    tearDown(() => preferences.dispose());
+
+    /// 只注入 repository，不提供 [AppDatabase]/[MediaHistoryDao]：页面若仍直连
+    /// DAO，这条路径就读不到进度、也存不进去。
+    Future<void> pumpPage(
+      WidgetTester tester, {
+      required MediaHistoryRepository repository,
+      required MediaPlaybackController controller,
+    }) async {
+      tester.view.physicalSize = const Size(800, 1200);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      await tester.pumpWidget(
+        Provider<MediaSource>.value(
+          value: const _TestMediaSource(),
+          child: RepositoryProvider<VideoDetailRepository>.value(
+            value: const _ReadyStreamRepository(),
+            child: RepositoryProvider<MediaHistoryRepository>.value(
+              value: repository,
+              child: RepositoryProvider<PreferencesDataSource>.value(
+                value: preferences,
+                child: MaterialApp(
+                  localizationsDelegates: const [
+                    ...AppLocalizations.localizationsDelegates,
+                    ...GlobalMaterialLocalizations.delegates,
+                  ],
+                  supportedLocales: AppLocalizations.supportedLocales,
+                  locale: const Locale('zh'),
+                  home: VideoScreen(
+                    videoId: 'BV1repo',
+                    playbackController: controller,
+                    surfaceBuilder: (_) => const SizedBox.expand(),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+
+    testWidgets('reads the resume position through the repository', (
+      tester,
+    ) async {
+      final repository = _FakeMediaHistoryRepository(savedProgress: 42);
+      final fake = FakePlatformPlayer();
+      final controller = MediaPlaybackController(fake);
+      addTearDown(controller.dispose);
+
+      await pumpPage(tester, repository: repository, controller: controller);
+
+      expect(repository.findProgressCalls, [
+        (sourceId: 'test', videoId: 'BV1repo'),
+      ]);
+      expect(fake.seekCalls, [const Duration(seconds: 42)]);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    });
+
+    testWidgets('saves the position through the repository on dispose', (
+      tester,
+    ) async {
+      final repository = _FakeMediaHistoryRepository();
+      final fake = FakePlatformPlayer();
+      final controller = MediaPlaybackController(fake);
+      addTearDown(controller.dispose);
+
+      await pumpPage(tester, repository: repository, controller: controller);
+      fake.emitPosition(const Duration(seconds: 42));
+      await tester.pump();
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      // dispose 里的保存是 unawaited：让异步链落地再断言。
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+
+      expect(repository.saveProgressCalls, [
+        (
+          sourceId: 'test',
+          videoId: 'BV1repo',
+          progressSeconds: 42,
+          title: null,
+        ),
+      ]);
+      // 详情没到达时不该额外写一条只有 id 的历史行。
+      expect(repository.upsertCalls, isEmpty);
+    });
+  });
+
   group('playlist queue request', () {
     late AppDatabase db;
     late PreferencesDataSource preferences;
@@ -493,8 +600,8 @@ void main() {
             value: repository,
             child: RepositoryProvider<AppDatabase>.value(
               value: db,
-              child: RepositoryProvider<MediaHistoryDao>.value(
-                value: db.mediaHistoryDao,
+              child: RepositoryProvider<MediaHistoryRepository>.value(
+                value: LocalMediaHistoryRepository(dao: db.mediaHistoryDao),
                 child: RepositoryProvider<PreferencesDataSource>.value(
                   value: preferences,
                   child: MaterialApp(
@@ -707,4 +814,61 @@ class const _FailingVideoDetailRepository() implements VideoDetailRepository {
     int? preferHeight,
     int? preferStreamId,
   }) async => Result.error(Exception('unused'));
+}
+
+/// 记录页面读写历史进度的调用；不触碰任何真实数据库。
+final class _FakeMediaHistoryRepository({final int? savedProgress})
+    implements MediaHistoryRepository {
+  final findProgressCalls = <({String sourceId, String videoId})>[];
+  final saveProgressCalls =
+      <
+        ({String sourceId, String videoId, int progressSeconds, String? title})
+      >[];
+  final upsertCalls = <({String sourceId, String videoId, String? title})>[];
+
+  @override
+  Future<int?> findProgress({
+    required String sourceId,
+    required String videoId,
+    String type = Media.typeVideo,
+  }) async {
+    findProgressCalls.add((sourceId: sourceId, videoId: videoId));
+    return savedProgress;
+  }
+
+  @override
+  Future<void> upsertHistory({
+    required String sourceId,
+    required String videoId,
+    String type = Media.typeVideo,
+    String? title,
+    String? url,
+    String? thumbnailUrl,
+    String? creatorProfileName,
+    String? creatorProfileId,
+    DateTime? uploadDate,
+  }) async {
+    upsertCalls.add((sourceId: sourceId, videoId: videoId, title: title));
+  }
+
+  @override
+  Future<void> saveProgress({
+    required String sourceId,
+    required String videoId,
+    required int progressSeconds,
+    String type = Media.typeVideo,
+    String? title,
+    String? url,
+    String? thumbnailUrl,
+    String? creatorProfileName,
+    String? creatorProfileId,
+    DateTime? uploadDate,
+  }) async {
+    saveProgressCalls.add((
+      sourceId: sourceId,
+      videoId: videoId,
+      progressSeconds: progressSeconds,
+      title: title,
+    ));
+  }
 }

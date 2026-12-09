@@ -10,9 +10,8 @@ import 'package:provider/provider.dart';
 import '../../design/design.dart';
 import '../../l10n/localization_file/app_localizations.dart';
 import '../../main.dart';
+import '../../data/repository/media_history_repository.dart';
 import '../../data/repository/video_detail_repository.dart';
-import '../../database/dao/media_history_dao.dart';
-import '../../database/table/media.dart';
 import '../../datastore/media_history_settings.dart';
 import '../../datastore/preferences_data_source.dart';
 import 'bloc/video_bloc.dart';
@@ -48,7 +47,7 @@ class const VideoScreen({
 
 class VideoScreenState() extends State<VideoScreen> {
   MediaPlaybackController? _playbackController;
-  MediaHistoryDao? _mediaHistoryDao;
+  MediaHistoryRepository? _mediaHistoryRepository;
   PreferencesDataSource? _preferences;
   String? _sourceId;
   MediaHistorySettings _historySettings = const MediaHistorySettings();
@@ -92,13 +91,13 @@ class VideoScreenState() extends State<VideoScreen> {
     super.didChangeDependencies();
     if (_progressLoadFuture == null) {
       try {
-        _mediaHistoryDao ??= context.read<MediaHistoryDao>();
+        _mediaHistoryRepository ??= context.read<MediaHistoryRepository>();
         _preferences ??= context.read<PreferencesDataSource>();
         _sourceId ??= context.read<MediaSource>().id;
       } catch (_) {}
     }
     if (_progressLoadFuture == null &&
-        _mediaHistoryDao != null &&
+        _mediaHistoryRepository != null &&
         _sourceId != null) {
       _progressLoadFuture = _initializeProgressAsync();
     }
@@ -171,19 +170,16 @@ class VideoScreenState() extends State<VideoScreen> {
   /// [_VideoSurface] 在 open 完成后自动 seek。
   Future<void> _loadProgressAsync({String? videoId}) async {
     if (!_historySettings.shouldReadProgress) return;
-    final dao = _mediaHistoryDao;
+    final repository = _mediaHistoryRepository;
     final sourceId = _sourceId;
-    if (dao == null || sourceId == null) return;
+    if (repository == null || sourceId == null) return;
     final generation = ++_progressGeneration;
     final requestedVideoId = videoId ?? widget.videoId;
     try {
-      final mediaId = await dao.findMediaId(
-        sourceId,
-        requestedVideoId,
-        Media.typeVideo,
+      final progress = await repository.findProgress(
+        sourceId: sourceId,
+        videoId: requestedVideoId,
       );
-      if (mediaId == null) return;
-      final progress = await dao.getProgressForMedia(mediaId);
       if (generation != _progressGeneration) return;
       if (progress != null && progress > 0) _restorePositionSeconds = progress;
     } catch (_) {}
@@ -198,17 +194,43 @@ class VideoScreenState() extends State<VideoScreen> {
 
   /// 用当前详情元数据补写历史行的标题、封面与作者。
   Future<void> _upsertHistoryMedia(String videoId) async {
-    final dao = _mediaHistoryDao;
+    final repository = _mediaHistoryRepository;
     final sourceId = _sourceId;
-    if (dao == null || sourceId == null) return;
+    if (repository == null || sourceId == null) return;
     if (!_historySettings.shouldWriteHistory) return;
     final video = _videoModel;
     final matches = video != null && video.id == videoId;
     try {
-      await dao.getOrCreateMediaId(
-        sourceId,
-        videoId,
-        Media.typeVideo,
+      await repository.upsertHistory(
+        sourceId: sourceId,
+        videoId: videoId,
+        title: matches ? video.title : null,
+        url: matches ? video.url : null,
+        thumbnailUrl: matches ? video.thumbnailUrl : null,
+        creatorProfileName: matches ? video.creatorProfileName : null,
+        creatorProfileId: matches ? video.creatorProfileId : null,
+        uploadDate: matches ? video.uploadDate : null,
+      );
+    } catch (_) {}
+  }
+
+  /// 保存一条视频的进度，并顺带补写详情元数据。
+  ///
+  /// 历史行与进度在同一次 upsert 中落库：先 [upsertHistory] 再取一次 id
+  /// 会让每次保存多跑一个事务。
+  Future<void> _persistProgress(
+    MediaHistoryRepository repository,
+    String sourceId,
+    String videoId,
+    int positionSeconds,
+  ) async {
+    final video = _videoModel;
+    final matches = video != null && video.id == videoId;
+    try {
+      await repository.saveProgress(
+        sourceId: sourceId,
+        videoId: videoId,
+        progressSeconds: positionSeconds,
         title: matches ? video.title : null,
         url: matches ? video.url : null,
         thumbnailUrl: matches ? video.thumbnailUrl : null,
@@ -282,8 +304,8 @@ class VideoScreenState() extends State<VideoScreen> {
   /// 为指定队列索引的媒体保存进度。
   Future<void> _saveProgressForCurrentIndex(int queueIndex) async {
     final controller = _playbackController;
-    final dao = _mediaHistoryDao;
-    if (controller == null || dao == null || _sourceId == null) return;
+    final repository = _mediaHistoryRepository;
+    if (controller == null || repository == null || _sourceId == null) return;
     if (!_historySettings.shouldWriteHistory) return;
 
     // 获取当前播放列表中对应索引的媒体。
@@ -294,15 +316,12 @@ class VideoScreenState() extends State<VideoScreen> {
     final positionSeconds = controller.state.position.inSeconds;
     if (positionSeconds < 10) return;
 
-    try {
-      await _upsertHistoryMedia(widget.videoId);
-      final mediaId = await dao.getOrCreateMediaId(
-        _sourceId!,
-        widget.videoId,
-        Media.typeVideo,
-      );
-      await dao.saveProgress(mediaId, positionSeconds);
-    } catch (_) {}
+    await _persistProgress(
+      repository,
+      _sourceId!,
+      widget.videoId,
+      positionSeconds,
+    );
   }
 
   /// 把当前播放位置写回 [media_history]，供下次进入本视频时 seek 起播。
@@ -312,19 +331,16 @@ class VideoScreenState() extends State<VideoScreen> {
     if (progressLoadFuture != null) await progressLoadFuture;
     if (!_historySettings.shouldWriteHistory) return;
     final controller = _playbackController;
-    final dao = _mediaHistoryDao;
-    if (controller == null || dao == null || _sourceId == null) return;
+    final repository = _mediaHistoryRepository;
+    if (controller == null || repository == null || _sourceId == null) return;
     final positionSeconds = controller.state.position.inSeconds;
     if (positionSeconds < 10) return;
-    try {
-      await _upsertHistoryMedia(widget.videoId);
-      final mediaId = await dao.getOrCreateMediaId(
-        _sourceId!,
-        widget.videoId,
-        Media.typeVideo,
-      );
-      await dao.saveProgress(mediaId, positionSeconds);
-    } catch (_) {}
+    await _persistProgress(
+      repository,
+      _sourceId!,
+      widget.videoId,
+      positionSeconds,
+    );
   }
 
   @override
