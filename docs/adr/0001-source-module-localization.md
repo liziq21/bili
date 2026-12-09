@@ -85,22 +85,27 @@ bili 通过中立能力接口和具体数据源模块组合不同平台的数据
 - 注册表必须校验 ID 唯一性，避免静默覆盖。
 - 新增一个来源时只新增该来源的注册项和适配代码，不修改既有来源 Adapter 的内部逻辑。
 - 目前是编译期静态注册。新增 Flutter package 后仍需在 App 依赖和组合根显式注册；不得声称已经支持运行时自动发现或动态插件。
-- 注册/配置必须同时覆盖 Adapter 与来源 `LocalizationsDelegate`，并检查来源资源实际支持的 Locale 与 App 的 `supportedLocales`。来源 delegate 不支持当前 Locale 时，必须由明确的 Locale fallback 策略处理（例如 delegate 对受支持 Locale 做规范化回退，或解析层使用安全的默认 Locale/中立 fallback）；不得直接调用可能因缺少 Localizations 实例而抛错的强制访问器，也不得把异常当作正常 fallback。
+- 注册/配置必须同时覆盖 Adapter 与来源 `LocalizationsDelegate`，并检查来源资源实际支持的 Locale 与 App 的 `supportedLocales`。
+- 若采用 delegate 内部 Locale fallback，delegate 的 `isSupported` 必须接受需要回退的 App Locale（例如通过规范化语言代码判断）；`load` 再将该 App Locale 映射到来源明确配置的备用 Locale。不能只在 `load` 中实现映射却让 `isSupported` 返回 `false`，否则 Flutter 会跳过该 delegate。该映射只影响该来源资源，不得改变 App 或其他来源的 Locale。
+- 若采用解析层显式读取备用 Locale，则 Adapter 必须能安全取得该 Locale 对应的资源；两种方式均须保证缺少当前 Locale 不会触发本地化访问器强制解包异常。
 - 若来源只提供部分 Locale，必须明确该来源回退到哪个 Locale，并确保该 Locale 的资源存在；不得假设 App 当前 Locale 一定能从来源 delegate 取得对象。
 - 如果未来确有多个 App 消费同一来源本地化契约，再评估抽取独立 Flutter presentation package；当前不为抽象而新建 package。
 
 ### 4.5 Fallback 策略
 
-解析顺序应明确且统一：
+解析顺序应明确且统一，并以“单条文案是否取得有效译文”为判断单位，而不是仅判断整套资源包是否存在：
 
-1. 按规范化 source ID 找到来源 Adapter。
-2. 尝试当前 App Locale 对应的来源翻译资源，按稳定 option/group/sort/feed ID 解析。
-3. 如果来源没有当前 App Locale 的资源，先尝试该来源明确配置且实际可用的备用 Locale（例如该来源约定回退到英文）；备用 Locale 是来源级策略，必须可发现、可测试，不能由某个 resolver 随意猜测。
-4. 当前 Locale 和来源备用 Locale 均没有该条翻译时，使用该模型明确提供的中立 fallback（仅在其语义确实是可显示文案时）。
-5. 若无安全的中立 fallback，显示 App 定义的通用占位/可诊断 fallback；不得把内部 key、空字符串或 null 直接展示给用户。
-6. 未注册来源、重复注册和未知业务标识必须可测试；开发期应有足够诊断，不得静默把某来源选项交给另一个来源的翻译器。
+1. 按规范化 source ID 找到来源 Adapter；未注册来源直接进入安全的中立/App fallback，不得借用其他来源的翻译器。
+2. 对当前 App Locale，尝试解析该稳定 option/group/sort/feed ID。只有取得非空、有效的译文才算成功；资源包存在不代表其中每个条目都有译文。
+3. 如果当前 Locale 下该条目没有有效译文（包括资源包缺失、条目缺失或空译文），尝试该来源明确配置且实际可用的备用 Locale。备用 Locale 是来源级策略，必须可发现、可测试，不能由某个 resolver 随意猜测。
+4. 若来源使用 Flutter gen_l10n 生成代码，并由模板语言自动填补缺失条目，模板语言必须与该来源声明的备用 Locale 一致；否则生成代码可能在显式 fallback 逻辑执行前就返回模板文本，造成 ADR 声明的回退顺序无法兑现。若无法保证一致，应通过可区分缺失条目的资源/解析方式显式查询备用 Locale。
+5. 当前 Locale 与来源备用 Locale 均没有该条有效译文时，使用该模型明确提供的中立 fallback（仅在其语义确实是可显示文案时）。
+6. 若无安全的中立 fallback，显示 App 定义的通用占位/可诊断 fallback；不得把内部 key、空字符串或 null 直接展示给用户。
+7. 未注册来源、重复注册和未知业务标识必须可测试；开发期应有足够诊断，不得静默把某来源选项交给另一个来源的翻译器。
 
-来源 delegate 自身通过 Flutter Locale resolution 返回备用语言资源，或 Adapter/resolver 显式读取备用 Locale，均可作为实现方式；但两条路径对用户必须产生一致结果。不得因某来源 delegate 直接返回 fallback Locale，而 resolver 却跳过该资源。
+来源 delegate 自身通过 Flutter Locale resolution 返回备用语言资源，或 Adapter/resolver 显式读取备用 Locale，均可作为实现方式；但两条路径对用户必须产生一致结果。若采用 delegate 路径，必须同时满足 isSupported 接受需要回退的 App Locale、load 将其映射到来源备用 Locale；若采用解析层路径，则必须在单条译文缺失时也查询备用 Locale。不得因某来源 delegate 只在整套资源缺失时回退，或因当前 Locale 的资源包存在而跳过备用资源查询，导致两种接入方式产生不同结果。
+
+Feed 标题迁移必须遵循同一单条文案回退顺序：保留 FeedTitleResolver 的调用契约，但 MediaSourceFeedTitleResolver 应先尝试当前 App Locale 的 Feed 标题，再尝试来源配置的备用 Locale，最后才使用调用方传入的数据层标题快照作为安全 fallback。不得把现有“当前 Locale 缺失即直接使用数据层标题”的旧行为误写成目标优先级；迁移时应同步检查首页与配置编辑器等调用方。
 
 不得把 YouTube 的 Localizations 当作全局默认翻译器，也不得因为两个来源碰巧使用相同 key 就共享来源专属翻译。
 
