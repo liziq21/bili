@@ -161,6 +161,24 @@ void main() {
       },
     );
 
+    testWidgets('a sole-registration rebind drops the pending request', (
+      tester,
+    ) async {
+      final controller = SearchFocusController();
+      addTearDown(controller.dispose);
+
+      // didUpdateWidget 换绑唯一注册：先注销、同一帧再注册。注销让集合清空，
+      // pending 按规则丢弃，换绑后的新注册不会收到这次点按（与改动前一致）。
+      var calls = 0;
+      controller.requestFocus();
+      final cancel = controller.register(() {});
+      cancel();
+      controller.register(() => calls++);
+      await tester.pump();
+
+      expect(calls, 0);
+    });
+
     testWidgets('hands a pending request to the newest registration', (
       tester,
     ) async {

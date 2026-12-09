@@ -74,8 +74,11 @@ class SearchFocusController() extends ChangeNotifier {
   /// 期间不允许改导航栈」的断言，推到帧末再执行。注册通常发生在 build 中、
   /// 帧本来就会到来，但 scheduleFrame 保证这一点不依赖调用时机。
   ///
-  /// 请求在送达前一直保持 pending：帧末发现注册已经换人（`didUpdateWidget`
-  /// 先注销再注册）时交给最新一次注册重新排期，而不是连同这次点按一起丢掉。
+  /// 请求在送达前一直保持 pending：帧末发现注册集合已变化（如源切换时新
+  /// 输入框先注册、旧的随后注销）时交给最新一次注册重新排期，而不是连同这次
+  /// 点按一起丢掉。若这次变化让注册集合清空，pending 按 [register] 的规则丢弃
+  /// ——例如唯一注册在 `didUpdateWidget` 里先注销、同一帧再注册时，这次点按
+  /// 不会补发。
   void _scheduleDelivery(int revision) {
     if (_scheduled == revision) return;
     _scheduled = revision;
