@@ -1,7 +1,7 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'utils/layout_breakpoints.dart';
+import '../ui/common/utils/layout_breakpoints.dart';
 
 /// 底部导航 / 侧边导航栏的一个目的地
 ///

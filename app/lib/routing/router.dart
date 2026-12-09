@@ -27,7 +27,7 @@ import '../feature/search/bloc/search_result_bloc.dart';
 import '../providers/feed_title_provider.dart';
 import '../providers/service_source_providers.dart';
 import '../providers/media_sources_provider.dart';
-import '../ui/common/app_navigation_shell.dart';
+import 'app_navigation_shell.dart';
 import 'routes.dart';
 import 'search_focus_controller.dart';
 import 'search_query_draft.dart';

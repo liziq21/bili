@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../../../database/app_database.dart';
 import '../../../database/dao/recent_search_query_dao.dart';
 import '../../model/recent_search_query.dart';
 import 'recent_search_query_repository.dart';
@@ -32,4 +33,9 @@ class DefaultRecentSearchQueryRepository({
   @override
   Future<void> deleteRecentSearchQuery(String query) async =>
       _recentSearchQueryDao.deleteRecentSearchQuery(query);
+}
+
+extension _RecentSearchQueryEntityX on RecentSearchQueryEntity {
+  RecentSearchQuery asExternalModel() =>
+      RecentSearchQuery(query: query, queriedDate: queriedDate);
 }
