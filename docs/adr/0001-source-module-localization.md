@@ -58,6 +58,7 @@ bili 通过中立能力接口和具体数据源模块组合不同平台的数据
 - 不得将 Bilibili/YouTube/其他来源专属筛选器名称、排序名称、Feed 名称复制到 App ARB。
 - 来源包的翻译资源应包含所有受支持 Locale 的对应键；新增键时遵循该包现有生成和测试流程。
 - App 组合根只调用来源包生成的本地化 API，不复制翻译文本。
+- 来源 Adapter 与对应的 `LocalizationsDelegate` 是一组运行时依赖：注册 Adapter 时必须确认该来源 delegate 也已注册到 App 的 Localizations delegates 列表。不能只注册 Adapter 而遗漏 delegate。
 
 ### 4.2 稳定标识与显示文案分离
 
@@ -83,6 +84,8 @@ bili 通过中立能力接口和具体数据源模块组合不同平台的数据
 - 注册表必须校验 ID 唯一性，避免静默覆盖。
 - 新增一个来源时只新增该来源的注册项和适配代码，不修改既有来源 Adapter 的内部逻辑。
 - 目前是编译期静态注册。新增 Flutter package 后仍需在 App 依赖和组合根显式注册；不得声称已经支持运行时自动发现或动态插件。
+- 注册/配置必须同时覆盖 Adapter 与来源 `LocalizationsDelegate`，并检查来源资源实际支持的 Locale 与 App 的 `supportedLocales`。来源 delegate 不支持当前 Locale 时，必须由明确的 Locale fallback 策略处理（例如 delegate 对受支持 Locale 做规范化回退，或解析层使用安全的默认 Locale/中立 fallback）；不得直接调用可能因缺少 Localizations 实例而抛错的强制访问器，也不得把异常当作正常 fallback。
+- 若来源只提供部分 Locale，必须明确该来源回退到哪个 Locale，并确保该 Locale 的资源存在；不得假设 App 当前 Locale 一定能从来源 delegate 取得对象。
 - 如果未来确有多个 App 消费同一来源本地化契约，再评估抽取独立 Flutter presentation package；当前不为抽象而新建 package。
 
 ### 4.5 Fallback 策略
@@ -96,6 +99,8 @@ bili 通过中立能力接口和具体数据源模块组合不同平台的数据
 5. 未注册来源、重复注册和未知业务标识必须可测试；开发期应有足够诊断，不得静默把某来源选项交给另一个来源的翻译器。
 
 不得把 YouTube 的 Localizations 当作全局默认翻译器，也不得因为两个来源碰巧使用相同 key 就共享来源专属翻译。
+
+移除现有跨来源默认翻译路径之前，必须先补齐所有来源当前实际展示的组标题翻译。例如当前 Bilibili 的 `VideoDurationFilter` 使用 `duration` 组 key，英文显示曾借用 YouTube 的 `filterGroupDuration`；Bilibili 必须先拥有自己的中英文时长组标题资源，并确保原始组与转换后的中立 `SingleFilterGroup` 都能解析。不得在切换后让英文界面退回中文、空白或内部 key。
 
 ### 4.6 FilterGroup 在交互转换后的身份
 
@@ -180,8 +185,10 @@ abstract interface class SourceLocalizationAdapter {
 1. 将来源名称 UI 统一切换到当前 Locale 的解析入口。
 2. 扩展 App resolver/registry，按 source ID 分发。
 3. Bilibili/YouTube 各自提供 Adapter 回调；共享 UI 不导入具体来源包。
-4. 删除对某一来源作为默认翻译器的隐式依赖。
-5. 为未知来源、未知 key、缺失翻译定义 fallback。
+4. 将每个来源 Adapter 与其 LocalizationsDelegate 配套注册，并验证 App 支持的 Locale 都能取得安全的来源 Localizations；对部分 Locale 覆盖定义显式回退。
+5. 在删除跨来源默认翻译器前，补齐 Bilibili 等来源当前依赖该默认路径的组标题翻译（至少覆盖 Bilibili duration group 的中英文），并验证原始 FilterGroup 与中立副本。
+6. 删除对某一来源作为默认翻译器的隐式依赖。
+7. 为未知来源、未知 key、缺失翻译定义 fallback。
 
 ### 阶段 3：模型清理与功能覆盖
 
