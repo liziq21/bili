@@ -2,11 +2,13 @@ import 'package:app/app_scaffold.dart';
 import 'package:app/feature/home/bloc/home_bloc.dart';
 import 'package:app/feature/home/widgets/live_feed_section.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
+import 'package:app/ui/live_room_card.dart';
 import 'package:data/data.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:network_image_mock/network_image_mock.dart';
 
 void main() {
   testWidgets(
@@ -63,6 +65,180 @@ void main() {
       // Tap live room card
       await tester.tap(find.byTooltip('直播'));
       expect(tappedRoom, equals(room));
+
+      semantics.dispose();
+    },
+  );
+
+  testWidgets(
+    'exposes a Semantics tap action that invokes the same handler as a physical tap',
+    (WidgetTester tester) async {
+      final semantics = tester.ensureSemantics();
+      LiveRoomModel? tappedRoom;
+
+      final room = LiveRoomModel(
+        id: 1001,
+        title: '直播标题',
+        url: 'https://live.bilibili.com/1001',
+        isLive: true,
+      );
+      final section = FeedSectionState<LiveRoomModel>(
+        id: 'live_section',
+        title: '推荐直播',
+        status: FeedStatus.success,
+        items: [room],
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: const [
+            ...AppLocalizations.localizationsDelegates,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('zh'),
+          home: Scaffold(
+            body: CustomScrollView(
+              slivers: [
+                LiveFeedSection(
+                  section: section,
+                  onLiveTap: (r) => tappedRoom = r,
+                  onRetry: () {},
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      final cardNode = find.semantics.byLabel(RegExp('直播标题'));
+      expect(cardNode, findsOne);
+      expect(
+        cardNode.evaluate().single.getSemanticsData().hasAction(
+          SemanticsAction.tap,
+        ),
+        isTrue,
+      );
+
+      // Assistive technologies invoke the card through SemanticsAction.tap,
+      // not through a pointer event.
+      tester.semantics.tap(cardNode);
+      await tester.pump();
+      expect(tappedRoom, equals(room));
+
+      semantics.dispose();
+    },
+  );
+
+  testWidgets(
+    'does not expose button or tap semantics when the card is not tappable',
+    (WidgetTester tester) async {
+      final semantics = tester.ensureSemantics();
+      final room = LiveRoomModel(
+        id: 1001,
+        title: '直播标题',
+        url: 'https://live.bilibili.com/1001',
+        isLive: true,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: const [
+            ...AppLocalizations.localizationsDelegates,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('zh'),
+          home: Scaffold(
+            body: SizedBox(
+              width: 360,
+              height: 300,
+              child: LiveRoomCard(liveRoom: room),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      final cardNode = find.semantics.byLabel(RegExp('直播标题'));
+      expect(cardNode, findsOne);
+      final data = cardNode.evaluate().single.getSemanticsData();
+      expect(data.flagsCollection.isButton, isFalse);
+      expect(data.hasAction(SemanticsAction.tap), isFalse);
+      expect(
+        find.semantics.descendant(
+          of: cardNode,
+          matching: find.semantics.byAction(SemanticsAction.tap),
+        ),
+        findsNothing,
+      );
+
+      semantics.dispose();
+    },
+  );
+
+  testWidgets(
+    'merges cover badges into the card label without separate semantics nodes',
+    (WidgetTester tester) async {
+      final semantics = tester.ensureSemantics();
+      final room = LiveRoomModel(
+        id: 1001,
+        title: '直播标题',
+        url: 'https://live.bilibili.com/1001',
+        creatorProfileName: '主播',
+        isLive: true,
+        viewerCount: 12345,
+        thumbnailUrl: 'https://example.com/thumb.jpg',
+      );
+      final section = FeedSectionState<LiveRoomModel>(
+        id: 'live_section',
+        title: '推荐直播',
+        status: FeedStatus.success,
+        items: [room],
+      );
+
+      await mockNetworkImagesFor(() async {
+        await tester.pumpWidget(
+          MaterialApp(
+            localizationsDelegates: const [
+              ...AppLocalizations.localizationsDelegates,
+              ...GlobalMaterialLocalizations.delegates,
+            ],
+            supportedLocales: AppLocalizations.supportedLocales,
+            locale: const Locale('zh'),
+            home: Scaffold(
+              body: CustomScrollView(
+                slivers: [
+                  LiveFeedSection(
+                    section: section,
+                    onLiveTap: (_) {},
+                    onRetry: () {},
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+      });
+
+      final cardNode = find.semantics.byLabel(RegExp('直播标题'));
+      expect(cardNode, findsOne);
+      final card = cardNode.evaluate().single;
+      final label = card.getSemanticsData().label;
+      expect('直播中'.allMatches(label), hasLength(1));
+      expect('1.2万'.allMatches(label), hasLength(1));
+      // The thumbnail and both cover pills sit under ExcludeSemantics, so the
+      // card must not expose any child semantics node at all.
+      expect(card.childrenCountInTraversalOrder, 0);
+      expect(
+        find.semantics.descendant(
+          of: cardNode,
+          matching: find.semantics.byPredicate((node) => node.label.isNotEmpty),
+        ),
+        findsNothing,
+      );
 
       semantics.dispose();
     },
