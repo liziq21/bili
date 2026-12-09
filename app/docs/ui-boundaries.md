@@ -26,7 +26,13 @@ Shared UI ──✕──► routing
 Shared UI ──✕──► providers
 ```
 
-`package:data` 或应用内 `data/model` 的中立模型、`design/`、`l10n/`、`utils/`、Flutter 基础能力、展示层依赖（`provider`、`flutter_bloc`、`logging`、`flutter_animate`、`cached_network_image_ce`），以及为 `$styles` 读取 `main.dart` / `app_scaffold.dart` 的既有模式不属于违规。`data/model` 必须保持无 Drift、Datastore、Repository 依赖；护栏会扫描该目录。
+共享 UI 允许以下依赖，未列出的外部包、`dart:` 库或 `lib/` 路径都会失败：
+
+- Flutter / UI 基础包：`package:flutter/`、`package:material_ui/`、`package:cached_network_image_ce/`、`package:flutter_animate/`。
+- 展示层绑定包：`package:provider/`、`package:flutter_bloc/`、`package:logging/`；包本身允许，但不得通过它们读取 Feature 状态或 Repository/DAO。
+- 中立模型 / 工具包：`package:data/`、`package:equatable/`、`package:meta/`、`package:collection/`、`package:intl/`。
+- 应用内：`design/`、`l10n/`、`utils/`、`data/model/`（必须保持无 Drift、Datastore、Repository 依赖）、`main.dart`、`app_scaffold.dart`。
+- Dart 库：`dart:async`、`dart:collection`、`dart:convert`、`dart:math`、`dart:typed_data`、`dart:ui`。
 
 ## 2. 层职责
 
@@ -45,7 +51,7 @@ Shared UI ──✕──► providers
 
 1. 已被两个或更多 Feature 使用；或虽只有一个现有调用方，但它是已稳定的跨 Feature UI 原语，并已明确会被其他 Feature 复用。
 2. 公共 API 业务中立：只接收展示模型、基础类型、`Widget` 或回调。
-3. 不读取 Feature Bloc/Cubit、Repository、DAO、Database、Datastore、Provider 或 Routing 实现。
+3. 不读取 Feature Bloc/Cubit、Repository、DAO、Database、Datastore、Provider 或 Routing 实现。`provider` / `flutter_bloc` 作为展示层依赖本身允许，但共享 UI 不得通过它们读取 Feature 状态或数据访问对象；现有例外见 4.1。
 4. 名称和参数不携带某个 Feature 的专属概念。
 5. 可以用普通 Widget 测试覆盖，不需要搭建某个 Feature 的 Repository/Bloc。
 6. 除第 1 条允许的稳定跨 Feature 原语外，如果只有一个 Feature 使用，保留在该 Feature 内；不要为了目录整洁提前提升。
@@ -71,7 +77,7 @@ Shared UI ──✕──► providers
 
 - `ui/live_room_card.dart` 使用 `ui/live/live_cover_badges.dart`，属于 UI 内部复用，不是 Feature 依赖。
 - `ui/common/rate_limit_retry.dart`、`ui/video_card.dart`、`ui/live_room_card.dart`、`ui/search/creator_profile_item.dart` 使用 `package:data/data.dart` 的中立模型/失败类型，属于允许依赖。
-- `ui/media_source_switch.dart`、`ui/video_actions_sheet.dart` 使用 `provider` / `flutter_bloc` 绑定状态；这些是展示层依赖，真正违规的是它们随后读取的 Repository/DAO（已在 4.1 登记）。
+- `ui/media_source_switch.dart`、`ui/video_actions_sheet.dart` 使用 `provider` / `flutter_bloc` 绑定展示状态；包本身允许，真正违规的是它们随后读取的 Repository/DAO（已在 4.1 登记）。
 - `data/model/` 是应用内中立展示模型的允许位置；该目录不得 import `database/`、`datastore/`、`data/repository/`、`feature/` 或 `providers/`，护栏会扫描 `lib/data/model`。
 - `ui/common/utils/duration_utils.dart`、`ui/creator_subscribe_button.dart`、`ui/live_room_card.dart`、`ui/video_card.dart`、`ui/media_source_selector.dart` 等为 `$styles` 读取 `main.dart`；这是现有全局样式入口约定，不属于 Feature 反向依赖。
 - `AppNavigationShell`（原 `ui/common/app_navigation_shell.dart`）已移至 `app/lib/routing/app_navigation_shell.dart`；它接收 `StatefulNavigationShell` 并调用 `goBranch`，属于应用级导航协调，不是共享展示组件。护栏禁止 `lib/ui` 引入 `package:go_router`。
@@ -129,6 +135,8 @@ flutter test test/ui/ui_layer_imports_test.dart
 - `lib/ui/**/*.dart` 是否 import/export `feature/`、`data/repository/`、`database/`、`datastore/`、`routing/`、`providers/`，或 `package:bilibili` / `package:youtube` / `package:go_router` / `package:drift` / `package:drift_flutter`。
 - 相对 URI 不得逃出 `lib/`；跨包依赖必须用 `package:` URI（例如 `../../../packages/bilibili/...` 会被拒绝）。
 - 任何未列出的 `lib/` 路径（例如 `lib/domain/`、`lib/app_bloc.dart`）都会被视为未允许的共享 UI 依赖。
+- 外部包 URI 是否在允许清单内；未列出的包（例如 `package:shared_preferences`）会失败。
+- `dart:` 仅允许 `async`、`collection`、`convert`、`math`、`typed_data`、`ui`；`dart:io` 等会失败。
 - 使用 `package:analyzer` 解析 import/export 指令；注释里的 URI 不会误报，条件分支的 URI 全部检查。
 - 相对 URI 先按导入文件所在目录规范化（`.`、`..`、`../ui/../feature`），`package:app/` 中的点路径段同样规范化，再判断层级。
 - `lib/data/model` 是否保持中立：不得 import `database/`、`datastore/`、`data/repository/`、`feature/`、`providers/` 或 `package:drift` / `package:drift_flutter`。

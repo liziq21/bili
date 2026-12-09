@@ -137,6 +137,9 @@ void main() {
   test('allows neutral models and foundation imports', () {
     final violations = _forbiddenImports(
       "import 'package:data/data.dart';\n"
+          "import 'package:flutter/widgets.dart';\n"
+          "import 'package:material_ui/material_ui.dart';\n"
+          "import 'package:provider/provider.dart';\n"
           "import '../design/design.dart';\n"
           "import '../main.dart';",
       'lib/ui/card.dart',
@@ -152,6 +155,24 @@ void main() {
     ).toList();
 
     expect(violations.single.rule.label, 'go_router navigation API');
+  });
+
+  test('rejects unlisted package imports', () {
+    final violations = _forbiddenImports(
+      "import 'package:shared_preferences/shared_preferences.dart';",
+      'lib/ui/card.dart',
+    ).toList();
+
+    expect(violations.single.rule.label, 'not an allowed shared UI dependency');
+  });
+
+  test('rejects unlisted dart libraries', () {
+    final violations = _forbiddenImports(
+      "import 'dart:io';",
+      'lib/ui/card.dart',
+    ).toList();
+
+    expect(violations.single.rule.label, 'not an allowed shared UI dependency');
   });
 
   test('rejects unlisted app-local imports', () {
@@ -287,7 +308,9 @@ Iterable<_Violation> _forbiddenImports(String source, String sourcePath) sync* {
       final rule =
           _forbiddenRule(normalized) ??
           _escapingImportRule(normalized) ??
-          _unlistedLibRule(normalized);
+          _unlistedLibRule(normalized) ??
+          _unlistedPackageRule(normalized) ??
+          _unlistedDartRule(normalized);
       if (rule != null) {
         yield _Violation(sourcePath, uri, rule, line);
       }
@@ -343,6 +366,40 @@ _ForbiddenRule? _unlistedLibRule(String path) {
     return null;
   }
   if (path == 'lib/main.dart' || path == 'lib/app_scaffold.dart') return null;
+  return const _ForbiddenRule('not an allowed shared UI dependency');
+}
+
+_ForbiddenRule? _unlistedPackageRule(String path) {
+  if (!path.startsWith('package:')) return null;
+  const allowed = [
+    'package:flutter/',
+    'package:material_ui/',
+    'package:data/',
+    'package:equatable/',
+    'package:cached_network_image_ce/',
+    'package:flutter_animate/',
+    'package:logging/',
+    'package:provider/',
+    'package:flutter_bloc/',
+    'package:meta/',
+    'package:collection/',
+    'package:intl/',
+  ];
+  if (allowed.any(path.startsWith)) return null;
+  return const _ForbiddenRule('not an allowed shared UI dependency');
+}
+
+_ForbiddenRule? _unlistedDartRule(String path) {
+  if (!path.startsWith('dart:')) return null;
+  const allowed = [
+    'dart:async',
+    'dart:collection',
+    'dart:convert',
+    'dart:math',
+    'dart:typed_data',
+    'dart:ui',
+  ];
+  if (allowed.contains(path)) return null;
   return const _ForbiddenRule('not an allowed shared UI dependency');
 }
 
