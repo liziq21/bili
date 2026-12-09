@@ -154,6 +154,15 @@ void main() {
     expect(violations.single.rule.label, 'go_router navigation API');
   });
 
+  test('rejects Drift package imports from neutral layers', () {
+    final violations = _forbiddenImports(
+      "import 'package:drift/drift.dart';",
+      'lib/data/model/x.dart',
+    ).toList();
+
+    expect(violations.single.rule.label, 'Drift package');
+  });
+
   test('rejects relative imports that escape lib/', () {
     final violations = _forbiddenImports(
       "import '../../../packages/bilibili/lib/bilibili.dart';",
@@ -299,6 +308,8 @@ _ForbiddenRule? _forbiddenRule(String path) {
     'package:bilibili': 'Bilibili platform package',
     'package:youtube': 'YouTube platform package',
     'package:go_router': 'go_router navigation API',
+    'package:drift': 'Drift package',
+    'package:drift_flutter': 'Drift Flutter package',
   };
   for (final entry in rules.entries) {
     if (path == entry.key || path.startsWith('${entry.key}/')) {

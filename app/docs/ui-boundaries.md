@@ -125,11 +125,11 @@ flutter test test/ui/ui_layer_imports_test.dart
 
 护栏检查：
 
-- `lib/ui/**/*.dart` 是否 import/export `feature/`、`data/repository/`、`database/`、`datastore/`、`routing/`、`providers/`，或 `package:bilibili` / `package:youtube` / `package:go_router`。
+- `lib/ui/**/*.dart` 是否 import/export `feature/`、`data/repository/`、`database/`、`datastore/`、`routing/`、`providers/`，或 `package:bilibili` / `package:youtube` / `package:go_router` / `package:drift` / `package:drift_flutter`。
 - 相对 URI 不得逃出 `lib/`；跨包依赖必须用 `package:` URI（例如 `../../../packages/bilibili/...` 会被拒绝）。
 - 使用 `package:analyzer` 解析 import/export 指令；注释里的 URI 不会误报，条件分支的 URI 全部检查。
 - 相对 URI 先按导入文件所在目录规范化（`.`、`..`、`../ui/../feature`），`package:app/` 中的点路径段同样规范化，再判断层级。
-- `lib/data/model` 是否保持中立：不得 import `database/`、`datastore/`、`data/repository/`、`feature/` 或 `providers/`。
+- `lib/data/model` 是否保持中立：不得 import `database/`、`datastore/`、`data/repository/`、`feature/`、`providers/` 或 `package:drift` / `package:drift_flutter`。
 - allowlist 条目是否过期、日期是否真实且不超过今天 + 90 天、是否有原因和 `#issue` 跟踪、是否存在重复键或不再命中的陈旧条目。
 
 护栏不检查：
