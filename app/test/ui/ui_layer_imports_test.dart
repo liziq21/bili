@@ -148,6 +148,19 @@ void main() {
     expect(violations, isEmpty);
   });
 
+  test('rejects flutter material and cupertino imports', () {
+    final violations = _forbiddenImports(
+      "import 'package:flutter/material.dart';\n"
+          "import 'package:flutter/cupertino.dart';",
+      'lib/ui/card.dart',
+    ).toList();
+
+    expect(violations.map((violation) => violation.rule.label).toList(), [
+      'flutter/material.dart (use material_ui)',
+      'flutter/cupertino.dart (use material_ui)',
+    ]);
+  });
+
   test('rejects go_router navigation APIs', () {
     final violations = _forbiddenImports(
       "import 'package:go_router/go_router.dart';",
@@ -155,6 +168,15 @@ void main() {
     ).toList();
 
     expect(violations.single.rule.label, 'go_router navigation API');
+  });
+
+  test('rejects absolute file URIs', () {
+    final violations = _forbiddenImports(
+      "import 'file:///tmp/bili/app/lib/feature/x.dart';",
+      'lib/ui/card.dart',
+    ).toList();
+
+    expect(violations.single.rule.label, 'unsupported import URI scheme');
   });
 
   test('rejects unlisted package imports', () {
@@ -307,6 +329,7 @@ Iterable<_Violation> _forbiddenImports(String source, String sourcePath) sync* {
       final normalized = _normalizeImport(sourcePath, uri);
       final rule =
           _forbiddenRule(normalized) ??
+          _unlistedSchemeRule(normalized) ??
           _escapingImportRule(normalized) ??
           _unlistedLibRule(normalized) ??
           _unlistedPackageRule(normalized) ??
@@ -342,6 +365,9 @@ _ForbiddenRule? _forbiddenRule(String path) {
     'package:bilibili': 'Bilibili platform package',
     'package:youtube': 'YouTube platform package',
     'package:go_router': 'go_router navigation API',
+    'package:flutter/material.dart': 'flutter/material.dart (use material_ui)',
+    'package:flutter/cupertino.dart':
+        'flutter/cupertino.dart (use material_ui)',
     'package:drift': 'Drift package',
     'package:drift_flutter': 'Drift Flutter package',
   };
@@ -367,6 +393,12 @@ _ForbiddenRule? _unlistedLibRule(String path) {
   }
   if (path == 'lib/main.dart' || path == 'lib/app_scaffold.dart') return null;
   return const _ForbiddenRule('not an allowed shared UI dependency');
+}
+
+_ForbiddenRule? _unlistedSchemeRule(String path) {
+  if (!path.contains(':')) return null;
+  if (path.startsWith('package:') || path.startsWith('dart:')) return null;
+  return const _ForbiddenRule('unsupported import URI scheme');
 }
 
 _ForbiddenRule? _unlistedPackageRule(String path) {
@@ -420,7 +452,7 @@ String _normalizeImport(String sourcePath, String uri) {
       'lib',
     ], uri.substring(packagePrefix.length));
   }
-  if (uri.startsWith('package:') || uri.startsWith('dart:')) return uri;
+  if (uri.contains(':')) return uri;
 
   final base = <String>[...sourcePath.split('/')];
   base.removeLast();

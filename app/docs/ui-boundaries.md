@@ -28,10 +28,10 @@ Shared UI ──✕──► providers
 
 共享 UI 允许以下依赖，未列出的外部包、`dart:` 库或 `lib/` 路径都会失败：
 
-- Flutter / UI 基础包：`package:flutter/`、`package:material_ui/`、`package:cached_network_image_ce/`、`package:flutter_animate/`。
+- Flutter / UI 基础包：`package:flutter/`（但 `package:flutter/material.dart` 与 `package:flutter/cupertino.dart` 禁止，必须用 `package:material_ui/`）、`package:material_ui/`、`package:cached_network_image_ce/`、`package:flutter_animate/`。
 - 展示层绑定包：`package:provider/`、`package:flutter_bloc/`、`package:logging/`；包本身允许，但不得通过它们读取 Feature 状态或 Repository/DAO。
 - 中立模型 / 工具包：`package:data/`、`package:equatable/`、`package:meta/`、`package:collection/`、`package:intl/`。
-- 应用内：`design/`、`l10n/`、`utils/`、`data/model/`（必须保持无 Drift、Datastore、Repository 依赖）、`main.dart`、`app_scaffold.dart`。
+- 应用内：`design/`、`l10n/`、`utils/`、`ui/`（共享 UI 内部复用）、`data/model/`（必须保持无 Drift、Datastore、Repository 依赖）、`main.dart`、`app_scaffold.dart`。
 - Dart 库：`dart:async`、`dart:collection`、`dart:convert`、`dart:math`、`dart:typed_data`、`dart:ui`。
 
 ## 2. 层职责
@@ -135,6 +135,7 @@ flutter test test/ui/ui_layer_imports_test.dart
 - `lib/ui/**/*.dart` 是否 import/export `feature/`、`data/repository/`、`database/`、`datastore/`、`routing/`、`providers/`，或 `package:bilibili` / `package:youtube` / `package:go_router` / `package:drift` / `package:drift_flutter`。
 - 相对 URI 不得逃出 `lib/`；跨包依赖必须用 `package:` URI（例如 `../../../packages/bilibili/...` 会被拒绝）。
 - 任何未列出的 `lib/` 路径（例如 `lib/domain/`、`lib/app_bloc.dart`）都会被视为未允许的共享 UI 依赖。
+- 只允许相对 URI、`package:` 和 `dart:`；`file:` / `http:` 等绝对 URI 会失败。
 - 外部包 URI 是否在允许清单内；未列出的包（例如 `package:shared_preferences`）会失败。
 - `dart:` 仅允许 `async`、`collection`、`convert`、`math`、`typed_data`、`ui`；`dart:io` 等会失败。
 - 使用 `package:analyzer` 解析 import/export 指令；注释里的 URI 不会误报，条件分支的 URI 全部检查。
