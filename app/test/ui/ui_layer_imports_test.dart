@@ -154,6 +154,15 @@ void main() {
     expect(violations.single.rule.label, 'go_router navigation API');
   });
 
+  test('rejects unlisted app-local imports', () {
+    final violations = _forbiddenImports(
+      "import '../domain/use_case.dart';",
+      'lib/ui/card.dart',
+    ).toList();
+
+    expect(violations.single.rule.label, 'not an allowed shared UI dependency');
+  });
+
   test('rejects Drift package imports from neutral layers', () {
     final violations = _forbiddenImports(
       "import 'package:drift/drift.dart';",
@@ -276,7 +285,9 @@ Iterable<_Violation> _forbiddenImports(String source, String sourcePath) sync* {
     for (final uri in uris) {
       final normalized = _normalizeImport(sourcePath, uri);
       final rule =
-          _forbiddenRule(normalized) ?? _escapingImportRule(normalized);
+          _forbiddenRule(normalized) ??
+          _escapingImportRule(normalized) ??
+          _unlistedLibRule(normalized);
       if (rule != null) {
         yield _Violation(sourcePath, uri, rule, line);
       }
@@ -317,6 +328,22 @@ _ForbiddenRule? _forbiddenRule(String path) {
     }
   }
   return null;
+}
+
+_ForbiddenRule? _unlistedLibRule(String path) {
+  if (!path.startsWith('lib/')) return null;
+  const allowed = [
+    'lib/design',
+    'lib/l10n',
+    'lib/ui',
+    'lib/utils',
+    'lib/data/model',
+  ];
+  if (allowed.any((prefix) => path == prefix || path.startsWith('$prefix/'))) {
+    return null;
+  }
+  if (path == 'lib/main.dart' || path == 'lib/app_scaffold.dart') return null;
+  return const _ForbiddenRule('not an allowed shared UI dependency');
 }
 
 _ForbiddenRule? _escapingImportRule(String path) {

@@ -26,7 +26,7 @@ Shared UI ──✕──► routing
 Shared UI ──✕──► providers
 ```
 
-`package:data` 或应用内 `data/model` 的中立模型、`design/`、`l10n/`、`utils/`、Flutter 基础能力，以及为 `$styles` 读取 `main.dart` / `app_scaffold.dart` 的既有模式不属于违规。`data/model` 必须保持无 Drift、Datastore、Repository 依赖；护栏会扫描该目录。
+`package:data` 或应用内 `data/model` 的中立模型、`design/`、`l10n/`、`utils/`、Flutter 基础能力、展示层依赖（`provider`、`flutter_bloc`、`logging`、`flutter_animate`、`cached_network_image_ce`），以及为 `$styles` 读取 `main.dart` / `app_scaffold.dart` 的既有模式不属于违规。`data/model` 必须保持无 Drift、Datastore、Repository 依赖；护栏会扫描该目录。
 
 ## 2. 层职责
 
@@ -71,6 +71,7 @@ Shared UI ──✕──► providers
 
 - `ui/live_room_card.dart` 使用 `ui/live/live_cover_badges.dart`，属于 UI 内部复用，不是 Feature 依赖。
 - `ui/common/rate_limit_retry.dart`、`ui/video_card.dart`、`ui/live_room_card.dart`、`ui/search/creator_profile_item.dart` 使用 `package:data/data.dart` 的中立模型/失败类型，属于允许依赖。
+- `ui/media_source_switch.dart`、`ui/video_actions_sheet.dart` 使用 `provider` / `flutter_bloc` 绑定状态；这些是展示层依赖，真正违规的是它们随后读取的 Repository/DAO（已在 4.1 登记）。
 - `data/model/` 是应用内中立展示模型的允许位置；该目录不得 import `database/`、`datastore/`、`data/repository/`、`feature/` 或 `providers/`，护栏会扫描 `lib/data/model`。
 - `ui/common/utils/duration_utils.dart`、`ui/creator_subscribe_button.dart`、`ui/live_room_card.dart`、`ui/video_card.dart`、`ui/media_source_selector.dart` 等为 `$styles` 读取 `main.dart`；这是现有全局样式入口约定，不属于 Feature 反向依赖。
 - `AppNavigationShell`（原 `ui/common/app_navigation_shell.dart`）已移至 `app/lib/routing/app_navigation_shell.dart`；它接收 `StatefulNavigationShell` 并调用 `goBranch`，属于应用级导航协调，不是共享展示组件。护栏禁止 `lib/ui` 引入 `package:go_router`。
@@ -127,6 +128,7 @@ flutter test test/ui/ui_layer_imports_test.dart
 
 - `lib/ui/**/*.dart` 是否 import/export `feature/`、`data/repository/`、`database/`、`datastore/`、`routing/`、`providers/`，或 `package:bilibili` / `package:youtube` / `package:go_router` / `package:drift` / `package:drift_flutter`。
 - 相对 URI 不得逃出 `lib/`；跨包依赖必须用 `package:` URI（例如 `../../../packages/bilibili/...` 会被拒绝）。
+- 任何未列出的 `lib/` 路径（例如 `lib/domain/`、`lib/app_bloc.dart`）都会被视为未允许的共享 UI 依赖。
 - 使用 `package:analyzer` 解析 import/export 指令；注释里的 URI 不会误报，条件分支的 URI 全部检查。
 - 相对 URI 先按导入文件所在目录规范化（`.`、`..`、`../ui/../feature`），`package:app/` 中的点路径段同样规范化，再判断层级。
 - `lib/data/model` 是否保持中立：不得 import `database/`、`datastore/`、`data/repository/`、`feature/`、`providers/` 或 `package:drift` / `package:drift_flutter`。
