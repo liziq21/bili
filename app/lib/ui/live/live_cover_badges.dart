@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../app_scaffold.dart';
 import '../../design/design.dart';
-import '../../main.dart';
 
 /// 直播封面上的应用自绘角标：左「直播中」，右观看人数。
 ///

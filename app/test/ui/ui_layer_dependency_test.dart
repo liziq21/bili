@@ -10,12 +10,15 @@ import 'package:flutter_test/flutter_test.dart';
 /// `feature/live/widgets/live_cover_badges.dart`）。纯展示组件应下沉到 `ui/`，
 /// 业务决策留在 feature 里，通过参数或展示模型传进来。
 ///
-/// 只看 import 指令行，不看注释：注释里提到 `feature/` 不应触发失败。
+/// 只看 import/export 指令行，不看注释：注释里提到 `feature/` 不应触发失败。
+/// 传递依赖不在判据内：`$styles` 经 `main.dart` 重新导出，而 `main.dart` 还
+/// import 了 feature/providers，所以 UI 组件应直接从 `app_scaffold.dart` 取
+/// `$styles`，不要把启动装配链带进来。
 const _uiRoot = 'lib/ui';
 
 void main() {
   group('UI 层依赖方向', () {
-    test('lib/ui 不得 import lib/feature', () {
+    test('lib/ui 不得依赖 lib/feature', () {
       final dir = Directory(_uiRoot);
       if (!dir.existsSync()) {
         fail(
@@ -38,7 +41,10 @@ void main() {
         final path = file.path.replaceAll(r'\', '/');
         for (final line in file.readAsLinesSync()) {
           final directive = line.trimLeft();
-          if (!directive.startsWith('import ')) continue;
+          if (!directive.startsWith('import ') &&
+              !directive.startsWith('export ')) {
+            continue;
+          }
           if (directive.contains('/feature/') ||
               directive.contains('package:app/feature/')) {
             offenders.add('$path: $directive');
