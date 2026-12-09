@@ -136,7 +136,7 @@ flutter test test/ui/ui_layer_imports_test.dart
 - 相对 URI 不得逃出 `lib/`；跨包依赖必须用 `package:` URI（例如 `../../../packages/bilibili/...` 会被拒绝）。
 - 任何未列出的 `lib/` 路径（例如 `lib/domain/`、`lib/app_bloc.dart`）都会被视为未允许的共享 UI 依赖。
 - 只允许相对 URI、`package:` 和 `dart:`；`file:` / `http:` 等绝对 URI、以 `/` 开头的绝对文件路径和反斜杠路径都会失败。
-- 外部包 URI 是否在允许清单内；未列出的包（例如 `package:shared_preferences`）会失败，包含 `..` 父段的 package URI 也会失败。
+- 外部包 URI 是否在允许清单内；未列出的包（例如 `package:shared_preferences`）会失败，包含 `..` 父段的外部 package URI 也会失败（`package:app/` 会先规范化，再按目标 `lib/` 路径检查）。
 - `dart:` 仅允许 `async`、`collection`、`convert`、`math`、`typed_data`、`ui`；`dart:io` 等会失败。
 - 使用 `package:analyzer` 解析 import/export 指令；注释里的 URI 不会误报，条件分支的 URI 全部检查。
 - 相对 URI 先按导入文件所在目录规范化（`.`、`..`、`../ui/../feature`），`package:app/` 中的点路径段同样规范化，再判断层级。
