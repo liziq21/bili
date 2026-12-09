@@ -6,7 +6,7 @@
 
 ```text
 Feature ──► Shared UI ──► Design / l10n / utils
-   │                         └──► package:data neutral display models
+   │                         └──► package:data / data/model neutral models
    ├──► App Repository ──► Database / Datastore / packages:data capabilities
    ├──► Domain
    └──► Routing (composition)
@@ -26,7 +26,7 @@ Shared UI ──✕──► routing
 Shared UI ──✕──► providers
 ```
 
-`package:data` 的中立模型、`design/`、`l10n/`、`utils/`、Flutter 基础能力，以及为 `$styles` 读取 `main.dart` / `app_scaffold.dart` 的既有模式不属于违规。
+`package:data` 或应用内 `data/model` 的中立模型、`design/`、`l10n/`、`utils/`、Flutter 基础能力，以及为 `$styles` 读取 `main.dart` / `app_scaffold.dart` 的既有模式不属于违规。
 
 ## 2. 层职责
 
@@ -43,12 +43,12 @@ Shared UI ──✕──► providers
 
 一个组件进入 `app/lib/ui/` 前，至少满足以下条件：
 
-1. 已被两个或更多 Feature 使用，或它是稳定的跨 Feature UI 原语。
+1. 已被两个或更多 Feature 使用；或虽只有一个现有调用方，但它是已稳定的跨 Feature UI 原语，并已明确会被其他 Feature 复用。
 2. 公共 API 业务中立：只接收展示模型、基础类型、`Widget` 或回调。
 3. 不读取 Feature Bloc/Cubit、Repository、DAO、Database、Datastore、Provider 或 Routing 实现。
 4. 名称和参数不携带某个 Feature 的专属概念。
 5. 可以用普通 Widget 测试覆盖，不需要搭建某个 Feature 的 Repository/Bloc。
-6. 如果只有一个 Feature 使用，保留在该 Feature 内；不要为了目录整洁提前提升。
+6. 除第 1 条允许的稳定跨 Feature 原语外，如果只有一个 Feature 使用，保留在该 Feature 内；不要为了目录整洁提前提升。
 
 视觉相似不代表业务语义相同。空态、错误态、消息和输入弹窗只有在交互语义、错误处理和提交行为都能保持中立时才适合共享。
 
@@ -73,6 +73,7 @@ Shared UI ──✕──► providers
 - `ui/live_room_card.dart` 使用 `ui/live/live_cover_badges.dart`，属于 UI 内部复用，不是 Feature 依赖。
 - `ui/common/rate_limit_retry.dart`、`ui/video_card.dart`、`ui/live_room_card.dart`、`ui/search/creator_profile_item.dart` 使用 `package:data/data.dart` 的中立模型/失败类型，属于允许依赖。
 - `ui/common/utils/duration_utils.dart`、`ui/creator_subscribe_button.dart`、`ui/live_room_card.dart`、`ui/video_card.dart`、`ui/media_source_selector.dart` 等为 `$styles` 读取 `main.dart`；这是现有全局样式入口约定，不属于 Feature 反向依赖。
+- `ui/common/app_navigation_shell.dart` 是应用级导航骨架，接收 `StatefulNavigationShell` 并处理分支切换/重置；它依赖的是 `package:go_router` 的公开 API，不是应用内 `routing/` 实现，因此当前留在共享 UI。若分支决策继续增长，应把决策逻辑上移到 Routing / App composition，组件只保留展示骨架。
 
 ### 4.3 仅结构复杂但不违反边界
 
@@ -93,9 +94,10 @@ lib/ui/example.dart | ../data/repository/example.dart | 2027-03-09 | Why this ca
 
 规则：
 
-- 每条例外必须有原因和跟踪 Issue。
+- 每条例外必须有原因和跟踪 Issue；跟踪字段必须是 `#<issue-number>`，例如 `#992`，`TODO` 等占位文字会让护栏失败。
+- 到期日必须是真实日历日期（`YYYY-MM-DD`）；`2027-02-30` 这类会被 `DateTime` 自动进位的日期会让护栏失败。
 - 默认到期日为 90 天内；延期必须在同一行更新原因、跟踪事项和到期日。
-- 已过期或已不再命中的条目会让护栏失败，必须删除或修复依赖。
+- 已过期、重复键或已不再命中的条目会让护栏失败，必须删除或修复依赖。
 - 不得通过放宽扫描规则、删除测试或加入无跟踪事项的例外来让门禁变绿。
 
 ## 6. 自动化
@@ -107,14 +109,14 @@ flutter test test/ui/ui_layer_imports_test.dart
 
 护栏检查：
 
-- `lib/ui/**/*.dart` 是否 import/export `feature/`、`data/repository/`、`database/`、`datastore/`、`routing/`、`providers/`。
-- 相对 URI 先按导入文件所在目录规范化（`.`、`..`、`../ui/../feature`），再判断层级。
-- 条件 import/export 的所有 URI 都会被检查，不只检查第一个。
-- allowlist 条目是否过期、是否有原因和跟踪事项、是否存在重复键或不再命中的陈旧条目。
+- `lib/ui/**/*.dart` 是否 import/export `feature/`、`data/repository/`、`database/`、`datastore/`、`routing/`、`providers/`，或 `package:bilibili` / `package:youtube`。
+- 使用 `package:analyzer` 解析 import/export 指令；注释里的 URI 不会误报，条件分支的 URI 全部检查。
+- 相对 URI 先按导入文件所在目录规范化（`.`、`..`、`../ui/../feature`），`package:app/` 中的点路径段同样规范化，再判断层级。
+- allowlist 条目是否过期、日期是否真实、是否有原因和 `#issue` 跟踪、是否存在重复键或不再命中的陈旧条目。
 
 护栏不检查：
 
-- `package:data` 的中立模型、`design/`、`l10n/`、`utils/` 和 `$styles` 入口。
+- `package:data` 或应用内 `data/model` 的中立模型、`design/`、`l10n/`、`utils/`、Flutter 基础能力，以及 `$styles` 的 `main.dart` / `app_scaffold.dart` 入口。
 - Feature 之间的横向依赖（由 #962 跟踪）。
 - 组件行为、布局或可访问性（由现有 Widget/Golden 测试覆盖）。
 

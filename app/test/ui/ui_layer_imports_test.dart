@@ -1,12 +1,14 @@
 import 'dart:io';
 
+import 'package:analyzer/dart/analysis/utilities.dart';
+import 'package:analyzer/dart/ast/ast.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// 共享 UI 层（`lib/ui/`）的依赖护栏。
 ///
 /// 允许方向：Feature → Shared UI → Design / neutral presentation contracts。
 /// 共享 UI 不得反向依赖 Feature、App Repository、Database、Datastore、
-/// Routing 或 composition-root Providers。历史例外必须登记在
+/// Routing、composition-root Providers 或平台实现包。历史例外必须登记在
 /// `test/ui/shared_ui_boundary_allowlist.txt`，并带原因、跟踪事项和到期日。
 void main() {
   test('shared UI keeps the allowed dependency direction', () {
@@ -25,7 +27,7 @@ void main() {
         final entry = allowlist[key];
         if (entry == null) {
           errors.add(
-            '${violation.path} -> ${violation.uri} '
+            '${violation.path}:${violation.line} -> ${violation.uri} '
             '(${violation.rule.label})',
           );
           continue;
@@ -34,7 +36,7 @@ void main() {
         final expiresAfter = entry.expires.add(const Duration(days: 1));
         if (DateTime.now().isAfter(expiresAfter)) {
           errors.add(
-            '${violation.path} -> ${violation.uri} '
+            '${violation.path}:${violation.line} -> ${violation.uri} '
             '(${violation.rule.label}) exception expired on '
             '${_date(entry.expires)}; ${entry.tracking}',
           );
@@ -72,6 +74,23 @@ void main() {
     expect(violations.single.rule.label, 'App Repository');
   });
 
+  test(
+    'normalizes package:app dot segments before applying boundary rules',
+    () {
+      final violations = _forbiddenImports(
+        "import 'package:app/ui/../database/app_database.dart';",
+        'lib/ui/card.dart',
+      ).toList();
+
+      expect(violations, hasLength(1));
+      expect(
+        violations.single.uri,
+        'package:app/ui/../database/app_database.dart',
+      );
+      expect(violations.single.rule.label, 'Drift database');
+    },
+  );
+
   test('checks every URI in conditional import and export alternatives', () {
     final imported = _forbiddenImports(
       "import 'stub.dart' if (dart.library.io) '../feature/io.dart';",
@@ -90,6 +109,31 @@ void main() {
     ]);
   });
 
+  test('ignores URIs and semicolons inside directive comments', () {
+    final violations = _forbiddenImports(
+      "import 'metadata_line.dart' /* IO only; keep the stub for web */ "
+          "if (dart.library.io) '../database/app_database.dart';",
+      'lib/ui/card.dart',
+    ).toList();
+
+    expect(violations.map((violation) => violation.uri).toList(), [
+      '../database/app_database.dart',
+    ]);
+  });
+
+  test('rejects platform package imports', () {
+    final violations = _forbiddenImports(
+      "import 'package:bilibili/bilibili.dart';\n"
+          "import 'package:youtube/youtube.dart';",
+      'lib/ui/card.dart',
+    ).toList();
+
+    expect(violations.map((violation) => violation.rule.label).toList(), [
+      'Bilibili platform package',
+      'YouTube platform package',
+    ]);
+  });
+
   test('allows neutral models and foundation imports', () {
     final violations = _forbiddenImports(
       "import 'package:data/data.dart';\n"
@@ -100,13 +144,38 @@ void main() {
 
     expect(violations, isEmpty);
   });
-}
 
-final _directive = RegExp(
-  r'''^\s*(?:import|export)\s+([\s\S]*?);''',
-  multiLine: true,
-);
-final _uri = RegExp('''['"]([^'"]+)['"]''');
+  test('rejects impossible allowlist dates', () {
+    expect(
+      () => _parseAllowlistLine(
+        'lib/ui/a.dart | ../x.dart | 2027-02-30 | reason | #1',
+        0,
+      ),
+      throwsFormatException,
+    );
+  });
+
+  test('requires an issue reference in allowlist tracking', () {
+    expect(
+      () => _parseAllowlistLine(
+        'lib/ui/a.dart | ../x.dart | 2027-03-09 | reason | TODO',
+        0,
+      ),
+      throwsFormatException,
+    );
+  });
+
+  test('parses a valid allowlist line', () {
+    final parsed = _parseAllowlistLine(
+      'lib/ui/a.dart | ../x.dart | 2027-03-09 | reason | #1',
+      0,
+    );
+
+    expect(parsed.key, 'lib/ui/a.dart|../x.dart');
+    expect(_date(parsed.entry.expires), '2027-03-09');
+    expect(parsed.entry.tracking, '#1');
+  });
+}
 
 class const _ForbiddenRule(final String label);
 
@@ -114,35 +183,64 @@ class const _Violation(
   final String path,
   final String uri,
   final _ForbiddenRule rule,
+  final int line,
 );
 
 class const _AllowlistEntry(final DateTime expires, final String tracking);
 
 Iterable<_Violation> _forbiddenImports(String source, String sourcePath) sync* {
-  for (final directive in _directive.allMatches(source)) {
-    final body = directive.group(1)!;
-    for (final match in _uri.allMatches(body)) {
-      final uri = match.group(1)!;
+  final result = parseString(
+    content: source,
+    path: sourcePath,
+    throwIfDiagnostics: false,
+  );
+  if (result.errors.isNotEmpty) {
+    throw FormatException(
+      'Failed to parse $sourcePath: ${result.errors.first.message}',
+    );
+  }
+
+  for (final directive
+      in result.unit.directives.whereType<NamespaceDirective>()) {
+    final uris = <String>[];
+    _addDirectiveUris(uris, directive.uri, directive.configurations);
+
+    final line = result.lineInfo.getLocation(directive.offset).lineNumber;
+    for (final uri in uris) {
       final rule = _forbiddenRule(_normalizeImport(sourcePath, uri));
       if (rule != null) {
-        yield _Violation(sourcePath, uri, rule);
+        yield _Violation(sourcePath, uri, rule, line);
       }
     }
   }
 }
 
+void _addDirectiveUris(
+  List<String> out,
+  StringLiteral uri,
+  List<Configuration> configurations,
+) {
+  final main = uri.stringValue;
+  if (main != null) out.add(main);
+  for (final configuration in configurations) {
+    final alternative = configuration.uri.stringValue;
+    if (alternative != null) out.add(alternative);
+  }
+}
+
 _ForbiddenRule? _forbiddenRule(String path) {
   const rules = <String, String>{
-    'feature': 'Feature layer',
-    'data/repository': 'App Repository',
-    'database': 'Drift database',
-    'datastore': 'key-value datastore',
-    'routing': 'Routing implementation',
-    'providers': 'composition-root Provider',
+    'lib/feature': 'Feature layer',
+    'lib/data/repository': 'App Repository',
+    'lib/database': 'Drift database',
+    'lib/datastore': 'key-value datastore',
+    'lib/routing': 'Routing implementation',
+    'lib/providers': 'composition-root Provider',
+    'package:bilibili': 'Bilibili platform package',
+    'package:youtube': 'YouTube platform package',
   };
   for (final entry in rules.entries) {
-    final prefix = 'lib/${entry.key}';
-    if (path == prefix || path.startsWith('$prefix/')) {
+    if (path == entry.key || path.startsWith('${entry.key}/')) {
       return _ForbiddenRule(entry.value);
     }
   }
@@ -152,13 +250,20 @@ _ForbiddenRule? _forbiddenRule(String path) {
 String _normalizeImport(String sourcePath, String uri) {
   const packagePrefix = 'package:app/';
   if (uri.startsWith(packagePrefix)) {
-    return 'lib/${uri.substring(packagePrefix.length)}';
+    return _normalizeSegments(const [
+      'lib',
+    ], uri.substring(packagePrefix.length));
   }
   if (uri.startsWith('package:') || uri.startsWith('dart:')) return uri;
 
-  final segments = <String>[...sourcePath.split('/')];
-  segments.removeLast();
-  for (final segment in uri.split('/')) {
+  final base = <String>[...sourcePath.split('/')];
+  base.removeLast();
+  return _normalizeSegments(base, uri);
+}
+
+String _normalizeSegments(List<String> base, String relative) {
+  final segments = <String>[...base];
+  for (final segment in relative.split('/')) {
     if (segment.isEmpty || segment == '.') continue;
     if (segment == '..') {
       if (segments.isNotEmpty) segments.removeLast();
@@ -179,25 +284,45 @@ Map<String, _AllowlistEntry> _readAllowlist() {
   for (final (index, raw) in file.readAsLinesSync().indexed) {
     final line = raw.trim();
     if (line.isEmpty || line.startsWith('#')) continue;
-    final fields = line.split('|').map((field) => field.trim()).toList();
-    if (fields.length != 5) {
-      fail('Invalid allowlist line ${index + 1}: $raw');
+    final parsed = _parseAllowlistLine(line, index);
+    if (entries.containsKey(parsed.key)) {
+      fail('Duplicate allowlist entry on line ${index + 1}: ${parsed.key}');
     }
-    final [path, uri, expires, reason, tracking] = fields;
-    if (reason.isEmpty || tracking.isEmpty) {
-      fail('Allowlist line ${index + 1} needs a reason and tracking issue');
-    }
-    final date = DateTime.tryParse(expires);
-    if (date == null) {
-      fail('Allowlist line ${index + 1} has invalid date: $expires');
-    }
-    final key = '$path|$uri';
-    if (entries.containsKey(key)) {
-      fail('Duplicate allowlist entry on line ${index + 1}: $key');
-    }
-    entries[key] = _AllowlistEntry(date, tracking);
+    entries[parsed.key] = parsed.entry;
   }
   return entries;
+}
+
+({String key, _AllowlistEntry entry}) _parseAllowlistLine(
+  String raw,
+  int index,
+) {
+  final fields = raw.split('|').map((field) => field.trim()).toList();
+  if (fields.length != 5) {
+    throw FormatException('Invalid allowlist line ${index + 1}: $raw');
+  }
+  final [path, uri, expires, reason, tracking] = fields;
+  if (path.isEmpty || uri.isEmpty) {
+    throw FormatException(
+      'Allowlist line ${index + 1} needs a path and import',
+    );
+  }
+  if (reason.isEmpty) {
+    throw FormatException('Allowlist line ${index + 1} needs a reason');
+  }
+  if (!RegExp(r'^#\d+$').hasMatch(tracking)) {
+    throw FormatException(
+      'Allowlist line ${index + 1} needs a #issue tracking reference: '
+      '$tracking',
+    );
+  }
+  final date = DateTime.tryParse(expires);
+  if (date == null || _date(date) != expires) {
+    throw FormatException(
+      'Allowlist line ${index + 1} has invalid date: $expires',
+    );
+  }
+  return (key: '$path|$uri', entry: _AllowlistEntry(date, tracking));
 }
 
 String _date(DateTime value) =>
