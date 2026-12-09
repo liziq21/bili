@@ -166,6 +166,13 @@ void main() {
       final data = cardNode.evaluate().single.getSemanticsData();
       expect(data.flagsCollection.isButton, isFalse);
       expect(data.hasAction(SemanticsAction.tap), isFalse);
+      expect(
+        find.semantics.descendant(
+          of: cardNode,
+          matching: find.semantics.byAction(SemanticsAction.tap),
+        ),
+        findsNothing,
+      );
 
       semantics.dispose();
     },
@@ -218,16 +225,17 @@ void main() {
 
       final cardNode = find.semantics.byLabel(RegExp('直播标题'));
       expect(cardNode, findsOne);
-      final label = cardNode.evaluate().single.getSemanticsData().label;
-      expect(RegExp('直播中').allMatches(label), hasLength(1));
-      expect(RegExp('1.2万').allMatches(label), hasLength(1));
-      // The thumbnail and both cover pills sit under ExcludeSemantics, so no
-      // other node may repeat their content.
+      final card = cardNode.evaluate().single;
+      final label = card.getSemanticsData().label;
+      expect('直播中'.allMatches(label), hasLength(1));
+      expect('1.2万'.allMatches(label), hasLength(1));
+      // The thumbnail and both cover pills sit under ExcludeSemantics, so the
+      // card must not expose any child semantics node at all.
+      expect(card.childrenCountInTraversalOrder, 0);
       expect(
-        find.semantics.byPredicate(
-          (node) =>
-              node.label != label &&
-              (node.label.contains('直播中') || node.label.contains('1.2万')),
+        find.semantics.descendant(
+          of: cardNode,
+          matching: find.semantics.byPredicate((node) => node.label.isNotEmpty),
         ),
         findsNothing,
       );
