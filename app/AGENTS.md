@@ -24,7 +24,7 @@ bili 是只读客户端：不登录，不向平台发送评论、回复、弹幕
 
 - 全局样式入口为 `$styles`，定义于 `lib/main.dart`；使用现有颜色、间距、圆角、文字和主题 Token，不创建局部的平行样式体系。
 - 图标统一使用 `AppIcons`，从 `package:app/design/design.dart` 引入。除 `lib/design/app_icons.dart` 外，不得直接使用 `Icons.*`。
-- 用户可见文案必须进入应用 ARB 并通过 `AppLocalizations` 读取；日志和错误诊断文案按根规范处理。
+- 应用自有用户可见文案必须进入应用 ARB 并通过 `AppLocalizations` 读取；日志和错误诊断文案按根规范处理。平台来源专属的搜索筛选/排序标签由来源包本地化，经组合根的 `SearchLabelResolver` 解析，不得移入应用 ARB 或硬编码。
 - 新增或修改颜色、图标、主题、Token、对比度时，必须先阅读 [`docs/design-system.md`](docs/design-system.md)。该文件拥有所有设计系统细节，不在此重复色值白名单和图标规则。
 - 新增 Widget 前优先使用仓库提供的 `material_ui` 组件；禁止直接导入 `flutter/material.dart` 或 `flutter/cupertino.dart`。
 
@@ -38,7 +38,7 @@ bili 是只读客户端：不登录，不向平台发送评论、回复、弹幕
 - 应用根级注入数据源目录/定义，不创建一个由整个应用共享的 live source 实例。
 - `ServiceSourceProviders` 为路由作用域创建并拥有数据源实例；同一作用域的 Repository 使用该实例的能力。
 - Repository 是否注入由可选 capability interface 决定，不得用 source ID / 平台名称 switch 代替能力判断。
-- `app/lib/data/repository/` 依赖 `packages/data` 的中立能力接口，不得导入 `package:bilibili` 或 `package:youtube`。
+- `app/lib` 中除 `providers/`（组合根）外，任何文件不得 import `package:bilibili/` 或 `package:youtube/`；`test/providers/media_sources_provider_test.dart` 扫描 import 并在违规时失败。`app/lib/data/repository/` 只依赖 `packages/data` 的中立能力接口。
 - 数据源实例由其作用域负责关闭；Repository 不得重复关闭它。
 - 缺少可选能力是合法状态，页面必须明确呈现不可用状态；显式 source ID 不得静默回退到其他平台。
 
@@ -48,16 +48,17 @@ bili 是只读客户端：不登录，不向平台发送评论、回复、弹幕
 
 `app/lib/data/repository/` 协调远端中立能力、本地数据库和应用模型；它不是具体平台 API 的实现层。
 
-- **持久化列表**（如本地历史、订阅和收藏）：优先以本地数据库流作为 UI 数据源，远端增量成功后写入 SQLite。
-- **时效性数据**（如推荐内容）：优先请求网络，成功后更新缓存；网络失败时是否回退缓存由该数据的业务语义决定。
+- **本地个性化状态**（如订阅、收藏、观看历史）：只写本地，不与平台同步。
+- **远端持久化列表**（如订阅 Feed）：优先以本地数据库流作为 UI 数据源，远端增量成功后写入 SQLite。
+- **时效性数据**（如推荐内容）：优先请求网络，成功后 upsert 到本地缓存；网络失败时回退到已缓存的数据库记录。若某数据的业务语义不允许回退，应在该数据的契约中明确说明。
 - Repository 不负责 Widget、BuildContext、SnackBar 或导航；错误呈现由 Feature 根据用户场景决定。
 - 不要在多个 Repository 中复制不同版本的缓存、分页或错误转换机制；先检查已有实现和契约。
 
 ## Drift / SQLite
 
-- `Media` 是媒体基表；`Video`、`Article`、`Post` 通过 `mediaId` 外键关联，并保持现有类型 CHECK 约束。
+- `Media` 是媒体基表；`Video`、`Article`、`Post` 通过 `mediaId` 外键关联（`onDelete: KeyAction.cascade`），并保持现有类型 CHECK 约束。
 - 使用 `Media.typeVideo`、`Media.typeArticle`、`Media.typePost`，不要硬编码类型字符串。
-- Upsert 使用显式冲突目标 `[media.serviceId, media.type, media.originalId]`；不要只依赖无目标的 `insertOnConflictUpdate`。
+- Upsert 使用显式冲突目标 `[media.sourceId, media.type, media.originalId]`；不要只依赖无目标的 `insertOnConflictUpdate`。
 - 外键由 `AppDatabase.migration.beforeOpen` 中的 `PRAGMA foreign_keys = ON` 启用。
 - 使用 `autoIncrement()` 的表不要额外覆盖 primary key。
 - `customConstraints` 必须使用 const 字符串。

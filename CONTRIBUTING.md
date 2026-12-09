@@ -1,6 +1,6 @@
 # Contributing to bili
 
-本页负责贡献流程；代码规则按 [`AGENTS.md`](AGENTS.md#normative-documents) 的索引查阅，不在此复制。
+本页负责贡献流程；代码规则按 [`AGENTS.md`](AGENTS.md#规范文档) 的索引查阅，不在此复制。
 
 ## 开发环境
 
@@ -10,8 +10,8 @@
 
 ## 提交前
 
-1. 涉及生成代码时，先修改源文件，再运行对应生成器。命令见 [`app/AGENTS.md`](app/AGENTS.md#tooling--commands)；已有受版本控制的生成产物随源文件一起提交。
-2. 按根 [Formatting](AGENTS.md#formatting) 规则检查本次触及的 Dart 文件，逐个列出文件名，不格式化目录。
+1. 涉及生成代码时，先修改源文件，再运行对应生成器。命令见 [`app/AGENTS.md`](app/AGENTS.md#工具命令)；已有受版本控制的生成产物随源文件一起提交。
+2. 按根 [Formatting](AGENTS.md#格式) 规则检查本次触及的 Dart 文件，逐个列出文件名，不格式化目录。
 3. 从根目录运行 workspace 分析，不能只分析 `app/lib/` 而漏掉测试与包：
 
    ```bash
@@ -32,7 +32,7 @@
    (cd packages/model && dart analyze) # 当前没有 test/，不是测试通过
    ```
 
-   本地至少运行受影响包的检查；跨包改动需覆盖调用方。CI 测试范围由 workflow 决定，包分类见 [`packages/AGENTS.md`](packages/AGENTS.md#package-classification--tooling-commands)。新增包或测试目录时同步检查 CI 是否收录。
+   本地至少运行受影响包的检查；跨包改动需覆盖调用方。CI 测试范围由 workflow 决定，包分类见 [`packages/AGENTS.md`](packages/AGENTS.md#package-type-与命令)。新增包或测试目录时同步检查 CI 是否收录。
 
 5. 用 `git diff --check` 和 `git diff` 排除无关格式、生成产物和临时文件。纯文档改动至少检查相对链接、引用的路径/命令和对应的文档门禁测试；不用为此重新生成代码或录制基线。
 
@@ -70,12 +70,12 @@ dart run tool/test_local.dart --require-flutter
 
    以上都由 [`ci.yml`](.github/workflows/ci.yml) 作为唯一入口调用，落在同一个 check suite 内。
 
-   哪些检查必需、适用哪些分支、谁能 bypass，必须查看 GitHub 当前 ruleset 和 PR Checks；仅看 workflow 或本文不能证明权限。升级 SDK 的同步要求见根 [Release](AGENTS.md#release) 与 [SDK 版本](AGENTS.md#sdk-版本)。
+   哪些检查必需、适用哪些分支、谁能 bypass，必须查看 GitHub 当前 ruleset 和 PR Checks；仅看 workflow 或本文不能证明权限。升级 SDK 的同步要求见根 [Release](AGENTS.md#发布) 与 [SDK 版本](AGENTS.md#sdk-版本)。
 
 4. 逐条处理评审意见。CodeRabbit 暂停或旧 CHANGES_REQUESTED 未解除时按 [runbook](docs/runbook.md#pr-卡在-stale-的-changes_requested) 处理。被 `ignore_usernames` 排除的作者不保证收到自动 review；若缺少 required 状态，交由维护者核对配置，不能伪造状态。
 
 ## 截图基线
 
-基线政策以根 [Screenshot Tests](AGENTS.md#screenshot-tests) 为准。不要本地重录或手工提交 PNG；CI 生成的基线 PR 经审查后可以合入版本控制。
+基线政策以根 [Screenshot Tests](AGENTS.md#截图测试) 为准。不要本地重录或手工提交 PNG；CI 生成的基线 PR 经审查后可以合入版本控制。
 
 新增/变更 golden 时，基线 PR 合入前 CI 可能暂时变红。按 [重录流程](docs/runbook.md#重录截图基线) 对拥有改动的分支运行 `rerecord-goldens.yml`，审查来源与图像差异，不能用放宽容差或删测试消除失败。

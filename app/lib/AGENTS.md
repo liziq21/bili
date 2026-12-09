@@ -51,7 +51,7 @@
 ### 2.3 禁止的依赖
 
 1. `ui/` 不得 import/export `feature/`、Feature Bloc/State/Event、Feature Repository 或 Routing 实现。
-2. `data/repository/` 不得 import `package:bilibili` 或 `package:youtube`。
+2. `app/lib` 中除 `providers/`（组合根）外，任何文件不得 import `package:bilibili` 或 `package:youtube`；`data/repository/` 只依赖 `packages/data` 的中立能力接口。
 3. Feature 不得创建具体平台数据源或 HTTP Client。
 4. Feature 不得绕过 Repository 直接操作 Drift DAO；只有已有明确契约的基础设施代码可例外。
 5. Feature 不得依赖 `router.g.dart`、Router 私有实现或其他页面内部路由对象。
@@ -117,6 +117,8 @@ Database 管理 Drift schema、DAO 和迁移；Datastore 管理键值持久化�
 
 数据源实例由作用域拥有并关闭；Repository 不拥有、不重复关闭数据源。空数据源目录是合法状态。能力缺失必须呈现明确不可用状态。
 
+嵌套作用域不得继承外层作用域的数据源能力；能力缺失时查找失败必须表现为明确的不可用状态，而不是回退到外层 Repository。
+
 完整创建、解析、生命周期及错误契约见 [`app/docs/source-injection.md`](../docs/source-injection.md)，以该文档和当前实现为准。
 
 ### Routing
@@ -125,7 +127,7 @@ Routing 负责路由声明、参数解析、导航、路由级依赖组装及 Sc
 
 Feature 需要导航时优先使用稳定回调或导航契约。当前入口包括 `routing/navigation_callbacks.dart`；不要为了方便将整个 Router 暴露给 Feature。
 
-路由边界必须验证显式 source ID 和页面所需 capability。媒体记录中的 source ID 无效时不得静默切换到其他平台。
+路由边界必须验证显式 source ID、媒体 ID 和页面所需上下文及 capability。媒体记录中的 source ID 无效时不得静默切换到其他平台。
 
 ## 7. Design 与本地化
 

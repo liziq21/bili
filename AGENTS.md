@@ -15,7 +15,7 @@ Before writing or modifying code in this repository, read the specification file
 
 - Executable configuration is authoritative for what the tooling actually does: `.fvmrc`, the root `pubspec.yaml`, `analysis_options.yaml`, package `pubspec.yaml` files, and `.github/workflows/`.
 - `AGENTS.md` rules apply to the directory they are in. When rules overlap, the most specific applicable `AGENTS.md` wins; a package rule may narrow a root rule but must not silently contradict it.
-- `app/lib/AGENTS.md` owns app-source responsibilities and dependency boundaries; `app/docs/design-system.md` owns color, theme, token, contrast, and icon policy. `packages/AGENTS.md` owns shared-package and generic API-package boundaries; `bpi/AGENTS.md` and `ypi/AGENTS.md` add platform-specific details only.
+- `app/AGENTS.md` owns application-wide rules; `app/lib/AGENTS.md` owns app-source responsibilities and dependency boundaries. `app/docs/design-system.md` owns color, theme, token, contrast, and icon policy. `packages/AGENTS.md` owns shared-package and generic API-package boundaries; `bpi/AGENTS.md` and `ypi/AGENTS.md` record platform-specific facts and application details, not a second copy of the generic API rules.
 - `README.md`, learning journeys, journals, and postmortems provide context or history. They must link to the owning rule instead of creating a second source of truth. `docs/runbook.md` is normative only for incident recovery steps.
 - If a document and executable configuration disagree, do not guess: fix the document or configuration in the same change, and state which behavior is intended.
 
@@ -28,8 +28,8 @@ Before writing or modifying code in this repository, read the specification file
 **开工前必读：**
 
 - [`AGENTS.md`](AGENTS.md) (root) — universal guidelines: language, module separation, UI framework constraints, generated files, strict static analysis, screenshot testing, primary constructor syntax, immutability, testing.
-- [`app/AGENTS.md`](app/AGENTS.md) — application-wide Flutter rules, styling entry points, Drift conventions, DI overview and caching strategy.
-- [`app/lib/AGENTS.md`](app/lib/AGENTS.md) — detailed source-level module responsibilities and dependency rules.
+- [`app/AGENTS.md`](app/AGENTS.md) — owner of application-wide Flutter rules, styling entry points, Drift conventions, DI overview and caching strategy.
+- [`app/lib/AGENTS.md`](app/lib/AGENTS.md) — owner of source-level module responsibilities and dependency rules; detailed supplement to `app/AGENTS.md`.
 - [`packages/AGENTS.md`](packages/AGENTS.md) — package classification, data layer rules, API sub-package conventions (`bilibili`/`youtube`), CI test scope.
 - [`app/docs/design-system.md`](app/docs/design-system.md) — design token policy: color literal allow-list, contrast requirements, token roles, icon single source and selected/unselected icon pairs. **Must read before touching any UI colors, icons, tokens, or theme code.**
 - [`packages/bilibili/bpi/AGENTS.md`](packages/bilibili/bpi/AGENTS.md) — Bilibili API sub-package rules.
@@ -59,7 +59,7 @@ GitHub Issues is the authoritative project tracking and scheduling system. Its s
 | Touch colors, themes, or design tokens | `app/docs/design-system.md` + `app/AGENTS.md` |
 | Add or change an icon, or an icon's selected/unselected style | `app/docs/design-system.md` (R9/R10/G3) + `app/lib/design/app_icons.dart` |
 | Add or modify a package under `packages/` | `packages/AGENTS.md` + the relevant sub-package `AGENTS.md` |
-| Add a new API endpoint or DTO in `bpi` or `ypi` | The corresponding sub-package `AGENTS.md` (API 子包通用规范 section) |
+| Add a new API endpoint or DTO in `bpi` or `ypi` | `packages/AGENTS.md` (API 子包通用规范 section) + the corresponding sub-package `AGENTS.md` (platform endpoint facts) |
 | Write a test (unit, widget, or golden) | Root `AGENTS.md` (Testing section) + the test's layer file |
 | Use the Dart MCP server (code navigation, analysis, pub) | `app/AGENTS.md` (Dart MCP Server section) |
 | Change CI workflows or golden baselines | `.github/workflows/ci-*.yml` + `.github/workflows/rerecord-goldens.yml` + `docs/postmortems/README.md` |

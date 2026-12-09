@@ -30,7 +30,7 @@ App 源码的职责和依赖边界见 [`app/lib/AGENTS.md`](../app/lib/AGENTS.md
 
 从对应包目录运行命令。执行前先按根规范确认 SDK 与 `.fvmrc` 一致。根目录 workspace analyze 是全仓静态分析最终范围；包级命令用于缩小反馈范围。
 
-CI 测试范围以 [`.github/workflows/ci-test.yml`](../.github/workflows/ci-test.yml) 为准：当前包含 app、bilibili、bpi、youtube、ypi 和 data 的测试；model 当前没有 test 目录，但仍由 workspace analysis 覆盖。新增测试目录或 package 时，同步检查 CI 是否纳入。
+CI 测试范围以 [`.github/workflows/ci-test.yml`](../.github/workflows/ci-test.yml) 为准：PR 的 `Run Flutter Test` job 只跑 app 测试；包含 bilibili、bpi、youtube、ypi 和 data 的完整 `Test Matrix Report` 矩阵仅在 push 到 `main` 时运行。受影响包的测试必须在提交 PR 前本地运行（命令见 [`CONTRIBUTING.md`](../CONTRIBUTING.md)），不能依赖 PR CI 覆盖。model 当前没有 test 目录，但仍由 workspace analysis 覆盖。新增测试目录或 package 时，同步检查 CI 是否纳入。
 
 API 子包必须保持纯 Dart：不得在 `pubspec.yaml` 中添加 Flutter SDK 环境约束或 Flutter 依赖。
 
@@ -45,7 +45,7 @@ API 子包必须保持纯 Dart：不得在 `pubspec.yaml` 中添加 Flutter SDK 
 
 ## API 子包通用规范
 
-以下规则适用于 `packages/bilibili/bpi` 和 `packages/youtube/ypi`。平台特有端点、DTO、fixture 和实现细节只写在对应子包的 `AGENTS.md`，不要复制本节。
+以下规则适用于 `packages/bilibili/bpi` 和 `packages/youtube/ypi`。通用边界、DTO、fixture 与测试要求由本节拥有；平台特有端点、字段、fixture 形态和实现细节写在对应子包的 `AGENTS.md`，子包文档只记录平台落地差异，不重新定义通用规则。
 
 ### 边界
 
@@ -75,9 +75,9 @@ API 子包必须保持纯 Dart：不得在 `pubspec.yaml` 中添加 Flutter SDK 
 ### 测试与 fixture
 
 - 单元测试和 CI 不得访问真实网络；使用固定 fixture、fake client 或 `MockClient`。
-- 每个新增 endpoint 应覆盖：成功 fixture、MockClient 请求形状、fixture 解析、失败路径。若 endpoint 本身只用于记录公开失败/受限能力边界，negative fixture 必须明确标记并仅覆盖该边界，不能冒充成功响应。
+- 每个新增 endpoint 必须固定包含四项测试：成功 fixture（或明确标记的 negative fixture）、MockClient 请求形状、fixture 解析、失败路径。若 endpoint 本身只用于记录公开失败/受限能力边界，negative fixture 必须明确标记并仅覆盖该边界，不能冒充成功响应。
 - 真实请求只能通过 `tool/capture/` 下的手动抓取脚本执行；脚本不得进入 CI。
-- 抓取默认不得覆盖已有 fixture；只有显式 `--force` 才能覆盖。非 2xx、业务失败或未知结构不得写入成功 fixture。
+- 抓取默认不得覆盖已有 fixture；只有显式 `--force` 才能覆盖。非 2xx、业务失败或未知结构不得写入成功 fixture，并必须以非零退出码和明确状态诊断报告失败。
 - 结构合法不等于业务有效。negative fixture 只有在平台子包文档明确登记公开失败/受限契约时才可保存。
 - 写盘前按平台规则剔除或拒绝凭据和追踪字段。媒体流 URL 中用于播放的时效签名参数若为解析契约的一部分，必须按平台子包规则保留；不能与账号级凭据混为一谈。
 - 抓取元数据、来源、HTTP 状态和非敏感参数写入对应 `testing/README.md`。
