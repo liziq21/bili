@@ -154,6 +154,43 @@ void main() {
     expect(violations.single.rule.label, 'go_router navigation API');
   });
 
+  test('rejects relative imports that escape lib/', () {
+    final violations = _forbiddenImports(
+      "import '../../../packages/bilibili/lib/bilibili.dart';",
+      'lib/ui/card.dart',
+    ).toList();
+
+    expect(violations.single.rule.label, 'relative import escapes lib/');
+  });
+
+  test('app data/model stays free of data-access layers', () {
+    final violations = <String>[];
+    for (final entity in Directory(
+      'lib/data/model',
+    ).listSync(recursive: true)) {
+      if (entity is! File || !entity.path.endsWith('.dart')) continue;
+      final path = entity.path.replaceAll(r'\', '/');
+      for (final violation in _forbiddenImports(
+        entity.readAsStringSync(),
+        path,
+      )) {
+        violations.add(
+          '${violation.path}:${violation.line} -> ${violation.uri} '
+          '(${violation.rule.label})',
+        );
+      }
+    }
+
+    expect(
+      violations,
+      isEmpty,
+      reason:
+          'lib/data/model/ is the neutral model location shared with UI; '
+          'keep Drift/Datastore/Repository dependencies in the repository '
+          'layer.\n${violations.join('\n')}',
+    );
+  });
+
   test('rejects impossible allowlist dates', () {
     expect(
       () => _parseAllowlistLine(
@@ -228,7 +265,9 @@ Iterable<_Violation> _forbiddenImports(String source, String sourcePath) sync* {
 
     final line = result.lineInfo.getLocation(directive.offset).lineNumber;
     for (final uri in uris) {
-      final rule = _forbiddenRule(_normalizeImport(sourcePath, uri));
+      final normalized = _normalizeImport(sourcePath, uri);
+      final rule =
+          _forbiddenRule(normalized) ?? _escapingImportRule(normalized);
       if (rule != null) {
         yield _Violation(sourcePath, uri, rule, line);
       }
@@ -267,6 +306,16 @@ _ForbiddenRule? _forbiddenRule(String path) {
     }
   }
   return null;
+}
+
+_ForbiddenRule? _escapingImportRule(String path) {
+  if (path == 'lib' ||
+      path.startsWith('lib/') ||
+      path.startsWith('package:') ||
+      path.startsWith('dart:')) {
+    return null;
+  }
+  return const _ForbiddenRule('relative import escapes lib/');
 }
 
 String _normalizeImport(String sourcePath, String uri) {

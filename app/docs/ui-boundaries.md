@@ -26,7 +26,7 @@ Shared UI ──✕──► routing
 Shared UI ──✕──► providers
 ```
 
-`package:data` 或应用内 `data/model` 的中立模型、`design/`、`l10n/`、`utils/`、Flutter 基础能力，以及为 `$styles` 读取 `main.dart` / `app_scaffold.dart` 的既有模式不属于违规。
+`package:data` 或应用内 `data/model` 的中立模型、`design/`、`l10n/`、`utils/`、Flutter 基础能力，以及为 `$styles` 读取 `main.dart` / `app_scaffold.dart` 的既有模式不属于违规。`data/model` 必须保持无 Drift、Datastore、Repository 依赖；护栏会扫描该目录。
 
 ## 2. 层职责
 
@@ -71,6 +71,7 @@ Shared UI ──✕──► providers
 
 - `ui/live_room_card.dart` 使用 `ui/live/live_cover_badges.dart`，属于 UI 内部复用，不是 Feature 依赖。
 - `ui/common/rate_limit_retry.dart`、`ui/video_card.dart`、`ui/live_room_card.dart`、`ui/search/creator_profile_item.dart` 使用 `package:data/data.dart` 的中立模型/失败类型，属于允许依赖。
+- `data/model/` 是应用内中立展示模型的允许位置；该目录不得 import `database/`、`datastore/`、`data/repository/`、`feature/` 或 `providers/`，护栏会扫描 `lib/data/model`。
 - `ui/common/utils/duration_utils.dart`、`ui/creator_subscribe_button.dart`、`ui/live_room_card.dart`、`ui/video_card.dart`、`ui/media_source_selector.dart` 等为 `$styles` 读取 `main.dart`；这是现有全局样式入口约定，不属于 Feature 反向依赖。
 - `AppNavigationShell`（原 `ui/common/app_navigation_shell.dart`）已移至 `app/lib/routing/app_navigation_shell.dart`；它接收 `StatefulNavigationShell` 并调用 `goBranch`，属于应用级导航协调，不是共享展示组件。护栏禁止 `lib/ui` 引入 `package:go_router`。
 
@@ -80,11 +81,17 @@ Shared UI ──✕──► providers
 
 ### 4.4 仅结构复杂但不违反边界
 
-Feature 之间的横向依赖由 #962 单独跟踪，不在本工单重复修复。当前盘点：
+Feature 之间的横向依赖由 #962 单独跟踪，不在本工单重复修复。具体路径、影响和建议归属：
 
-- `live → video` 的播放器、弹幕和错误展示复用，是有意的领域复用，但直接 import 了 `video` 的私有目录；长期应把共享播放/弹幕能力上移到共享层（#962）。
-- `video ↔ setting` 的 `app_settings`、睡眠定时器和弹幕设置入口，属于配置模型与 UI 入口的交叉；需要区分纯配置模型与 Feature 页面（#962）。
-- `feed → home/widgets/feed_status_view.dart`、`video → media_library/playlist_picker.dart` 等跨 Feature 内部 Widget 引用，应由 #962 统一处理。
+| 路径 | 影响 | 建议归属 |
+|---|---|---|
+| `live/live_screen.dart`、`live/live_danmaku_overlay.dart`、`live/live_playback_error_overlay.dart` → `video/player/*`、`video/danmaku/*` | live 复用 video 的播放控制、弹幕和错误展示，直接依赖 video 私有目录 | 把共享播放/弹幕能力上移到独立共享模块（领域/服务 + 共享 UI），live 与 video 都依赖该模块 |
+| `feed/feed_screen.dart` → `home/widgets/feed_status_view.dart` | feed 依赖 home 的私有状态 Widget | 将 `feed_status_view.dart` 移到共享 UI，或由 feed 拥有自己的状态展示 |
+| `home/home_config_editor_screen.dart` → `setting/common_widgets/setting_tiles.dart` | home 复用 setting 的私有设置条目 | 将 `setting_tiles.dart` 移到共享 UI |
+| `space/space_screen.dart` → `setting/app_settings.dart` | space 直接读取 setting 的配置模型 | 将 `app_settings` 的中立配置模型移到 `data/model` 或领域契约 |
+| `video/common_widgets/video_info_view.dart` → `media_library/playlist_picker.dart` | video 直接打开 media_library 的私有选择器 | 将 playlist picker 提取为共享 Feature Widget，或由调用方注入回调 |
+| `video/common_widgets/sleep_timer_chip.dart`、`video_player.dart` → `notification/sleep_timer_notifier.dart` | video 直接依赖 notification 的睡眠定时器实现 | 将睡眠定时器契约移到领域/共享服务 |
+| `setting/notification_settings_screen.dart` → `notification/feed_update_notifier.dart` | setting 直接依赖 notification 的通知实现 | 将通知设置契约移到领域/共享服务 |
 
 ### 4.5 循环依赖与隐式边界
 
@@ -119,18 +126,22 @@ flutter test test/ui/ui_layer_imports_test.dart
 护栏检查：
 
 - `lib/ui/**/*.dart` 是否 import/export `feature/`、`data/repository/`、`database/`、`datastore/`、`routing/`、`providers/`，或 `package:bilibili` / `package:youtube` / `package:go_router`。
+- 相对 URI 不得逃出 `lib/`；跨包依赖必须用 `package:` URI（例如 `../../../packages/bilibili/...` 会被拒绝）。
 - 使用 `package:analyzer` 解析 import/export 指令；注释里的 URI 不会误报，条件分支的 URI 全部检查。
 - 相对 URI 先按导入文件所在目录规范化（`.`、`..`、`../ui/../feature`），`package:app/` 中的点路径段同样规范化，再判断层级。
+- `lib/data/model` 是否保持中立：不得 import `database/`、`datastore/`、`data/repository/`、`feature/` 或 `providers/`。
 - allowlist 条目是否过期、日期是否真实且不超过今天 + 90 天、是否有原因和 `#issue` 跟踪、是否存在重复键或不再命中的陈旧条目。
 
 护栏不检查：
 
-- `package:data` 或应用内 `data/model` 的中立模型、`design/`、`l10n/`、`utils/`、Flutter 基础能力，以及 `$styles` 的 `main.dart` / `app_scaffold.dart` 入口。
+- 允许的中立模型（`package:data`，或已验证无数据访问依赖的 `data/model`）、`design/`、`l10n/`、`utils/`、Flutter 基础能力，以及 `$styles` 的 `main.dart` / `app_scaffold.dart` 入口。
 - Feature 之间的横向依赖（由 #962 跟踪）。
 - 组件行为、布局或可访问性（由现有 Widget/Golden 测试覆盖）。
 
 ## 7. 后续事项
 
-- #982：拆分 `media_source_switch.dart` 的持久化与 UI 提示。
-- #992：移除 `video_actions_sheet.dart` 和 `media_source_selector.dart` 对 Repository/DAO/Provider 的直接依赖。
-- #962：处理 Feature 之间的横向依赖和私有 Widget 引用。
+按影响和风险排序：
+
+1. **P1 — #992**：移除 `video_actions_sheet.dart` 和 `media_source_selector.dart` 对 Repository/DAO/Provider 的直接依赖；共享 UI 当前会读写 Drift、持久化并导航，风险最高。
+2. **P2 — #982**：拆分 `media_source_switch.dart` 的持久化与 UI 提示；同类问题，但影响面较小。
+3. **P3 — #962**：处理 Feature 之间的横向依赖、私有 Widget 引用和 `setting ↔ video` 2-cycle；结构性问题，不涉及共享 UI 直接数据访问。

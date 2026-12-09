@@ -50,7 +50,7 @@
 
 ### 2.3 禁止的依赖
 
-1. `ui/` 不得 import/export `feature/`、`data/repository/`、`database/`、`datastore/`、`routing/` 或 `providers/`，也不得 import `package:bilibili`、`package:youtube` 或 `package:go_router`。共享 UI 的允许依赖是 Design、l10n、utils、Flutter 基础能力、`package:data` 或应用内 `data/model` 的中立展示模型，以及为 `$styles` 读取 `main.dart` / `app_scaffold.dart` 的现有入口；护栏按上述禁止项检查，新增依赖类别时同步扩展护栏与 `app/docs/ui-boundaries.md`。历史例外必须登记在 `test/ui/shared_ui_boundary_allowlist.txt`，并有原因、跟踪事项和到期日。
+1. `ui/` 不得 import/export `feature/`、`data/repository/`、`database/`、`datastore/`、`routing/` 或 `providers/`，也不得 import `package:bilibili`、`package:youtube` 或 `package:go_router`；相对导入不得逃出 `lib/`。共享 UI 的允许依赖是 Design、l10n、utils、Flutter 基础能力、`package:data` 或应用内 `data/model` 的中立展示模型，以及为 `$styles` 读取 `main.dart` / `app_scaffold.dart` 的现有入口；`data/model` 必须保持无 Drift/Datastore/Repository 依赖。护栏按上述禁止项检查，新增依赖类别时同步扩展护栏与 `app/docs/ui-boundaries.md`。历史例外必须登记在 `test/ui/shared_ui_boundary_allowlist.txt`，并有原因、跟踪事项和到期日。
 2. `app/lib` 中除 `providers/`（组合根）外，任何文件不得 import `package:bilibili` 或 `package:youtube`；`data/repository/` 的远端能力只通过 `packages/data` 的中立能力接口获取。
 3. Feature 不得创建具体平台数据源或 HTTP Client。
 4. Feature 不得绕过 Repository 直接操作 Drift DAO；只有已有明确契约的基础设施代码可例外。
