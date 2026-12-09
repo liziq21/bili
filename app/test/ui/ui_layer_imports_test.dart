@@ -64,11 +64,7 @@ final _directive = RegExp(
   multiLine: true,
 );
 
-class _ForbiddenRule {
-  const _ForbiddenRule(this.label);
-
-  final String label;
-}
+class const _ForbiddenRule(final String label);
 
 _ForbiddenRule? _forbiddenRule(String uri) {
   const rules = <String, String>{
@@ -81,7 +77,7 @@ _ForbiddenRule? _forbiddenRule(String uri) {
   };
   for (final entry in rules.entries) {
     final segment = RegExp.escape(entry.key);
-    if (RegExp('^(?:\\.\\./)+${segment}/').hasMatch(uri) ||
+    if (RegExp('^(?:\\.\\./)+$segment/').hasMatch(uri) ||
         uri.startsWith('package:app/${entry.key}/')) {
       return _ForbiddenRule(entry.value);
     }
@@ -89,12 +85,7 @@ _ForbiddenRule? _forbiddenRule(String uri) {
   return null;
 }
 
-class _AllowlistEntry {
-  const _AllowlistEntry({required this.expires, required this.tracking});
-
-  final DateTime expires;
-  final String tracking;
-}
+class const _AllowlistEntry(final DateTime expires, final String tracking);
 
 Map<String, _AllowlistEntry> _readAllowlist() {
   final file = File('test/ui/shared_ui_boundary_allowlist.txt');
@@ -118,7 +109,7 @@ Map<String, _AllowlistEntry> _readAllowlist() {
     if (date == null) {
       fail('Allowlist line ${index + 1} has invalid date: $expires');
     }
-    entries['$path|$uri'] = _AllowlistEntry(expires: date, tracking: tracking);
+    entries['$path|$uri'] = _AllowlistEntry(date, tracking);
   }
   return entries;
 }
