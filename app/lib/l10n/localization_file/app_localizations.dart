@@ -605,7 +605,7 @@ abstract class AppLocalizations {
   /// **'Unknown streamer'**
   String get unknownStreamer;
 
-  /// Source picker and library rows - fallback name when the catalog no longer contains the source ID
+  /// Library rows - fallback name when the catalog no longer contains the source ID
   ///
   /// In en, this message translates to:
   /// **'Unknown source'**

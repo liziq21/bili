@@ -397,7 +397,7 @@
   },
   "unknownSource": "未知来源",
   "@unknownSource": {
-    "description": "Source picker and library rows - fallback name when the catalog no longer contains the source ID"
+    "description": "Library rows - fallback name when the catalog no longer contains the source ID"
   },
   "streamerLabel": "主播: {p1}",
   "@streamerLabel": {
