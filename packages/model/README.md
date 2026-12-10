@@ -4,7 +4,7 @@
 
 ## 作用范围
 
-- **负责**：定义跨 package 共享的基础数据结构、配置对象（`UserData`, `ServiceSource`, `ThemeConfig`）以及通用的结果类型（`Result<T>`）。
+- **负责**：定义跨 package 共享的基础数据结构、配置对象（`UserData`, `ThemeConfig`）以及通用的结果类型（`Result<T, E>`）。
 - **不负责**：不处理具体的业务逻辑、UI 组件或 API 通信。
 
 ## 依赖关系

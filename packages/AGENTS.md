@@ -6,16 +6,16 @@
 
 ## Package Map
 
-| Package | 职责 | 依赖边界 |
-|---|---|---|
-| `model` | 跨包共享的应用模型，如 `UserData`、`ServiceSource`、`ThemeConfig`、`Result<T>` | 不依赖其他 workspace package |
-| `data` | 中立媒体模型、`RemoteDataSource`、搜索/分页原语和可选 capability interfaces | 可依赖 `model`；不依赖具体平台包或 App |
-| `bilibili` | Bilibili 平台 wrapper、远端数据源实现和平台本地化 | 依赖 `data`、`model` 和内部 `bpi` |
-| `youtube` | YouTube 平台 wrapper、远端数据源实现、InnerTube 参数编码和平台本地化 | 依赖 `data`、`model` 和内部 `ypi` |
-| `bilibili/bpi` | 纯 Dart Bilibili Web API 网络包 | 不依赖 workspace package 或 Flutter |
-| `youtube/ypi` | 纯 Dart YouTube InnerTube 网络包 | 不依赖 workspace package 或 Flutter |
+| Package | 职责 |
+|---|---|
+| `model` | 跨包共享的应用模型，如 `UserData`、`ThemeConfig`、`Result<T, E>` |
+| `data` | 中立媒体模型、`RemoteDataSource`、搜索/分页原语和可选 capability interfaces |
+| `bilibili` | Bilibili 平台 wrapper、远端数据源实现和平台本地化 |
+| `youtube` | YouTube 平台 wrapper、远端数据源实现、InnerTube 参数编码和平台本地化 |
+| `bilibili/bpi` | 纯 Dart Bilibili Web API 网络包 |
+| `youtube/ypi` | 纯 Dart YouTube InnerTube 网络包 |
 
-App 源码的职责和依赖边界见 [`app/lib/AGENTS.md`](../app/lib/AGENTS.md)。
+依赖边界以 [`docs/architecture-principles.md` §1.1](../docs/architecture-principles.md) 为准，不在本表重复。模块依赖方向、能力优先、来源包文案所有权与本地化边界以该文件为唯一事实源，本地化决策与 fallback 依据见 [ADR-0001](../docs/adr/0001-source-module-localization.md)；本文件只保留 package 层面的强制规则和命令。App 源码的职责和依赖边界见 [`app/lib/AGENTS.md`](../app/lib/AGENTS.md)。
 
 ## Package Type 与命令
 
@@ -37,6 +37,7 @@ API 子包必须保持纯 Dart：不得在 `pubspec.yaml` 中添加 Flutter SDK 
 ## 中立 Data 契约
 
 - `packages/data` 拥有跨平台 canonical models、`RemoteDataSource`、`SearchQuery`、分页原语和可选 capability interfaces。
+- `packages/data` 与 `packages/model` 必须保持纯 Dart：不得依赖 Flutter、`BuildContext`、`Localizations`、生成的本地化类或 App。来源专属文案归来源包，中立包不承担来源文案。
 - `sourceId` 属于具体 `RemoteDataSource` 实例，不放在媒体模型实例上。
 - 使用 `VideoModel`、`LiveRoomModel` 等 canonical models；不要新增对已弃用 `VideoInfoBase` / `LiveRoom` alias 的依赖。
 - 可选能力以接口/mixin 表达，例如 `VideoDetailRemoteDataSource`、`VideoCommentRemoteDataSource`、`VideoFeedRemoteDataSource`、`LiveRoomFeedRemoteDataSource`。
