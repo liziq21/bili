@@ -408,9 +408,13 @@ SearchFilterPreferences（search_filter_preferences.dart:135-156）
 依据 ADR-0001 §4.3–§4.5，最小可行输入是：
 
 ```text
-resolve(sourceId, capability, stableKey, BuildContext)
+resolve(sourceId, capability, stableKey, BuildContext, {fallback})
   capability ∈ { sourceName, filterOption, filterGroup, sort, feedTitle }
   stableKey  ∈ FilterOption.value | FilterGroup.key | SortOption.value | feedId
+  filterOption 的 stableKey 必须与 FilterGroup.key 一起传入：选项值只在
+  (sourceId, groupKey) 内唯一，跨组不保证（Bilibili `UserType` 用 `'0'`…`'3'`，
+  与按序号编码的新组会撞值）
+  fallback 仅 feedTitle / sourceName 需要：来源或 feedId 未注册时原样返回
 ```
 
 要点：
@@ -419,13 +423,18 @@ resolve(sourceId, capability, stableKey, BuildContext)
    但 `SortBar` / `FilterGroupSection` / `ActiveFilterChips` 没有接收它；需要从
    `SearchResultScreen` 逐层传入或通过 InheritedWidget/Provider 注入，不能靠具体类型推断。
 2. **组标题用 key，不用类型。** §4.4 证明第一次选择后只剩 key 可用。
-3. **FilterOption 的查找限定在 sourceId 命名空间内。** Bilibili 与 YouTube 都有
-   `duration` 组，但选项值命名空间不同（Bilibili `below10Minutes`，YouTube `under4Minutes`）。
+3. **FilterOption 的查找限定在 `(sourceId, groupKey)` 命名空间内。** Bilibili 与 YouTube 都有
+   `duration` 组，但选项值命名空间不同（Bilibili `below10Minutes`，YouTube `under4Minutes`）；
+   同一来源内不同组之间也不保证值唯一，`UserType` 的 `'0'`…`'3'` 就是按序号编码、可能与
+   新组撞值的例子。
 4. **来源名称与 Feed 标题共用注册入口。** 当前 Feed 标题按 sourceId 分发、来源名没有解析，
    两套入口需要收敛到同一来源注册定义（Adapter + delegate 配套，ADR §4.4）。
-5. **fallback 以「单条文案是否取得有效译文」为单位。** 当前实现只判断「组/选项类型是否命中」，
+5. **fallback 是调用方参数，不是解析器猜测。** Feed 标题在 `sourceId` 或 `feedId` 未注册时
+   必须原样返回调用方传入的 `fallback`（当前 `MediaSourceFeedTitleResolver` 已如此）；
+   搜索标签没有 fallback 参数，迁移时需要显式决定缺翻译时的返回契约（ADR §4.5 第 6 条）。
+6. **fallback 以「单条文案是否取得有效译文」为单位。** 当前实现只判断「组/选项类型是否命中」，
    不判断译文是否为空；迁移时按 ADR §4.5 的 1–7 步实现。
-6. **Bilibili 必须先补齐组标题资源**（至少 `filterGroupDuration` 中英文），否则删除
+7. **Bilibili 必须先补齐组标题资源**（至少 `filterGroupDuration` 中英文），否则删除
    YouTube 默认翻译器后英文界面会退回中文或 key（ADR §4.5 明确要求）。
 
 ## 13. 迁移文件清单（精确路径）
