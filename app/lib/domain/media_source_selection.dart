@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:logging/logging.dart';
+
 import '../data/repository/user_data/user_data_repository.dart';
 
 /// 持久化来源选择的结果。
@@ -24,9 +26,10 @@ enum MediaSourceSelectionResult() {
 /// 队列仍在，旧写入不会与新页面的写入并发乱序。
 ///
 /// 本函数只做持久化，不接触 `BuildContext` 或 SnackBar；写入失败的反馈由调用方
-/// 根据返回的 [MediaSourceSelectionResult] 决定。仓库抛出 [Exception] 时收敛为
-/// [MediaSourceSelectionResult.failed]；[Error]（编程错误）继续向上抛，避免被
-/// 静默当成可重试的写入失败。
+/// 根据返回的 [MediaSourceSelectionResult] 决定。仓库直接抛出的 [Exception] 收敛为
+/// [MediaSourceSelectionResult.failed]；直接抛出的 [Error]（编程错误）继续向上抛，
+/// 避免被静默当成可重试的写入失败。若仓库实现（如 `PreferencesDataSource`）内部
+/// 已把 [Error] 转成 `Result.error`，这里只能看到失败结果，按 `failed` 处理。
 Future<MediaSourceSelectionResult> persistMediaSourceSelection({
   required UserDataRepository? repository,
   required String sourceId,
@@ -41,10 +44,14 @@ Future<MediaSourceSelectionResult> persistMediaSourceSelection({
   final write = previous.then((_) async {
     try {
       final result = await repository.setSourceId(sourceId);
-      return result.isSuccess()
-          ? MediaSourceSelectionResult.saved
-          : MediaSourceSelectionResult.failed;
-    } on Exception {
+      if (result.isSuccess()) return MediaSourceSelectionResult.saved;
+      result.whenError((error) {
+        _logger.warning('Source preference write was rejected', error);
+        return null;
+      });
+      return MediaSourceSelectionResult.failed;
+    } on Exception catch (error, stackTrace) {
+      _logger.warning('Source preference write threw', error, stackTrace);
       return MediaSourceSelectionResult.failed;
     }
   });
@@ -55,6 +62,8 @@ Future<MediaSourceSelectionResult> persistMediaSourceSelection({
   );
   return write;
 }
+
+final _logger = Logger('MediaSourceSelection');
 
 /// 每个 [UserDataRepository] 实例一条写入队列。以实例身份为键、随实例回收，
 /// 避免静态 Map 持有仓库造成泄漏。

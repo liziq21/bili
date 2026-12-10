@@ -325,9 +325,10 @@ void main() {
 
       userData.completeSource('youtube', success: false);
       await tester.pumpAndSettle();
-      // 较早的请求失败，但已有更新的选择，不能回滚。
+      // 较早的请求失败，但已有更新的选择，不能回滚，也不应为过期请求提示。
       expect(selectedSource(tester), 'niconico');
       expect(userData.hasPending('niconico'), isTrue);
+      expect(find.text('Operation failed. Please try again.'), findsNothing);
 
       userData.completeSource('niconico');
       await tester.pumpAndSettle();
@@ -345,11 +346,13 @@ void main() {
 
       userData.completeSource('youtube', success: false);
       await tester.pumpAndSettle();
+      expect(find.text('Operation failed. Please try again.'), findsNothing);
       userData.completeSource('niconico', success: false);
       await tester.pumpAndSettle();
 
-      // 两次都失败，持久化仍是初始来源。
+      // 两次都失败，持久化仍是初始来源；只有最新请求失败才提示。
       expect(selectedSource(tester), 'bilibili');
+      expect(find.text('Operation failed. Please try again.'), findsOneWidget);
     });
 
     testWidgets('a failed latest write rolls back to the earlier success', (
