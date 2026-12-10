@@ -22,6 +22,15 @@ typedef SpaceNavCallback = void Function(String mid);
 /// 搜索导航回调
 typedef SearchNavCallback = void Function(String query);
 
+/// 搜索结果页再次提交 / 换源后替换当前结果页的回调。
+///
+/// [source] 为空表示沿用当前结果页的来源。页面只声明「要以什么关键词、哪个
+/// 来源重新搜索」，替换当前路由由路由层实现，页面因此不依赖 `router.dart`。
+typedef ReplaceSearchResultCallback = void Function(
+  String query, {
+  String? source,
+});
+
 /// 播放列表导航回调
 typedef PlaylistNavCallback = void Function(String playlistId);
 

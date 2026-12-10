@@ -15,7 +15,6 @@ import '../../l10n/localization_file/app_localizations.dart';
 import '../../main.dart';
 import '../../providers/media_sources_provider.dart';
 import '../../routing/navigation_callbacks.dart';
-import '../../routing/router.dart';
 import '../../ui/live_room_card.dart';
 import '../../ui/media_source_selector.dart';
 import '../../ui/media_source_switch.dart';
@@ -39,6 +38,11 @@ class const SearchResultScreen({
   final VideoNavCallback? onVideo,
   final SpaceNavCallback? onSpace,
   final LiveNavCallback? onLive,
+
+  /// 在结果页再次提交关键词或换源后替换当前结果页。
+  ///
+  /// 由路由层注入；为空时页面不自行导航。
+  final ReplaceSearchResultCallback? onReplaceSearch,
 }) extends StatefulWidget {
   @override
   State<SearchResultScreen> createState() => _SearchResultScreenState();
@@ -213,7 +217,7 @@ class _SearchResultScreenState() extends State<SearchResultScreen> {
                 if (newQuery.isEmpty || newQuery == widget.query) return;
                 // 替换当前结果页而不是再压一层：否则「返回」先落到上一个查询
                 // 词的结果页，要按两次才回到 Search tab（#806）。
-                context.replaceSearchResult(newQuery, source: widget.source);
+                widget.onReplaceSearch?.call(newQuery, source: widget.source);
               },
             ),
           ),
@@ -231,7 +235,7 @@ class _SearchResultScreenState() extends State<SearchResultScreen> {
                     sourceId,
                   );
                   if (!saved || !context.mounted) return;
-                  context.replaceSearchResult(widget.query, source: sourceId);
+                  widget.onReplaceSearch?.call(widget.query, source: sourceId);
                 },
               ),
           ],
