@@ -14,7 +14,6 @@ reviews:
       - "renovate[bot]"
       - "github-actions[bot]"
       # - "devin-ai-integration[bot]"
-      # - "google-labs-jules[bot]"
   profile: "chill"
   
   # 当 CodeRabbit 评审发现问题（如严重 Bug、安全隐患）时，会向 PR 提交 "Request Changes" 状态。
