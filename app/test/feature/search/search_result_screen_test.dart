@@ -3,6 +3,7 @@ import 'package:app/data/repository/local_library_repository.dart';
 import 'package:app/data/repository/recent_search_query/recent_search_query_repository.dart';
 import 'package:app/data/repository/search_contents_repository.dart';
 import 'package:app/database/app_database.dart';
+import 'package:app/feature/search/app_search_anchor.dart';
 import 'package:app/feature/search/bloc/search_result_bloc.dart';
 import 'package:app/feature/search/search_result_screen.dart';
 import 'package:data/data.dart';
@@ -1073,6 +1074,46 @@ void main() {
       isEmpty,
     );
     expect(find.byTooltip('Clear'), findsNothing);
+  });
+
+  testWidgets('delegates re-search to the injected replace callback', (
+    tester,
+  ) async {
+    // 结果页不再 import router.dart：再次提交只声明「用什么关键词、哪个来源
+    // 重新搜索」，替换当前路由由路由层注入的回调完成（#961）。
+    final bloc = SearchResultBloc<VideoModel>(
+      searchContentsRepository: const FakeVideoSearchRepository(),
+      query: 'alpha',
+    );
+    addTearDown(bloc.close);
+    final replaced = <(String, String?)>[];
+
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: const [
+          ...AppLocalizations.localizationsDelegates,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('en'),
+        home: BlocProvider<SearchResultBloc<VideoModel>>.value(
+          value: bloc,
+          child: SearchResultScreen(
+            query: 'alpha',
+            source: 'source_a',
+            onReplaceSearch: (query, {source}) => replaced.add((query, source)),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    tester
+        .widget<AppSearchAnchor>(find.byType(AppSearchAnchor))
+        .onSearch('beta');
+    await tester.pump();
+
+    expect(replaced, [('beta', 'source_a')]);
   });
 
   testWidgets('records the submitted query in recent searches', (tester) async {

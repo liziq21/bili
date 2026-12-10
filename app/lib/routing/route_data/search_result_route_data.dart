@@ -79,6 +79,8 @@ class const SearchRouteData({
             onVideo: context.defaultNavigateToVideo,
             onSpace: context.defaultNavigateToSpace,
             onLive: context.defaultNavigateToLive,
+            onReplaceSearch: (query, {source}) =>
+                context.replaceSearchResult(query, source: source),
           ),
         ),
       ),
