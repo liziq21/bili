@@ -3,7 +3,6 @@ import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:app/providers/media_sources_provider.dart';
 import 'package:app/routing/search_query_draft.dart';
 import 'package:app/ui/media_source_selector.dart';
-import 'package:app/ui/media_source_switch.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -326,37 +325,6 @@ void main() {
 
       // YouTube 已写入成功，最新一次失败后回滚到它而不是初始来源。
       expect(selectedSource(tester), 'youtube');
-    });
-  });
-
-  group('persistMediaSourceSelection', () {
-    test('serializes writes per repository instance', () async {
-      final userData = DeferredUserDataRepository();
-
-      final first = persistMediaSourceSelection(
-        repository: userData,
-        messenger: null,
-        failureMessage: 'failed',
-        sourceId: 'a',
-      );
-      final second = persistMediaSourceSelection(
-        repository: userData,
-        messenger: null,
-        failureMessage: 'failed',
-        sourceId: 'b',
-      );
-
-      await Future<void>.delayed(Duration.zero);
-      // 第二次写入排在第一次之后，第一次完成前不会被调用。
-      expect(userData.sourceIds, ['a']);
-
-      userData.completeSource('a');
-      expect(await first, isTrue);
-      await Future<void>.delayed(Duration.zero);
-      expect(userData.sourceIds, ['a', 'b']);
-
-      userData.completeSource('b');
-      expect(await second, isTrue);
     });
   });
 }

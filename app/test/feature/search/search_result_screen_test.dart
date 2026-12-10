@@ -6,6 +6,7 @@ import 'package:app/database/app_database.dart';
 import 'package:app/feature/search/app_search_anchor.dart';
 import 'package:app/feature/search/bloc/search_result_bloc.dart';
 import 'package:app/feature/search/search_result_screen.dart';
+import 'package:app/providers/media_sources_provider.dart';
 import 'package:data/data.dart';
 import 'package:drift/drift.dart' hide isNotNull;
 import 'package:drift/native.dart';
@@ -13,6 +14,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide Page;
 import 'package:model/model.dart';
+import 'package:provider/provider.dart';
 import 'package:app/design/design.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:app/l10n/localization_file/app_localizations_en.dart';
@@ -21,6 +23,8 @@ import 'package:app/ui/video_card.dart';
 import 'package:bilibili/bilibili.dart';
 import 'package:flutter/semantics.dart';
 import 'package:youtube/youtube.dart';
+
+import '../../helpers/media_source_fakes.dart';
 
 class const FakeVideoSearchRepository({final List<VideoModel> items = const []})
     implements SearchContentsRepository<VideoModel> {
@@ -1250,6 +1254,76 @@ void main() {
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
+  });
+
+  testWidgets('keeps the result page when the source write fails', (
+    tester,
+  ) async {
+    final userData = RecordingUserDataRepository(failOnSetSource: true);
+    final replaced = <(String, String?)>[];
+    final bloc = SearchResultBloc<VideoModel>(
+      searchContentsRepository: const FakeVideoSearchRepository(),
+      query: 'alpha',
+    );
+    addTearDown(bloc.close);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: const [
+          ...AppLocalizations.localizationsDelegates,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('en'),
+        home: MultiProvider(
+          providers: [
+            Provider<MediaSourceCatalog>.value(
+              value: MediaSourceCatalog([
+                MediaSourceDefinition(
+                  id: 'source_a',
+                  name: 'Source A',
+                  create: () =>
+                      const TestMediaSource(id: 'source_a', name: 'Source A'),
+                ),
+                MediaSourceDefinition(
+                  id: 'source_b',
+                  name: 'Source B',
+                  create: () =>
+                      const TestMediaSource(id: 'source_b', name: 'Source B'),
+                ),
+              ]),
+            ),
+            Provider<UserDataRepository>.value(value: userData),
+          ],
+          child: BlocProvider<SearchResultBloc<VideoModel>>.value(
+            value: bloc,
+            child: SearchResultScreen(
+              query: 'alpha',
+              source: 'source_a',
+              onReplaceSearch: (query, {source}) =>
+                  replaced.add((query, source)),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    await tester.tap(find.byType(DropdownButton<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Source B').last);
+    await tester.pump();
+    await tester.pump();
+
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(SearchResultScreen)),
+    )!;
+    expect(userData.sourceIds, ['source_b']);
+    // 写入失败时不能替换当前结果页，并要给出失败反馈。
+    expect(replaced, isEmpty);
+    expect(find.text(l10n.operationFailedRetry), findsOneWidget);
+    // 让 SnackBar 的自动消失计时走完，避免测试结束时残留 Timer。
+    await tester.pumpAndSettle();
   });
 }
 

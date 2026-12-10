@@ -45,6 +45,36 @@ class RecordingUserDataRepository({final bool failOnSetSource = false})
       const Result.success(null);
 }
 
+/// `setSourceId` 直接抛出异常的 UserDataRepository。
+///
+/// 用来验证持久化 helper 会把仓库异常收敛为失败结果，而不是让异常逃逸。
+class ThrowingUserDataRepository() implements UserDataRepository {
+  final sourceIds = <String>[];
+
+  @override
+  Stream<UserData> get data => const Stream.empty();
+
+  @override
+  Future<Result<void, Exception>> setSourceId(String sourceId) async {
+    sourceIds.add(sourceId);
+    throw Exception('write threw');
+  }
+
+  @override
+  Future<Result<void, Exception>> setThemeConfig(
+    ThemeConfig themeConfig,
+  ) async => const Result.success(null);
+
+  @override
+  Future<Result<void, Exception>> setDynamicColorPreference(
+    bool useDynamicColor,
+  ) async => const Result.success(null);
+
+  @override
+  Future<Result<void, Exception>> setFontScale(double fontScale) async =>
+      const Result.success(null);
+}
+
 /// 写入完成时机由测试控制的 UserDataRepository。
 ///
 /// 每次 `setSourceId` 立即登记一个 pending completer，测试用 [completeSource]
