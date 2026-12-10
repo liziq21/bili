@@ -51,7 +51,7 @@ Before writing or modifying code in this repository, read the specification file
 GitHub Issues is the authoritative project tracking and scheduling system. Its specifications live in:
 
 - [`docs/issue-triage-validation.md`](docs/issue-triage-validation.md) — trial record of the GitHub-issue triage flow; documents the review boundary, comment threading, and evidence standards.
-- [`.jules/issue-triage-prompt.md`](.jules/issue-triage-prompt.md) — the Jules agent prompt for GitHub issue triage (entry review). Defines configuration, scope, identity verification, review budget, result taxonomy, write protocol, and handoff format. Versioned (current v4 — §3.5 gates triage on [`docs/product-boundary.md`](docs/product-boundary.md)).
+- [`.agents/audits/issue-triage-prompt.md`](.agents/audits/issue-triage-prompt.md) — 通用 Agent 的 GitHub Issue 巡检提示词，定义范围、身份核验、预算、结果分类、脱敏评论与交接格式（当前 v6）。
 - [`CHANGELOG.md`](CHANGELOG.md) — generated changelog; bucketing uses the `c:` label on the pull request when present (see Release section).
 - Issues and pull requests live natively in GitHub; there is no external tracker to sync. Close an issue in the same turn the fix lands, with a closing rationale comment.
 
@@ -72,7 +72,7 @@ GitHub Issues is the authoritative project tracking and scheduling system. Its s
 | Change CI workflows or golden baselines | `.github/workflows/ci-*.yml` + `.github/workflows/rerecord-goldens.yml` + `docs/postmortems/README.md` |
 | Change SDK, formatter, analyzer, or package commands | `.fvmrc` + root `pubspec.yaml` + relevant `analysis_options.yaml` + `.github/workflows/ci-*.yml` |
 | Dispatch a task to an external coding agent | `docs/postmortems/README.md` + the relevant `.github/workflows/` files — check that the brief has a satisfiable CI path before dispatching |
-| Make or claim a performance improvement | [`docs/performance-baseline.md`](docs/performance-baseline.md) + [`.jules/bolt-prompt.md`](.jules/bolt-prompt.md) |
+| Make or claim a performance improvement | [`docs/performance-baseline.md`](docs/performance-baseline.md) + [`.agents/audits/performance-prompt.md`](.agents/audits/performance-prompt.md) |
 | Bump the app version or cut a release | The Release section below |
 
 ### CI Workflow Map
@@ -88,8 +88,6 @@ GitHub Issues is the authoritative project tracking and scheduling system. Its s
 | `ci-golden-provenance.yml` | 由 `ci.yml` 调用 | Check Golden Provenance（PR 改动的 golden PNG 必须可追溯到 `rerecord-goldens.yml` run） |
 | `ci-changelog.yml` | 由 `ci.yml` 调用，仅 push to main | update-changelog（推送 `ci/changelog` 分支并开 PR） |
 | `rerecord-goldens.yml` | workflow_dispatch | 生成 golden 基线 PR |
-| `dispatch-coderabbit-to-jules.yml` | PR opened / synchronize | 派单到 Jules |
-| `automerge-for-google-labs-jules-bot.yml` | PR from Jules bot | 自动合并 |
 | `release.yml` | workflow_dispatch / tag | 发布构建 |
 
 **只有 `ci.yml` 是触发入口，其余 `ci-*.yml` 都是 `on: workflow_call` 的可复用 workflow。** 新增门禁请加进 `ci.yml`，不要新建监听 push/PR 的顶层 workflow：独立监听的 workflow 会在同一个 commit 上另起一个 check suite，Actions 页面按 suite 分行显示，排查时要跨多个 run 对照。

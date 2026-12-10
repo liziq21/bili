@@ -1,7 +1,7 @@
-# Postmortem: Jules deadlocked by main-only golden recording ([PR #155](https://github.com/liziq21/bili/pull/155))
+# Postmortem: External agent blocked by main-only golden recording ([PR #155](https://github.com/liziq21/bili/pull/155))
 
 Status: final
-Owners: ziggy-bot (dispatch and revert), google-labs-jules[bot] (execution)
+Owners: ziggy-bot (dispatch and revert), external agent (execution)
 Date written: 2026-10-01
 
 ## Summary
@@ -18,9 +18,9 @@ GitHub reports these timestamps in UTC; converted to UTC+8 below.
 
 ### 2026-09-30
 
-- 11:54:32 — Jules pushes the first commit, `4328326cc`, golden test with no baseline. CI on the branch fails. `{PR #155}`
-- 13:00:56 — Second Jules commit, `4b185d6f8`, same message, still no baseline. CI still red.
-- 13:13:19 — Third Jules commit, `17dbc625c`, titled "add golden test **and baseline PNG**"; it **adds** `app/test/golden/goldens/ci/creator_profile_item.png`, recorded locally. This violates "Never hand-edit a baseline" (`AGENTS.md`, Screenshot Tests). `<START OF IMPACT>`
+- 11:54:32 — the agent pushes the first commit, `4328326cc`, golden test with no baseline. CI on the branch fails. `{PR #155}`
+- 13:00:56 — the agent pushes the second commit, `4b185d6f8`, same message, still no baseline. CI still red.
+- 13:13:19 — the agent pushes the third commit, `17dbc625c`, titled "add golden test **and baseline PNG**"; it **adds** `app/test/golden/goldens/ci/creator_profile_item.png`, recorded locally. This violates "Never hand-edit a baseline" (`AGENTS.md`, Screenshot Tests). `<START OF IMPACT>`
 - 13:49:39 — `9434b5eff` reverts `17dbc625c`, removing the PNG. Author is `ziggy-bot`; the revert is a normal commit, not a force-push. `<END OF IMPACT>`
 - 16:00:20 — `a76444ae5` lands on the branch, authored by `uhibot[bot]`: "re-record CI baselines from CI (#159)". The PNG is now present **and** provenance-clean.
 - 16:10:38 — #155 squash-merged as `84654cd`.
@@ -72,6 +72,6 @@ Autonomous mode turned cause 2 into cause 3's symptom: a CI failure triggers aut
 
 ## Appendix
 
-- PR: [#155](https://github.com/liziq21/bili/pull/155), head branch `jules-13545492917940057472-55f7abfd` (deleted after the branch cleanup; commit history remains on the PR).
+- PR: [#155](https://github.com/liziq21/bili/pull/155), head branch name omitted for vendor neutrality (the branch was deleted during cleanup; commit history remains on the PR).
 - Branch cleanup that removed the head branch: 27 branches deleted 2026-09-30.
 - The baseline workflow's feature-branch support is described in `AGENTS.md` under "Feature branch recording"; the line-number references in that paragraph are the known drift risk tracked separately.

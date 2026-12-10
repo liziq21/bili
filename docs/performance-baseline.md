@@ -125,9 +125,9 @@ python3 tool/compare_perf_baselines.py before.json after.json
 
 ## 环境限制
 
-定时巡检（`.jules/bolt-prompt.md`）在无显示、无 GPU、无 Flutter SDK 的 agent 容器内运行，**结构上无法**建立 profile 基线：
+定时巡检（`.agents/audits/performance-prompt.md`）在无显示、无 GPU、无 Flutter SDK 的 agent 容器内运行，**结构上无法**建立 profile 基线：
 
 - 容器内 `flutter` / `dart` 可能不存在，也没有桌面 / 移动设备；
 - 即使临时装 SDK，也没有可渲染的命名目标，也没有可注入固定数据集的运行环境；视频/直播场景还依赖真实流。
 
-因此这类运行**只产出工单，不产出实测性能 PR**；边界与产出模板见 `.jules/bolt-prompt.md`。需要实测时，由具备桌面或设备的环境按下文采集，再用 `tool/compare_perf_baselines.py` 对比。
+因此这类运行**只产出工单，不产出实测性能 PR**；边界与产出模板见 `.agents/audits/performance-prompt.md`。需要实测时，由具备桌面或设备的环境按下文采集，再用 `tool/compare_perf_baselines.py` 对比。

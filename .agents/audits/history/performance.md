@@ -1,4 +1,4 @@
-# Bolt's Performance Journal
+# Performance Audit History
 
 This journal stores CRITICAL codebase-specific learnings, performance pitfalls, and rendering discoveries.
 
@@ -35,5 +35,5 @@ This journal stores CRITICAL codebase-specific learnings, performance pitfalls, 
 **Action:** Use targeted getters like `MediaQuery.sizeOf(context)`, `MediaQuery.textScalerOf(context)`, or `MediaQuery.paddingOf(context)` to scope InheritedWidget dependencies strictly to required layout properties.
 
 ## 2026-11-28 - Scheduled runs cannot collect profile baselines; ticket-only is the boundary
-**Learning:** The scheduled inspection container has no Flutter SDK, display, or device, so the profile-mode measurement protocol (`.jules/bolt-prompt.md`) is structurally unrunnable there. Repeated attempts only produced hypothesis tickets because there is no named target to measure and the video/live scenarios need real streams. The repository now documents the procedure in `docs/performance-baseline.md` and ships `tool/compare_perf_baselines.py` to diff before/after JSON; `.jules/bolt-prompt.md` §"Scheduled-run boundary" makes a ticket-only report the explicit, expected outcome when no measurement environment exists.
-**Action:** Recorded the ticket-only outcome as the expected result for such a container. The current procedure and its prohibition live in [`.jules/bolt-prompt.md`](bolt-prompt.md) §"Scheduled-run boundary" and [`docs/performance-baseline.md`](../docs/performance-baseline.md); this entry stays historical and does not restate them.
+**Learning:** The scheduled inspection container has no Flutter SDK, display, or device, so the profile-mode measurement protocol (`.agents/audits/performance-prompt.md`) is structurally unrunnable there. Repeated attempts only produced hypothesis tickets because there is no named target to measure and the video/live scenarios need real streams. The repository now documents the procedure in `docs/performance-baseline.md` and ships `tool/compare_perf_baselines.py` to diff before/after JSON; `.agents/audits/performance-prompt.md` §4「证据与性能结论」明确：缺少测量环境时只能提交待验证的性能观察，不得虚构 profile 指标。
+**Action:** Recorded the ticket-only outcome as the expected result for such a container. The current procedure and its prohibition live in [`.agents/audits/performance-prompt.md`](../performance-prompt.md) §4「证据与性能结论」 and [`docs/performance-baseline.md`](../../../docs/performance-baseline.md); this entry stays historical and does not restate them.

@@ -1,4 +1,4 @@
-# Sentinel Security Journal
+# Security Audit History
 
 ## 2026-09-16 - Enforce TLS/SSL Certificate Validation in HttpIOClient
 

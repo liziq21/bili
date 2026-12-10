@@ -1,7 +1,7 @@
 # AI Work Item Acceptance Rules (for GitHub Issues)
 
 **Authoritative version:** this file in the repository.  
-**Scope:** governs how AI agents (including Jules, local agents, and any future agents) accept, claim, and deliver work items tracked as GitHub Issues.
+**Scope:** governs how repository-authorized AI agents accept, claim, and deliver work items tracked as GitHub Issues.
 
 ---
 
@@ -38,9 +38,9 @@ The agent posts a comment on the issue:
 
 **Example:**
 ```markdown
-[AI CLAIM] jules-coding-agent
+[AI CLAIM] example-agent
 
-- Branch: `jules/fix-player-seek-crash-421`
+- Branch: `example-agent/fix-player-seek-crash-421`
 - Base: `main`
 - Estimated scope: Fix null dereference in `VideoPlayerBloc.onSeek` when position exceeds duration
 - HITL decisions resolved: n/a (AFK issue)
@@ -50,7 +50,7 @@ The agent posts a comment on the issue:
 The agent opens a **Draft PR** with:
 - Title: `<type>(<area>): <imperative summary>  (Issue #<n>)`
 - Description: Links to issue, summarizes approach, lists any deviations from issue spec
-- Labels: `jules` (or agent-specific label) auto-added by dispatch workflow
+- Labels: no agent-specific label is implied or added automatically; the linked Issue retains its required `c:*` and `a:*` labels.
 - **Draft = not ready for review.** Human reviewers should not review Draft PRs unless explicitly asked.
 
 ### 4. Agent Works on Draft PR
@@ -99,7 +99,6 @@ When the agent believes the work is complete:
 
 | Agent | Identity String | Label |
 |---|---|---|
-| Jules (Google) | `jules-coding-agent` | `jules` |
 | Local agent (this assistant) | `local-agent` | (none, uses `[AI CLAIM]` comment) |
 | Future agents | `<agent-name>` | `<agent-slug>` |
 
