@@ -538,10 +538,6 @@
   "@playlists": {
     "description": "Local library - playlists tab label"
   },
-  "subscribe": "订阅",
-  "@subscribe": {
-    "description": "Creator subscribe button and library action"
-  },
   "allSources": "全部来源",
   "@allSources": {
     "description": "Local library filter - option that disables the source filter"
@@ -712,33 +708,33 @@
   "@itemsSearchHint": {
     "description": "播放列表条目搜索框占位文字"
   },
-  "loadingSubscriptions": "正在加载订阅",
+  "loadingSubscriptions": "正在加载关注",
   "@loadingSubscriptions": {
-    "description": "Local library - loading state of the subscriptions list"
+    "description": "Local library - loading state of the followed-creator list"
   },
-  "subscriptionsLoadFailed": "订阅加载失败",
+  "subscriptionsLoadFailed": "关注加载失败",
   "@subscriptionsLoadFailed": {
-    "description": "Local library - error state of the subscriptions list"
+    "description": "Local library - error state of the followed-creator list"
   },
-  "noSubscriptionsYet": "还没有订阅",
+  "noSubscriptionsYet": "还没有关注",
   "@noSubscriptionsYet": {
-    "description": "Local library - empty state of the subscriptions list"
+    "description": "Local library - empty state of the followed-creator list"
   },
   "ungrouped": "未分组",
   "@ungrouped": {
     "description": "Local library subscriptions - group name for entries without a group"
   },
-  "subscriptionActions": "订阅操作",
+  "subscriptionActions": "关注操作",
   "@subscriptionActions": {
-    "description": "Local library subscription row - more-actions tooltip"
+    "description": "Local library followed-creator row - more-actions tooltip"
   },
   "setGroup": "设置分组",
   "@setGroup": {
     "description": "Local library subscription - opens the group editor"
   },
-  "unsubscribe": "取消订阅",
-  "@unsubscribe": {
-    "description": "Creator subscribe button and library action"
+  "unfollow": "取消关注",
+  "@unfollow": {
+    "description": "Local library subscription row - removes the creator from followed creators"
   },
   "add": "添加",
   "@add": {

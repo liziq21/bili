@@ -1166,17 +1166,17 @@ void main() {
       ),
     );
     await tester.pump();
-    await _pumpUntil(tester, () => find.text('订阅').evaluate().isNotEmpty);
+    await _pumpUntil(tester, () => find.text('关注').evaluate().isNotEmpty);
 
-    await tester.tap(find.text('订阅'));
+    await tester.tap(find.text('关注'));
     await _waitForSubscription(tester, library, subscribed: true);
-    await _pumpUntil(tester, () => find.text('取消订阅').evaluate().isNotEmpty);
-    expect(find.text('取消订阅'), findsOneWidget);
+    await _pumpUntil(tester, () => find.text('已关注').evaluate().isNotEmpty);
+    expect(find.text('已关注'), findsOneWidget);
 
-    await tester.tap(find.text('取消订阅'));
+    await tester.tap(find.text('已关注'));
     await _waitForSubscription(tester, library, subscribed: false);
-    await _pumpUntil(tester, () => find.text('订阅').evaluate().isNotEmpty);
-    expect(find.text('订阅'), findsOneWidget);
+    await _pumpUntil(tester, () => find.text('关注').evaluate().isNotEmpty);
+    expect(find.text('关注'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
@@ -1220,10 +1220,10 @@ void main() {
       ),
     );
     await tester.pump();
-    await _pumpUntil(tester, () => find.text('订阅').evaluate().isNotEmpty);
+    await _pumpUntil(tester, () => find.text('关注').evaluate().isNotEmpty);
 
     final l10n = AppLocalizations.of(tester.element(find.byType(SpaceScreen)))!;
-    await tester.tap(find.text('订阅'));
+    await tester.tap(find.text('关注'));
     await _pumpUntil(
       tester,
       () => find.text(l10n.operationFailedRetry).evaluate().isNotEmpty,
@@ -1234,7 +1234,7 @@ void main() {
     expect(find.textContaining('no such table'), findsNothing);
     expect(find.textContaining('app.sqlite'), findsNothing);
     // 失败后按钮回到未订阅状态，用户可以重试。
-    expect(find.text('订阅'), findsOneWidget);
+    expect(find.text('关注'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();

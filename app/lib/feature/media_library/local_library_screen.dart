@@ -76,7 +76,7 @@ class _LocalLibraryScreenState() extends State<LocalLibraryScreen> {
                 Tab(text: l10n.favorite),
                 Tab(text: l10n.watchLater),
                 Tab(text: l10n.playlists),
-                Tab(text: l10n.subscribe),
+                Tab(text: l10n.follow),
               ],
             ),
             // 来源筛选属于当前 tab 的内容，挂在 TabBar 之下；放在上面会让
@@ -1698,7 +1698,7 @@ class const _SubscriptionGroup({
                   ),
                   PopupMenuItem(
                     value: _SubscriptionAction.remove,
-                    child: Text(l10n.unsubscribe),
+                    child: Text(l10n.unfollow),
                   ),
                 ],
               ),

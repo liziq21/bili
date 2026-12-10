@@ -368,9 +368,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get playlists => '播放列表';
 
   @override
-  String get subscribe => '订阅';
-
-  @override
   String get allSources => '全部来源';
 
   @override
@@ -492,25 +489,25 @@ class AppLocalizationsZh extends AppLocalizations {
   String get itemsSearchHint => '搜索条目...';
 
   @override
-  String get loadingSubscriptions => '正在加载订阅';
+  String get loadingSubscriptions => '正在加载关注';
 
   @override
-  String get subscriptionsLoadFailed => '订阅加载失败';
+  String get subscriptionsLoadFailed => '关注加载失败';
 
   @override
-  String get noSubscriptionsYet => '还没有订阅';
+  String get noSubscriptionsYet => '还没有关注';
 
   @override
   String get ungrouped => '未分组';
 
   @override
-  String get subscriptionActions => '订阅操作';
+  String get subscriptionActions => '关注操作';
 
   @override
   String get setGroup => '设置分组';
 
   @override
-  String get unsubscribe => '取消订阅';
+  String get unfollow => '取消关注';
 
   @override
   String get add => '添加';

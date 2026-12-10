@@ -299,17 +299,17 @@ void main() {
 
     await tester.pumpWidget(build(isSubscribed: false));
 
-    expect(find.text('Subscribe'), findsOneWidget);
+    expect(find.text('Follow'), findsOneWidget);
     expect(find.byIcon(AppIcons.chevronRight), findsNothing);
 
-    await tester.tap(find.text('Subscribe'));
+    await tester.tap(find.text('Follow'));
     expect(toggles, 1);
     expect(itemTapped, isFalse);
 
     await tester.pumpWidget(build(isSubscribed: true));
 
-    expect(find.text('Unsubscribe'), findsOneWidget);
-    await tester.tap(find.text('Unsubscribe'));
+    expect(find.text('Following'), findsOneWidget);
+    await tester.tap(find.text('Following'));
     expect(toggles, 2);
     expect(itemTapped, isFalse);
   });
