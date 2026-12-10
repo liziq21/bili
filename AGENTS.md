@@ -42,6 +42,7 @@ Before writing or modifying code in this repository, read the specification file
 - [`docs/product-boundary.md`](docs/product-boundary.md) — 产品边界：只读客户端，不登录、不向平台写。**新增功能、评审工单、triage 判档前必读**；工单标题/描述与它冲突时以它为准。
 - [`docs/architecture-principles.md`](docs/architecture-principles.md) — 架构原则：模块依赖方向、能力优先、来源包文案所有权、本地化边界、稳定标识与显示文案分离、Locale 动态性、静态注册与 fallback。**新增来源、改本地化边界、改稳定标识或 fallback 顺序前必读。**
 - [`docs/adr/0001-source-module-localization.md`](docs/adr/0001-source-module-localization.md) — ADR-0001：数据源模块的用户可见文案本地化；本地化决策背景、方案对比与 fallback 判定顺序（§4.5）的事实源。
+- [`docs/source-localization-migration.md`](docs/source-localization-migration.md) — 来源专属文案与稳定标识的现状盘点（#996）：每个 FilterOption/FilterGroup/SortOption/Feed/来源名称的稳定值、label 语义、ARB key、调用点、持久化用途与迁移风险。**实现 #997–#999 前必读。**
 - [`docs/postmortems/`](docs/postmortems/README.md) — incident write-ups: root causes and the follow-up actions each one left open. Read before dispatching a task to an external coding agent, and before changing a rule that CI depends on.
 - [`docs/performance-baseline.md`](docs/performance-baseline.md) — profile-mode frame-time baseline procedure (named Linux desktop target, scenarios, sample size, metrics, JSON schema) and the `tool/compare_perf_baselines.py` comparison workflow. Read before making or claiming a `⚡ Bolt:` performance improvement; also documents why scheduled agent containers cannot collect a baseline.
 
@@ -64,8 +65,8 @@ GitHub Issues is the authoritative project tracking and scheduling system. Its s
 | Add or change an icon, or an icon's selected/unselected style | `app/docs/design-system.md` (R9/R10/G3) + `app/lib/design/app_icons.dart` |
 | Add or modify a package under `packages/` | `packages/AGENTS.md` + the relevant sub-package `AGENTS.md` |
 | Add a new API endpoint or DTO in `bpi` or `ypi` | `packages/AGENTS.md` (API 子包通用规范 section) + the corresponding sub-package `AGENTS.md` (platform endpoint facts) |
-| Add a new data source, change localization boundaries, stable identifiers, or fallback order | `docs/architecture-principles.md` + `docs/adr/0001-source-module-localization.md` + `app/docs/source-injection.md` |
-| Add or change source-owned user-facing copy (source name, filter/sort labels, feed titles) | `docs/architecture-principles.md` + `docs/adr/0001-source-module-localization.md` |
+| Add a new data source, change localization boundaries, stable identifiers, or fallback order | `docs/architecture-principles.md` + `docs/adr/0001-source-module-localization.md` + `docs/source-localization-migration.md` + `app/docs/source-injection.md` |
+| Add or change source-owned user-facing copy (source name, filter/sort labels, feed titles) | `docs/architecture-principles.md` + `docs/adr/0001-source-module-localization.md` + `docs/source-localization-migration.md` |
 | Write a test (unit, widget, or golden) | Root `AGENTS.md` (Testing section) + the test's layer file |
 | Use the Dart MCP server (code navigation, analysis, pub) | `app/AGENTS.md` (Dart MCP Server section) |
 | Change CI workflows or golden baselines | `.github/workflows/ci-*.yml` + `.github/workflows/rerecord-goldens.yml` + `docs/postmortems/README.md` |

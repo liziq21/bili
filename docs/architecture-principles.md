@@ -180,7 +180,8 @@ App Repository ──✕──► 按 sourceId 或平台名称 switch 决定能�
 
 - `SearchLabelResolver` 接口位于 `app/lib/feature/search/search_label_resolver.dart`；组合根实现 `MediaSourceSearchLabelResolver` 位于 `app/lib/providers/search_label_provider.dart`，当前使用具体来源 Dart 类型 switch，并以 YouTube Localizations 作为组标题的默认解析器。目标形态（按 `sourceId` 注册/分发、移除跨来源默认翻译）由 #997 / #998 推进。
 - `FeedTitleResolver` 接口位于 `app/lib/feature/home/feed_title_resolver.dart`；组合根实现 `MediaSourceFeedTitleResolver` 位于 `app/lib/providers/feed_title_provider.dart`，已按 `sourceId` 字符串分发到来源包 `feedTitle(feedId)`，取不到时回退到调用方传入的数据层标题。目标 fallback 顺序以 ADR-0001 §4.5 为准。
-- 来源专属文案盘点和迁移清单由 #996 产出；在该清单完成前，不在实现 PR 中提前做大规模 API 变更。
+- 来源专属文案盘点和迁移清单见 [`source-localization-migration.md`](source-localization-migration.md)
+  （#996）；#997–#999 的实现应以该清单记录的当前代码事实为输入，不在盘点之外提前做大规模 API 变更。
 - 运行时默认语言为中文，由 `app/lib/app.dart` 的 `supportedLocales` 首位决定；该行为由根 `AGENTS.md` 的「文案与本地化」段拥有。
 
 ## 附录 D：新增来源检查清单
