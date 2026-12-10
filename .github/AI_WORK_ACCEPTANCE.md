@@ -50,7 +50,7 @@ The agent posts a comment on the issue:
 The agent opens a **Draft PR** with:
 - Title: `<type>(<area>): <imperative summary>  (Issue #<n>)`
 - Description: Links to issue, summarizes approach, lists any deviations from issue spec
-- Labels: exactly the required `c:*` and `a:*` labels; no agent-specific label is implied or added automatically.
+- Labels: no agent-specific label is implied or added automatically; the linked Issue retains its required `c:*` and `a:*` labels.
 - **Draft = not ready for review.** Human reviewers should not review Draft PRs unless explicitly asked.
 
 ### 4. Agent Works on Draft PR
