@@ -56,7 +56,6 @@ This project uses a **two-dimensional label system** for issues (not PRs):
 
 | Label | Source | Purpose |
 |---|---|---|
-| `jules` | Added by dispatch workflow when `@jules` is mentioned | Marks issues dispatched to Jules agent |
 | `golden` | Added by golden baseline workflow | Marks PRs that update golden baselines |
 | `ci-generated` | Added by changelog workflow | Marks auto-generated changelog PRs |
 
