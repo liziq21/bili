@@ -1,0 +1,199 @@
+# 架构原则：模块边界、数据源与本地化
+
+状态：生效（2026-12-10）
+
+本文件是「数据源模块边界、依赖方向、文案所有权、稳定标识、注册与 fallback」的**唯一长期事实源**。根目录 [`AGENTS.md`](../AGENTS.md)、[`packages/AGENTS.md`](../packages/AGENTS.md)、[`app/AGENTS.md`](../app/AGENTS.md)、[`app/lib/AGENTS.md`](../app/lib/AGENTS.md) 和 [`app/docs/source-injection.md`](../app/docs/source-injection.md) 只保留各自适用范围内的短规则，并链接到本文件；它们不重复定义这里的架构事实。
+
+本文件落实 [ADR-0001](adr/0001-source-module-localization.md)。两者分工固定：
+
+- **本文件**：模块依赖方向、能力优先、模块所有权、本地化边界、稳定标识、Locale 动态性、注册方式、fallback 原则、文档事实源。
+- **ADR-0001**：本地化决策的背景、方案对比，以及 fallback 顺序的完整判定规则（§4.5）。本文件不重述该算法，需要逐条判定时以 ADR-0001 为准。
+- **`docs/product-boundary.md`**：产品范围（只读客户端，不登录、不写平台）。
+- **`packages/AGENTS.md`**：package 分类、命令、中立 Data 契约和 API 子包通用规范。
+- **`app/lib/AGENTS.md`**：`app/lib` 内部模块职责与依赖边界。
+- **`app/docs/source-injection.md`**：数据源目录、路由作用域、能力驱动注入与生命周期。
+- **`app/docs/ui-boundaries.md`**：共享 UI 的准入标准、依赖盘点与历史例外。
+
+出现冲突时：可执行配置（`.fvmrc`、`pubspec.yaml`、`analysis_options.yaml`、workflow 文件）优先于文档；同一层文档之间，本文件拥有架构原则，其他文件拥有各自领域细节。若本文件与其他文档不一致，修复文档使其一致，不要同时保留两套互相矛盾的规范。
+
+## 1. 模块地图与依赖方向
+
+### 1.1 Workspace 模块
+
+| 模块 | 类型 | 依赖方向 | 职责 |
+|---|---|---|---|
+| `packages/model` | 纯 Dart | 不依赖任何 workspace package | 跨包共享应用模型（`UserData`、`ServiceSource`、`Result<T>` 等） |
+| `packages/data` | 纯 Dart | 只依赖 `model` | 中立媒体模型、`RemoteDataSource`、搜索/分页原语、可选 capability interfaces |
+| `packages/bilibili/bpi` | 纯 Dart | 不依赖 workspace package 或 Flutter | Bilibili Web API 网络包 |
+| `packages/youtube/ypi` | 纯 Dart | 不依赖 workspace package 或 Flutter | YouTube InnerTube 网络包 |
+| `packages/bilibili` | Flutter | 依赖 `data`、`model`、`bpi` | Bilibili 平台 wrapper、远端数据源实现、平台本地化 |
+| `packages/youtube` | Flutter | 依赖 `data`、`model`、`ypi` | YouTube 平台 wrapper、远端数据源实现、平台本地化 |
+| `app` | Flutter | 依赖 `data`、`model`、`bilibili`、`youtube` | 应用、Feature、路由、组合根、Repository、数据库、共享 UI |
+
+下图箭头 `──►` 表示「依赖」：
+
+```text
+app ──► bilibili ──► bpi
+    ├──► youtube  ──► ypi
+    ├──► data ──► model
+    └──► model
+
+bilibili ──► data, model
+youtube  ──► data, model
+
+bpi / ypi：纯 Dart 网络包，不依赖任何 workspace package 或 Flutter，只被对应来源包使用。
+model：纯 Dart，不依赖任何 workspace package。
+```
+
+### 1.2 强制依赖规则
+
+1. `model` 不依赖其他 workspace package。
+2. `data` 只依赖 `model`，保持纯 Dart：不依赖 Flutter SDK、`BuildContext`、`Localizations`、具体来源包或 App。
+3. 具体来源包（`bilibili`、`youtube`）依赖中立契约（`data`、`model`）与各自的 `bpi`/`ypi`；来源包之间不互相依赖。
+4. `bpi`、`ypi` 保持纯 Dart，不依赖任何 workspace package 或 Flutter。
+5. App 组合根（`app/lib/providers/`）是唯一允许 import `package:bilibili` / `package:youtube` 的位置。`app/lib` 中除 `providers/` 外的任何文件都不得 import 具体来源包。
+6. 共享 UI（`app/lib/ui/`）与 Feature 不得 import 具体来源包，也不得按平台名称/类型 switch 决定能力。
+7. 不得通过互相 import 形成循环依赖，也不得让低层共享模块反向依赖 Feature。
+
+自动化护栏：`app/test/ui/ui_layer_imports_test.dart` 与 `app/test/providers/media_sources_provider_test.dart` 执行 import 边界断言。边界变化时更新测试和文档，不得通过放宽扫描规则掩盖反向依赖。
+
+## 2. 能力优先
+
+App Repository 与 Feature 依赖 `packages/data` 的 **capability interface**（例如 `VideoSearchRemoteDataSource`、`VideoDetailRemoteDataSource`、`VideoCommentRemoteDataSource`、`DanmakuRemoteDataSource`），不按 source ID 或平台名称判断某个功能是否可用。
+
+- 一个数据源可以实现部分能力；缺少能力是该来源的运行时支持边界，不是让 App 按平台名称分支的理由。
+- `ServiceSourceProviders` 依据能力接口是否为非空决定注入哪些 Repository，不使用 source ID 的 `switch`。
+- 缺少可选能力时，页面呈现明确的不可用状态或隐藏对应 UI，不用一个隐藏「不支持」行为的通用 Repository 伪装成已注入能力。
+- 若 App 需要的请求参数无法由中立接口表达，先扩展 `packages/data` 的接口，不在 App 中对具体平台类型做 downcast。
+
+数据源生命周期、作用域和注入细节以 [`app/docs/source-injection.md`](../app/docs/source-injection.md) 为准。
+
+## 3. 模块所有权
+
+所有权按「谁最了解这块内容」划分，不按调用方便划分。
+
+| 内容 | 所有者 | 说明 |
+|---|---|---|
+| 来源专属 API 适配、端点、请求/响应映射 | 对应来源包 | 平台差异在来源包内适配到 `packages/data` 的中立接口 |
+| 来源专属用户可见文案及其翻译资源（来源名称、过滤器组/选项、排序选项、Feed/分区标题） | 对应来源包 | 使用该包自己的 ARB、`LocalizationsDelegate` 和生成类 |
+| App 通用用户可见文案（按钮、通用空态、通用错误提示、设置说明） | App ARB | 经 `AppLocalizations` 读取 |
+| 中立模型、能力接口、分页原语 | `packages/data` | 不含来源专属文案，不依赖 Flutter |
+| 具体来源包的组装、注册与适配 | App 组合根 | 唯一 import 具体来源包的位置 |
+
+- 不得把来源专属文案复制进 App ARB。
+- 不得在共享组件里硬编码来源文案。
+- 不得把 App 通用文案放进来源包。
+
+## 4. 本地化边界
+
+- `packages/data` 与 `packages/model` 不得依赖 Flutter、`BuildContext`、`Localizations`、生成的本地化类或 App。
+- 来源包拥有并导出自己的本地化资源/API（例如本地化 Extension）。
+- App 组合根注册/适配来源本地化能力，并按 `sourceId` 分发。
+- 共享 UI 只消费解析后的 `String`，不导入具体来源包，不读取具体来源类型。
+- 本地化解析留在 Flutter 表现/组合层（App）。不得把 Flutter 本地化契约放进 `packages/data` 或 `packages/model`。
+- 来源 Adapter 与其 `LocalizationsDelegate` 是一组运行时依赖：注册 Adapter 时必须确认对应 delegate 已注册到 App 的 Localizations delegates 列表，不能只注册 Adapter 而遗漏 delegate。
+
+本地化决策与 fallback 判定的完整规则见 [ADR-0001](adr/0001-source-module-localization.md)（尤其 §4.1、§4.3、§4.4、§4.5）。
+
+## 5. 稳定标识与显示文案分离
+
+以下字段是**稳定机器标识**，用于比较、请求参数、持久化、恢复选择和解析分发：
+
+- `MediaSourceDefinition.id`、`MediaSource.id`、`sourceId`
+- `FilterOption.value`
+- `FilterGroup.key`
+- `SortOption.value`
+- `feedId`
+
+规则：
+
+- 稳定标识不得随 Locale 变化，也不得使用翻译后的字符串替代。
+- 不得把翻译文案作为 ID、持久化值或 API 请求参数。
+- 用户可见文案只由来源本地化解析器在当前 Locale 下生成，不作为业务身份。
+- `FilterGroup` 被复制、选中、序列化或转换为中立类型后，必须保留其稳定 `key`；解析时使用 `source scope + group.key`，不依赖 Dart 运行时类型。
+- 来源作用域由持有过滤器组的搜索/来源上下文提供，不要求把 `sourceId` 重复塞进每个 `FilterOption`。
+- `FilterOption.label` / `FilterGroup.label` 若保留，只能作为有明确文档语义的中立 fallback，不得一部分表示翻译 key、一部分表示最终 UI 文案。清理其双重语义由独立迁移 Issue 跟踪。
+
+## 6. Locale 动态性
+
+- 本地化文案必须在当前 `BuildContext`/Locale 下解析。
+- 不得在数据源实例构造时把文案缓存成固定字符串。
+- 切换 Locale 后，同一个 `sourceId`/`option`/`group`/`sort`/`feedId` 应显示新 Locale 的文案，无需重建数据源实例。
+
+## 7. 注册与静态链接
+
+- 当前 Flutter 来源注册是**编译期静态注册**：新增来源要在 App 依赖和组合根显式登记。
+- 不声称支持运行时动态发现、反射加载、热插拔或远程下载。
+- 注册键使用规范化 `sourceId`；重复 ID 必须显式失败，不允许后注册静默覆盖。
+- `filter`/`group`/`sort`/`feed` 的查找必须限定在当前 `sourceId` 命名空间内；不得因 key 相同而把某个来源的选项交给另一个来源的翻译器。
+- 新增一个来源时，只新增该来源的翻译资源、适配声明和组合根注册，不修改既有来源 Adapter 的内部逻辑。
+- 不要求每个来源支持所有本地化能力；允许能力可选或按小型接口拆分，避免空实现泛滥。
+
+## 8. Fallback
+
+- 未知来源、未知选项/组/排序/Feed、缺失翻译必须走**明确、可测试**的 fallback。
+- 不得借用其他来源的翻译器。
+- 不得把内部 key、空字符串或 `null` 直接展示给用户。
+- fallback 的逐条判定顺序（当前 Locale → 来源配置的备用 Locale → 中立 fallback → App 通用占位）以 [ADR-0001 §4.5](adr/0001-source-module-localization.md) 为准；本文件只要求该顺序被实现、被测试且两条接入路径（delegate 回退与解析层显式回退）对用户产生一致结果。
+
+## 9. 文档事实源与变更流程
+
+- 每条原则只在一个地方完整定义；其他 AGENTS/文档以短规则和链接引用，不复制全文。
+- 修改本文件涉及的原则时，同步检查并更新引用它的 AGENTS 文件和领域文档，避免规则漂移。
+- 文档与可执行配置冲突时，以可执行配置为准，并在同一次改动中修复文档。
+- 新增来源、修改本地化边界、改变稳定标识或 fallback 顺序，属于架构变更：必须引用 [ADR-0001](adr/0001-source-module-localization.md)，必要时新增或更新 ADR。
+- 普通功能 PR 不应顺手做大规模架构迁移；发现额外问题时记录为独立 Issue，不擅自扩大当前 PR。
+
+## 附录 A：术语
+
+- **来源包（source package）**：`packages/bilibili`、`packages/youtube` 等提供具体平台能力的 Flutter 包。
+- **组合根（composition root）**：`app/lib/providers/` 等组装具体来源包、注册适配与解析器的位置。
+- **来源作用域（source scope）**：由 `ServiceSourceProviders` 创建、拥有一个来源实例的子树。
+- **中立（neutral）**：不绑定具体平台、不依赖 Flutter 表现层的契约与模型，位于 `packages/data`。
+- **稳定标识（stable identifier）**：不随 Locale 变化、用于比较/持久化/请求/分发的机器标识。
+- **Adapter/Resolver**：App 组合根按 `sourceId` 分发到来源包本地化 API 的适配对象。
+
+## 附录 B：允许与禁止示例
+
+允许：
+
+```text
+Feature ──► App Repository ──► packages/data capability interface
+Routing ──► Feature
+Providers（组合根）──► package:bilibili / package:youtube
+共享 UI ──► Design / l10n / packages:data 中立模型
+来源包 ──► 自己的 ARB / Localizations / Extension
+```
+
+禁止：
+
+```text
+packages/data / packages/model ──✕──► Flutter / BuildContext / Localizations / App
+共享 UI / Feature ──✕──► package:bilibili / package:youtube
+App Repository ──✕──► 按 sourceId 或平台名称 switch 决定能力
+共享 UI ──✕──► 按具体来源 Dart 类型 switch 解析文案
+任意模块 ──✕──► 用翻译文案充当 ID / 持久化值 / API 参数
+来源 A ──✕──► 借用来源 B 的翻译器解析来源 A 的 key
+```
+
+## 附录 C：当前实现现状（快照，不是目标）
+
+以下描述的是当前代码事实，用于让规范与实现可对照；迁移由关联 Issues 分阶段完成，本文件不把它们固化为目标。
+
+- `SearchLabelResolver` 接口位于 `app/lib/feature/search/search_label_resolver.dart`；组合根实现 `MediaSourceSearchLabelResolver` 位于 `app/lib/providers/search_label_provider.dart`，当前使用具体来源 Dart 类型 switch，并以 YouTube Localizations 作为组标题的默认解析器。目标形态（按 `sourceId` 注册/分发、移除跨来源默认翻译）由 #997 / #998 推进。
+- `FeedTitleResolver` 接口位于 `app/lib/feature/home/feed_title_resolver.dart`；组合根实现 `MediaSourceFeedTitleResolver` 位于 `app/lib/providers/feed_title_provider.dart`，已按 `sourceId` 字符串分发到来源包 `feedTitle(feedId)`，取不到时回退到调用方传入的数据层标题。目标 fallback 顺序以 ADR-0001 §4.5 为准。
+- 来源专属文案盘点和迁移清单由 #996 产出；在该清单完成前，不在实现 PR 中提前做大规模 API 变更。
+- 运行时默认语言为中文，由 `app/lib/app.dart` 的 `supportedLocales` 首位决定；该行为由根 `AGENTS.md` 的「文案与本地化」段拥有。
+
+## 附录 D：新增来源检查清单
+
+新增一个数据源模块时，至少确认：
+
+1. 来源包依赖 `data`、`model` 和自身的纯 Dart API 子包，不反向依赖 App 或其他来源包。
+2. 来源专属用户可见文案放在来源包自己的 ARB/Localizations，不进入 App ARB。
+3. 来源包导出本地化 API（Extension/函数），供组合根调用。
+4. 在 App 组合根的源目录中登记源定义与工厂；在本地化解析器中注册该来源 Adapter，并同时注册其 `LocalizationsDelegate`。
+5. 注册键使用规范化 `sourceId`，重复注册显式失败。
+6. 为未知来源、未知 key、缺失翻译提供明确、可测试的 fallback。
+7. 更新相关 import 边界测试和本地化测试，确保共享 UI 仍不 import 具体来源包。
+8. 若引入新架构边界或改变 fallback 顺序，更新 [ADR-0001](adr/0001-source-module-localization.md) 或新增 ADR。

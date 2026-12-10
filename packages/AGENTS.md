@@ -15,7 +15,7 @@
 | `bilibili/bpi` | 纯 Dart Bilibili Web API 网络包 | 不依赖 workspace package 或 Flutter |
 | `youtube/ypi` | 纯 Dart YouTube InnerTube 网络包 | 不依赖 workspace package 或 Flutter |
 
-App 源码的职责和依赖边界见 [`app/lib/AGENTS.md`](../app/lib/AGENTS.md)。
+模块依赖方向、能力优先、来源包文案所有权与本地化边界以 [`docs/architecture-principles.md`](../docs/architecture-principles.md) 为唯一事实源；本文件只保留 package 层面的强制规则和命令。App 源码的职责和依赖边界见 [`app/lib/AGENTS.md`](../app/lib/AGENTS.md)。
 
 ## Package Type 与命令
 
@@ -37,6 +37,7 @@ API 子包必须保持纯 Dart：不得在 `pubspec.yaml` 中添加 Flutter SDK 
 ## 中立 Data 契约
 
 - `packages/data` 拥有跨平台 canonical models、`RemoteDataSource`、`SearchQuery`、分页原语和可选 capability interfaces。
+- `packages/data` 与 `packages/model` 必须保持纯 Dart：不得依赖 Flutter、`BuildContext`、`Localizations`、生成的本地化类或 App。来源专属文案归来源包，中立包不承担来源文案。
 - `sourceId` 属于具体 `RemoteDataSource` 实例，不放在媒体模型实例上。
 - 使用 `VideoModel`、`LiveRoomModel` 等 canonical models；不要新增对已弃用 `VideoInfoBase` / `LiveRoom` alias 的依赖。
 - 可选能力以接口/mixin 表达，例如 `VideoDetailRemoteDataSource`、`VideoCommentRemoteDataSource`、`VideoFeedRemoteDataSource`、`LiveRoomFeedRemoteDataSource`。

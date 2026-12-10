@@ -25,13 +25,13 @@ bili 是只读客户端：不登录，不向平台发送评论、回复、弹幕
 
 - 全局样式入口为 `$styles`，定义于 `lib/main.dart`；使用现有颜色、间距、圆角、文字和主题 Token，不创建局部的平行样式体系。
 - 图标统一使用 `AppIcons`，从 `package:app/design/design.dart` 引入。除 `lib/design/app_icons.dart` 外，不得直接使用 `Icons.*`。
-- 应用自有用户可见文案必须进入应用 ARB 并通过 `AppLocalizations` 读取；日志和错误诊断文案按根规范处理。平台来源专属的搜索筛选/排序标签由来源包本地化，经组合根的 `SearchLabelResolver` 解析，不得移入应用 ARB 或硬编码。
+- 应用自有用户可见文案必须进入应用 ARB 并通过 `AppLocalizations` 读取；日志和错误诊断文案按根规范处理。平台来源专属的文案（搜索筛选/排序标签、来源名称、Feed/分区标题）由来源包本地化，经组合根的 `SearchLabelResolver` / `FeedTitleResolver` 解析，不得移入应用 ARB 或硬编码。文案所有权与本地化边界以 [`docs/architecture-principles.md`](../docs/architecture-principles.md) 和 [ADR-0001](../docs/adr/0001-source-module-localization.md) 为准。
 - 新增或修改颜色、图标、主题、Token、对比度时，必须先阅读 [`docs/design-system.md`](docs/design-system.md)。该文件拥有所有设计系统细节，不在此重复色值白名单和图标规则。
 - 新增 Widget 前优先使用仓库提供的 `material_ui` 组件；禁止直接导入 `flutter/material.dart` 或 `flutter/cupertino.dart`。
 
 ## 数据源与依赖注入
 
-完整数据源生命周期契约见 [`docs/source-injection.md`](docs/source-injection.md)。
+完整数据源生命周期契约见 [`docs/source-injection.md`](docs/source-injection.md)；模块依赖方向、能力优先、来源文案所有权、稳定标识与本地化注册/fallback 原则见 [`docs/architecture-principles.md`](../docs/architecture-principles.md)。
 
 必须保持以下事实：
 
