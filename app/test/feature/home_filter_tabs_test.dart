@@ -297,10 +297,17 @@ void main() {
       final fade = _fade(tester);
       expect(fade.hasTrailing, isTrue);
       expect(fade.hasLeading, isFalse);
-      // 尾部渐隐在 RTL 下由 centerEnd 解析到视觉左侧，用渐变方向锁定这一事实。
+      // 尾部渐隐在 RTL 下由 centerEnd 解析到视觉左侧：同时锁定渐变方向与
+      // 颜色顺序，只断言 begin 无法发现「方向对、颜色反」的实现。
       final gradient = fade.gradientFor(0.2, const Color(0xFF000000));
       expect(gradient.begin.resolve(TextDirection.ltr), Alignment.centerLeft);
+      expect(gradient.end.resolve(TextDirection.ltr), Alignment.centerRight);
       expect(gradient.begin.resolve(TextDirection.rtl), Alignment.centerRight);
+      expect(gradient.end.resolve(TextDirection.rtl), Alignment.centerLeft);
+      expect(gradient.colors.first.a, 1.0);
+      expect(gradient.colors.last.a, 0.0);
+      expect(gradient.stops!.first, closeTo(0.8, 1e-9));
+      expect(gradient.stops!.last, 1.0);
     });
   });
 }
