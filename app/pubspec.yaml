@@ -91,6 +91,10 @@ dev_dependencies:
   # 无解；降到 8 又解析不了 primary constructor 语法。drift_dev 2.35.x 钉
   # analyzer <15.0.0，升级 analyzer 前先确认它放开该上限。
   analyzer: ^14.7.0
+  # app/test/packages/package_boundaries_test.dart 用 YAML 解析读取中立包的
+  # pubspec 依赖元数据；该包已是 flutter_test 的传递依赖，这里显式声明以
+  # 满足 depend_on_referenced_packages。
+  yaml: ^3.1.4
 
 flutter:
   generate: true
