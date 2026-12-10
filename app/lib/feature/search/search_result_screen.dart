@@ -8,16 +8,18 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/repository/local_library_repository.dart';
 import '../../data/repository/recent_search_query/recent_search_query_repository.dart';
+import '../../data/repository/user_data/user_data_repository.dart';
 import '../../database/app_database.dart';
 import '../../datastore/preferences_data_source.dart';
 import '../../design/design.dart';
+import '../../domain/media_source_selection.dart';
 import '../../l10n/localization_file/app_localizations.dart';
 import '../../main.dart';
 import '../../providers/media_sources_provider.dart';
 import '../../routing/navigation_callbacks.dart';
 import '../../ui/live_room_card.dart';
+import '../../ui/media_source_save_feedback.dart';
 import '../../ui/media_source_selector.dart';
-import '../../ui/media_source_switch.dart';
 import '../../ui/search/creator_profile_item.dart';
 import '../../ui/video_actions_sheet.dart';
 import '../../ui/video_card.dart';
@@ -175,6 +177,24 @@ class _SearchResultScreenState() extends State<SearchResultScreen> {
     );
   }
 
+  Future<void> _changeSource(String sourceId) async {
+    // 换源会重建结果页，先取好 messenger 与文案；失败提示由本页负责。
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final failureMessage = AppLocalizations.of(context)!.operationFailedRetry;
+    final result = await persistMediaSourceSelection(
+      repository: context.read<UserDataRepository?>(),
+      sourceId: sourceId,
+    );
+    if (result != MediaSourceSelectionResult.saved) {
+      if (messenger != null && messenger.mounted) {
+        showMediaSourceSaveFailure(messenger, failureMessage);
+      }
+      return;
+    }
+    if (!mounted) return;
+    widget.onReplaceSearch?.call(widget.query, source: sourceId);
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -229,14 +249,8 @@ class _SearchResultScreenState() extends State<SearchResultScreen> {
               MediaSourceSelector(
                 sources: sources,
                 activeSourceId: activeSourceId,
-                onSourceChanged: (sourceId) async {
-                  final saved = await saveMediaSourceSelection(
-                    context,
-                    sourceId,
-                  );
-                  if (!saved || !context.mounted) return;
-                  widget.onReplaceSearch?.call(widget.query, source: sourceId);
-                },
+                onSourceChanged: (sourceId) =>
+                    unawaited(_changeSource(sourceId)),
               ),
           ],
           bottom: tabs.isEmpty

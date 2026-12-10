@@ -205,6 +205,45 @@ void main() {
     expect(userData.sourceIds, ['youtube']);
   });
 
+  testWidgets(
+    'reports a failed source preference write from the feed app bar',
+    (tester) async {
+      final userData = RecordingUserDataRepository(failOnSetSource: true);
+      await pumpFeed(
+        tester,
+        sources: [
+          MediaSourceDefinition(
+            id: 'bilibili',
+            name: 'Bilibili',
+            create: TestMediaSource.new,
+          ),
+          MediaSourceDefinition(
+            id: 'youtube',
+            name: 'YouTube',
+            create: () => const TestMediaSource(id: 'youtube', name: 'YouTube'),
+          ),
+        ],
+        activeSource: const TestMediaSource(),
+        userData: userData,
+      );
+
+      await tester.tap(find.byType(DropdownButton<String>));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.text('YouTube').last);
+      await tester.pump();
+      await tester.pump();
+
+      expect(userData.sourceIds, ['youtube']);
+      // 持久化 helper 不再负责提示，由订阅动态页在失败时展示。
+      expect(find.text(l10nOf(tester).operationFailedRetry), findsOneWidget);
+      // 换源会触发永不 settle 的加载动画，不能用 pumpAndSettle；只推进到
+      // SnackBar 自动消失，避免测试结束时残留计时器。
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pump(const Duration(seconds: 1));
+    },
+  );
+
   testWidgets('tapping the channel header collapses and expands its entries', (
     tester,
   ) async {

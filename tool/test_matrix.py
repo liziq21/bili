@@ -183,6 +183,7 @@ TEST_MATRIX = {
         'app/test/domain/feed_load_manager_test.dart',
         'app/test/domain/get_recent_search_queries_use_case_test.dart',
         'app/test/domain/get_search_contents_use_case_test.dart',
+        'app/test/domain/media_source_selection_test.dart',
         'app/test/feature/feed/feed_cubit_test.dart',
         'app/test/feature/home/home_config_test.dart',
         'app/test/feature/home/home_state_test.dart',

@@ -10,13 +10,14 @@ import '../../data/repository/recent_search_query/recent_search_query_repository
 import '../../data/repository/search_suggest_repository.dart';
 import '../../data/repository/user_data/user_data_repository.dart';
 import '../../design/design.dart';
+import '../../domain/media_source_selection.dart';
 import '../../l10n/localization_file/app_localizations.dart';
 import '../../main.dart';
 import '../../providers/media_sources_provider.dart';
 import '../../routing/navigation_callbacks.dart';
 import '../../routing/search_query_draft.dart';
+import '../../ui/media_source_save_feedback.dart';
 import '../../ui/media_source_selector.dart';
-import '../../ui/media_source_switch.dart';
 import 'app_search_anchor.dart';
 import 'bloc/search_bloc.dart';
 
@@ -93,22 +94,27 @@ class _SearchScreenState() extends State<SearchScreen> {
     _changingSource = true;
     setState(() => _selectedSourceId = sourceId);
 
-    var saved = false;
+    MediaSourceSelectionResult result;
     try {
-      saved = await persistMediaSourceSelection(
+      result = await persistMediaSourceSelection(
         repository: repository,
-        messenger: messenger,
-        failureMessage: failureMessage,
         sourceId: sourceId,
       );
     } finally {
       if (requestId == _sourceRequestId) _changingSource = false;
     }
 
-    if (saved) _persistedSourceId = sourceId;
-    // 已有更新的请求接管状态：旧请求无论成功或失败都不再改动 UI。
+    if (result == MediaSourceSelectionResult.saved) {
+      _persistedSourceId = sourceId;
+    }
+    // 已有更新的请求接管状态：旧请求无论成功或失败都不再改动 UI，也不提示。
     if (requestId != _sourceRequestId) return;
-    if (!saved && mounted) {
+    if (result != MediaSourceSelectionResult.saved &&
+        messenger != null &&
+        messenger.mounted) {
+      showMediaSourceSaveFailure(messenger, failureMessage);
+    }
+    if (result != MediaSourceSelectionResult.saved && mounted) {
       setState(() => _selectedSourceId = _persistedSourceId);
     }
   }

@@ -5,15 +5,17 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../data/repository/user_data/user_data_repository.dart';
 import '../../database/app_database.dart';
 import '../../database/table/local_library.dart';
 import '../../design/design.dart';
+import '../../domain/media_source_selection.dart';
 import '../../l10n/localization_file/app_localizations.dart';
 import '../../main.dart';
 import '../../providers/media_sources_provider.dart';
 import '../../routing/navigation_callbacks.dart';
+import '../../ui/media_source_save_feedback.dart';
 import '../../ui/media_source_selector.dart';
-import '../../ui/media_source_switch.dart';
 import '../home/widgets/feed_status_view.dart';
 import 'feed_cubit.dart';
 import 'widgets/feed_channel_header.dart';
@@ -31,6 +33,21 @@ class const FeedScreen({
 }) extends StatelessWidget {
   Future<void> _onRefresh(BuildContext context) =>
       context.read<FeedCubit>().refresh();
+
+  Future<void> _changeSource(BuildContext context, String sourceId) async {
+    // 写入可能重建子树，先取好 messenger 与文案；失败提示由本页负责。
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final failureMessage = AppLocalizations.of(context)!.operationFailedRetry;
+    final result = await persistMediaSourceSelection(
+      repository: context.read<UserDataRepository?>(),
+      sourceId: sourceId,
+    );
+    if (result != MediaSourceSelectionResult.saved &&
+        messenger != null &&
+        messenger.mounted) {
+      showMediaSourceSaveFailure(messenger, failureMessage);
+    }
+  }
 
   Future<void> _onEntryTap(BuildContext context, FeedEntryEntity entry) async {
     // 先标记已读再跳转：跳转会卸载页面，await 之后再取 messenger / cubit
@@ -81,7 +98,7 @@ class const FeedScreen({
                 sources: sources,
                 activeSourceId: activeSourceId,
                 onSourceChanged: (sourceId) =>
-                    unawaited(saveMediaSourceSelection(context, sourceId)),
+                    unawaited(_changeSource(context, sourceId)),
               ),
             if (sourceSupportsFeed)
               // 桌面端没有下拉手势，必须给一个可见的刷新入口；数据源没有

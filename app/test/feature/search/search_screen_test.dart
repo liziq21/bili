@@ -3,7 +3,6 @@ import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:app/providers/media_sources_provider.dart';
 import 'package:app/routing/search_query_draft.dart';
 import 'package:app/ui/media_source_selector.dart';
-import 'package:app/ui/media_source_switch.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -197,6 +196,49 @@ void main() {
     expect(find.text('Bilibili'), findsOneWidget);
   });
 
+  testWidgets('reports when no repository can persist the source', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          Provider<MediaSourceCatalog>.value(
+            value: MediaSourceCatalog([
+              MediaSourceDefinition(
+                id: 'bilibili',
+                name: 'Bilibili',
+                create: TestMediaSource.new,
+              ),
+              MediaSourceDefinition(
+                id: 'youtube',
+                name: 'YouTube',
+                create: () =>
+                    const TestMediaSource(id: 'youtube', name: 'YouTube'),
+              ),
+            ]),
+          ),
+          Provider<MediaSource>.value(value: const TestMediaSource()),
+          // 故意不提供 UserDataRepository：持久化不可用，不能当作已保存。
+        ],
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('en'),
+          home: const SearchScreen(),
+        ),
+      ),
+    );
+
+    await tester.tap(find.byType(DropdownButton<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('YouTube').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Operation failed. Please try again.'), findsOneWidget);
+    // 没有仓库时同样回滚，避免把未保存的选择显示成已生效。
+    expect(find.text('Bilibili'), findsOneWidget);
+  });
+
   group('rapid source switching', () {
     Widget buildSearch(DeferredUserDataRepository userData) => MultiProvider(
       providers: [
@@ -283,9 +325,10 @@ void main() {
 
       userData.completeSource('youtube', success: false);
       await tester.pumpAndSettle();
-      // 较早的请求失败，但已有更新的选择，不能回滚。
+      // 较早的请求失败，但已有更新的选择，不能回滚，也不应为过期请求提示。
       expect(selectedSource(tester), 'niconico');
       expect(userData.hasPending('niconico'), isTrue);
+      expect(find.text('Operation failed. Please try again.'), findsNothing);
 
       userData.completeSource('niconico');
       await tester.pumpAndSettle();
@@ -303,11 +346,13 @@ void main() {
 
       userData.completeSource('youtube', success: false);
       await tester.pumpAndSettle();
+      expect(find.text('Operation failed. Please try again.'), findsNothing);
       userData.completeSource('niconico', success: false);
       await tester.pumpAndSettle();
 
-      // 两次都失败，持久化仍是初始来源。
+      // 两次都失败，持久化仍是初始来源；只有最新请求失败才提示。
       expect(selectedSource(tester), 'bilibili');
+      expect(find.text('Operation failed. Please try again.'), findsOneWidget);
     });
 
     testWidgets('a failed latest write rolls back to the earlier success', (
@@ -326,37 +371,6 @@ void main() {
 
       // YouTube 已写入成功，最新一次失败后回滚到它而不是初始来源。
       expect(selectedSource(tester), 'youtube');
-    });
-  });
-
-  group('persistMediaSourceSelection', () {
-    test('serializes writes per repository instance', () async {
-      final userData = DeferredUserDataRepository();
-
-      final first = persistMediaSourceSelection(
-        repository: userData,
-        messenger: null,
-        failureMessage: 'failed',
-        sourceId: 'a',
-      );
-      final second = persistMediaSourceSelection(
-        repository: userData,
-        messenger: null,
-        failureMessage: 'failed',
-        sourceId: 'b',
-      );
-
-      await Future<void>.delayed(Duration.zero);
-      // 第二次写入排在第一次之后，第一次完成前不会被调用。
-      expect(userData.sourceIds, ['a']);
-
-      userData.completeSource('a');
-      expect(await first, isTrue);
-      await Future<void>.delayed(Duration.zero);
-      expect(userData.sourceIds, ['a', 'b']);
-
-      userData.completeSource('b');
-      expect(await second, isTrue);
     });
   });
 }

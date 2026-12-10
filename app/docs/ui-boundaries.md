@@ -66,7 +66,6 @@ Shared UI ──✕──► providers
 
 | 文件 | 禁止依赖 | 影响 | 建议归属 | 跟踪 | 例外到期 |
 |---|---|---|---|---|---|
-| `app/lib/ui/media_source_switch.dart` | `data/repository/user_data/user_data_repository.dart` | 共享 helper 读取 Repository、持久化并展示 SnackBar | Feature 层持有 Repository 与提示，共享 helper 只做展示/回调 | #982 | 2027-03-09 |
 | `app/lib/ui/video_actions_sheet.dart` | `data/repository/local_library_repository.dart` | 共享 bottom sheet 读取/写入稍后观看数据并导航 | Feature 层（video/media_library）持有数据与导航，sheet 只接收回调/展示模型 | #992 | 2027-03-09 |
 | `app/lib/ui/video_actions_sheet.dart` | `database/app_database.dart` | 直接使用 Drift 的 `LocalWatchLaterEntity` | 同上，实体转换留在 Repository | #992 | 2027-03-09 |
 | `app/lib/ui/media_source_selector.dart` | `providers/media_sources_provider.dart` | 从组合根导入 `MediaSourceDefinition` 值类型 | selector 留在共享 UI，`MediaSourceDefinition` 移到 `data/model` 或 `packages/data` | #992 | 2027-03-09 |
@@ -77,7 +76,7 @@ Shared UI ──✕──► providers
 
 - `ui/live_room_card.dart` 使用 `ui/live/live_cover_badges.dart`，属于 UI 内部复用，不是 Feature 依赖。
 - `ui/common/rate_limit_retry.dart`、`ui/video_card.dart`、`ui/live_room_card.dart`、`ui/search/creator_profile_item.dart` 使用 `package:data/data.dart` 的中立模型/失败类型，属于允许依赖。
-- `ui/media_source_switch.dart`、`ui/video_actions_sheet.dart` 使用 `provider` / `flutter_bloc` 绑定展示状态；包本身允许，真正违规的是它们随后读取的 Repository/DAO（已在 4.1 登记）。
+- `ui/video_actions_sheet.dart` 使用 `provider` / `flutter_bloc` 绑定展示状态；包本身允许，真正违规的是它随后读取的 Repository/DAO（已在 4.1 登记）。
 - `data/model/` 是应用内中立展示模型的允许位置；该目录不得 import `database/`、`datastore/`、`data/repository/`、`feature/` 或 `providers/`，护栏会扫描 `lib/data/model`。
 - `ui/common/utils/duration_utils.dart`、`ui/creator_subscribe_button.dart`、`ui/live_room_card.dart`、`ui/video_card.dart`、`ui/media_source_selector.dart` 等为 `$styles` 读取 `main.dart`；这是现有全局样式入口约定，不属于 Feature 反向依赖。
 - `AppNavigationShell`（原 `ui/common/app_navigation_shell.dart`）已移至 `app/lib/routing/app_navigation_shell.dart`；它接收 `StatefulNavigationShell` 并调用 `goBranch`，属于应用级导航协调，不是共享展示组件。护栏禁止 `lib/ui` 引入 `package:go_router`。
@@ -154,5 +153,4 @@ flutter test test/ui/ui_layer_imports_test.dart
 按影响和风险排序：
 
 1. **P1 — #992**：移除 `video_actions_sheet.dart` 和 `media_source_selector.dart` 对 Repository/DAO/Provider 的直接依赖；共享 UI 当前会读写 Drift、持久化并导航，风险最高。
-2. **P2 — #982**：拆分 `media_source_switch.dart` 的持久化与 UI 提示；同类问题，但影响面较小。
-3. **P3 — #962**：处理 Feature 之间的横向依赖、私有 Widget 引用和 `setting ↔ video` 2-cycle；结构性问题，不涉及共享 UI 直接数据访问。
+2. **P3 — #962**：处理 Feature 之间的横向依赖、私有 Widget 引用和 `setting ↔ video` 2-cycle；结构性问题，不涉及共享 UI 直接数据访问。
