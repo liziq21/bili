@@ -767,12 +767,6 @@ abstract class AppLocalizations {
   /// **'Playlist'**
   String get playlists;
 
-  /// Creator subscribe button and library action
-  ///
-  /// In en, this message translates to:
-  /// **'Subscribe'**
-  String get subscribe;
-
   /// Local library filter - option that disables the source filter
   ///
   /// In en, this message translates to:
@@ -1007,22 +1001,22 @@ abstract class AppLocalizations {
   /// **'Search items...'**
   String get itemsSearchHint;
 
-  /// Local library - loading state of the subscriptions list
+  /// Local library - loading state of the followed-creator list
   ///
   /// In en, this message translates to:
-  /// **'Loading subscriptions'**
+  /// **'Loading followed creators'**
   String get loadingSubscriptions;
 
-  /// Local library - error state of the subscriptions list
+  /// Local library - error state of the followed-creator list
   ///
   /// In en, this message translates to:
-  /// **'Failed to load subscriptions'**
+  /// **'Failed to load followed creators'**
   String get subscriptionsLoadFailed;
 
-  /// Local library - empty state of the subscriptions list
+  /// Local library - empty state of the followed-creator list
   ///
   /// In en, this message translates to:
-  /// **'No subscriptions yet'**
+  /// **'No creators followed yet'**
   String get noSubscriptionsYet;
 
   /// Local library subscriptions - group name for entries without a group
@@ -1031,10 +1025,10 @@ abstract class AppLocalizations {
   /// **'Ungrouped'**
   String get ungrouped;
 
-  /// Local library subscription row - more-actions tooltip
+  /// Local library followed-creator row - more-actions tooltip
   ///
   /// In en, this message translates to:
-  /// **'Subscription actions'**
+  /// **'Follow actions'**
   String get subscriptionActions;
 
   /// Local library subscription - opens the group editor
@@ -1043,11 +1037,11 @@ abstract class AppLocalizations {
   /// **'Set group'**
   String get setGroup;
 
-  /// Creator subscribe button and library action
+  /// Local library subscription row - removes the creator from followed creators
   ///
   /// In en, this message translates to:
-  /// **'Unsubscribe'**
-  String get unsubscribe;
+  /// **'Unfollow'**
+  String get unfollow;
 
   /// Generic add action
   ///

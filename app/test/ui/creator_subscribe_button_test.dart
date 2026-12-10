@@ -32,7 +32,7 @@ Finder _semanticsWithLabel(String label) => find.byWidgetPredicate(
 void main() {
   group('CreatorSubscribeButton semantics', () {
     testWidgets(
-      'announces the subscribe action once without duplicating the label as a tooltip',
+      'announces the follow action once without duplicating the label as a tooltip',
       (tester) async {
         // 外层 Tooltip 与内层 Semantics 曾各自写入同一个字符串：label 报一次、
         // tooltip 再报一次。排除 Tooltip 语义并去掉重复 tooltip 后，
@@ -44,9 +44,9 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        final node = tester.getSemantics(_semanticsWithLabel('Subscribe'));
+        final node = tester.getSemantics(_semanticsWithLabel('Follow'));
         final data = node.getSemanticsData();
-        expect(data.label, 'Subscribe');
+        expect(data.label, 'Follow');
         expect(data.tooltip, isEmpty);
         expect(data.flagsCollection.isButton, isTrue);
         expect(data.flagsCollection.isSelected, Tristate.isFalse);
@@ -62,7 +62,7 @@ void main() {
       },
     );
 
-    testWidgets('exposes the unsubscribe action when already subscribed', (
+    testWidgets('exposes the following state when already followed', (
       tester,
     ) async {
       final handle = tester.ensureSemantics();
@@ -72,9 +72,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final node = tester.getSemantics(_semanticsWithLabel('Unsubscribe'));
+      final node = tester.getSemantics(_semanticsWithLabel('Following'));
       final data = node.getSemanticsData();
-      expect(data.label, 'Unsubscribe');
+      expect(data.label, 'Following');
       expect(data.tooltip, isEmpty);
       expect(data.flagsCollection.isSelected, Tristate.isTrue);
       expect(data.hasAction(SemanticsAction.tap), isTrue);

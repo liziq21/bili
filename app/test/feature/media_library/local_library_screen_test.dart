@@ -508,7 +508,7 @@ void main() {
         ),
       );
       await pumpLibrary(tester);
-      await openTab(tester, '订阅');
+      await openTab(tester, '关注');
       expect(find.text('未分组'), findsNWidgets(2));
 
       await tester.tap(find.text('筛选'));
@@ -521,7 +521,7 @@ void main() {
       await tester.tap(find.text('Bili creator'));
       expect(creatorTaps, [('bilibili', 'b1')]);
 
-      await tester.tap(find.byTooltip('订阅操作'));
+      await tester.tap(find.byTooltip('关注操作'));
       await pumpRoute(tester);
       await tester.tap(find.text('设置分组'));
       await pumpRoute(tester);
@@ -530,9 +530,9 @@ void main() {
       await pumpLibrary(tester);
       expect(find.text('Favorites'), findsOneWidget);
 
-      await tester.tap(find.byTooltip('订阅操作'));
+      await tester.tap(find.byTooltip('关注操作'));
       await pumpRoute(tester);
-      await tester.tap(find.text('取消订阅'));
+      await tester.tap(find.text('取消关注'));
       await pumpLibrary(tester);
       expect(find.text('Bili creator'), findsNothing);
       expect(await repository.getSubscriptions(), hasLength(1));

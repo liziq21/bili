@@ -538,10 +538,6 @@
   "@playlists": {
     "description": "Local library - playlists tab label"
   },
-  "subscribe": "Subscribe",
-  "@subscribe": {
-    "description": "Creator subscribe button and library action"
-  },
   "allSources": "All sources",
   "@allSources": {
     "description": "Local library filter - option that disables the source filter"
@@ -712,33 +708,33 @@
   "@itemsSearchHint": {
     "description": "Search box placeholder for playlist items"
   },
-  "loadingSubscriptions": "Loading subscriptions",
+  "loadingSubscriptions": "Loading followed creators",
   "@loadingSubscriptions": {
-    "description": "Local library - loading state of the subscriptions list"
+    "description": "Local library - loading state of the followed-creator list"
   },
-  "subscriptionsLoadFailed": "Failed to load subscriptions",
+  "subscriptionsLoadFailed": "Failed to load followed creators",
   "@subscriptionsLoadFailed": {
-    "description": "Local library - error state of the subscriptions list"
+    "description": "Local library - error state of the followed-creator list"
   },
-  "noSubscriptionsYet": "No subscriptions yet",
+  "noSubscriptionsYet": "No creators followed yet",
   "@noSubscriptionsYet": {
-    "description": "Local library - empty state of the subscriptions list"
+    "description": "Local library - empty state of the followed-creator list"
   },
   "ungrouped": "Ungrouped",
   "@ungrouped": {
     "description": "Local library subscriptions - group name for entries without a group"
   },
-  "subscriptionActions": "Subscription actions",
+  "subscriptionActions": "Follow actions",
   "@subscriptionActions": {
-    "description": "Local library subscription row - more-actions tooltip"
+    "description": "Local library followed-creator row - more-actions tooltip"
   },
   "setGroup": "Set group",
   "@setGroup": {
     "description": "Local library subscription - opens the group editor"
   },
-  "unsubscribe": "Unsubscribe",
-  "@unsubscribe": {
-    "description": "Creator subscribe button and library action"
+  "unfollow": "Unfollow",
+  "@unfollow": {
+    "description": "Local library subscription row - removes the creator from followed creators"
   },
   "add": "Add",
   "@add": {

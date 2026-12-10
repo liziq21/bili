@@ -384,9 +384,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get playlists => 'Playlist';
 
   @override
-  String get subscribe => 'Subscribe';
-
-  @override
   String get allSources => 'All sources';
 
   @override
@@ -515,25 +512,25 @@ class AppLocalizationsEn extends AppLocalizations {
   String get itemsSearchHint => 'Search items...';
 
   @override
-  String get loadingSubscriptions => 'Loading subscriptions';
+  String get loadingSubscriptions => 'Loading followed creators';
 
   @override
-  String get subscriptionsLoadFailed => 'Failed to load subscriptions';
+  String get subscriptionsLoadFailed => 'Failed to load followed creators';
 
   @override
-  String get noSubscriptionsYet => 'No subscriptions yet';
+  String get noSubscriptionsYet => 'No creators followed yet';
 
   @override
   String get ungrouped => 'Ungrouped';
 
   @override
-  String get subscriptionActions => 'Subscription actions';
+  String get subscriptionActions => 'Follow actions';
 
   @override
   String get setGroup => 'Set group';
 
   @override
-  String get unsubscribe => 'Unsubscribe';
+  String get unfollow => 'Unfollow';
 
   @override
   String get add => 'Add';

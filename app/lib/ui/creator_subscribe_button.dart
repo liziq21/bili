@@ -18,9 +18,11 @@ class const CreatorSubscribeButton({
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    // Follow the same wording as the video page's creator row: one action must
+    // not be called "subscribe" here and "follow" there (#925).
     final label = isSubscribed
-        ? (l10n?.unsubscribe ?? 'Unsubscribe')
-        : (l10n?.subscribe ?? 'Subscribe');
+        ? (l10n?.following ?? 'Following')
+        : (l10n?.follow ?? 'Follow');
 
     return Tooltip(
       message: label,

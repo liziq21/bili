@@ -703,26 +703,20 @@ void main() {
       ),
     );
     await tester.pump();
-    await _pumpUntil(
-      tester,
-      () => find.text('Subscribe').evaluate().isNotEmpty,
-    );
+    await _pumpUntil(tester, () => find.text('Follow').evaluate().isNotEmpty);
 
-    await tester.tap(find.text('Subscribe'));
+    await tester.tap(find.text('Follow'));
     await _waitForSubscription(tester, library, subscribed: true);
     await _pumpUntil(
       tester,
-      () => find.text('Unsubscribe').evaluate().isNotEmpty,
+      () => find.text('Following').evaluate().isNotEmpty,
     );
-    expect(find.text('Unsubscribe'), findsOneWidget);
+    expect(find.text('Following'), findsOneWidget);
 
-    await tester.tap(find.text('Unsubscribe'));
+    await tester.tap(find.text('Following'));
     await _waitForSubscription(tester, library, subscribed: false);
-    await _pumpUntil(
-      tester,
-      () => find.text('Subscribe').evaluate().isNotEmpty,
-    );
-    expect(find.text('Subscribe'), findsOneWidget);
+    await _pumpUntil(tester, () => find.text('Follow').evaluate().isNotEmpty);
+    expect(find.text('Follow'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
@@ -1232,15 +1226,12 @@ void main() {
       ),
     );
     await tester.pump();
-    await _pumpUntil(
-      tester,
-      () => find.text('Subscribe').evaluate().isNotEmpty,
-    );
+    await _pumpUntil(tester, () => find.text('Follow').evaluate().isNotEmpty);
 
     final l10n = AppLocalizations.of(
       tester.element(find.byType(SearchResultScreen)),
     )!;
-    await tester.tap(find.text('Subscribe'));
+    await tester.tap(find.text('Follow'));
     await _pumpUntil(
       tester,
       () => find.text(l10n.operationFailedRetry).evaluate().isNotEmpty,
@@ -1250,7 +1241,7 @@ void main() {
     expect(find.textContaining('SqliteException'), findsNothing);
     expect(find.textContaining('no such table'), findsNothing);
     expect(find.textContaining('app.sqlite'), findsNothing);
-    expect(find.text('Subscribe'), findsOneWidget);
+    expect(find.text('Follow'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
