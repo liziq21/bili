@@ -23,16 +23,49 @@ const _filters = [
   ),
 ];
 
+/// 与生产环境 360 宽首页相近的三条 tab：前两条会把第三条挤出视口。
+const _overflowFilters = [
+  HomeFilter(
+    id: 'video:popular',
+    rawId: 'popular',
+    label: '热门视频',
+    kind: HomeFilterKind.videoFeed,
+  ),
+  HomeFilter(
+    id: 'video:ranking',
+    rawId: 'ranking',
+    label: '排行榜',
+    kind: HomeFilterKind.videoFeed,
+  ),
+  HomeFilter(
+    id: 'live:live',
+    rawId: 'live',
+    label: '直播',
+    kind: HomeFilterKind.liveFeed,
+  ),
+];
+
 /// 按生产代码的方式把 tab 行挂进真实 [AppBar]。
 ///
 /// 注意 [AppBar] 会把 title 子树的文字缩放夹在 1.34 倍，所以「2 倍字号」用例
 /// 在树里读到的是 1.34——这正是生产环境的样子。
+///
+/// [width] 把 tab 行收窄到指定宽度，用来复现窄屏下 tab 溢出的场景；为 null 时
+/// 沿用 [AppBar] 分配到的剩余宽度。
 Widget _host({
   required ValueChanged<HomeFilter> onSelected,
   String activeFilterId = 'video:popular',
   ThemeData? theme,
   TextScaler textScaler = TextScaler.noScaling,
+  List<HomeFilter> filters = _filters,
+  double? width,
 }) {
+  final tabs = HomeFilterTabs(
+    filters: filters,
+    activeFilterId: activeFilterId,
+    onSelected: onSelected,
+  );
+
   return MaterialApp(
     theme: theme,
     // 外壳必须注册 fork 的 material 本地化：Flutter 自带的 `MaterialApp`
@@ -53,11 +86,7 @@ Widget _host({
       builder: (context) => AppScaffold(
         child: Scaffold(
           appBar: AppBar(
-            title: HomeFilterTabs(
-              filters: _filters,
-              activeFilterId: activeFilterId,
-              onSelected: onSelected,
-            ),
+            title: width == null ? tabs : SizedBox(width: width, child: tabs),
           ),
         ),
       ),
@@ -194,6 +223,49 @@ void main() {
     );
 
     expect(HomeFilterTabs.heightFor(context), moreOrLessEquals(expected));
+  });
+
+  group('overflow affordance', () {
+    testWidgets('shows a trailing fade when the chips overflow the row', (
+      tester,
+    ) async {
+      // #922：360 宽下第三条 tab 完全落在视口外，没有任何可滚动迹象。
+      await tester.pumpWidget(
+        _host(onSelected: (_) {}, filters: _overflowFilters, width: 180),
+      );
+      // ScrollMetricsNotification 在首帧布局后以微任务派发，再泵一帧让提示出现。
+      await tester.pump();
+
+      expect(find.byKey(HomeFilterTabs.trailingFadeKey), findsOneWidget);
+      expect(find.byKey(HomeFilterTabs.leadingFadeKey), findsNothing);
+    });
+
+    testWidgets('shows no fade when every chip fits', (tester) async {
+      await tester.pumpWidget(
+        _host(onSelected: (_) {}, filters: _overflowFilters, width: 600),
+      );
+      await tester.pump();
+
+      expect(find.byKey(HomeFilterTabs.trailingFadeKey), findsNothing);
+      expect(find.byKey(HomeFilterTabs.leadingFadeKey), findsNothing);
+    });
+
+    testWidgets('moves the fade to the leading edge at the end of the scroll', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _host(onSelected: (_) {}, filters: _overflowFilters, width: 180),
+      );
+      await tester.pump();
+      expect(find.byKey(HomeFilterTabs.trailingFadeKey), findsOneWidget);
+
+      await tester.drag(find.byType(ListView), const Offset(-400, 0));
+      await tester.pumpAndSettle();
+
+      // 滚到最右后右侧不再有内容，提示必须让开，不能盖住最后一个 chip。
+      expect(find.byKey(HomeFilterTabs.trailingFadeKey), findsNothing);
+      expect(find.byKey(HomeFilterTabs.leadingFadeKey), findsOneWidget);
+    });
   });
 }
 

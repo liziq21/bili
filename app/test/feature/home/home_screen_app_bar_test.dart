@@ -19,8 +19,12 @@ void main() {
   const statusBarHeight = 24.0;
   const screenWidth = 400.0;
 
-  Future<void> pumpHome(WidgetTester tester, {int feedCount = 1}) async {
-    tester.view.physicalSize = const Size(screenWidth, 800);
+  Future<void> pumpHome(
+    WidgetTester tester, {
+    int feedCount = 1,
+    double width = screenWidth,
+  }) async {
+    tester.view.physicalSize = Size(width, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
@@ -33,13 +37,13 @@ void main() {
         supportedLocales: AppLocalizations.supportedLocales,
         locale: const Locale('zh'),
         home: MediaQuery(
-          data: const MediaQueryData(
-            size: Size(screenWidth, 800),
-            padding: EdgeInsets.only(top: statusBarHeight),
+          data: MediaQueryData(
+            size: Size(width, 800),
+            padding: const EdgeInsets.only(top: statusBarHeight),
           ),
           child: homeScreenUnder(
             videoCount: 0,
-            width: screenWidth,
+            width: width,
             height: 800,
             feedCount: feedCount,
           ),
@@ -91,6 +95,17 @@ void main() {
     final action = tester.getRect(find.byIcon(AppIcons.settings));
     expect(action.right, moreOrLessEquals(screenWidth - 16));
     expect(find.byType(MediaSourceSelector), findsOneWidget);
+  });
+
+  testWidgets('signals horizontal scrolling when tabs overflow at 360 width', (
+    WidgetTester tester,
+  ) async {
+    // #922：360 宽下第三条 tab 落在视口外，右侧渐隐提示它还能横向滚动。
+    await pumpHome(tester, width: 360, feedCount: 3);
+    // ScrollMetricsNotification 在首帧布局后以微任务派发，再泵一帧让提示出现。
+    await tester.pump();
+
+    expect(find.byKey(HomeFilterTabs.trailingFadeKey), findsOneWidget);
   });
 
   testWidgets('reports the status bar in its own height', (
