@@ -86,12 +86,6 @@ abstract interface class SourceLocalizationAdapter() {
   /// Canonical source ID this adapter answers for.
   String get sourceId;
 
-  /// Locale the source falls back to when the active locale has no copy.
-  ///
-  /// Must match the source's ARB template language so gen-l10n's template fill
-  /// cannot contradict the declared fallback (ADR-0001 §4.5.4).
-  Locale get fallbackLocale;
-
   String? sourceName(BuildContext context);
 
   String? filterOptionLabel(
@@ -170,6 +164,7 @@ String? _resolveSourceCopy<T>(
 }
 
 class const BilibiliLocalizationAdapter() implements SourceLocalizationAdapter {
+  // Must match the source's ARB template language (ADR-0001 §4.5.4).
   static const _fallbackLocale = Locale('zh');
   static final BilibiliLocalizations _fallback = lookupBilibiliLocalizations(
     _fallbackLocale,
@@ -177,9 +172,6 @@ class const BilibiliLocalizationAdapter() implements SourceLocalizationAdapter {
 
   @override
   String get sourceId => 'bilibili';
-
-  @override
-  Locale get fallbackLocale => _fallbackLocale;
 
   String? _resolve(
     BuildContext context,
@@ -211,6 +203,7 @@ class const BilibiliLocalizationAdapter() implements SourceLocalizationAdapter {
 }
 
 class const YoutubeLocalizationAdapter() implements SourceLocalizationAdapter {
+  // Must match the source's ARB template language (ADR-0001 §4.5.4).
   static const _fallbackLocale = Locale('zh');
   static final YoutubeLocalizations _fallback = lookupYoutubeLocalizations(
     _fallbackLocale,
@@ -218,9 +211,6 @@ class const YoutubeLocalizationAdapter() implements SourceLocalizationAdapter {
 
   @override
   String get sourceId => 'youtube';
-
-  @override
-  Locale get fallbackLocale => _fallbackLocale;
 
   String? _resolve(
     BuildContext context,

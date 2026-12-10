@@ -22,9 +22,6 @@ class const _ForeignOption(@override final String label)
 class _FakeAdapter(@override final String sourceId, final String label)
     implements SourceLocalizationAdapter {
   @override
-  Locale get fallbackLocale => const Locale('en');
-
-  @override
   String? sourceName(BuildContext context) => '$label-name';
 
   @override
@@ -47,13 +44,21 @@ class _FakeAdapter(@override final String sourceId, final String label)
       '$label-feed-$feedId';
 }
 
+/// Neutral sort option no source package owns, used to prove the fallback is
+/// the option's own label rather than another source's translation.
+class const _NeutralSortOption(@override final String label)
+    implements SortOption {
+  @override
+  String get value => label;
+
+  @override
+  Map<String, String> toQueryParams() => const {};
+}
+
 /// Adapter that resolves nothing, standing in for a source with no copy.
 class const _EmptyAdapter() implements SourceLocalizationAdapter {
   @override
   String get sourceId => 'empty';
-
-  @override
-  Locale get fallbackLocale => const Locale('en');
 
   @override
   String? sourceName(BuildContext context) => null;
@@ -160,10 +165,23 @@ void main() {
 
     test('default registrations cover every default catalog source', () {
       for (final definition in defaultMediaSourceCatalog.definitions) {
+        final adapter = defaultSourceLocalizationRegistry.adapterFor(
+          definition.id,
+        );
         expect(
-          defaultSourceLocalizationRegistry.adapterFor(definition.id),
+          adapter,
           isNotNull,
           reason: '${definition.id} has no localization adapter',
+        );
+        // A source with copy must ship its delegates, otherwise its copy would
+        // silently fall back to the source locale in every other locale.
+        final registration = defaultSourceLocalizationRegistrations.singleWhere(
+          (registration) => registration.adapter.sourceId == definition.id,
+        );
+        expect(
+          registration.delegates,
+          isNotEmpty,
+          reason: '${definition.id} registers no LocalizationsDelegate',
         );
       }
       expect(
@@ -238,7 +256,7 @@ void main() {
             searchLabelResolver.sortLabel(
               context,
               sourceId: 'unregistered',
-              option: PhotoOrVideoSearchSort.pubdate,
+              option: const _NeutralSortOption('Neutral sort'),
             ),
             // A registered source with an option it does not own also falls back.
             searchLabelResolver.filterOptionLabel(
@@ -251,7 +269,7 @@ void main() {
         }),
       );
 
-      expect(labels, ['Neutral', 'Neutral group', '最新发布', 'Neutral']);
+      expect(labels, ['Neutral', 'Neutral group', 'Neutral sort', 'Neutral']);
     });
 
     testWidgets('an adapter that resolves nothing uses the neutral label', (

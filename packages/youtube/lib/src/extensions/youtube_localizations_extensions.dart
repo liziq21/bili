@@ -182,39 +182,3 @@ String? youtubeSortLabel(SortOption option, YoutubeLocalizations l10n) =>
       final YoutubeSearchSort o => o.labelWithL10n(l10n),
       _ => null,
     };
-
-/// The localized label of any filter option in [l10n].
-///
-/// YouTube options resolve through their ARB entries; anything else falls back
-/// to its neutral [FilterOption.label], which is already display copy for
-/// sources that do not ship their own localization package.
-String localizedOptionLabel(FilterOption option, YoutubeLocalizations l10n) =>
-    youtubeOptionLabel(option, l10n) ?? option.label;
-
-/// The localized title of any filter group in [l10n]. See
-/// [localizedOptionLabel] for the fallback rule.
-String localizedGroupLabel(FilterGroup group, YoutubeLocalizations l10n) =>
-    l10n.filterGroupTitle(group.key) ?? group.label;
-
-/// The localized label of any sort option in [l10n]. See
-/// [localizedOptionLabel] for the fallback rule.
-String localizedSortLabel(SortOption option, YoutubeLocalizations l10n) =>
-    youtubeSortLabel(option, l10n) ?? option.label;
-
-extension LocalizedFilterOptionX on FilterOption {
-  /// The localized label in the active locale.
-  String localizedLabel(BuildContext context) =>
-      localizedOptionLabel(this, context.youtubeL10n);
-}
-
-extension LocalizedFilterGroupX on FilterGroup {
-  /// The localized group title in the active locale.
-  String localizedLabel(BuildContext context) =>
-      localizedGroupLabel(this, context.youtubeL10n);
-}
-
-extension LocalizedSortOptionX on SortOption {
-  /// The localized label in the active locale.
-  String localizedLabel(BuildContext context) =>
-      localizedSortLabel(this, context.youtubeL10n);
-}

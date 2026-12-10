@@ -395,6 +395,10 @@
   "@unknownStreamer": {
     "description": "Live card and search result - fallback name when the streamer is unknown"
   },
+  "unknownSource": "未知来源",
+  "@unknownSource": {
+    "description": "Source picker and library rows - fallback name when the catalog no longer contains the source ID"
+  },
   "streamerLabel": "主播: {p1}",
   "@streamerLabel": {
     "description": "Live card - line naming the streamer; {p1} is the streamer name",

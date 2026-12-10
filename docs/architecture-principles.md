@@ -84,7 +84,7 @@ App Repository 与 Feature 依赖 `packages/data` 的 **capability interface**�
 - 不得在共享组件里硬编码来源文案。
 - 不得把 App 通用文案放进来源包。
 
-来源名称的所有权归来源包，并按 `sourceId` 经组合根的 `SourceNameResolver` 解析（契约在 `app/lib/l10n/source_name_resolver.dart`，实现在 `app/lib/providers/source_name_provider.dart`）；未注册的来源回退到调用方传入的目录名称，而不是借用其他来源的翻译。
+来源名称的所有权归来源包，并按 `sourceId` 经组合根的 `SourceNameResolver` 解析（契约在 `app/lib/l10n/source_name_resolver.dart`，实现在 `app/lib/providers/source_name_provider.dart`）；未注册的来源回退到调用方传入的显示名（目录名或 App 通用占位），而不是借用其他来源的翻译，也不直接把内部 `sourceId` 展示给用户。
 
 ## 4. 本地化边界
 
@@ -178,9 +178,9 @@ App Repository ──✕──► 按 sourceId 或平台名称 switch 决定能�
 
 以下描述的是当前代码事实，用于让规范与实现可对照；迁移由关联 Issues 分阶段完成，本文件不把它们固化为目标。
 
-- `SearchLabelResolver` 接口位于 `app/lib/feature/search/search_label_resolver.dart`；组合根实现 `MediaSourceSearchLabelResolver` 位于 `app/lib/providers/search_label_provider.dart`，按规范化 `sourceId` 在 `SourceLocalizationRegistry` 中查找来源 Adapter，不再按来源 Dart 类型分支，也不再以 YouTube Localizations 作为组标题的默认解析器。未注册来源、未知 key 或 Adapter 不拥有该选项时回退到中立 `label`。
-- `SourceLocalizationRegistry` 与各来源 Adapter 位于 `app/lib/providers/media_sources_provider.dart`；`defaultSourceLocalizationRegistrations` 是 Adapter 与其 `LocalizationsDelegate` 的唯一登记处，`MaterialApp.localizationsDelegates` 与解析器注册表都从它派生。Adapter 先取当前 Locale 的文案，缺失时回退到该来源声明的 `fallbackLocale`（当前来源 ARB 模板语言为 `zh`）。
-- `SourceNameResolver` 契约位于 `app/lib/l10n/source_name_resolver.dart`；组合根实现 `MediaSourceSourceNameResolver` 位于 `app/lib/providers/source_name_provider.dart`，来源名称按 `sourceId` 解析，未注册来源回退到 `MediaSourceDefinition.name`。
+- `SearchLabelResolver` 接口位于 `app/lib/feature/search/search_label_resolver.dart`；组合根实现 `MediaSourceSearchLabelResolver` 位于 `app/lib/providers/search_label_provider.dart`，按规范化 `sourceId` 在 `SourceLocalizationRegistry` 中查找来源 Adapter，不再按来源 Dart 类型分支，也不再以 YouTube Localizations 作为组标题的默认解析器。未注册来源、未知 key 或 Adapter 不拥有该选项时回退到中立 `label`；该 `label` 必须是可显示文案，内部 key 或 API token 不能作为展示 fallback（ADR-0001 §4.5.5–4.5.6）。
+- `SourceLocalizationRegistry` 与各来源 Adapter 位于 `app/lib/providers/media_sources_provider.dart`；`defaultSourceLocalizationRegistrations` 是 Adapter 与其 `LocalizationsDelegate` 的唯一登记处，来源 `LocalizationsDelegate` 与解析器注册表都从它派生（`MaterialApp.localizationsDelegates` 在 `app/lib/app.dart` 中再与 App/Material 的 delegate 合并）。Adapter 先取当前 Locale 的文案，缺失时回退到该来源声明的备用 Locale（当前来源 ARB 模板语言为 `zh`，常量定义在各自 Adapter 内）。
+- `SourceNameResolver` 契约位于 `app/lib/l10n/source_name_resolver.dart`；组合根实现 `MediaSourceSourceNameResolver` 位于 `app/lib/providers/source_name_provider.dart`，来源名称按 `sourceId` 解析，未注册来源回退到调用方传入的显示名（目录名或 App 占位 `unknownSource`），不展示内部 `sourceId`。
 - `FeedTitleResolver` 接口位于 `app/lib/feature/home/feed_title_resolver.dart`；组合根实现 `MediaSourceFeedTitleResolver` 位于 `app/lib/providers/feed_title_provider.dart`，已按 `sourceId` 字符串分发到来源包 `feedTitle(feedId)`，取不到时回退到调用方传入的数据层标题。目标 fallback 顺序以 ADR-0001 §4.5 为准。
 - 来源专属文案盘点和迁移清单见 [`source-localization-migration.md`](source-localization-migration.md)
   （#996）；#997–#999 的实现应以该清单记录的当前代码事实为输入，不在盘点之外提前做大规模 API 变更。

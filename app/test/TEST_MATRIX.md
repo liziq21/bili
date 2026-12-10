@@ -6,8 +6,8 @@
 
 | 分类 | 文件数 |
 |------|--------|
-| unit | 117 |
-| widget | 79 |
+| unit | 116 |
+| widget | 80 |
 | golden | 8 |
 | contract | 16 |
 | integration | 2 |
@@ -24,7 +24,7 @@
 - **integration**：跨层组合（app 启动接线、全壳冒烟）
 - **performance**：帧率/耗时基准（当前无文件）
 
-## unit（117）
+## unit（116）
 
 - `app/test/data/local_library_repository_test.dart`
 - `app/test/data/repository/channel_videos_repository_test.dart`
@@ -69,7 +69,6 @@
 - `app/test/l10n/compact_count_test.dart`
 - `app/test/layout_breakpoints_test.dart`
 - `app/test/providers/media_sources_provider_test.dart`
-- `app/test/providers/source_localization_provider_test.dart`
 - `app/test/routing/search_focus_controller_test.dart`
 - `app/test/utils/command_test.dart`
 - `app/test/utils/platform_info_test.dart`
@@ -144,7 +143,7 @@
 - `packages/youtube/ypi/test/youtube_service_test.dart`
 - `packages/youtube/ypi/test/youtube_search_params_test.dart`
 
-## widget（79）
+## widget（80）
 
 - `app/test/feature/appearance_settings_screen_test.dart`
 - `app/test/feature/danmaku_settings_screen_test.dart`
@@ -208,6 +207,7 @@
 - `app/test/providers/bloc_providers_test.dart`
 - `app/test/providers/repo_providers_test.dart`
 - `app/test/providers/service_source_providers_test.dart`
+- `app/test/providers/source_localization_provider_test.dart`
 - `app/test/routing/app_navigation_shell_test.dart`
 - `app/test/routing/route_data_build_test.dart`
 - `app/test/routing/router_resolve_source_test.dart`
