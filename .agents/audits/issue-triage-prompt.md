@@ -121,6 +121,10 @@ origin: <verified-admin / known-admin-account / other / unknown>
 reviewed_input: <本次实质输入摘要与评论 ID>
 evidence_revision: <实际核对的 commit SHA>
 next_step: <维护者、作者或后续实现者要做什么>
+classification: <AFK / HITL>
+HITL Sub-type: <hitl:<sub-type>，仅 HITL>
+Decision needed: <待决选项与取舍，仅 HITL>
+Decider: <决策人，仅 HITL>
 
 <意图与结论>
 <证据及链接>
