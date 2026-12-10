@@ -405,6 +405,13 @@ void main() {
                 'bilibili',
                 fallback: 'Bilibili',
               ),
+              MediaSourceFeedTitleResolver(defaultSourceLocalizationRegistry)
+                  .resolve(
+                    context,
+                    sourceId: 'bilibili',
+                    feedId: 'popular',
+                    fallback: 'data title',
+                  ),
             ];
           },
           // No source delegates: the adapter must not use `biliL10n`'s forced
@@ -416,7 +423,11 @@ void main() {
         ),
       );
 
-      expect(labels, [zh.videoDurationUnder10Min, zh.sourceName]);
+      expect(labels, [
+        zh.videoDurationUnder10Min,
+        zh.sourceName,
+        zh.feedTitlePopular,
+      ]);
     });
   });
 
@@ -499,6 +510,23 @@ void main() {
   group('delegate registration', () {
     test('every registered delegate supports and loads each app locale', () async {
       const appLocales = [Locale('en'), Locale('zh')];
+      final appLanguageCodes = appLocales.map((locale) => locale.languageCode);
+
+      // A source that adds a Locale must ship its resources for that Locale,
+      // otherwise the delegate silently skips it and the source falls back.
+      expect(
+        BilibiliLocalizations.supportedLocales.map(
+          (locale) => locale.languageCode,
+        ),
+        containsAll(appLanguageCodes),
+      );
+      expect(
+        YoutubeLocalizations.supportedLocales.map(
+          (locale) => locale.languageCode,
+        ),
+        containsAll(appLanguageCodes),
+      );
+
       for (final registration in defaultSourceLocalizationRegistrations) {
         expect(
           registration.delegates,
