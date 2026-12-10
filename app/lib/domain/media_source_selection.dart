@@ -3,6 +3,9 @@ import 'dart:async';
 import '../data/repository/user_data/user_data_repository.dart';
 
 /// 持久化来源选择的结果。
+///
+/// 调用方应只把 [saved] 当作已保存；[unavailable] 与 [failed] 都表示来源没有
+/// 写入，不能据此认为切换已经生效。
 enum MediaSourceSelectionResult() {
   /// 仓库接受了新的来源 ID。
   saved,

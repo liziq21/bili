@@ -196,6 +196,49 @@ void main() {
     expect(find.text('Bilibili'), findsOneWidget);
   });
 
+  testWidgets('reports when no repository can persist the source', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          Provider<MediaSourceCatalog>.value(
+            value: MediaSourceCatalog([
+              MediaSourceDefinition(
+                id: 'bilibili',
+                name: 'Bilibili',
+                create: TestMediaSource.new,
+              ),
+              MediaSourceDefinition(
+                id: 'youtube',
+                name: 'YouTube',
+                create: () =>
+                    const TestMediaSource(id: 'youtube', name: 'YouTube'),
+              ),
+            ]),
+          ),
+          Provider<MediaSource>.value(value: const TestMediaSource()),
+          // 故意不提供 UserDataRepository：持久化不可用，不能当作已保存。
+        ],
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('en'),
+          home: const SearchScreen(),
+        ),
+      ),
+    );
+
+    await tester.tap(find.byType(DropdownButton<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('YouTube').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Operation failed. Please try again.'), findsOneWidget);
+    // 没有仓库时同样回滚，避免把未保存的选择显示成已生效。
+    expect(find.text('Bilibili'), findsOneWidget);
+  });
+
   group('rapid source switching', () {
     Widget buildSearch(DeferredUserDataRepository userData) => MultiProvider(
       providers: [

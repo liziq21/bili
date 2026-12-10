@@ -107,14 +107,14 @@ class _SearchScreenState() extends State<SearchScreen> {
     if (result == MediaSourceSelectionResult.saved) {
       _persistedSourceId = sourceId;
     }
-    if (result == MediaSourceSelectionResult.failed &&
+    if (result != MediaSourceSelectionResult.saved &&
         messenger != null &&
         messenger.mounted) {
       showMediaSourceSaveFailure(messenger, failureMessage);
     }
     // 已有更新的请求接管状态：旧请求无论成功或失败都不再改动 UI。
     if (requestId != _sourceRequestId) return;
-    if (result == MediaSourceSelectionResult.failed && mounted) {
+    if (result != MediaSourceSelectionResult.saved && mounted) {
       setState(() => _selectedSourceId = _persistedSourceId);
     }
   }

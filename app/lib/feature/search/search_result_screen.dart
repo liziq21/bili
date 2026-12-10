@@ -185,7 +185,7 @@ class _SearchResultScreenState() extends State<SearchResultScreen> {
       repository: context.read<UserDataRepository?>(),
       sourceId: sourceId,
     );
-    if (result == MediaSourceSelectionResult.failed) {
+    if (result != MediaSourceSelectionResult.saved) {
       if (messenger != null && messenger.mounted) {
         showMediaSourceSaveFailure(messenger, failureMessage);
       }

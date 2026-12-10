@@ -42,7 +42,7 @@ class const FeedScreen({
       repository: context.read<UserDataRepository?>(),
       sourceId: sourceId,
     );
-    if (result == MediaSourceSelectionResult.failed &&
+    if (result != MediaSourceSelectionResult.saved &&
         messenger != null &&
         messenger.mounted) {
       showMediaSourceSaveFailure(messenger, failureMessage);
