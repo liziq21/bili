@@ -123,7 +123,7 @@ App Repository 与 Feature 依赖 `packages/data` 的 **capability interface**�
 
 - 当前 Flutter 来源注册是**编译期静态注册**：新增来源要在 App 依赖和组合根显式登记，不声称支持运行时动态发现、反射加载、热插拔或远程下载。
 - 注册键使用规范化 `sourceId`；`filter`/`group`/`sort`/`feed` 的查找限定在当前来源命名空间内，不得跨来源复用翻译。
-- 新增来源只新增该来源的翻译资源、适配声明和组合根注册，不修改既有来源 Adapter 的内部逻辑；能力可按小型接口拆分，避免空实现泛滥。
+- 目标是新增来源只新增该来源的翻译资源、适配声明和组合根注册，不修改既有来源 Adapter 的内部逻辑；在 #997 完成前，仍需在现有 `MediaSourceSearchLabelResolver` / `MediaSourceFeedTitleResolver` 中新增来源分支。能力可按小型接口拆分，避免空实现泛滥。
 
 注册唯一性、命名空间与 delegate 配套的细节见 [ADR-0001 §4.4](adr/0001-source-module-localization.md)。
 
@@ -190,7 +190,7 @@ App Repository ──✕──► 按 sourceId 或平台名称 switch 决定能�
 1. 来源包依赖 `data`、`model` 和自身的纯 Dart API 子包，不反向依赖 App 或其他来源包。
 2. 来源专属用户可见文案放在来源包自己的 ARB/Localizations，不进入 App ARB。
 3. 来源包导出本地化 API（Extension/函数），供组合根调用。
-4. 在 App 组合根的源目录中登记源定义与工厂；在本地化解析器中注册该来源 Adapter，并同时注册其 `LocalizationsDelegate`。
+4. 在 App 组合根的源目录中登记源定义与工厂；在本地化解析器中注册该来源 Adapter，并同时注册其 `LocalizationsDelegate`（按 `sourceId` 注册是 ADR-0001 阶段 2 / #997 的目标；当前需在 `MediaSourceSearchLabelResolver` / `MediaSourceFeedTitleResolver` 中新增来源分支）。
 5. 注册键使用规范化 `sourceId`，重复注册显式失败。
 6. 为未知来源、未知 key、缺失翻译提供明确、可测试的 fallback。
 7. 更新相关 import 边界测试和本地化测试，确保共享 UI 仍不 import 具体来源包。
