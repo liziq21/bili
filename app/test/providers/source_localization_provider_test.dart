@@ -1,4 +1,5 @@
 import 'package:app/l10n/localization_file/app_localizations.dart';
+import 'package:app/providers/feed_title_provider.dart';
 import 'package:app/providers/media_sources_provider.dart';
 import 'package:app/providers/search_label_provider.dart';
 import 'package:app/providers/source_name_provider.dart';
@@ -372,6 +373,44 @@ void main() {
       );
 
       expect(name, 'Catalog name');
+    });
+  });
+
+  group('feed titles', () {
+    testWidgets('resolve through the registry and fall back otherwise', (
+      tester,
+    ) async {
+      final l10n = lookupBilibiliLocalizations(const Locale('en'));
+      final resolved = <String, String>{};
+      await tester.pumpWidget(
+        _host(const Locale('en'), (context) {
+          final resolver = MediaSourceFeedTitleResolver(
+            defaultSourceLocalizationRegistry,
+          );
+          resolved['known'] = resolver.resolve(
+            context,
+            sourceId: 'bilibili',
+            feedId: 'popular',
+            fallback: 'data title',
+          );
+          resolved['unknownFeed'] = resolver.resolve(
+            context,
+            sourceId: 'bilibili',
+            feedId: 'not-a-feed',
+            fallback: 'data title',
+          );
+          resolved['unknownSource'] = resolver.resolve(
+            context,
+            sourceId: 'unregistered',
+            feedId: 'popular',
+            fallback: 'data title',
+          );
+        }),
+      );
+
+      expect(resolved['known'], l10n.feedTitlePopular);
+      expect(resolved['unknownFeed'], 'data title');
+      expect(resolved['unknownSource'], 'data title');
     });
   });
 }

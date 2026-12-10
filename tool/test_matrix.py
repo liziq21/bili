@@ -121,6 +121,7 @@ TEST_MATRIX = {
         'app/test/feature/search/app_search_anchor_history_test.dart',
         'app/test/feature/search/search_result_screen_filters_test.dart',
         'app/test/feature/search/search_result_screen_test.dart',
+        'app/test/feature/search/sort_bar_test.dart',
         'app/test/feature/search_result_test.dart',
         'app/test/feature/search_screen_test.dart',
         'app/test/feature/setting/channel_settings_screen_test.dart',
