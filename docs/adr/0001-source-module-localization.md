@@ -262,7 +262,8 @@ abstract interface class SourceLocalizationAdapter {
 ## 11. 后续工作项
 
 - 建立架构原则文档并同步 AGENTS 规则。
-- 盘点并规范来源专属文案、稳定标识与 fallback。
+- 盘点并规范来源专属文案、稳定标识与 fallback。盘点结果见
+  [`docs/source-localization-migration.md`](../source-localization-migration.md)。
 - 统一来源名称的本地化解析入口。
 - 将 SearchLabelResolver 演进为按 source ID 注册/分发的解析机制。
 - 清理 FilterOption/FilterGroup 的 label 双重语义和类型依赖。
