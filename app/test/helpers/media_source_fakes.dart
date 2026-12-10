@@ -47,8 +47,10 @@ class RecordingUserDataRepository({final bool failOnSetSource = false})
 
 /// `setSourceId` 直接抛出异常的 UserDataRepository。
 ///
-/// 用来验证持久化 helper 会把仓库异常收敛为失败结果，而不是让异常逃逸。
-class ThrowingUserDataRepository() implements UserDataRepository {
+/// 默认抛 [Exception]，用来验证持久化 helper 会把仓库异常收敛为失败结果；
+/// 传入 [error] 可抛 [Error] 验证编程错误不被吞掉。
+class ThrowingUserDataRepository({final Object? error})
+    implements UserDataRepository {
   final sourceIds = <String>[];
 
   @override
@@ -57,7 +59,7 @@ class ThrowingUserDataRepository() implements UserDataRepository {
   @override
   Future<Result<void, Exception>> setSourceId(String sourceId) async {
     sourceIds.add(sourceId);
-    throw Exception('write threw');
+    throw error ?? Exception('write threw');
   }
 
   @override

@@ -21,8 +21,9 @@ enum MediaSourceSelectionResult() {
 /// 队列仍在，旧写入不会与新页面的写入并发乱序。
 ///
 /// 本函数只做持久化，不接触 `BuildContext` 或 SnackBar；写入失败的反馈由调用方
-/// 根据返回的 [MediaSourceSelectionResult] 决定。仓库抛出异常时收敛为
-/// [MediaSourceSelectionResult.failed]，不让异常逃逸到调用方。
+/// 根据返回的 [MediaSourceSelectionResult] 决定。仓库抛出 [Exception] 时收敛为
+/// [MediaSourceSelectionResult.failed]；[Error]（编程错误）继续向上抛，避免被
+/// 静默当成可重试的写入失败。
 Future<MediaSourceSelectionResult> persistMediaSourceSelection({
   required UserDataRepository? repository,
   required String sourceId,
@@ -40,7 +41,7 @@ Future<MediaSourceSelectionResult> persistMediaSourceSelection({
       return result.isSuccess()
           ? MediaSourceSelectionResult.saved
           : MediaSourceSelectionResult.failed;
-    } on Object {
+    } on Exception {
       return MediaSourceSelectionResult.failed;
     }
   });

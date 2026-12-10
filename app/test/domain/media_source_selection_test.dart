@@ -49,6 +49,16 @@ void main() {
       expect(userData.sourceIds, ['youtube']);
     });
 
+    test('lets programming errors propagate', () async {
+      final userData = ThrowingUserDataRepository(error: StateError('bad'));
+
+      await expectLater(
+        persistMediaSourceSelection(repository: userData, sourceId: 'youtube'),
+        throwsA(isA<StateError>()),
+      );
+      expect(userData.sourceIds, ['youtube']);
+    });
+
     test('serializes writes per repository instance', () async {
       final userData = DeferredUserDataRepository();
 
