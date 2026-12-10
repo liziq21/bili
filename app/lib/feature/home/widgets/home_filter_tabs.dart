@@ -43,12 +43,6 @@ class const HomeFilterTabs({
   /// `FilterChip` 在 Material 3 下的默认纵向内边距，不随布局尺度缩放。
   static const double _chipPadding = 8;
 
-  /// 横向内容溢出时右侧渐隐提示的 Key，供测试断言「还能继续滚动」的提示存在。
-  static const trailingFadeKey = Key('home-filter-tabs-trailing-fade');
-
-  /// 已向右滚动、左侧还有内容时的渐隐提示 Key。
-  static const leadingFadeKey = Key('home-filter-tabs-leading-fade');
-
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
@@ -57,8 +51,6 @@ class const HomeFilterTabs({
       height: heightFor(context),
       child: HorizontalWheelScroll(
         builder: (context, controller) => _OverflowFade(
-          // 渐隐要融进应用栏底色，否则会露出一块和顶栏不同的色带。
-          color: colorScheme.surface,
           child: ListView.separated(
             controller: controller,
             scrollDirection: Axis.horizontal,
@@ -113,25 +105,23 @@ class const HomeFilterTabs({
 ///
 /// 只按「边缘是否还有可滚动距离」切换显隐：滚动位置每帧都变，但布尔状态只在
 /// 越过两端时变化，避免滚动时每帧重建整棵 chip 树。
-class const _OverflowFade({
-  required final Widget child,
-  required final Color color,
-}) extends StatefulWidget {
+class const _OverflowFade({required final Widget child})
+    extends StatefulWidget {
   @override
   State<_OverflowFade> createState() => _OverflowFadeState();
 }
 
 class _OverflowFadeState() extends State<_OverflowFade> {
-  var _hasBefore = false;
-  var _hasAfter = false;
+  var _hasLeading = false;
+  var _hasTrailing = false;
 
   bool _sync(ScrollMetrics metrics) {
-    final hasBefore = metrics.extentBefore > 0.5;
-    final hasAfter = metrics.extentAfter > 0.5;
-    if (hasBefore != _hasBefore || hasAfter != _hasAfter) {
+    final hasLeading = metrics.extentBefore > 0.5;
+    final hasTrailing = metrics.extentAfter > 0.5;
+    if (hasLeading != _hasLeading || hasTrailing != _hasTrailing) {
       setState(() {
-        _hasBefore = hasBefore;
-        _hasAfter = hasAfter;
+        _hasLeading = hasLeading;
+        _hasTrailing = hasTrailing;
       });
     }
     return false;
@@ -139,60 +129,83 @@ class _OverflowFadeState() extends State<_OverflowFade> {
 
   @override
   Widget build(BuildContext context) {
-    final fadeWidth = $styles.insets.md;
-
     return NotificationListener<ScrollNotification>(
       onNotification: (notification) => _sync(notification.metrics),
       child: NotificationListener<ScrollMetricsNotification>(
         onNotification: (notification) => _sync(notification.metrics),
-        child: Stack(
-          fit: StackFit.passthrough,
-          children: [
-            widget.child,
-            if (_hasBefore)
-              Positioned(
-                key: HomeFilterTabs.leadingFadeKey,
-                top: 0,
-                bottom: 0,
-                left: 0,
-                width: fadeWidth,
-                child: IgnorePointer(
-                  child: _FadeEdge(color: widget.color, fromLeft: true),
-                ),
-              ),
-            if (_hasAfter)
-              Positioned(
-                key: HomeFilterTabs.trailingFadeKey,
-                top: 0,
-                bottom: 0,
-                right: 0,
-                width: fadeWidth,
-                child: IgnorePointer(
-                  child: _FadeEdge(color: widget.color, fromLeft: false),
-                ),
-              ),
-          ],
+        child: HomeFilterTabsFade(
+          hasLeading: _hasLeading,
+          hasTrailing: _hasTrailing,
+          child: widget.child,
         ),
       ),
     );
   }
 }
 
-/// 一侧透明、另一侧为底色的一小块渐变。
-class const _FadeEdge({
-  required final Color color,
-  required final bool fromLeft,
+/// 在横向列表仍可继续滚动的边缘把内容渐隐到透明。
+///
+/// 用 [ShaderMask] 的 [BlendMode.dstIn] 降低内容自身的 alpha，而不是叠一块
+/// 固定颜色的遮罩：应用栏在页面滚动前后会在 `surface` 与 `surfaceContainer`
+/// 之间切换，写死任何一种都会在另一种状态下露出色带。
+///
+/// 渐隐边缘用 [AlignmentDirectional]，跟随列表自身的文字方向，RTL 下自动
+/// 落到正确一侧，不需要额外的 `left`/`right` 分支。
+class const HomeFilterTabsFade({
+  super.key,
+  required final bool hasLeading,
+  required final bool hasTrailing,
+  required final Widget child,
 }) extends StatelessWidget {
+  /// 渐隐最多占行宽的比例；极窄的行仍保留中间可见内容。
+  static const double _maxFadeFraction = 0.4;
+
   @override
   Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: fromLeft ? Alignment.centerLeft : Alignment.centerRight,
-          end: fromLeft ? Alignment.centerRight : Alignment.centerLeft,
-          colors: [color, color.withValues(alpha: 0)],
-        ),
+    if (!hasLeading && !hasTrailing) return child;
+    final textDirection = Directionality.of(context);
+    // `dstIn` 只读取 shader 的 alpha，颜色本身不参与合成；从 ColorScheme 取一个
+    // 前景色再清零 alpha，既避免硬编码色值，也让渐变两端 RGB 一致。
+    final fadeColor = Theme.of(context).colorScheme.onSurface;
+
+    return ShaderMask(
+      blendMode: BlendMode.dstIn,
+      shaderCallback: (bounds) {
+        final fade = bounds.width <= 0
+            ? _maxFadeFraction
+            : math.min($styles.insets.md / bounds.width, _maxFadeFraction);
+        return _gradient(
+          fade,
+          fadeColor,
+        ).createShader(bounds, textDirection: textDirection);
+      },
+      child: child,
+    );
+  }
+
+  /// 暴露渐变构造，供测试锁定「边缘跟随文字方向」这一契约。
+  @visibleForTesting
+  LinearGradient gradientFor(double fade, Color color) =>
+      _gradient(fade, color);
+
+  LinearGradient _gradient(double fade, Color color) {
+    final opaque = color;
+    final clear = color.withValues(alpha: 0);
+    final (colors, stops) = switch ((hasLeading, hasTrailing)) {
+      (true, true) => (
+        [clear, opaque, opaque, clear],
+        [0.0, fade, 1 - fade, 1.0],
       ),
+      (true, false) => ([clear, opaque], [0.0, fade]),
+      (false, true) => ([opaque, clear], [1 - fade, 1.0]),
+      (false, false) => ([opaque], const [0.0]),
+    };
+
+    return LinearGradient(
+      begin: AlignmentDirectional.centerStart,
+      end: AlignmentDirectional.centerEnd,
+      colors: colors,
+      stops: stops,
     );
   }
 }

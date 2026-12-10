@@ -105,7 +105,10 @@ void main() {
     // ScrollMetricsNotification 在首帧布局后以微任务派发，再泵一帧让提示出现。
     await tester.pump();
 
-    expect(find.byKey(HomeFilterTabs.trailingFadeKey), findsOneWidget);
+    final fade = tester.widget<HomeFilterTabsFade>(
+      find.byType(HomeFilterTabsFade),
+    );
+    expect(fade.hasTrailing, isTrue);
   });
 
   testWidgets('reports the status bar in its own height', (
