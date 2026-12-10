@@ -84,6 +84,8 @@ App Repository 与 Feature 依赖 `packages/data` 的 **capability interface**�
 - 不得在共享组件里硬编码来源文案。
 - 不得把 App 通用文案放进来源包。
 
+来源名称的所有权归来源包，但按 `sourceId` 分发的解析入口尚未落地：当前 UI 仍直接渲染 `MediaSourceDefinition.name`，由 ADR-0001 阶段 2 / #997 跟踪。所有权原则不因实现未落地而改变。
+
 ## 4. 本地化边界
 
 - `packages/data` 与 `packages/model` 保持纯 Dart，不依赖 Flutter、`BuildContext`、`Localizations`、生成的本地化类或 App；不得把 Flutter 本地化契约放进这两个包。
@@ -107,7 +109,7 @@ App Repository 与 Feature 依赖 `packages/data` 的 **capability interface**�
 
 - 稳定标识不得随 Locale 变化，也不得使用翻译后的字符串替代。
 - 不得把翻译文案作为 ID、持久化值或 API 请求参数。
-- 用户可见文案只由来源本地化解析器在当前 Locale 下生成，不作为业务身份。
+- 来源专属用户可见文案只由来源本地化解析器在当前 Locale 下生成，不作为业务身份；App 通用文案仍由 App ARB 提供。
 
 `FilterGroup` 转换/复制后保留 `key`、来源作用域传递，以及 `FilterOption.label` / `FilterGroup.label` 双重语义的清理规则，见 [ADR-0001 §4.2、§4.6](adr/0001-source-module-localization.md)；清理由 #998 跟踪，不在本文件重复。
 

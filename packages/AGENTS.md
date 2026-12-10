@@ -15,7 +15,7 @@
 | `bilibili/bpi` | 纯 Dart Bilibili Web API 网络包 | 不依赖 workspace package 或 Flutter |
 | `youtube/ypi` | 纯 Dart YouTube InnerTube 网络包 | 不依赖 workspace package 或 Flutter |
 
-模块依赖方向、能力优先、来源包文案所有权与本地化边界以 [`docs/architecture-principles.md`](../docs/architecture-principles.md) 为唯一事实源；本文件只保留 package 层面的强制规则和命令。App 源码的职责和依赖边界见 [`app/lib/AGENTS.md`](../app/lib/AGENTS.md)。
+模块依赖方向、能力优先、来源包文案所有权与本地化边界以 [`docs/architecture-principles.md`](../docs/architecture-principles.md) 为唯一事实源，本地化决策与 fallback 依据见 [ADR-0001](../docs/adr/0001-source-module-localization.md)；本文件只保留 package 层面的强制规则和命令。App 源码的职责和依赖边界见 [`app/lib/AGENTS.md`](../app/lib/AGENTS.md)。
 
 ## Package Type 与命令
 
