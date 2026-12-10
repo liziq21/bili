@@ -20,6 +20,7 @@ Widget _host({
 }) => MaterialApp(
   home: Scaffold(
     body: ActiveFilterChips(
+      sourceId: 'bilibili',
       filters: filters,
       defaults: defaults,
       onChanged: onChanged,

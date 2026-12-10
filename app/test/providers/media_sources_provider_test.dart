@@ -68,7 +68,7 @@ void main() {
         Provider<SearchLabelResolver>.value(
           value: searchLabelResolver,
           child: MaterialApp(
-            localizationsDelegates: const [
+            localizationsDelegates: [
               ...AppLocalizations.localizationsDelegates,
               ...GlobalMaterialLocalizations.delegates,
               ...sourceLocalizationsDelegates,
@@ -92,12 +92,22 @@ void main() {
         host(const Locale('en'), (context) {
           labels = [
             for (final option in PhotoOrVideoSearchSort.values)
-              searchLabelResolver.sortLabel(context, option),
+              searchLabelResolver.sortLabel(
+                context,
+                sourceId: 'bilibili',
+                option: option,
+              ),
             for (final option in VideoDurationFilterOption.values)
-              searchLabelResolver.filterOptionLabel(context, option),
+              searchLabelResolver.filterOptionLabel(
+                context,
+                sourceId: 'bilibili',
+                groupKey: VideoDurationFilter.groupKey,
+                option: option,
+              ),
             searchLabelResolver.filterGroupLabel(
               context,
-              const VideoDurationFilter(),
+              sourceId: 'bilibili',
+              group: const VideoDurationFilter(),
             ),
           ];
         }),
@@ -128,9 +138,18 @@ void main() {
         host(const Locale('zh'), (context) {
           labels = [
             for (final option in PhotoOrVideoSearchSort.values)
-              searchLabelResolver.sortLabel(context, option),
+              searchLabelResolver.sortLabel(
+                context,
+                sourceId: 'bilibili',
+                option: option,
+              ),
             for (final option in VideoDurationFilterOption.values)
-              searchLabelResolver.filterOptionLabel(context, option),
+              searchLabelResolver.filterOptionLabel(
+                context,
+                sourceId: 'bilibili',
+                groupKey: VideoDurationFilter.groupKey,
+                option: option,
+              ),
           ];
         }),
       );
@@ -155,14 +174,21 @@ void main() {
       await tester.pumpWidget(
         host(const Locale('en'), (context) {
           labels = [
-            searchLabelResolver.sortLabel(context, YoutubeSearchSort.viewCount),
+            searchLabelResolver.sortLabel(
+              context,
+              sourceId: 'youtube',
+              option: YoutubeSearchSort.viewCount,
+            ),
             searchLabelResolver.filterOptionLabel(
               context,
-              YoutubeDurationFilterOption.under3Minutes,
+              sourceId: 'youtube',
+              groupKey: YoutubeFilterKey.duration,
+              option: YoutubeDurationFilterOption.under3Minutes,
             ),
             searchLabelResolver.filterGroupLabel(
               context,
-              const YoutubeDurationFilterGroup(),
+              sourceId: 'youtube',
+              group: const YoutubeDurationFilterGroup(),
             ),
           ];
         }),

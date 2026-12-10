@@ -100,6 +100,7 @@ void main() {
           GoldenTestScenario(
             name: 'filter bar',
             child: FilterBar(
+              sourceId: 'bilibili',
               filters: const [],
               onChanged: (_) {},
               title: '高级筛选',

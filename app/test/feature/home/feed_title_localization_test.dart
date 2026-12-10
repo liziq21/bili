@@ -186,7 +186,7 @@ Widget _app(
       value: _bilibiliSource,
       child: MaterialApp(
         locale: locale,
-        localizationsDelegates: const [
+        localizationsDelegates: [
           ...AppLocalizations.localizationsDelegates,
           ...sourceLocalizationsDelegates,
           ...GlobalMaterialLocalizations.delegates,
@@ -271,7 +271,7 @@ void main() {
       await tester.pumpWidget(
         _app(
           locale,
-          const HomeConfigEditorScreen(feedTitleResolver: feedTitleResolver),
+          HomeConfigEditorScreen(feedTitleResolver: feedTitleResolver),
           preferences: preferences,
         ),
       );

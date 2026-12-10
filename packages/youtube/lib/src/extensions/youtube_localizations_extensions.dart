@@ -150,43 +150,56 @@ extension YoutubeFeatureFilterGroupX on YoutubeFeatureFilterGroup {
   String labelWithL10n(YoutubeLocalizations l10n) => l10n.filterGroupFeature;
 }
 
+extension YoutubeFilterGroupTitleX on YoutubeLocalizations {
+  /// The localized title of a search filter group, or null for an unknown
+  /// [groupKey]. Groups are resolved by their stable key because a picked group
+  /// is rebuilt as a neutral `SingleFilterGroup` copy (ADR-0001 §4.6).
+  String? filterGroupTitle(String groupKey) => switch (groupKey) {
+    YoutubeFilterKey.uploadDate => filterGroupUploadDate,
+    YoutubeFilterKey.duration => filterGroupDuration,
+    YoutubeFilterKey.feature => filterGroupFeature,
+    _ => null,
+  };
+}
+
+/// The localized label of [option] when it belongs to YouTube, else null.
+///
+/// Returning null (instead of the neutral label) lets the app tell "this source
+/// has no such option" apart from "this source is missing a translation", so a
+/// Bilibili option is never handed to the YouTube translator.
+String? youtubeOptionLabel(FilterOption option, YoutubeLocalizations l10n) =>
+    switch (option) {
+      final YoutubeUploadDateFilterOption o => o.labelWithL10n(l10n),
+      final YoutubeContentTypeFilterOption o => o.labelWithL10n(l10n),
+      final YoutubeDurationFilterOption o => o.labelWithL10n(l10n),
+      final YoutubeFeatureFilterOption o => o.labelWithL10n(l10n),
+      _ => null,
+    };
+
+/// The localized label of [option] when it belongs to YouTube, else null.
+String? youtubeSortLabel(SortOption option, YoutubeLocalizations l10n) =>
+    switch (option) {
+      final YoutubeSearchSort o => o.labelWithL10n(l10n),
+      _ => null,
+    };
+
 /// The localized label of any filter option in [l10n].
 ///
 /// YouTube options resolve through their ARB entries; anything else falls back
 /// to its neutral [FilterOption.label], which is already display copy for
 /// sources that do not ship their own localization package.
 String localizedOptionLabel(FilterOption option, YoutubeLocalizations l10n) =>
-    switch (option) {
-      final YoutubeUploadDateFilterOption o => o.labelWithL10n(l10n),
-      final YoutubeContentTypeFilterOption o => o.labelWithL10n(l10n),
-      final YoutubeDurationFilterOption o => o.labelWithL10n(l10n),
-      final YoutubeFeatureFilterOption o => o.labelWithL10n(l10n),
-      _ => option.label,
-    };
+    youtubeOptionLabel(option, l10n) ?? option.label;
 
 /// The localized title of any filter group in [l10n]. See
 /// [localizedOptionLabel] for the fallback rule.
 String localizedGroupLabel(FilterGroup group, YoutubeLocalizations l10n) =>
-    switch (group) {
-      // The filter sheet replaces list entries with neutral SingleFilterGroup
-      // copies, so the YouTube key is what identifies them after a pick.
-      FilterGroup(key: YoutubeFilterKey.uploadDate) =>
-        l10n.filterGroupUploadDate,
-      FilterGroup(key: YoutubeFilterKey.duration) => l10n.filterGroupDuration,
-      FilterGroup(key: YoutubeFilterKey.feature) => l10n.filterGroupFeature,
-      final YoutubeUploadDateFilterGroup g => g.labelWithL10n(l10n),
-      final YoutubeDurationFilterGroup g => g.labelWithL10n(l10n),
-      final YoutubeFeatureFilterGroup g => g.labelWithL10n(l10n),
-      _ => group.label,
-    };
+    l10n.filterGroupTitle(group.key) ?? group.label;
 
 /// The localized label of any sort option in [l10n]. See
 /// [localizedOptionLabel] for the fallback rule.
 String localizedSortLabel(SortOption option, YoutubeLocalizations l10n) =>
-    switch (option) {
-      final YoutubeSearchSort o => o.labelWithL10n(l10n),
-      _ => option.label,
-    };
+    youtubeSortLabel(option, l10n) ?? option.label;
 
 extension LocalizedFilterOptionX on FilterOption {
   /// The localized label in the active locale.

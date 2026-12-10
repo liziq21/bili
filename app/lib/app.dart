@@ -73,7 +73,7 @@ class const App({
               darkTheme: darkTheme,
               themeMode: themeMode,
               routerConfig: router,
-              localizationsDelegates: const [
+              localizationsDelegates: [
                 ...AppLocalizations.localizationsDelegates,
                 // `material_ui` is a fork of Flutter's material library with its
                 // own `MaterialLocalizations` type, so the delegates shipped by

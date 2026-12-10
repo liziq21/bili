@@ -1,3 +1,4 @@
+import 'package:data/data.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../l10n/localization_file/bilibili_localizations.dart';
@@ -21,6 +22,38 @@ extension BilibiliSourceX on BiliRemoteDataSource {
   String localizedSourceName(BuildContext context) =>
       context.biliL10n.sourceName;
 }
+
+extension BilibiliFilterGroupTitleX on BilibiliLocalizations {
+  /// 搜索过滤组的本地化标题；未知 [groupKey] 返回 null，由调用方回退。
+  ///
+  /// 组在选中后会变成中立 `SingleFilterGroup` 副本，只有 `key` 保留，所以
+  /// 标题按稳定 key 解析，不依赖具体 Dart 类型（ADR-0001 §4.6）。
+  String? filterGroupTitle(String groupKey) => switch (groupKey) {
+    VideoDurationFilter.groupKey => filterGroupDuration,
+    _ => null,
+  };
+}
+
+/// [option] 属于 Bilibili 时返回其本地化文案，否则返回 null。
+///
+/// 返回 null 而不是中立 `label`，让 App 的组合根区分「本来源没有这个选项」
+/// 与「本来源的译文缺失」，避免把 Bilibili 选项交给别的来源翻译。
+String? bilibiliOptionLabel(FilterOption option, BilibiliLocalizations l10n) =>
+    switch (option) {
+      final VideoDurationFilterOption o => o.labelWithL10n(l10n),
+      final UserType o => o.labelWithL10n(l10n),
+      _ => null,
+    };
+
+/// [option] 属于 Bilibili 时返回其本地化文案，否则返回 null。
+String? bilibiliSortLabel(SortOption option, BilibiliLocalizations l10n) =>
+    switch (option) {
+      final PhotoOrVideoSearchSort o => o.labelWithL10n(l10n),
+      final ArticleSearchSort o => o.labelWithL10n(l10n),
+      final LiveRoomSearchSort o => o.labelWithL10n(l10n),
+      final UserSearchSort o => o.labelWithL10n(l10n),
+      _ => null,
+    };
 
 extension BilibiliFeedTitleX on BilibiliLocalizations {
   /// 首页 Feed 的本地化标题；未知 Feed id 返回 null，由调用方回退。

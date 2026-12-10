@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../app_scaffold.dart' show $styles;
 import '../../design/design.dart';
 import '../../l10n/localization_file/app_localizations.dart';
+import '../../l10n/source_name_resolver.dart';
 import '../../providers/media_sources_provider.dart';
 import '../../routing/navigation_callbacks.dart';
 import '../../ui/media_source_selector.dart';
@@ -56,6 +57,9 @@ class const HomeScreen({
   Widget build(BuildContext context) {
     final sources = context.mediaSourceDefinitions;
     final activeSource = context.read<MediaSource>();
+    final sourceName =
+        (context.read<SourceNameResolver?>() ?? fallbackSourceNameResolver)
+            .sourceName(context, activeSource.id, fallback: activeSource.name);
 
     return Scaffold(
       // 直接给 Scaffold 一个真 `AppBar`，不再用 `PreferredSize` 包一层：
@@ -113,7 +117,7 @@ class const HomeScreen({
         builder: (context, state) {
           final content = CustomScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
-            slivers: _buildContentSlivers(context, state, activeSource.name),
+            slivers: _buildContentSlivers(context, state, sourceName),
           );
           // 空态没有可刷新的内容：下拉只会转一圈，什么也不会变。
           if (state.activeFilter == null) return content;

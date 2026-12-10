@@ -1,27 +1,27 @@
-import 'package:bilibili/bilibili.dart';
 import 'package:flutter/widgets.dart';
-import 'package:youtube/youtube.dart';
 
 import '../feature/home/feed_title_resolver.dart';
+import 'media_sources_provider.dart';
 
 /// Composition-root implementation of [FeedTitleResolver].
 ///
-/// This is the only layer allowed to import the concrete source packages, so the
-/// per-source dispatch for feed titles lives here. A feed the source package does
-/// not localize falls back to the data layer's own title.
-class const MediaSourceFeedTitleResolver() implements FeedTitleResolver {
+/// Dispatch is by canonical source ID through [SourceLocalizationRegistry]. The
+/// adapter tries the active locale, then the source's declared fallback locale;
+/// only when both are missing does the caller's data-layer title win, which
+/// keeps the order from ADR-0001 §4.5.
+class const MediaSourceFeedTitleResolver(
+  final SourceLocalizationRegistry _registry,
+) implements FeedTitleResolver {
   @override
   String resolve(
     BuildContext context, {
     required String sourceId,
     required String feedId,
     required String fallback,
-  }) => switch (sourceId) {
-    'bilibili' => context.biliL10n.feedTitle(feedId) ?? fallback,
-    'youtube' => context.youtubeL10n.feedTitle(feedId) ?? fallback,
-    _ => fallback,
-  };
+  }) => _registry.adapterFor(sourceId)?.feedTitle(context, feedId) ?? fallback;
 }
 
 /// The resolver the application root registers for home feed labels.
-const feedTitleResolver = MediaSourceFeedTitleResolver();
+final feedTitleResolver = MediaSourceFeedTitleResolver(
+  defaultSourceLocalizationRegistry,
+);

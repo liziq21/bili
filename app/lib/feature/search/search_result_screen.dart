@@ -373,6 +373,9 @@ class _SearchResultScreenState() extends State<SearchResultScreen> {
     if (state.filters.isEmpty && state.sortOption.isEmpty) {
       return const SizedBox.shrink();
     }
+    // The shared label widgets are source-agnostic; the result page owns the
+    // source scope. A missing source renders the neutral labels.
+    final sourceId = widget.source ?? '';
     return Padding(
       // 网格已经在 body 上有 8px 内边距，这里不再叠加，否则排序/筛选
       // 会比卡片多缩进 8px。
@@ -381,6 +384,7 @@ class _SearchResultScreenState() extends State<SearchResultScreen> {
         children: [
           if (state.sortOption.isNotEmpty) ...[
             SortBar(
+              sourceId: sourceId,
               sortOptions: state.sortOption,
               current: state.currentSort,
               // 用 bloc 当前状态而不是本次 build 捕获的值：连改排序与筛选时，
@@ -400,6 +404,7 @@ class _SearchResultScreenState() extends State<SearchResultScreen> {
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: ActiveFilterChips(
+                sourceId: sourceId,
                 filters: state.filters,
                 defaults: bloc.defaultFilters,
                 onChanged: (filters) => unawaited(
@@ -410,6 +415,7 @@ class _SearchResultScreenState() extends State<SearchResultScreen> {
           ),
           if (state.filters.isNotEmpty)
             FilterBar(
+              sourceId: sourceId,
               filters: state.filters,
               defaults: bloc.defaultFilters,
               onChanged: (filters) => unawaited(
