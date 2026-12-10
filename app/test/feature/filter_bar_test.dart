@@ -53,7 +53,12 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: FilterBar(filters: const [], onChanged: (_) {}, title: '筛选条件'),
+          body: FilterBar(
+            sourceId: 'bilibili',
+            filters: const [],
+            onChanged: (_) {},
+            title: '筛选条件',
+          ),
         ),
       ),
     );
@@ -105,7 +110,11 @@ void main() {
             supportedLocales: AppLocalizations.supportedLocales,
             locale: const Locale('zh'),
             home: Scaffold(
-              body: FilterBar(filters: filters, onChanged: (_) {}),
+              body: FilterBar(
+                sourceId: 'bilibili',
+                filters: filters,
+                onChanged: (_) {},
+              ),
             ),
           ),
         );

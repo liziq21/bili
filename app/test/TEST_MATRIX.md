@@ -7,12 +7,12 @@
 | 分类 | 文件数 |
 |------|--------|
 | unit | 116 |
-| widget | 78 |
+| widget | 80 |
 | golden | 8 |
 | contract | 16 |
 | integration | 2 |
 | performance | 0 |
-| **合计** | **220** |
+| **合计** | **222** |
 
 ## 分类定义
 
@@ -143,7 +143,7 @@
 - `packages/youtube/ypi/test/youtube_service_test.dart`
 - `packages/youtube/ypi/test/youtube_search_params_test.dart`
 
-## widget（78）
+## widget（80）
 
 - `app/test/feature/appearance_settings_screen_test.dart`
 - `app/test/feature/danmaku_settings_screen_test.dart`
@@ -181,6 +181,7 @@
 - `app/test/feature/search/app_search_anchor_history_test.dart`
 - `app/test/feature/search/search_result_screen_filters_test.dart`
 - `app/test/feature/search/search_result_screen_test.dart`
+- `app/test/feature/search/sort_bar_test.dart`
 - `app/test/feature/search_result_test.dart`
 - `app/test/feature/search_screen_test.dart`
 - `app/test/feature/setting/channel_settings_screen_test.dart`
@@ -206,6 +207,7 @@
 - `app/test/providers/bloc_providers_test.dart`
 - `app/test/providers/repo_providers_test.dart`
 - `app/test/providers/service_source_providers_test.dart`
+- `app/test/providers/source_localization_provider_test.dart`
 - `app/test/routing/app_navigation_shell_test.dart`
 - `app/test/routing/route_data_build_test.dart`
 - `app/test/routing/router_resolve_source_test.dart`

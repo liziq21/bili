@@ -25,9 +25,13 @@ enum UserType(@override final String label) implements FilterOption {
 class const VideoDurationFilter() extends SingleFilterGroup {
   this
     : super(
-        key: 'duration',
+        key: groupKey,
         label: '时长',
         options: VideoDurationFilterOption.values,
         selection: VideoDurationFilterOption.allDuration,
       );
+
+  /// Stable group key; the localized title is resolved by this key so a
+  /// neutral `SingleFilterGroup` copy keeps resolving after a pick.
+  static const groupKey = 'duration';
 }

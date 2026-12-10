@@ -22,6 +22,9 @@ class BilibiliLocalizationsEn extends BilibiliLocalizations {
   String get feedTitleLive => 'Live';
 
   @override
+  String get filterGroupDuration => 'Duration';
+
+  @override
   String get videoDurationAll => 'All';
 
   @override

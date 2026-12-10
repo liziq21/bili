@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../design/design.dart';
 import '../../l10n/localization_file/app_localizations.dart';
+import '../../l10n/source_name_resolver.dart';
 import '../../main.dart';
 import '../../providers/media_sources_provider.dart';
 import '../../routing/navigation_callbacks.dart';
@@ -367,9 +368,15 @@ class const _HistoryRows({
     // ⚡ Bolt Optimization: Pre-compute source name lookup map and divider style parameters.
     // Reading the immutable catalog once at the top of _HistoryRows avoids repeated
     // InheritedWidget lookups and list iterations per item built on scroll.
+    final nameResolver =
+        context.read<SourceNameResolver?>() ?? fallbackSourceNameResolver;
     final sourceNames = {
       for (final source in context.mediaSourceDefinitions)
-        source.id: source.name,
+        source.id: nameResolver.sourceName(
+          context,
+          source.id,
+          fallback: source.name,
+        ),
     };
 
     return SliverMainAxisGroup(

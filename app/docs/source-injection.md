@@ -21,15 +21,20 @@
 - `app/lib/data/repository/` 可以依赖 `packages/data` 的中立能力接口、`packages/model`、app 的 `database/` / `datastore/` 本地持久化层，以及 app 内部通用接口。
 - `app/lib/data/` **不得**导入 `package:bilibili`、`package:youtube` 或其他具体服务包，也不得使用带平台名称的远程数据源类型。
 - 具体服务包只允许由 app 的组合根导入。组合根是 `app/lib/providers/`：
-  `media_sources_provider.dart` 登记源定义和工厂；`search_label_provider.dart`
-  为共享搜索控件提供按源分发的本地化标签（`SearchLabelResolver`）；
-  `feed_title_provider.dart` 为首页 Feed 标题提供按源分发的本地化解析
-  （`FeedTitleResolver`），避免控件导入某一个来源包。该边界由
-  `app/test/providers/media_sources_provider_test.dart` 的 import 扫描断言执行。
+  `media_sources_provider.dart` 登记源定义和工厂，并持有按 `sourceId` 注册的
+  `SourceLocalizationRegistry`（Adapter 与其 `LocalizationsDelegate` 一起登记）；
+  `search_label_provider.dart` 为共享搜索控件提供按源分发的本地化标签
+  （`SearchLabelResolver`）；`feed_title_provider.dart` 为首页 Feed 标题提供按源
+  分发的本地化解析（`FeedTitleResolver`）；`source_name_provider.dart` 按源解析
+  来源名称（`SourceNameResolver`）。解析器只查注册表，不按来源类型分支，控件无需
+  导入来源包。该边界由 `app/test/providers/media_sources_provider_test.dart` 的
+  import 扫描断言执行。
 - 模块依赖方向、来源文案所有权、稳定标识与本地化注册/fallback 原则以
   [`docs/architecture-principles.md`](../../docs/architecture-principles.md) 为准。
-  来源本地化的目标是由组合根按 `sourceId` 注册/适配、共享 UI 只消费解析后的文案；
-  当前搜索标签解析器仍按具体来源类型分发，迁移由 #997 跟踪。
+  来源本地化由组合根按 `sourceId` 注册/适配，共享 UI 只消费解析后的文案；新增来源
+  需在 `defaultMediaSourceCatalog` 登记源定义，并在
+  `defaultSourceLocalizationRegistrations` 同时登记 Adapter 与其
+  `LocalizationsDelegate`，不修改既有解析器分支。
 - app Repository 必须面向能力接口编程。平台差异先在
   `packages/<service>/` 适配到 `packages/data` 的中立接口，再进入 app。
 - 若 app 需要的请求参数无法由中立接口表达，应先扩展 `packages/data` 的接口；不得

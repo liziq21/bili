@@ -16,6 +16,10 @@
   "@feedTitleLive": {
     "description": "Home feed tab - Bilibili recommended live rooms"
   },
+  "filterGroupDuration": "时长",
+  "@filterGroupDuration": {
+    "description": "Search filter group title - video duration"
+  },
   "videoDurationAll": "不限",
   "@videoDurationAll": {
     "description": "Video duration filter - all"

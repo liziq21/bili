@@ -75,11 +75,195 @@ class MediaSourceCatalog(Iterable<MediaSourceDefinition> definitions)
 /// Canonical source IDs are trimmed and lower-case at every external boundary.
 String normalizeMediaSourceId(String sourceId) => sourceId.trim().toLowerCase();
 
-/// The service localization delegates used by the application shell.
-const sourceLocalizationsDelegates = <LocalizationsDelegate<dynamic>>[
-  BilibiliLocalizations.delegate,
-  YoutubeLocalizations.delegate,
+/// An App-owned adapter that resolves the user-facing copy a source package
+/// owns: its display name, search filter/sort labels and feed titles.
+///
+/// Adapters live in the composition root because that is the only layer allowed
+/// to import the concrete source packages (ADR-0001 §4.3–§4.4). Every method
+/// returns `null` when the source has no copy for the request; the resolver then
+/// applies its own fallback instead of borrowing another source's translations.
+abstract interface class SourceLocalizationAdapter() {
+  /// Canonical source ID this adapter answers for.
+  String get sourceId;
+
+  String? sourceName(BuildContext context);
+
+  String? filterOptionLabel(
+    BuildContext context, {
+    required String groupKey,
+    required FilterOption option,
+  });
+
+  String? filterGroupLabel(BuildContext context, {required String groupKey});
+
+  String? sortLabel(BuildContext context, SortOption option);
+
+  String? feedTitle(BuildContext context, String feedId);
+}
+
+/// The single registration entry for an integrated source.
+///
+/// The adapter and its [delegates] are registered together so a source cannot
+/// be resolved without its `LocalizationsDelegate` (ADR-0001 §4.1, §4.4).
+@immutable
+class const SourceLocalizationRegistration({
+  required final SourceLocalizationAdapter adapter,
+  required final List<LocalizationsDelegate<dynamic>> delegates,
+});
+
+/// Dispatches source localization by canonical source ID.
+///
+/// Registration is explicit and static. A malformed or duplicate ID fails
+/// loudly instead of silently overwriting an earlier adapter, and lookups are
+/// always scoped to one source so equal keys in two sources stay independent.
+class SourceLocalizationRegistry(
+  Iterable<SourceLocalizationRegistration> registrations,
+) {
+  this : registrations = List.unmodifiable(registrations) {
+    for (final registration in this.registrations) {
+      final id = registration.adapter.sourceId;
+      if (id.isEmpty ||
+          id != normalizeMediaSourceId(id) ||
+          _bySourceId.containsKey(id)) {
+        throw ArgumentError.value(
+          id,
+          'sourceId',
+          'Invalid or duplicate source localization registration',
+        );
+      }
+      _bySourceId[id] = registration.adapter;
+    }
+  }
+
+  final List<SourceLocalizationRegistration> registrations;
+  final Map<String, SourceLocalizationAdapter> _bySourceId = {};
+
+  /// The adapter registered for [sourceId], or null when the source is unknown.
+  SourceLocalizationAdapter? adapterFor(String sourceId) =>
+      _bySourceId[normalizeMediaSourceId(sourceId)];
+
+  /// The `LocalizationsDelegate`s that belong to the registered adapters.
+  List<LocalizationsDelegate<dynamic>> get delegates => [
+    for (final registration in registrations) ...registration.delegates,
+  ];
+}
+
+/// Resolves one source's copy for the active locale, then its declared fallback
+/// locale. Returns null when neither yields a non-empty translation.
+String? _resolveSourceCopy<T>(
+  T? active,
+  T fallback,
+  String? Function(T localizations) copy,
+) {
+  if (active != null) {
+    final value = copy(active);
+    if (value != null && value.isNotEmpty) return value;
+  }
+  final value = copy(fallback);
+  return value != null && value.isNotEmpty ? value : null;
+}
+
+class const BilibiliLocalizationAdapter() implements SourceLocalizationAdapter {
+  // Must match the source's ARB template language (ADR-0001 §4.5.4).
+  static const _fallbackLocale = Locale('zh');
+  static final BilibiliLocalizations _fallback = lookupBilibiliLocalizations(
+    _fallbackLocale,
+  );
+
+  @override
+  String get sourceId => 'bilibili';
+
+  String? _resolve(
+    BuildContext context,
+    String? Function(BilibiliLocalizations localizations) copy,
+  ) => _resolveSourceCopy(BilibiliLocalizations.of(context), _fallback, copy);
+
+  @override
+  String? sourceName(BuildContext context) =>
+      _resolve(context, (l10n) => l10n.sourceName);
+
+  @override
+  String? filterOptionLabel(
+    BuildContext context, {
+    required String groupKey,
+    required FilterOption option,
+  }) => _resolve(context, (l10n) => bilibiliOptionLabel(option, l10n));
+
+  @override
+  String? filterGroupLabel(BuildContext context, {required String groupKey}) =>
+      _resolve(context, (l10n) => l10n.filterGroupTitle(groupKey));
+
+  @override
+  String? sortLabel(BuildContext context, SortOption option) =>
+      _resolve(context, (l10n) => bilibiliSortLabel(option, l10n));
+
+  @override
+  String? feedTitle(BuildContext context, String feedId) =>
+      _resolve(context, (l10n) => l10n.feedTitle(feedId));
+}
+
+class const YoutubeLocalizationAdapter() implements SourceLocalizationAdapter {
+  // Must match the source's ARB template language (ADR-0001 §4.5.4).
+  static const _fallbackLocale = Locale('zh');
+  static final YoutubeLocalizations _fallback = lookupYoutubeLocalizations(
+    _fallbackLocale,
+  );
+
+  @override
+  String get sourceId => 'youtube';
+
+  String? _resolve(
+    BuildContext context,
+    String? Function(YoutubeLocalizations localizations) copy,
+  ) => _resolveSourceCopy(YoutubeLocalizations.of(context), _fallback, copy);
+
+  @override
+  String? sourceName(BuildContext context) =>
+      _resolve(context, (l10n) => l10n.sourceName);
+
+  @override
+  String? filterOptionLabel(
+    BuildContext context, {
+    required String groupKey,
+    required FilterOption option,
+  }) => _resolve(context, (l10n) => youtubeOptionLabel(option, l10n));
+
+  @override
+  String? filterGroupLabel(BuildContext context, {required String groupKey}) =>
+      _resolve(context, (l10n) => l10n.filterGroupTitle(groupKey));
+
+  @override
+  String? sortLabel(BuildContext context, SortOption option) =>
+      _resolve(context, (l10n) => youtubeSortLabel(option, l10n));
+
+  @override
+  String? feedTitle(BuildContext context, String feedId) =>
+      _resolve(context, (l10n) => l10n.feedTitle(feedId));
+}
+
+/// Every integrated source's localization registration, in one list.
+///
+/// The resolver registry and `MaterialApp.localizationsDelegates` are both
+/// derived from this list so an adapter can never be registered without its
+/// delegates (ADR-0001 §4.4).
+const defaultSourceLocalizationRegistrations = <SourceLocalizationRegistration>[
+  SourceLocalizationRegistration(
+    adapter: BilibiliLocalizationAdapter(),
+    delegates: [BilibiliLocalizations.delegate],
+  ),
+  SourceLocalizationRegistration(
+    adapter: YoutubeLocalizationAdapter(),
+    delegates: [YoutubeLocalizations.delegate],
+  ),
 ];
+
+final defaultSourceLocalizationRegistry = SourceLocalizationRegistry(
+  defaultSourceLocalizationRegistrations,
+);
+
+/// The service localization delegates used by the application shell.
+final sourceLocalizationsDelegates =
+    defaultSourceLocalizationRegistry.delegates;
 
 /// Default source factories; each route scope owns its created instance.
 final defaultMediaSourceCatalog = MediaSourceCatalog([

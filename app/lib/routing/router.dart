@@ -297,9 +297,8 @@ final GoRouter router = GoRouter(
             ),
             GoRoute(
               path: Routes.settingsDiscoveryRelative,
-              builder: (_, _) => const HomeConfigEditorScreen(
-                feedTitleResolver: feedTitleResolver,
-              ),
+              builder: (_, _) =>
+                  HomeConfigEditorScreen(feedTitleResolver: feedTitleResolver),
             ),
             GoRoute(
               path: Routes.settingsChannelRelative,

@@ -1,0 +1,434 @@
+import 'package:app/l10n/localization_file/app_localizations.dart';
+import 'package:app/providers/feed_title_provider.dart';
+import 'package:app/providers/media_sources_provider.dart';
+import 'package:app/providers/search_label_provider.dart';
+import 'package:app/providers/source_name_provider.dart';
+import 'package:bilibili/bilibili.dart';
+import 'package:data/data.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:youtube/youtube.dart';
+
+/// A neutral option no source package owns, used to prove unknown options fall
+/// back to their neutral label instead of borrowing a source translation.
+class const _ForeignOption(@override final String label)
+    implements FilterOption {
+  @override
+  String get value => label;
+}
+
+/// Adapter that answers every capability with a marker containing [label], so a
+/// test can tell which source produced a string.
+class _FakeAdapter(@override final String sourceId, final String label)
+    implements SourceLocalizationAdapter {
+  @override
+  String? sourceName(BuildContext context) => '$label-name';
+
+  @override
+  String? filterOptionLabel(
+    BuildContext context, {
+    required String groupKey,
+    required FilterOption option,
+  }) => '$label-option-$groupKey-${option.value}';
+
+  @override
+  String? filterGroupLabel(BuildContext context, {required String groupKey}) =>
+      '$label-group-$groupKey';
+
+  @override
+  String? sortLabel(BuildContext context, SortOption option) =>
+      '$label-sort-${option.value}';
+
+  @override
+  String? feedTitle(BuildContext context, String feedId) =>
+      '$label-feed-$feedId';
+}
+
+/// Neutral sort option no source package owns, used to prove the fallback is
+/// the option's own label rather than another source's translation.
+class const _NeutralSortOption(@override final String label)
+    implements SortOption {
+  @override
+  String get value => label;
+
+  @override
+  Map<String, String> toQueryParams() => const {};
+}
+
+/// Adapter that resolves nothing, standing in for a source with no copy.
+class const _EmptyAdapter() implements SourceLocalizationAdapter {
+  @override
+  String get sourceId => 'empty';
+
+  @override
+  String? sourceName(BuildContext context) => null;
+
+  @override
+  String? filterOptionLabel(
+    BuildContext context, {
+    required String groupKey,
+    required FilterOption option,
+  }) => null;
+
+  @override
+  String? filterGroupLabel(BuildContext context, {required String groupKey}) =>
+      null;
+
+  @override
+  String? sortLabel(BuildContext context, SortOption option) => null;
+
+  @override
+  String? feedTitle(BuildContext context, String feedId) => null;
+}
+
+SourceLocalizationRegistry _registryOf(SourceLocalizationAdapter adapter) =>
+    SourceLocalizationRegistry([
+      SourceLocalizationRegistration(adapter: adapter, delegates: const []),
+    ]);
+
+Widget _host(
+  Locale locale,
+  ValueChanged<BuildContext> onBuild, {
+  List<LocalizationsDelegate<dynamic>>? delegates,
+}) => MaterialApp(
+  localizationsDelegates:
+      delegates ??
+      [
+        ...AppLocalizations.localizationsDelegates,
+        ...GlobalMaterialLocalizations.delegates,
+        ...sourceLocalizationsDelegates,
+      ],
+  supportedLocales: AppLocalizations.supportedLocales,
+  locale: locale,
+  home: Builder(
+    builder: (context) {
+      onBuild(context);
+      return const SizedBox.shrink();
+    },
+  ),
+);
+
+void main() {
+  group('SourceLocalizationRegistry', () {
+    test('rejects a duplicate source ID instead of overwriting it', () {
+      expect(
+        () => SourceLocalizationRegistry([
+          SourceLocalizationRegistration(
+            adapter: _FakeAdapter('bilibili', 'first'),
+            delegates: const [],
+          ),
+          SourceLocalizationRegistration(
+            adapter: _FakeAdapter('bilibili', 'second'),
+            delegates: const [],
+          ),
+        ]),
+        throwsArgumentError,
+      );
+    });
+
+    test('rejects a non-canonical source ID', () {
+      expect(
+        () => SourceLocalizationRegistry([
+          SourceLocalizationRegistration(
+            adapter: _FakeAdapter(' Bilibili ', 'x'),
+            delegates: const [],
+          ),
+        ]),
+        throwsArgumentError,
+      );
+    });
+
+    test('normalizes lookups and returns null for unknown sources', () {
+      final registry = _registryOf(_FakeAdapter('bilibili', 'b'));
+
+      expect(registry.adapterFor(' BILIBILI ')?.sourceId, 'bilibili');
+      expect(registry.adapterFor('youtube'), isNull);
+    });
+
+    test('derives delegates from the same registrations', () {
+      final registry = SourceLocalizationRegistry([
+        SourceLocalizationRegistration(
+          adapter: _FakeAdapter('bilibili', 'b'),
+          delegates: const [BilibiliLocalizations.delegate],
+        ),
+        SourceLocalizationRegistration(
+          adapter: _FakeAdapter('youtube', 'y'),
+          delegates: const [YoutubeLocalizations.delegate],
+        ),
+      ]);
+
+      expect(registry.delegates, [
+        BilibiliLocalizations.delegate,
+        YoutubeLocalizations.delegate,
+      ]);
+    });
+
+    test('default registrations cover every default catalog source', () {
+      for (final definition in defaultMediaSourceCatalog.definitions) {
+        final adapter = defaultSourceLocalizationRegistry.adapterFor(
+          definition.id,
+        );
+        expect(
+          adapter,
+          isNotNull,
+          reason: '${definition.id} has no localization adapter',
+        );
+        // A source with copy must ship its delegates, otherwise its copy would
+        // silently fall back to the source locale in every other locale.
+        final registration = defaultSourceLocalizationRegistrations.singleWhere(
+          (registration) => registration.adapter.sourceId == definition.id,
+        );
+        expect(
+          registration.delegates,
+          isNotEmpty,
+          reason: '${definition.id} registers no LocalizationsDelegate',
+        );
+      }
+      expect(
+        defaultSourceLocalizationRegistry.delegates,
+        containsAll([
+          BilibiliLocalizations.delegate,
+          YoutubeLocalizations.delegate,
+        ]),
+      );
+    });
+  });
+
+  group('search label dispatch', () {
+    testWidgets('keeps equal keys independent per source', (tester) async {
+      final resolver = MediaSourceSearchLabelResolver(
+        SourceLocalizationRegistry([
+          SourceLocalizationRegistration(
+            adapter: _FakeAdapter('bilibili', 'b'),
+            delegates: const [],
+          ),
+          SourceLocalizationRegistration(
+            adapter: _FakeAdapter('youtube', 'y'),
+            delegates: const [],
+          ),
+        ]),
+      );
+      const option = _ForeignOption('shared');
+      late List<String> labels;
+
+      await tester.pumpWidget(
+        _host(const Locale('en'), (context) {
+          labels = [
+            for (final sourceId in ['bilibili', 'youtube'])
+              resolver.filterOptionLabel(
+                context,
+                sourceId: sourceId,
+                groupKey: 'duration',
+                option: option,
+              ),
+          ];
+        }),
+      );
+
+      expect(labels, ['b-option-duration-shared', 'y-option-duration-shared']);
+    });
+
+    testWidgets('unknown source and unknown key fall back to neutral labels', (
+      tester,
+    ) async {
+      const option = _ForeignOption('Neutral');
+      const group = SingleFilterGroup(
+        key: 'duration',
+        label: 'Neutral group',
+        options: [option],
+      );
+      late List<String> labels;
+
+      await tester.pumpWidget(
+        _host(const Locale('en'), (context) {
+          labels = [
+            searchLabelResolver.filterOptionLabel(
+              context,
+              sourceId: 'unregistered',
+              groupKey: group.key,
+              option: option,
+            ),
+            searchLabelResolver.filterGroupLabel(
+              context,
+              sourceId: 'unregistered',
+              group: group,
+            ),
+            searchLabelResolver.sortLabel(
+              context,
+              sourceId: 'unregistered',
+              option: const _NeutralSortOption('Neutral sort'),
+            ),
+            // A registered source with an option it does not own also falls back.
+            searchLabelResolver.filterOptionLabel(
+              context,
+              sourceId: 'bilibili',
+              groupKey: group.key,
+              option: option,
+            ),
+          ];
+        }),
+      );
+
+      expect(labels, ['Neutral', 'Neutral group', 'Neutral sort', 'Neutral']);
+    });
+
+    testWidgets('an adapter that resolves nothing uses the neutral label', (
+      tester,
+    ) async {
+      final resolver = MediaSourceSearchLabelResolver(
+        _registryOf(const _EmptyAdapter()),
+      );
+      const option = _ForeignOption('Neutral');
+      late String label;
+
+      await tester.pumpWidget(
+        _host(const Locale('en'), (context) {
+          label = resolver.filterOptionLabel(
+            context,
+            sourceId: 'empty',
+            groupKey: 'duration',
+            option: option,
+          );
+        }),
+      );
+
+      expect(label, 'Neutral');
+    });
+
+    testWidgets('switching locale updates the same option id', (tester) async {
+      const option = VideoDurationFilterOption.below10Minutes;
+      final resolved = <String, String>{};
+
+      for (final locale in [const Locale('en'), const Locale('zh')]) {
+        await tester.pumpWidget(
+          _host(locale, (context) {
+            resolved[locale.languageCode] = searchLabelResolver
+                .filterOptionLabel(
+                  context,
+                  sourceId: 'bilibili',
+                  groupKey: VideoDurationFilter.groupKey,
+                  option: option,
+                );
+          }),
+        );
+      }
+
+      expect(resolved['en'], 'Under 10 minutes');
+      expect(resolved['zh'], '10分钟以下');
+    });
+  });
+
+  group('missing source delegates', () {
+    testWidgets('fall back to the source locale without throwing', (
+      tester,
+    ) async {
+      final zh = lookupBilibiliLocalizations(const Locale('zh'));
+      late List<String> labels;
+
+      await tester.pumpWidget(
+        _host(
+          const Locale('en'),
+          (context) {
+            labels = [
+              searchLabelResolver.filterOptionLabel(
+                context,
+                sourceId: 'bilibili',
+                groupKey: VideoDurationFilter.groupKey,
+                option: VideoDurationFilterOption.below10Minutes,
+              ),
+              sourceNameResolver.sourceName(
+                context,
+                'bilibili',
+                fallback: 'Bilibili',
+              ),
+            ];
+          },
+          // No source delegates: the adapter must not use `biliL10n`'s forced
+          // unwrap, it must resolve the declared fallback locale.
+          delegates: [
+            ...AppLocalizations.localizationsDelegates,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+        ),
+      );
+
+      expect(labels, [zh.videoDurationUnder10Min, zh.sourceName]);
+    });
+  });
+
+  group('source names', () {
+    testWidgets('localize Bilibili and YouTube by locale', (tester) async {
+      final resolved = <String, String>{};
+      for (final locale in [const Locale('en'), const Locale('zh')]) {
+        await tester.pumpWidget(
+          _host(locale, (context) {
+            for (final sourceId in ['bilibili', 'youtube']) {
+              resolved['${locale.languageCode}:$sourceId'] = sourceNameResolver
+                  .sourceName(context, sourceId, fallback: 'Fallback');
+            }
+          }),
+        );
+      }
+
+      expect(resolved['en:bilibili'], 'Bilibili');
+      expect(resolved['zh:bilibili'], '哔哩哔哩');
+      expect(resolved['en:youtube'], 'YouTube');
+      expect(resolved['zh:youtube'], 'YouTube');
+    });
+
+    testWidgets('fall back to the catalog name for unknown sources', (
+      tester,
+    ) async {
+      late String name;
+      await tester.pumpWidget(
+        _host(const Locale('en'), (context) {
+          name = sourceNameResolver.sourceName(
+            context,
+            'unregistered',
+            fallback: 'Catalog name',
+          );
+        }),
+      );
+
+      expect(name, 'Catalog name');
+    });
+  });
+
+  group('feed titles', () {
+    testWidgets('resolve through the registry and fall back otherwise', (
+      tester,
+    ) async {
+      final l10n = lookupBilibiliLocalizations(const Locale('en'));
+      final resolved = <String, String>{};
+      await tester.pumpWidget(
+        _host(const Locale('en'), (context) {
+          final resolver = MediaSourceFeedTitleResolver(
+            defaultSourceLocalizationRegistry,
+          );
+          resolved['known'] = resolver.resolve(
+            context,
+            sourceId: 'bilibili',
+            feedId: 'popular',
+            fallback: 'data title',
+          );
+          resolved['unknownFeed'] = resolver.resolve(
+            context,
+            sourceId: 'bilibili',
+            feedId: 'not-a-feed',
+            fallback: 'data title',
+          );
+          resolved['unknownSource'] = resolver.resolve(
+            context,
+            sourceId: 'unregistered',
+            feedId: 'popular',
+            fallback: 'data title',
+          );
+        }),
+      );
+
+      expect(resolved['known'], l10n.feedTitlePopular);
+      expect(resolved['unknownFeed'], 'data title');
+      expect(resolved['unknownSource'], 'data title');
+    });
+  });
+}

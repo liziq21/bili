@@ -52,7 +52,10 @@ final class const BiliVideoSearchRemoteDataSource({
   /// 4 为 60 分钟以上；不限时不传该参数。
   String? _durationParam(List<FilterGroup> filters) {
     for (final filter in filters) {
-      if (filter is! SingleFilterGroup || filter.key != 'duration') continue;
+      if (filter is! SingleFilterGroup ||
+          filter.key != VideoDurationFilter.groupKey) {
+        continue;
+      }
       return switch (filter.selection) {
         VideoDurationFilterOption.allDuration => null,
         VideoDurationFilterOption.below10Minutes => '1',

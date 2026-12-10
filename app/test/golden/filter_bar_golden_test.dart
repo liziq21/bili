@@ -47,11 +47,16 @@ void main() {
           // 宿主正常；弹层内容在下面那个 golden 里。
           GoldenTestScenario(
             name: 'collapsed icon button',
-            child: FilterBar(filters: const [], onChanged: (_) {}),
+            child: FilterBar(
+              sourceId: 'youtube',
+              filters: const [],
+              onChanged: (_) {},
+            ),
           ),
           GoldenTestScenario(
             name: 'custom title',
             child: FilterBar(
+              sourceId: 'youtube',
               filters: const [],
               onChanged: (_) {},
               title: '高级筛选',
@@ -94,6 +99,7 @@ void main() {
           GoldenTestScenario(
             name: 'single group with selection',
             child: FilterGroupSection(
+              sourceId: 'youtube',
               group: SingleFilterGroup(
                 key: 'duration',
                 label: '时长',
@@ -106,6 +112,7 @@ void main() {
           GoldenTestScenario(
             name: 'multi group with selections',
             child: FilterGroupSection(
+              sourceId: 'youtube',
               group: MultiFilterGroup(
                 key: 'zone',
                 label: '分区',
@@ -118,6 +125,7 @@ void main() {
           GoldenTestScenario(
             name: 'date range group unset',
             child: FilterGroupSection(
+              sourceId: 'youtube',
               group: DateRangeFilterGroup(key: 'date', label: '发布时间'),
               onChanged: (_) {},
             ),

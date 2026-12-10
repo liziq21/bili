@@ -194,7 +194,7 @@ void main() {
       expect(featureGroup.labelWithL10n(en), equals('Features'));
     });
 
-    test('neutral filter options and groups resolve through YouTube l10n in app code', () {
+    test('neutral filter options and groups resolve by YouTube key only', () {
       final zh = lookupYoutubeLocalizations(const Locale('zh'));
       final en = lookupYoutubeLocalizations(const Locale('en'));
 
@@ -210,25 +210,23 @@ void main() {
         options: picked.options,
         selection: picked.selection,
       );
-      expect(localizedGroupLabel(neutral, zh), equals('上传时间'));
-      expect(localizedGroupLabel(neutral, en), equals('Upload date'));
+      expect(en.filterGroupTitle(neutral.key), equals('Upload date'));
+      expect(zh.filterGroupTitle(neutral.key), equals('上传时间'));
       expect(
-        localizedOptionLabel((neutral as SingleFilterGroup).selection!, zh),
-        equals('今天'),
+        youtubeOptionLabel((neutral as SingleFilterGroup).selection!, en),
+        equals('Today'),
       );
-      expect(localizedOptionLabel(neutral.selection!, en), equals('Today'));
+      expect(youtubeOptionLabel(neutral.selection!, zh), equals('今天'));
 
-      // Groups from sources without their own l10n keep their label.
+      // A key from another source resolves to nothing, so YouTube's copy is
+      // never substituted for that source's label.
       const otherGroup = SingleFilterGroup(
         key: 'pubdate',
         label: '发布时间',
         options: [],
       );
-      expect(localizedGroupLabel(otherGroup, en), equals('发布时间'));
-      expect(
-        localizedSortLabel(YoutubeSearchSort.rating, en),
-        equals('Rating'),
-      );
+      expect(en.filterGroupTitle(otherGroup.key), isNull);
+      expect(youtubeSortLabel(YoutubeSearchSort.rating, en), equals('Rating'));
     });
 
     test(

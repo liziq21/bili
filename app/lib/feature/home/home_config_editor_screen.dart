@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../../datastore/preferences_data_source.dart';
 import '../../design/design.dart';
 import '../../l10n/localization_file/app_localizations.dart';
+import '../../l10n/source_name_resolver.dart';
 import '../../main.dart';
 import '../../providers/media_sources_provider.dart';
 import '../setting/common_widgets/setting_tiles.dart';
@@ -175,7 +176,12 @@ class _HomeConfigEditorScreenState() extends State<HomeConfigEditorScreen> {
         children: [
           Padding(
             padding: EdgeInsets.only(bottom: $styles.insets.sm),
-            child: Text(source.name, style: $styles.text.bodySmallBold),
+            child: Text(
+              (context.read<SourceNameResolver?>() ??
+                      fallbackSourceNameResolver)
+                  .sourceName(context, source.id, fallback: source.name),
+              style: $styles.text.bodySmallBold,
+            ),
           ),
           if (orderedTabs.isEmpty)
             Padding(

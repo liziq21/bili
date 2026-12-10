@@ -9,6 +9,7 @@ import 'filter_chip_item.dart';
 
 class const FilterGroupSection({
   super.key,
+  required final String sourceId,
   required final FilterGroup group,
   required final ValueChanged<FilterGroup> onChanged,
 }) extends StatelessWidget {
@@ -21,17 +22,24 @@ class const FilterGroupSection({
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 8.0, horizontal: 16.0),
           child: Text(
-            labels?.filterGroupLabel(context, group) ?? group.label,
+            labels?.filterGroupLabel(
+                  context,
+                  sourceId: sourceId,
+                  group: group,
+                ) ??
+                group.label,
             style: Theme.of(context).textTheme.titleSmall
                 ?.copyWith(fontWeight: .bold),
           ),
         ),
         switch (group) {
           final SingleFilterGroup g => _SingleFilterView(
+            sourceId: sourceId,
             group: g,
             onChanged: onChanged,
           ),
           final MultiFilterGroup g => _MultiFilterView(
+            sourceId: sourceId,
             filter: g,
             onChanged: onChanged,
           ),
@@ -47,6 +55,7 @@ class const FilterGroupSection({
 }
 
 class const _SingleFilterView({
+  required final String sourceId,
   required final SingleFilterGroup group,
   required final ValueChanged<FilterGroup> onChanged,
 }) extends StatelessWidget {
@@ -61,7 +70,14 @@ class const _SingleFilterView({
           final isSelected = group.selection == option;
           return FilterChipItem(
             key: ValueKey(option.value),
-            label: labels?.filterOptionLabel(context, option) ?? option.label,
+            label:
+                labels?.filterOptionLabel(
+                  context,
+                  sourceId: sourceId,
+                  groupKey: group.key,
+                  option: option,
+                ) ??
+                option.label,
             isSelected: isSelected,
             selectionMode: FilterChipSelectionMode.single,
             onSelected: (selected) {
@@ -77,6 +93,7 @@ class const _SingleFilterView({
 }
 
 class const _MultiFilterView({
+  required final String sourceId,
   required final MultiFilterGroup filter,
   required final ValueChanged<FilterGroup> onChanged,
 }) extends StatelessWidget {
@@ -91,7 +108,14 @@ class const _MultiFilterView({
           final isSelected = filter.isSelected(option);
           return FilterChipItem(
             key: ValueKey(option.value),
-            label: labels?.filterOptionLabel(context, option) ?? option.label,
+            label:
+                labels?.filterOptionLabel(
+                  context,
+                  sourceId: sourceId,
+                  groupKey: filter.key,
+                  option: option,
+                ) ??
+                option.label,
             isSelected: isSelected,
             selectionMode: FilterChipSelectionMode.multiple,
             onSelected: (selected) {

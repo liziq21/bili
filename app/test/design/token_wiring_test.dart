@@ -145,6 +145,7 @@ void main() {
         MaterialApp(
           home: Scaffold(
             body: FilterBar(
+              sourceId: 'bilibili',
               filters: const [],
               onChanged: (_) {},
               title: '筛选条件',

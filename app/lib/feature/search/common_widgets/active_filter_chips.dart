@@ -15,6 +15,7 @@ import '../search_label_resolver.dart';
 /// group to its default, so the chip disappears and the results widen back.
 class const ActiveFilterChips({
   super.key,
+  required final String sourceId,
   required final List<FilterGroup> filters,
   required final ValueChanged<List<FilterGroup>> onChanged,
   final List<FilterGroup> defaults = const [],
@@ -71,7 +72,12 @@ class const ActiveFilterChips({
             _ActiveFilter(
               original: group,
               label:
-                  resolver?.filterOptionLabel(context, selection) ??
+                  resolver?.filterOptionLabel(
+                    context,
+                    sourceId: sourceId,
+                    groupKey: group.key,
+                    option: selection,
+                  ) ??
                   selection.label,
               cleared: defaultSelection == null
                   ? group.copyWith(clear: true)
@@ -88,7 +94,12 @@ class const ActiveFilterChips({
               _ActiveFilter(
                 original: group,
                 label:
-                    resolver?.filterOptionLabel(context, option) ??
+                    resolver?.filterOptionLabel(
+                      context,
+                      sourceId: sourceId,
+                      groupKey: group.key,
+                      option: option,
+                    ) ??
                     option.label,
                 cleared: group.copyWith(
                   selections: {...selections}..remove(option),

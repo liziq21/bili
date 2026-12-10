@@ -292,6 +292,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get unknownStreamer => 'Unknown streamer';
 
   @override
+  String get unknownSource => 'Unknown source';
+
+  @override
   String streamerLabel(String p1) {
     return 'Streamer: $p1';
   }

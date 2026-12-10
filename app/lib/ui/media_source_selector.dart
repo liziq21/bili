@@ -1,8 +1,10 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
 import '../design/design.dart';
 import '../l10n/localization_file/app_localizations.dart';
+import '../l10n/source_name_resolver.dart';
 import '../main.dart';
 import '../providers/media_sources_provider.dart';
 
@@ -20,6 +22,8 @@ class const MediaSourceSelector({
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context);
+    final names =
+        context.read<SourceNameResolver?>() ?? fallbackSourceNameResolver;
 
     final semanticLabel = l10n?.switchDataSource ?? 'Switch source';
 
@@ -40,7 +44,7 @@ class const MediaSourceSelector({
                 DropdownMenuItem<String>(
                   value: source.id,
                   child: Text(
-                    source.name,
+                    names.sourceName(context, source.id, fallback: source.name),
                     overflow: TextOverflow.ellipsis,
                     style: $styles.text.title2.copyWith(
                       fontWeight: FontWeight.bold,

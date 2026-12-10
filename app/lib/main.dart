@@ -12,10 +12,12 @@ import 'app.dart';
 import 'datastore/preferences_data_source.dart';
 import 'design/design.dart';
 import 'feature/search/search_label_resolver.dart';
+import 'l10n/source_name_resolver.dart';
 import 'providers/bloc_providers.dart';
 import 'providers/media_sources_provider.dart';
 import 'providers/repo_providers.dart';
 import 'providers/search_label_provider.dart';
+import 'providers/source_name_provider.dart';
 
 export 'app_scaffold.dart' show $styles;
 
@@ -49,7 +51,10 @@ Future<void> main() async {
           value: defaultMediaSourceCatalog,
           child: Provider<SearchLabelResolver>.value(
             value: searchLabelResolver,
-            child: App(dynamicSchemes: dynamicSchemes),
+            child: Provider<SourceNameResolver>.value(
+              value: sourceNameResolver,
+              child: App(dynamicSchemes: dynamicSchemes),
+            ),
           ),
         ),
       ),

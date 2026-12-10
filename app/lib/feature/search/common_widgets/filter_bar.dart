@@ -10,6 +10,7 @@ typedef FilterChangedCallback = void Function(List<FilterGroup> updatedFilters);
 
 class const FilterBar({
   super.key,
+  required final String sourceId,
   required final List<FilterGroup> filters,
   required final FilterChangedCallback onChanged,
   final List<FilterGroup>? defaults,
@@ -64,6 +65,7 @@ class const FilterBar({
                         itemCount: working.length,
                         itemBuilder: (context, index) {
                           return FilterGroupSection(
+                            sourceId: sourceId,
                             group: working[index],
                             onChanged: (f) => setModalState(() {
                               working[index] = f;

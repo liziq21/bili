@@ -6,6 +6,7 @@ import '../search_label_resolver.dart';
 
 class const SortBar({
   super.key,
+  required final String sourceId,
   required final List<SortOption> sortOptions,
   final SortOption? current,
   final void Function(SortOption?)? onChanged,
@@ -20,7 +21,10 @@ class const SortBar({
       items: sortOptions.map((option) {
         return DropdownMenuItem<SortOption>(
           value: option,
-          child: Text(labels?.sortLabel(context, option) ?? option.label),
+          child: Text(
+            labels?.sortLabel(context, sourceId: sourceId, option: option) ??
+                option.label,
+          ),
         );
       }).toList(),
     );

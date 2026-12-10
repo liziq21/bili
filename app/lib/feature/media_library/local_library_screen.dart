@@ -8,6 +8,7 @@ import '../../data/repository/local_library_repository.dart';
 import '../../database/app_database.dart';
 import '../../design/design.dart';
 import '../../l10n/localization_file/app_localizations.dart';
+import '../../l10n/source_name_resolver.dart';
 import '../../main.dart';
 import '../../providers/media_sources_provider.dart';
 import '../../routing/navigation_callbacks.dart';
@@ -214,7 +215,10 @@ class _LocalLibraryScreenState() extends State<LocalLibraryScreen> {
   String? _sourceName(String? sourceId) {
     if (sourceId == null) return null;
     final definition = context.read<MediaSourceCatalog>().find(sourceId);
-    return definition?.name ?? sourceId;
+    final fallback =
+        definition?.name ?? AppLocalizations.of(context)!.unknownSource;
+    return (context.read<SourceNameResolver?>() ?? fallbackSourceNameResolver)
+        .sourceName(context, sourceId, fallback: fallback);
   }
 
   Future<void> _chooseSource() async {
@@ -240,7 +244,15 @@ class _LocalLibraryScreenState() extends State<LocalLibraryScreen> {
                     SimpleDialogOption(
                       onPressed: () =>
                           Navigator.of(context).pop((sourceId: definition.id)),
-                      child: Text(definition.name),
+                      child: Text(
+                        (context.read<SourceNameResolver?>() ??
+                                fallbackSourceNameResolver)
+                            .sourceName(
+                              context,
+                              definition.id,
+                              fallback: definition.name,
+                            ),
+                      ),
                     ),
                 ],
               ),
@@ -1872,7 +1884,15 @@ class _CreatePlaylistDialogState() extends State<_CreatePlaylistDialog> {
               for (final definition in widget.definitions)
                 DropdownMenuItem(
                   value: definition.id,
-                  child: Text(definition.name),
+                  child: Text(
+                    (context.read<SourceNameResolver?>() ??
+                            fallbackSourceNameResolver)
+                        .sourceName(
+                          context,
+                          definition.id,
+                          fallback: definition.name,
+                        ),
+                  ),
                 ),
             ],
             onChanged: (value) => setState(() => _sourceId = value),

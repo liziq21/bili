@@ -277,6 +277,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get unknownStreamer => '未知主播';
 
   @override
+  String get unknownSource => '未知来源';
+
+  @override
   String streamerLabel(String p1) {
     return '主播: $p1';
   }

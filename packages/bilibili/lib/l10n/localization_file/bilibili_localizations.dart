@@ -122,6 +122,12 @@ abstract class BilibiliLocalizations {
   /// **'直播'**
   String get feedTitleLive;
 
+  /// Search filter group title - video duration
+  ///
+  /// In zh, this message translates to:
+  /// **'时长'**
+  String get filterGroupDuration;
+
   /// Video duration filter - all
   ///
   /// In zh, this message translates to:
