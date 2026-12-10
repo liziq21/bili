@@ -9,10 +9,10 @@
 | unit | 116 |
 | widget | 80 |
 | golden | 8 |
-| contract | 16 |
+| contract | 17 |
 | integration | 2 |
 | performance | 0 |
-| **合计** | **222** |
+| **合计** | **223** |
 
 ## 分类定义
 
@@ -237,11 +237,12 @@
 - `app/test/golden/video_feed_section_golden_test.dart`
 - `app/test/golden/video_info_view_golden_test.dart`
 
-## contract（16）
+## contract（17）
 
 - `app/test/golden/golden_font_contract_test.dart`
 - `app/test/golden/hardcoded_copy_test.dart`
 - `app/test/l10n/localization_contract_test.dart`
+- `app/test/packages/package_boundaries_test.dart`
 - `app/test/design/app_style_test.dart`
 - `app/test/design/contrast_test.dart`
 - `app/test/design/hardcoded_color_test.dart`

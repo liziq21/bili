@@ -316,6 +316,70 @@ void main() {
       expect(resolved['en'], 'Under 10 minutes');
       expect(resolved['zh'], '10分钟以下');
     });
+
+    testWidgets('a picked group keeps its key and resolves by source', (
+      tester,
+    ) async {
+      final picked = const VideoDurationFilter().copyWith(
+        selection: VideoDurationFilterOption.below10Minutes,
+      );
+
+      expect(picked.key, VideoDurationFilter.groupKey);
+      expect(picked, isA<SingleFilterGroup>());
+      expect(picked.runtimeType, isNot(VideoDurationFilter));
+      expect(picked.toQueryParams(), {
+        VideoDurationFilter.groupKey:
+            VideoDurationFilterOption.below10Minutes.value,
+      });
+
+      final resolved = <String, String>{};
+      for (final locale in [const Locale('en'), const Locale('zh')]) {
+        await tester.pumpWidget(
+          _host(locale, (context) {
+            resolved['${locale.languageCode}:group'] = searchLabelResolver
+                .filterGroupLabel(context, sourceId: 'bilibili', group: picked);
+            resolved['${locale.languageCode}:option'] = searchLabelResolver
+                .filterOptionLabel(
+                  context,
+                  sourceId: 'bilibili',
+                  groupKey: picked.key,
+                  option: picked.selection!,
+                );
+          }),
+        );
+      }
+
+      expect(resolved['en:group'], 'Duration');
+      expect(resolved['zh:group'], '时长');
+      expect(resolved['en:option'], 'Under 10 minutes');
+      expect(resolved['zh:option'], '10分钟以下');
+    });
+
+    testWidgets('equal group keys resolve to each source own copy', (
+      tester,
+    ) async {
+      late List<String> labels;
+      await tester.pumpWidget(
+        _host(const Locale('zh'), (context) {
+          labels = [
+            searchLabelResolver.filterGroupLabel(
+              context,
+              sourceId: 'bilibili',
+              group: const VideoDurationFilter(),
+            ),
+            searchLabelResolver.filterGroupLabel(
+              context,
+              sourceId: 'youtube',
+              group: const YoutubeDurationFilterGroup(),
+            ),
+          ];
+        }),
+      );
+
+      // Both sources use the stable key `duration`, but each owns its copy.
+      expect(VideoDurationFilter.groupKey, YoutubeFilterKey.duration);
+      expect(labels, ['时长', '视频时长']);
+    });
   });
 
   group('missing source delegates', () {
@@ -429,6 +493,69 @@ void main() {
       expect(resolved['known'], l10n.feedTitlePopular);
       expect(resolved['unknownFeed'], 'data title');
       expect(resolved['unknownSource'], 'data title');
+    });
+  });
+
+  group('delegate registration', () {
+    test('every registered delegate supports and loads each app locale', () async {
+      const appLocales = [Locale('en'), Locale('zh')];
+      for (final registration in defaultSourceLocalizationRegistrations) {
+        expect(
+          registration.delegates,
+          isNotEmpty,
+          reason: '${registration.adapter.sourceId} registers no delegate',
+        );
+        for (final delegate in registration.delegates) {
+          for (final locale in appLocales) {
+            expect(
+              delegate.isSupported(locale),
+              isTrue,
+              reason:
+                  '${registration.adapter.sourceId} delegate must support '
+                  '$locale',
+            );
+            expect(
+              await delegate.load(locale),
+              isNotNull,
+              reason:
+                  '${registration.adapter.sourceId} delegate must load $locale',
+            );
+          }
+        }
+      }
+    });
+
+    testWidgets('MaterialApp installs the source delegates for every locale', (
+      tester,
+    ) async {
+      for (final locale in [const Locale('en'), const Locale('zh')]) {
+        late bool bilibiliLoaded;
+        late bool youtubeLoaded;
+        await tester.pumpWidget(
+          MaterialApp(
+            localizationsDelegates: [
+              ...AppLocalizations.localizationsDelegates,
+              ...GlobalMaterialLocalizations.delegates,
+              ...sourceLocalizationsDelegates,
+            ],
+            supportedLocales: const [
+              Locale('zh', 'CN'),
+              ...AppLocalizations.supportedLocales,
+            ],
+            locale: locale,
+            home: Builder(
+              builder: (context) {
+                bilibiliLoaded = BilibiliLocalizations.of(context) != null;
+                youtubeLoaded = YoutubeLocalizations.of(context) != null;
+                return const SizedBox.shrink();
+              },
+            ),
+          ),
+        );
+
+        expect(bilibiliLoaded, isTrue, reason: 'bilibili missing for $locale');
+        expect(youtubeLoaded, isTrue, reason: 'youtube missing for $locale');
+      }
     });
   });
 }
