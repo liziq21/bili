@@ -23,16 +23,58 @@ const _filters = [
   ),
 ];
 
+/// 与生产环境 360 宽首页相近的三条 tab：前两条会把第三条挤出视口。
+const _overflowFilters = [
+  HomeFilter(
+    id: 'video:popular',
+    rawId: 'popular',
+    label: '热门视频',
+    kind: HomeFilterKind.videoFeed,
+  ),
+  HomeFilter(
+    id: 'video:ranking',
+    rawId: 'ranking',
+    label: '排行榜',
+    kind: HomeFilterKind.videoFeed,
+  ),
+  HomeFilter(
+    id: 'live:live',
+    rawId: 'live',
+    label: '直播',
+    kind: HomeFilterKind.liveFeed,
+  ),
+];
+
+/// 取当前挂载的渐隐层，用它暴露的 `hasLeading` / `hasTrailing` 断言边缘状态。
+HomeFilterTabsFade _fade(WidgetTester tester) =>
+    tester.widget<HomeFilterTabsFade>(find.byType(HomeFilterTabsFade));
+
 /// 按生产代码的方式把 tab 行挂进真实 [AppBar]。
 ///
 /// 注意 [AppBar] 会把 title 子树的文字缩放夹在 1.34 倍，所以「2 倍字号」用例
 /// 在树里读到的是 1.34——这正是生产环境的样子。
+///
+/// [width] 把 tab 行收窄到指定宽度，用来复现窄屏下 tab 溢出的场景；为 null 时
+/// 沿用 [AppBar] 分配到的剩余宽度。[textDirection] 用来覆盖 RTL 场景。
 Widget _host({
   required ValueChanged<HomeFilter> onSelected,
   String activeFilterId = 'video:popular',
   ThemeData? theme,
   TextScaler textScaler = TextScaler.noScaling,
+  List<HomeFilter> filters = _filters,
+  double? width,
+  TextDirection? textDirection,
 }) {
+  final tabs = HomeFilterTabs(
+    filters: filters,
+    activeFilterId: activeFilterId,
+    onSelected: onSelected,
+  );
+  final sizedTabs = width == null ? tabs : SizedBox(width: width, child: tabs);
+  final title = textDirection == null
+      ? sizedTabs
+      : Directionality(textDirection: textDirection, child: sizedTabs);
+
   return MaterialApp(
     theme: theme,
     // 外壳必须注册 fork 的 material 本地化：Flutter 自带的 `MaterialApp`
@@ -51,15 +93,7 @@ Widget _host({
       // 包一层 [AppScaffold]：`$styles.colors` 由它按当前 Theme 重算，
       // 脱离它时全局样式停在上一次的值，主题用例就测不到任何东西。
       builder: (context) => AppScaffold(
-        child: Scaffold(
-          appBar: AppBar(
-            title: HomeFilterTabs(
-              filters: _filters,
-              activeFilterId: activeFilterId,
-              onSelected: onSelected,
-            ),
-          ),
-        ),
+        child: Scaffold(appBar: AppBar(title: title)),
       ),
     ),
   );
@@ -194,6 +228,87 @@ void main() {
     );
 
     expect(HomeFilterTabs.heightFor(context), moreOrLessEquals(expected));
+  });
+
+  group('overflow affordance', () {
+    testWidgets('shows a trailing fade when the chips overflow the row', (
+      tester,
+    ) async {
+      // #922：360 宽下第三条 tab 完全落在视口外，没有任何可滚动迹象。
+      await tester.pumpWidget(
+        _host(onSelected: (_) {}, filters: _overflowFilters, width: 180),
+      );
+      // ScrollMetricsNotification 在首帧布局后以微任务派发，再泵一帧让提示出现。
+      await tester.pump();
+
+      final fade = _fade(tester);
+      expect(fade.hasTrailing, isTrue);
+      expect(fade.hasLeading, isFalse);
+    });
+
+    testWidgets('shows no fade when every chip fits', (tester) async {
+      await tester.pumpWidget(
+        _host(onSelected: (_) {}, filters: _overflowFilters, width: 600),
+      );
+      await tester.pump();
+
+      final fade = _fade(tester);
+      expect(fade.hasLeading, isFalse);
+      expect(fade.hasTrailing, isFalse);
+    });
+
+    testWidgets('moves the fade to the leading edge at the end of the scroll', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _host(onSelected: (_) {}, filters: _overflowFilters, width: 180),
+      );
+      await tester.pump();
+      expect(_fade(tester).hasTrailing, isTrue);
+
+      await tester.drag(find.byType(ListView), const Offset(-400, 0));
+      await tester.pumpAndSettle();
+
+      // 滚到最右后右侧不再有内容，提示必须让开，不能盖住最后一个 chip。
+      final fade = _fade(tester);
+      expect(fade.hasTrailing, isFalse);
+      expect(fade.hasLeading, isTrue);
+    });
+
+    testWidgets('keeps the overflow fade on the visual left in RTL', (
+      tester,
+    ) async {
+      // 渐隐边缘由 AlignmentDirectional 解析，跟随列表自身的文字方向；
+      // 物理 left/right 在 RTL 下会落到错误的一侧。
+      await tester.pumpWidget(
+        _host(
+          onSelected: (_) {},
+          filters: _overflowFilters,
+          width: 180,
+          textDirection: TextDirection.rtl,
+        ),
+      );
+      await tester.pump();
+
+      expect(
+        Directionality.of(tester.element(find.byType(HomeFilterTabs))),
+        TextDirection.rtl,
+      );
+      final fade = _fade(tester);
+      expect(fade.hasTrailing, isTrue);
+      expect(fade.hasLeading, isFalse);
+      // 尾部渐隐在 RTL 下由 centerEnd 解析到视觉左侧：同时锁定渐变方向与
+      // 颜色顺序，只断言 begin 无法发现「方向对、颜色反」的实现。
+      final gradient = fade.gradientFor(0.2, const Color(0xFF000000));
+      expect(gradient.begin.resolve(TextDirection.ltr), Alignment.centerLeft);
+      expect(gradient.end.resolve(TextDirection.ltr), Alignment.centerRight);
+      expect(gradient.begin.resolve(TextDirection.rtl), Alignment.centerRight);
+      expect(gradient.end.resolve(TextDirection.rtl), Alignment.centerLeft);
+      expect(gradient.colors.first.a, 1.0);
+      expect(gradient.colors.last.a, 0.0);
+      expect(gradient.stops!.first, closeTo(0.8, 1e-9));
+      expect(gradient.stops!.last, 1.0);
+    });
   });
 }
 
