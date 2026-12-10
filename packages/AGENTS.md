@@ -8,7 +8,7 @@
 
 | Package | 职责 | 依赖边界 |
 |---|---|---|
-| `model` | 跨包共享的应用模型，如 `UserData`、`ServiceSource`、`ThemeConfig`、`Result<T>` | 不依赖其他 workspace package |
+| `model` | 跨包共享的应用模型，如 `UserData`、`ThemeConfig`、`Result<T, E>` | 不依赖其他 workspace package |
 | `data` | 中立媒体模型、`RemoteDataSource`、搜索/分页原语和可选 capability interfaces | 可依赖 `model`；不依赖具体平台包或 App |
 | `bilibili` | Bilibili 平台 wrapper、远端数据源实现和平台本地化 | 依赖 `data`、`model` 和内部 `bpi` |
 | `youtube` | YouTube 平台 wrapper、远端数据源实现、InnerTube 参数编码和平台本地化 | 依赖 `data`、`model` 和内部 `ypi` |

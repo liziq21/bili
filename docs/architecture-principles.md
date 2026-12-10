@@ -7,7 +7,7 @@
 本文件落实 [ADR-0001](adr/0001-source-module-localization.md)。两者分工固定：
 
 - **本文件**：模块依赖方向、能力优先、模块所有权、本地化边界、稳定标识、Locale 动态性、注册方式、fallback 原则、文档事实源。
-- **ADR-0001**：本地化决策的背景、方案对比，以及 fallback 顺序的完整判定规则（§4.5）。本文件不重述该算法，需要逐条判定时以 ADR-0001 为准。
+- **ADR-0001**：本地化决策的背景、方案对比，以及来源注册、delegate/Locale 回退和 fallback 顺序的完整规则（§4.1–§4.6）。本文件不重述这些实现规则，需要逐条判定时以 ADR-0001 为准。
 - **`docs/product-boundary.md`**：产品范围（只读客户端，不登录、不写平台）。
 - **`packages/AGENTS.md`**：package 分类、命令、中立 Data 契约和 API 子包通用规范。
 - **`app/lib/AGENTS.md`**：`app/lib` 内部模块职责与依赖边界。
@@ -22,7 +22,7 @@
 
 | 模块 | 类型 | 依赖方向 | 职责 |
 |---|---|---|---|
-| `packages/model` | 纯 Dart | 不依赖任何 workspace package | 跨包共享应用模型（`UserData`、`ServiceSource`、`Result<T>` 等） |
+| `packages/model` | 纯 Dart | 不依赖任何 workspace package | 跨包共享应用模型（`UserData`、`ThemeConfig`、`Result<T, E>` 等） |
 | `packages/data` | 纯 Dart | 只依赖 `model` | 中立媒体模型、`RemoteDataSource`、搜索/分页原语、可选 capability interfaces |
 | `packages/bilibili/bpi` | 纯 Dart | 不依赖 workspace package 或 Flutter | Bilibili Web API 网络包 |
 | `packages/youtube/ypi` | 纯 Dart | 不依赖 workspace package 或 Flutter | YouTube InnerTube 网络包 |
@@ -86,14 +86,12 @@ App Repository 与 Feature 依赖 `packages/data` 的 **capability interface**�
 
 ## 4. 本地化边界
 
-- `packages/data` 与 `packages/model` 不得依赖 Flutter、`BuildContext`、`Localizations`、生成的本地化类或 App。
-- 来源包拥有并导出自己的本地化资源/API（例如本地化 Extension）。
-- App 组合根注册/适配来源本地化能力，并按 `sourceId` 分发。
+- `packages/data` 与 `packages/model` 保持纯 Dart，不依赖 Flutter、`BuildContext`、`Localizations`、生成的本地化类或 App；不得把 Flutter 本地化契约放进这两个包。
+- 来源包拥有并导出自己的本地化资源/API；来源 Adapter 与其 `LocalizationsDelegate` 必须配套注册。
+- App 组合根按 `sourceId` 注册/适配来源本地化能力。
 - 共享 UI 只消费解析后的 `String`，不导入具体来源包，不读取具体来源类型。
-- 本地化解析留在 Flutter 表现/组合层（App）。不得把 Flutter 本地化契约放进 `packages/data` 或 `packages/model`。
-- 来源 Adapter 与其 `LocalizationsDelegate` 是一组运行时依赖：注册 Adapter 时必须确认对应 delegate 已注册到 App 的 Localizations delegates 列表，不能只注册 Adapter 而遗漏 delegate。
 
-本地化决策与 fallback 判定的完整规则见 [ADR-0001](adr/0001-source-module-localization.md)（尤其 §4.1、§4.3、§4.4、§4.5）。
+来源注册、delegate 与 Locale 回退的详细约束见 [ADR-0001 §4.1、§4.3、§4.4](adr/0001-source-module-localization.md)；本文件只固定边界原则。
 
 ## 5. 稳定标识与显示文案分离
 
@@ -110,9 +108,8 @@ App Repository 与 Feature 依赖 `packages/data` 的 **capability interface**�
 - 稳定标识不得随 Locale 变化，也不得使用翻译后的字符串替代。
 - 不得把翻译文案作为 ID、持久化值或 API 请求参数。
 - 用户可见文案只由来源本地化解析器在当前 Locale 下生成，不作为业务身份。
-- `FilterGroup` 被复制、选中、序列化或转换为中立类型后，必须保留其稳定 `key`；解析时使用 `source scope + group.key`，不依赖 Dart 运行时类型。
-- 来源作用域由持有过滤器组的搜索/来源上下文提供，不要求把 `sourceId` 重复塞进每个 `FilterOption`。
-- `FilterOption.label` / `FilterGroup.label` 若保留，只能作为有明确文档语义的中立 fallback，不得一部分表示翻译 key、一部分表示最终 UI 文案。清理其双重语义由独立迁移 Issue 跟踪。
+
+`FilterGroup` 转换/复制后保留 `key`、来源作用域传递，以及 `FilterOption.label` / `FilterGroup.label` 双重语义的清理规则，见 [ADR-0001 §4.2、§4.6](adr/0001-source-module-localization.md)；清理由 #998 跟踪，不在本文件重复。
 
 ## 6. Locale 动态性
 
@@ -122,12 +119,11 @@ App Repository 与 Feature 依赖 `packages/data` 的 **capability interface**�
 
 ## 7. 注册与静态链接
 
-- 当前 Flutter 来源注册是**编译期静态注册**：新增来源要在 App 依赖和组合根显式登记。
-- 不声称支持运行时动态发现、反射加载、热插拔或远程下载。
-- 注册键使用规范化 `sourceId`；重复 ID 必须显式失败，不允许后注册静默覆盖。
-- `filter`/`group`/`sort`/`feed` 的查找必须限定在当前 `sourceId` 命名空间内；不得因 key 相同而把某个来源的选项交给另一个来源的翻译器。
-- 新增一个来源时，只新增该来源的翻译资源、适配声明和组合根注册，不修改既有来源 Adapter 的内部逻辑。
-- 不要求每个来源支持所有本地化能力；允许能力可选或按小型接口拆分，避免空实现泛滥。
+- 当前 Flutter 来源注册是**编译期静态注册**：新增来源要在 App 依赖和组合根显式登记，不声称支持运行时动态发现、反射加载、热插拔或远程下载。
+- 注册键使用规范化 `sourceId`；`filter`/`group`/`sort`/`feed` 的查找限定在当前来源命名空间内，不得跨来源复用翻译。
+- 新增来源只新增该来源的翻译资源、适配声明和组合根注册，不修改既有来源 Adapter 的内部逻辑；能力可按小型接口拆分，避免空实现泛滥。
+
+注册唯一性、命名空间与 delegate 配套的细节见 [ADR-0001 §4.4](adr/0001-source-module-localization.md)。
 
 ## 8. Fallback
 
