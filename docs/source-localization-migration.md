@@ -107,8 +107,9 @@ Locale 切换行为。
 
 - Bilibili 时长筛选：`_durationParam` 先按 `filter.key == 'duration'` 找到组，再对
   `filter.selection` 做**枚举类型 switch**（`packages/bilibili/lib/src/data/source/search/bili_video_search_remote_data_source.dart:53-67`）。
-  当前选项对象在 `copyWith` 中保持原枚举实例，所以类型 switch 仍能命中；但这是
-  「请求参数依赖具体来源 Dart 类型」的真实案例，与 ADR-0001 §4.6「不得依赖运行时类型」冲突。
+  当前选项对象在 `copyWith` 中保持原枚举实例，所以类型 switch 仍能命中。ADR-0001 §4.6 的
+  运行时类型限制只约束**过滤器组本地化**，所以这不是合规问题；它是迁移风险：一旦 #998 把
+  选项换成中立实例，这里会静默返回 `null`，时长筛选失效。
 - YouTube 筛选：按 `key` + `youtubeFilterOptionFrom(value)` 映射到 `paramValue`
   （`packages/youtube/lib/src/data/source/search/youtube_video_search_remote_data_source.dart:56-79`），
   是值驱动的，`copyWith` 之后仍然有效。
@@ -211,8 +212,11 @@ SearchFilterPreferences（search_filter_preferences.dart:135-156）
 
 - `SortOption.label` 的语义同样不统一：Bilibili 部分类型是中文文案，部分类型是 API token；
   YouTube 全部是稳定标识。
-- 未知排序的 fallback 是 `option.label`（`youtube_localizations_extensions.dart:188`）。
-  对 `ArticleSearchSort` 这会显示 `totalrank` 这类内部 token，违反 ADR-0001 §4.5 第 6 条。
+- 未注册 resolver 或直接调用 `localizedSortLabel` 时，fallback 是 `option.label`
+  （`youtube_localizations_extensions.dart:188`）。当前 `MediaSourceSearchLabelResolver.sortLabel`
+  已为 `ArticleSearchSort` 等所有已知类型提供分支，应用内不会走此 fallback；但新增类型若漏
+  注册，`label` 是 API token 的类型（如 `ArticleSearchSort.label`）会把内部标识显示给用户，
+  违反 ADR-0001 §4.5 第 6 条。
 - `ArticleSearchSort` / `LiveRoomSearchSort` / `UserSearchSort` 当前没有任何数据源暴露，
   resolver 里的三个分支是「为未接入能力预留」的死路径；#998 需要明确是保留还是删除。
 
@@ -355,7 +359,7 @@ SearchFilterPreferences（search_filter_preferences.dart:135-156）
 |---|---|---|---|
 | 搜索筛选/排序 | `PreferencesKey.searchFilters`（`SEARCH_FILTERS`，`preferences_data_source.dart:297`） | `{sourceId: {'sort': value, 'filters': {groupKey: optionValue}}}`（`search_filter_preferences.dart:104-118`） | 否：只写 `SortOption.value` / `FilterOption.value` / `FilterGroup.key` |
 | 首页配置 | `PreferencesKey.homeConfig`（`HOME_CONFIG`，`:158`） | `sources[sourceId].tabs[{id,label,isVisible,sortOrder}]` | **是（数据层中文快照）**：`label` 是 `feed.title`，不是 resolver 结果 |
-| 当前来源 | `PreferencesKey.sourceId`（`SOURCE_ID`，`:150`） | 规范化 source ID | 否 |
+| 当前来源 | `PreferencesKey.sourceId`（`SOURCE_ID`，`:150`） | 调用方传入的 source ID（`setSourceId` 原样写入；读取时 `MediaSourceCatalog.find` 才做 trim/lowercase） | 否 |
 | 路由参数 | `source` query/route 参数 | source ID | 否 |
 | 播放列表/媒体记录 | 本地库表 | `sourceId`、数据层标题 | 否（业务标题，不是 UI 翻译） |
 
@@ -383,10 +387,11 @@ SearchFilterPreferences（search_filter_preferences.dart:135-156）
   变化**，这是缺陷而非缓存问题）。
 - 没有发现把本地化字符串缓存在数据源实例、静态字段或 `late final` 中的路径（检索了
   `localizedLabel(`、`labelWithL10n(`、`feedTitle(` 的全部调用点）。
-- Locale 切换已有测试覆盖：`app/test/feature/home/feed_title_localization_test.dart`
-  （en/zh 下 Feed tab、配置页、resolver 直接调用）、
-  `app/test/providers/media_sources_provider_test.dart`（en/zh 下 Bilibili/YouTube 搜索标签）。
-  来源名称没有对应测试，因为没有解析入口。
+- Locale 相关渲染已有测试覆盖，但每个 Locale 都是独立挂载宿主：
+  `app/test/feature/home/feed_title_localization_test.dart`（en/zh 下 Feed tab、配置页、
+  resolver 直接调用）、`app/test/providers/media_sources_provider_test.dart`（en/zh 下
+  Bilibili/YouTube 搜索标签）。**未覆盖**在保留页面状态与数据源实例的情况下原地切换 Locale
+  （ADR-0001 §8 的要求），已列入 §13 缺口。来源名称没有对应测试，因为没有解析入口。
 
 ## 11. 未知 / 缺失翻译的现有 fallback 行为
 
@@ -395,7 +400,7 @@ SearchFilterPreferences（search_filter_preferences.dart:135-156）
 | 未注册 `SearchLabelResolver` | 显示 `option.label` / `group.label` / `sort.label` | `sort_bar.dart:24`、`filter_group_section.dart:24,64,94`、`active_filter_chips.dart:74,91` | 中立 label 有时是中文、有时是内部 key（§3.1、§4.2、§5） |
 | 未知 `FilterOption` 类型 | `option.label` | `youtube_localizations_extensions.dart:164` | 同上 |
 | 未知 `FilterGroup` key | `group.label` | `youtube_localizations_extensions.dart:180` | YouTube 组的 label 默认等于 key |
-| 未知 `SortOption` 类型 | `option.label` | `youtube_localizations_extensions.dart:188` | `ArticleSearchSort` 会显示 `totalrank` |
+| 未知 `SortOption` 类型（新增类型或直接调用辅助函数） | `option.label` | `youtube_localizations_extensions.dart:188` | 当前所有已知类型都有 resolver 分支；新增类型漏注册时，`label` 是 API token 的类型会泄漏内部标识 |
 | Bilibili 组标题 | 借用 YouTube `filterGroupDuration` | `search_label_provider.dart:27` | 跨来源借用翻译；中文文案与 Bilibili 自己的 `时长` 不一致 |
 | 未注册来源（Feed 标题） | 调用方 `fallback`（数据层中文标题） | `feed_title_provider.dart:22` | 安全，但英文界面显示中文 |
 | 未知 `feedId` | 调用方 `fallback` | 来源包 `feedTitle(feedId)` 返回 `null` | 安全 |
@@ -490,7 +495,8 @@ App：
 - `packages/bilibili/test/l10n_test.dart`、`packages/youtube/test/youtube_test.dart`
   （现有：来源包逐条 en/zh）
 - 缺口：来源名解析、组标题按 sourceId 隔离、重复注册、缺失 delegate 的安全回退、
-  组中立副本后的解析、未知 key 不显示内部标识、Feed 无 ARB 条目的端到端渲染（§6.4）。
+  组中立副本后的解析、未知 key 不显示内部标识、Feed 无 ARB 条目的端到端渲染（§6.4）、
+  保留页面状态与数据源实例时的运行时 Locale 切换（§10）。
 
 ## 14. 必须保持兼容的 API / 数据字段
 
@@ -512,7 +518,7 @@ App：
 
 | 阶段 | Issue | 本清单对应的输入 | 依赖 / 阻塞 |
 |---|---|---|---|
-| A | #998 前置小步 | 补齐 Bilibili `filterGroupDuration`（中英）与测试；把 `_durationParam` 改为按 `FilterOption.value` 查表；修正库页 `sourceId` 兜底 | 无（可独立先做） |
+| A | #998 前置小步 | 补齐 Bilibili `filterGroupDuration`（中英）与测试；把 `_durationParam` 改为按 `FilterOption.value` 查表（不是 ADR 合规要求，而是 #998 替换选项实例时的硬前置）；修正库页 `sourceId` 兜底 | 无（可独立先做） |
 | B | #997 注册表 | §2 来源名、§3/§4/§5 稳定标识、§8 调用者、§12 输入设计、§13 文件清单 | 依赖 A 的组标题资源，否则不能删除 YouTube 默认翻译器 |
 | C | #998 label 语义 | §3.1、§4.2、§5 的 label 语义表；§4.4 复制链 | 依赖 B 的 sourceId 分发；同时决定 `Category` 类型与死分支去留 |
 | D | #999 Feed/分区标题 | §6；§9 的 `HomeTabConfig.label` 决策 | 依赖 B 的注册入口；需要人工确认 schema 方案 |
