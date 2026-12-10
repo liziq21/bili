@@ -70,8 +70,9 @@ Locale 切换行为。
    在 `app/`、`packages/` 的源码与测试中都没有调用点（全仓库搜索 `localizedSourceName` /
    `localizedName` 只命中定义本身）。中文界面下 Bilibili 仍显示 `Bilibili`。
 2. **同一显示名有三份事实源**：`MediaSource.name`、`MediaSourceDefinition.name`、来源包 ARB
-   `sourceName`。三者当前值恰好一致（`Bilibili`/`YouTube`），所以差异不可见；一旦来源包
-   中文名生效，未迁移的 UI 会与已迁移 UI 显示不同名字。
+   `sourceName`。前两者当前一致（`Bilibili`/`YouTube`），但 Bilibili 的 zh ARB 值是
+   `哔哩哔哩`；差异不可见只是因为 ARB 值没有任何调用点（第 1 条），一旦中文名生效，
+   未迁移的 UI 会与已迁移 UI 显示不同名字。
 3. `local_library_screen.dart:1029` 在找不到定义时直接显示 `playlist.sourceId`
    （内部 ID）给用户，属于 ADR-0001 §4.5 第 6 条禁止的「把内部 key 展示给用户」。
 4. `MediaSourceDefinition` 的 `Equatable.props` 含 `name` 和 `create`
@@ -261,7 +262,10 @@ SearchFilterPreferences（search_filter_preferences.dart:135-156）
 
 1. **`feedId` 是稳定标识，标题不是。** 数据层 `title` 与持久化 `label` 都是中文快照；
    英文界面依赖 resolver 覆盖。若某个 Feed 没有 ARB 条目（例如新增 Feed 只加了数据源），
-   英文界面会退回中文快照——当前没有测试覆盖这种「新增 Feed 漏翻译」的场景。
+   英文界面会退回中文快照。resolver 级 fallback 已有测试覆盖
+   （`feed_title_localization_test.dart` 的 `falls back to the data title for unknown feeds`）；
+   未覆盖的是端到端渲染：HomeScreen / 配置页在英文 Locale 下渲染一个「有数据源但无 ARB
+   条目」的 Feed。
 2. **`FeedTitleResolver` 与 `SearchLabelResolver` 是两套注册机制。** 前者靠构造函数/路由注入，
    后者靠 Provider。ADR-0001 §4.4 要求「不要保留两个互不相干的本地化注册系统」；当前
    两个 facade 可以并存，但底层注册入口需要统一（ADR 允许「是否共享底层 Registry 是实现选择」）。
@@ -477,7 +481,7 @@ App：
 - `packages/bilibili/test/l10n_test.dart`、`packages/youtube/test/youtube_test.dart`
   （现有：来源包逐条 en/zh）
 - 缺口：来源名解析、组标题按 sourceId 隔离、重复注册、缺失 delegate 的安全回退、
-  组中立副本后的解析、未知 key 不显示内部标识。
+  组中立副本后的解析、未知 key 不显示内部标识、Feed 无 ARB 条目的端到端渲染（§6.4）。
 
 ## 14. 必须保持兼容的 API / 数据字段
 
