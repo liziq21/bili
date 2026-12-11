@@ -91,8 +91,20 @@ class _FakePlatformPlayer() extends Fake implements PlatformPlayer {
   void emitCompleted(bool completed) => _completed.add(completed);
 
   /// 发射队列状态：用于让「播完当前这条再停」观察到序号前进或队列重排。
-  void emitPlaylist({required List<String> uris, int index = 0}) {
-    _playlist.add(Playlist([for (final uri in uris) Media(uri)], index: index));
+  ///
+  /// [ids] 对应每条的身份；不给时按地址回落，与播放器读到无 extras 的
+  /// 媒体时的行为一致。
+  void emitPlaylist({
+    required List<String> uris,
+    int index = 0,
+    List<String>? ids,
+  }) {
+    _playlist.add(
+      Playlist([
+        for (var i = 0; i < uris.length; i++)
+          Media(uris[i], extras: ids == null ? null : {'itemId': ids[i]}),
+      ], index: index),
+    );
   }
 
   void disposeStreams() {
@@ -821,6 +833,56 @@ void main() {
 
       expect(sleep.pendingAfterCurrent, isTrue);
       expect(fake.pauseCalls, isEmpty);
+    });
+
+    testWidgets('pauses when the next item repeats the same address', (
+      tester,
+    ) async {
+      await pumpChip(tester);
+      final sleep = SleepTimerController(controller);
+      addTearDown(sleep.dispose);
+      await controller.openQueue([
+        MediaStream(videoUrl: _a),
+        MediaStream(videoUrl: _a),
+      ]);
+      fake.emitPlaylist(uris: [_a, _a], ids: ['1', '2'], index: 0);
+      await tester.pump();
+
+      sleep.start(1, action: SleepTimerAction.afterCurrent);
+      await tester.pump(const Duration(seconds: 61));
+      expect(fake.pauseCalls, isEmpty);
+
+      // 同一地址的两条也是两条：进到下一条就要停。
+      fake.emitPlaylist(uris: [_a, _a], ids: ['1', '2'], index: 1);
+      await tester.pump();
+
+      expect(fake.pauseCalls, isNotEmpty);
+      expect(sleep.pendingAfterCurrent, isFalse);
+    });
+
+    testWidgets('pauses when the playing item is replaced in place', (
+      tester,
+    ) async {
+      await pumpChip(tester);
+      final sleep = SleepTimerController(controller);
+      addTearDown(sleep.dispose);
+      await controller.openQueue([
+        MediaStream(videoUrl: _a),
+        MediaStream(videoUrl: _b),
+      ]);
+      fake.emitPlaylist(uris: [_a, _b], ids: ['1', '2'], index: 0);
+      await tester.pump();
+
+      sleep.start(1, action: SleepTimerAction.afterCurrent);
+      await tester.pump(const Duration(seconds: 61));
+      expect(fake.pauseCalls, isEmpty);
+
+      // 当前条被删掉：序号仍是 0，但播的已经是另一条。
+      fake.emitPlaylist(uris: [_b], ids: ['2'], index: 0);
+      await tester.pump();
+
+      expect(fake.pauseCalls, isNotEmpty);
+      expect(sleep.pendingAfterCurrent, isFalse);
     });
 
     testWidgets('fires instead of arming when the queue is empty', (

@@ -23,7 +23,7 @@ class SleepTimerController(
 }) extends ChangeNotifier {
   this {
     // 队列可能已经播到中间，从当前序号起算，避免把「同一条播完」误判成换条。
-    _itemUri = _controller.state.currentItemUri;
+    _itemId = _controller.state.currentItemId;
     _queueGeneration = _controller.state.queueGeneration;
     _subscription = _controller.states.listen(_onState);
   }
@@ -50,7 +50,7 @@ class SleepTimerController(
   bool _pendingStop = false;
 
   /// 最近一次读到的当前条目标识，用来判定是否真的换了条。
-  String _itemUri = '';
+  String _itemId = '';
 
   /// 最近一次读到的队列身份，用来判定队列是否被换掉。
   int _queueGeneration = 0;
@@ -148,7 +148,7 @@ class SleepTimerController(
       unawaited(_pause());
       return;
     }
-    _itemUri = state.currentItemUri;
+    _itemId = state.currentItemId;
     _queueGeneration = state.queueGeneration;
     _pendingStop = true;
   }
@@ -160,7 +160,7 @@ class SleepTimerController(
   /// 不会被误当成播完。
   void _onState(PlaybackState state) {
     if (!_pendingStop) {
-      _itemUri = state.currentItemUri;
+      _itemId = state.currentItemId;
       _queueGeneration = state.queueGeneration;
       return;
     }
@@ -176,7 +176,7 @@ class SleepTimerController(
       return;
     }
     // 队列内增删、重排只会改序号，当前条目没换；换了条目才停。
-    if (state.currentItemUri != _itemUri) {
+    if (state.currentItemId != _itemId) {
       _settleAfterCurrent();
       return;
     }
