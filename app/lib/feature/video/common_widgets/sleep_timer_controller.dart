@@ -169,6 +169,11 @@ class SleepTimerController(
       _settleAfterCurrent(pause: false);
       return;
     }
+    // 队列被清空：没有「这条」可等了。
+    if (state.queueLength == 0) {
+      _settleAfterCurrent(pause: false);
+      return;
+    }
     if (state.currentIndex != _queueIndex) {
       _settleAfterCurrent();
       return;

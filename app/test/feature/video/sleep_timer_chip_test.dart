@@ -771,6 +771,29 @@ void main() {
       expect(fake.pauseCalls, isEmpty);
     });
 
+    testWidgets('drops the wait when the queue is emptied', (tester) async {
+      await pumpChip(tester);
+      final sleep = SleepTimerController(controller);
+      addTearDown(sleep.dispose);
+      await controller.openQueue([
+        MediaStream(videoUrl: 'https://e.com/a.m4s'),
+        MediaStream(videoUrl: 'https://e.com/b.m4s'),
+      ]);
+      fake.emitPlaylist(index: 0, length: 2);
+      await tester.pump();
+
+      sleep.start(1, action: SleepTimerAction.afterCurrent);
+      await tester.pump(const Duration(seconds: 61));
+      expect(sleep.pendingAfterCurrent, isTrue);
+
+      // 队列被清空：没有「这条」可等了，等待作废。
+      fake.emitPlaylist(index: 0, length: 0);
+      await tester.pump();
+
+      expect(sleep.pendingAfterCurrent, isFalse);
+      expect(fake.pauseCalls, isEmpty);
+    });
+
     testWidgets('does not wait when the item already finished', (tester) async {
       await pumpChip(tester);
       final sleep = SleepTimerController(controller);
