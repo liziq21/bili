@@ -142,6 +142,14 @@ void main() {
         'Followers (High to Low)',
       );
       expect(bilibiliSortLabel('unknown', enL10n), isNull);
+
+      // Index-form UserType values must not resolve under the duration group,
+      // and UserType has no group key of its own.
+      expect(
+        bilibiliOptionLabel(VideoDurationFilter.groupKey, '2', enL10n),
+        isNull,
+      );
+      expect(bilibiliOptionLabel('userType', '1', enL10n), isNull);
     });
 
     test('every static feed id has the expected localized title', () {
