@@ -51,7 +51,7 @@ Shared UI ──✕──► providers
 
 1. 已被两个或更多 Feature 使用；或虽只有一个现有调用方，但它是已稳定的跨 Feature UI 原语，并已明确会被其他 Feature 复用。
 2. 公共 API 业务中立：只接收展示模型、基础类型、`Widget` 或回调。
-3. 不读取 Feature Bloc/Cubit、Repository、DAO、Database、Datastore、Provider 或 Routing 实现。`provider` / `flutter_bloc` 作为展示层依赖本身允许，但共享 UI 不得通过它们读取 Feature 状态或数据访问对象；现有例外见 4.1。
+3. 不读取 Feature Bloc/Cubit、Repository、DAO、Database、Datastore、Provider 或 Routing 实现。`provider` / `flutter_bloc` 作为展示层依赖本身允许，但共享 UI 不得通过它们读取 Feature 状态或数据访问对象；例外登记规则见 5。
 4. 名称和参数不携带某个 Feature 的专属概念。
 5. 可以用普通 Widget 测试覆盖，不需要搭建某个 Feature 的 Repository/Bloc。
 6. 除第 1 条允许的稳定跨 Feature 原语外，如果只有一个 Feature 使用，保留在该 Feature 内；不要为了目录整洁提前提升。
@@ -60,15 +60,14 @@ Shared UI ──✕──► providers
 
 ## 4. 当前盘点
 
-### 4.1 确定违规（已有例外）
+### 4.1 违规盘点（当前无例外）
 
-这些依赖违反共享 UI 的依赖方向。具体修复拆到独立事项，本文件只登记有期限的例外，避免普通 PR 顺手做大迁移。
+`lib/ui/` 当前没有违规依赖，也没有登记例外：
 
-| 文件 | 禁止依赖 | 影响 | 建议归属 | 跟踪 | 例外到期 |
-|---|---|---|---|---|---|
-| `app/lib/ui/video_actions_sheet.dart` | `data/repository/local_library_repository.dart` | 共享 bottom sheet 读取/写入稍后观看数据并导航 | Feature 层（video/media_library）持有数据与导航，sheet 只接收回调/展示模型 | #992 | 2027-03-09 |
-| `app/lib/ui/video_actions_sheet.dart` | `database/app_database.dart` | 直接使用 Drift 的 `LocalWatchLaterEntity` | 同上，实体转换留在 Repository | #992 | 2027-03-09 |
-| `app/lib/ui/media_source_selector.dart` | `providers/media_sources_provider.dart` | 从组合根导入 `MediaSourceDefinition` 值类型 | selector 留在共享 UI，`MediaSourceDefinition` 移到 `data/model` 或 `packages/data` | #992 | 2027-03-09 |
+- `ui/video_actions_sheet.dart` 只接收展示模型与回调；稍后观看的订阅和写入由 Feature 层注入（#992）。
+- `ui/media_source_selector.dart` 使用 `data/model/media_source_definition.dart` 的中立值类型，不再导入 `providers/`（#992）。
+
+例外如何登记与到期见第 5 节。
 
 ### 4.2 允许依赖（已确认）
 
@@ -76,14 +75,13 @@ Shared UI ──✕──► providers
 
 - `ui/live_room_card.dart` 使用 `ui/live/live_cover_badges.dart`，属于 UI 内部复用，不是 Feature 依赖。
 - `ui/common/rate_limit_retry.dart`、`ui/video_card.dart`、`ui/live_room_card.dart`、`ui/search/creator_profile_item.dart` 使用 `package:data/data.dart` 的中立模型/失败类型，属于允许依赖。
-- `ui/video_actions_sheet.dart` 使用 `provider` / `flutter_bloc` 绑定展示状态；包本身允许，真正违规的是它随后读取的 Repository/DAO（已在 4.1 登记）。
 - `data/model/` 是应用内中立展示模型的允许位置；该目录不得 import `database/`、`datastore/`、`data/repository/`、`feature/` 或 `providers/`，护栏会扫描 `lib/data/model`。
 - `ui/common/utils/duration_utils.dart`、`ui/creator_subscribe_button.dart`、`ui/live_room_card.dart`、`ui/video_card.dart`、`ui/media_source_selector.dart` 等为 `$styles` 读取 `main.dart`；这是现有全局样式入口约定，不属于 Feature 反向依赖。
 - `AppNavigationShell`（原 `ui/common/app_navigation_shell.dart`）已移至 `app/lib/routing/app_navigation_shell.dart`；它接收 `StatefulNavigationShell` 并调用 `goBranch`，属于应用级导航协调，不是共享展示组件。护栏禁止 `lib/ui` 引入 `package:go_router`。
 
 ### 4.3 需要业务判断
 
-- `ui/media_source_selector.dart` 只使用 `MediaSourceDefinition` 值类型，没有读取 Provider 状态；风险低于读取 Repository，但依赖方向仍在组合根，长期应移到 `data/model` 或 `packages/data`（#992）。
+当前没有待定项。
 
 ### 4.4 仅结构复杂但不违反边界
 
@@ -103,7 +101,7 @@ Feature 之间的横向依赖由 #962 单独跟踪，不在本工单重复修复
 
 - 循环依赖：`ui/` 不得 import Feature，因此 Shared UI 与 Feature 之间不存在反向环。Feature 之间检测到 `setting ↔ video` 双向依赖：`setting/advanced_settings_screen.dart` → `video/danmaku/danmaku_settings_screen.dart`，`video/common_widgets/*` → `setting/app_settings.dart` / `sleep_timer_duration_dialog.dart`。这是当前唯一的 Feature 级 2-cycle，由 #962 收敛；建议让 `setting` 只暴露中立配置模型，`video` 不再依赖 `setting` 页面。
 - 其他横向边（`live → video`、`video → media_library`、`video → notification`、`feed → home`、`home → setting`、`space → setting`、`setting → notification`）为单向，仍由 #962 统一评估。
-- 隐式边界：`$styles` 经 `main.dart` / `app_scaffold.dart` 的入口约定；`package:data` / `data/model` 的中立模型；`AppNavigationShell` 已移到 `routing/`；`MediaSourceDefinition` 仍从 `providers/` 导入，是 #992 的有期限例外。
+- 隐式边界：`$styles` 经 `main.dart` / `app_scaffold.dart` 的入口约定；`package:data` / `data/model` 的中立模型；`AppNavigationShell` 已移到 `routing/`；`MediaSourceDefinition` 已移到 `data/model/`，共享 UI 不再从 `providers/` 导入。
 
 ## 5. 例外机制
 
@@ -152,5 +150,5 @@ flutter test test/ui/ui_layer_imports_test.dart
 
 按影响和风险排序：
 
-1. **P1 — #992**：移除 `video_actions_sheet.dart` 和 `media_source_selector.dart` 对 Repository/DAO/Provider 的直接依赖；共享 UI 当前会读写 Drift、持久化并导航，风险最高。
+1. **#992（已完成）**：共享 UI 不再直接依赖 Repository/DAO/Provider；`video_actions_sheet.dart` 改为回调驱动，`MediaSourceDefinition` 移到 `data/model/`。
 2. **P3 — #962**：处理 Feature 之间的横向依赖、私有 Widget 引用和 `setting ↔ video` 2-cycle；结构性问题，不涉及共享 UI 直接数据访问。

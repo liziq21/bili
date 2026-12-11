@@ -5,6 +5,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:model/model.dart';
 
+import '../../data/repository/local_library_repository.dart';
 import '../../data/repository/playlist_content_repository.dart';
 import '../../design/design.dart';
 import '../../l10n/localization_file/app_localizations.dart';
@@ -200,11 +201,21 @@ class _PlaylistScreenState() extends State<PlaylistScreen> {
                           ? null
                           : () => widget.onVideoTap!(video),
                       onMorePressed: switch (sourceId) {
-                        final id? => () => VideoActionsSheet.show(
-                          context,
-                          sourceId: id,
-                          video: video,
-                        ),
+                        final id? => () {
+                          final repository = context
+                              .read<LocalLibraryRepository>();
+                          VideoActionsSheet.show(
+                            context,
+                            video: video,
+                            watchSaved: () =>
+                                repository.watchInWatchLater(id, video.id),
+                            onSetSaved: (saved) => repository.setWatchLater(
+                              sourceId: id,
+                              video: video,
+                              saved: saved,
+                            ),
+                          );
+                        },
                         null => null,
                       },
                     );

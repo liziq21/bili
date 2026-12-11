@@ -75,6 +75,21 @@ class LocalLibraryRepository({required final LocalLibraryDao dao}) {
   Stream<List<LocalWatchLaterEntity>> watchWatchLater() =>
       dao.watchWatchLater();
 
+  /// Whether the video is currently saved to watch later, as a live stream.
+  ///
+  /// Keeps source matching in the data layer so callers, including shared UI,
+  /// never read a Drift entity.
+  Stream<bool> watchInWatchLater(String sourceId, String originalId) {
+    final key = _mediaKey(sourceId, originalId);
+    return watchWatchLater().map(
+      (entries) => entries.any(
+        (entry) =>
+            entry.sourceId == key.sourceId &&
+            entry.originalId == key.originalId,
+      ),
+    );
+  }
+
   Future<bool> isSubscribed(String sourceId, String originalId) async {
     final key = _mediaKey(sourceId, originalId);
     return dao.isSubscribed(key.sourceId, key.originalId);

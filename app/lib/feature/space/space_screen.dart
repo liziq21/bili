@@ -405,11 +405,21 @@ class const _ChannelVideosGrid({
                             ? null
                             : () => onVideo?.call(video.id),
                         onMorePressed: switch (sourceId) {
-                          final id? => () => VideoActionsSheet.show(
-                            context,
-                            sourceId: id,
-                            video: video,
-                          ),
+                          final id? => () {
+                            final repository = context
+                                .read<LocalLibraryRepository>();
+                            VideoActionsSheet.show(
+                              context,
+                              video: video,
+                              watchSaved: () =>
+                                  repository.watchInWatchLater(id, video.id),
+                              onSetSaved: (saved) => repository.setWatchLater(
+                                sourceId: id,
+                                video: video,
+                                saved: saved,
+                              ),
+                            );
+                          },
                           null => null,
                         },
                       ),

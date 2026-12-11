@@ -1,5 +1,6 @@
 # Shared UI boundary exceptions.
 # path | import | expires | reason | tracking
-lib/ui/video_actions_sheet.dart | ../data/repository/local_library_repository.dart | 2027-03-09 | Bottom sheet reads and writes watch-later data; move it to a Feature-owned widget. | #992
-lib/ui/video_actions_sheet.dart | ../database/app_database.dart | 2027-03-09 | Imports LocalWatchLaterEntity from Drift; replace with a neutral display model. | #992
-lib/ui/media_source_selector.dart | ../providers/media_sources_provider.dart | 2027-03-09 | Imports the MediaSourceDefinition value type from the composition root; move it to a neutral model. | #992
+#
+# No exceptions are registered: lib/ui/ must keep the allowed dependency
+# direction. Register a dated exception here only when a violation cannot be
+# fixed in the change that introduces it.

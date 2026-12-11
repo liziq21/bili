@@ -5,6 +5,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app_scaffold.dart' show $styles;
+import '../../data/repository/local_library_repository.dart';
 import '../../design/design.dart';
 import '../../l10n/localization_file/app_localizations.dart';
 import '../../l10n/source_name_resolver.dart';
@@ -226,11 +227,21 @@ class const HomeScreen({
           section: section,
           homeConfig: state.homeConfig,
           onVideoTap: (video) => onVideo?.call(video.id),
-          onMorePressed: (video) => VideoActionsSheet.show(
-            context,
-            sourceId: context.read<MediaSource>().id,
-            video: video,
-          ),
+          onMorePressed: (video) {
+            final repository = context.read<LocalLibraryRepository>();
+            final sourceId = context.read<MediaSource>().id;
+            VideoActionsSheet.show(
+              context,
+              video: video,
+              watchSaved: () =>
+                  repository.watchInWatchLater(sourceId, video.id),
+              onSetSaved: (saved) => repository.setWatchLater(
+                sourceId: sourceId,
+                video: video,
+                saved: saved,
+              ),
+            );
+          },
           onRetry: () => context.read<HomeBloc>().add(FeedsRequested()),
           onLoadMore: () =>
               context.read<HomeBloc>().add(FeedNextPageRequested(section.id)),

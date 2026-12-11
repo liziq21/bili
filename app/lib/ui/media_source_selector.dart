@@ -3,10 +3,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../design/design.dart';
+import '../data/model/media_source_definition.dart';
 import '../l10n/localization_file/app_localizations.dart';
 import '../l10n/source_name_resolver.dart';
 import '../main.dart';
-import '../providers/media_sources_provider.dart';
 
 /// 数据源切换下拉按钮。
 ///
