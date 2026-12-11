@@ -108,5 +108,29 @@ void main() {
         'Level (High to Low)',
       );
     });
+
+    test('every static feed id has the expected localized title', () {
+      final zhL10n = lookupBilibiliLocalizations(const Locale('zh'));
+      final enL10n = lookupBilibiliLocalizations(const Locale('en'));
+      final bili = Bili();
+      addTearDown(bili.close);
+      final expected = <String, (String, String)>{
+        'popular': ('热门视频', 'Popular'),
+        'ranking': ('排行榜', 'Ranking'),
+        'live': ('直播', 'Live'),
+      };
+      final feedIds = <String>{
+        for (final feed in bili.videoFeedDataSources) feed.id,
+        for (final feed in bili.liveRoomFeedDataSources) feed.id,
+      };
+
+      expect(feedIds, expected.keys.toSet());
+      for (final MapEntry(key: feedId, value: (zh, en)) in expected.entries) {
+        expect(zhL10n.feedTitle(feedId), zh, reason: feedId);
+        expect(enL10n.feedTitle(feedId), en, reason: feedId);
+      }
+      // Dynamic or unknown feed ids stay untranslated for the caller to render.
+      expect(zhL10n.feedTitle('dynamic-feed-id'), isNull);
+    });
   });
 }

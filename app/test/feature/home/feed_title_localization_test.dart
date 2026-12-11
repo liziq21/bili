@@ -170,6 +170,7 @@ Widget _app(
   Widget child, {
   HomeBloc? bloc,
   PreferencesDataSource? preferences,
+  bool registerSourceDelegates = true,
 }) {
   final home = bloc == null
       ? child
@@ -188,7 +189,7 @@ Widget _app(
         locale: locale,
         localizationsDelegates: [
           ...AppLocalizations.localizationsDelegates,
-          ...sourceLocalizationsDelegates,
+          if (registerSourceDelegates) ...sourceLocalizationsDelegates,
           ...GlobalMaterialLocalizations.delegates,
         ],
         supportedLocales: AppLocalizations.supportedLocales,
@@ -362,6 +363,101 @@ void main() {
         ),
       );
       expect(resolved, 'Fallback');
+    });
+
+    testWidgets('keeps the feed id stable while the copy follows the locale', (
+      tester,
+    ) async {
+      final byLocale = <String, String>{};
+      for (final locale in [const Locale('en'), const Locale('zh')]) {
+        await tester.pumpWidget(
+          _app(
+            locale,
+            Builder(
+              builder: (context) {
+                byLocale[locale.languageCode] = feedTitleResolver.resolve(
+                  context,
+                  sourceId: 'bilibili',
+                  feedId: 'popular',
+                  fallback: 'Fallback',
+                );
+                return const SizedBox.shrink();
+              },
+            ),
+          ),
+        );
+      }
+
+      expect(byLocale, {'en': 'Popular', 'zh': '热门视频'});
+    });
+
+    testWidgets('does not translate dynamic API titles', (tester) async {
+      late List<String> resolved;
+      await tester.pumpWidget(
+        _app(
+          const Locale('en'),
+          Builder(
+            builder: (context) {
+              resolved = [
+                // A dynamic title is not a feed id, even when it looks like an
+                // ARB key, so it must pass through unchanged.
+                feedTitleResolver.resolve(
+                  context,
+                  sourceId: 'bilibili',
+                  feedId: 'feedTitlePopular',
+                  fallback: 'Server-provided title',
+                ),
+                feedTitleResolver.resolve(
+                  context,
+                  sourceId: 'youtube',
+                  feedId: 'dQw4w9WgXcQ',
+                  fallback: 'Another server title',
+                ),
+                feedTitleResolver.resolve(
+                  context,
+                  sourceId: 'unknown_source',
+                  feedId: 'popular',
+                  fallback: 'Third server title',
+                ),
+              ];
+              return const SizedBox.shrink();
+            },
+          ),
+        ),
+      );
+
+      expect(resolved, [
+        'Server-provided title',
+        'Another server title',
+        'Third server title',
+      ]);
+    });
+
+    testWidgets('resolves the source fallback locale without its delegate', (
+      tester,
+    ) async {
+      late String resolved;
+      await tester.pumpWidget(
+        _app(
+          const Locale('en'),
+          Builder(
+            builder: (context) {
+              resolved = feedTitleResolver.resolve(
+                context,
+                sourceId: 'bilibili',
+                feedId: 'popular',
+                fallback: 'Fallback',
+              );
+              return const SizedBox.shrink();
+            },
+          ),
+          registerSourceDelegates: false,
+        ),
+      );
+
+      // The active locale has no delegate, so the source's declared fallback
+      // locale supplies the copy instead of the resolver crashing or losing it.
+      expect(resolved, '热门视频');
     });
   });
 }
