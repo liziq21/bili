@@ -470,6 +470,39 @@ void main() {
 
       expect(find.text('Timer'), findsOneWidget);
     });
+
+    testWidgets('ignores a duration chosen after the chip is disposed', (
+      tester,
+    ) async {
+      useTallViewport(tester);
+      await pumpChip(tester);
+
+      await tester.tap(find.text('Timer'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Custom').first);
+      await tester.pumpAndSettle();
+
+      // 弹层挂在 Navigator 上：控制栏重建会先销毁 chip，但弹层和它的
+      // 自定义时长对话框仍在树里。此时完成选择不能再触碰已释放的控制器。
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: const [
+            ...AppLocalizations.localizationsDelegates,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('en'),
+          home: const Scaffold(body: SizedBox()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField), '37');
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+    });
   });
 
   group('SleepTimerController after-current mode', () {
