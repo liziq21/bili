@@ -205,7 +205,7 @@ class _SleepTimerChipState() extends State<SleepTimerChip> {
         onActionSelected: (action) => _pendingAction = action,
         onPick: _pick,
         onCancel: () {
-          if (!mounted) return;
+          if (!_canDriveTimer) return;
           _userSelected = true;
           _timer!.cancel();
         },
@@ -214,10 +214,13 @@ class _SleepTimerChipState() extends State<SleepTimerChip> {
   }
 
   /// 弹层挂在 Navigator 上，可能比 chip 活得更久：控制栏重建会先销毁 chip，
-  /// 而弹层（含自定义时长对话框）仍在树里。回调必须确认 chip 还在树上，
-  /// 否则会碰到 [dispose] 里已经释放的控制器。
+  /// 而弹层（含自定义时长对话框）仍在树里。自建控制器随 chip 一起释放，不能
+  /// 再碰；[SleepTimerScope] 里的控制器归播放器所有，chip 卸载后取消或选档
+  /// 仍然应当生效。
+  bool get _canDriveTimer => mounted || _ownedTimer == null;
+
   void _pick(int minutes, SleepTimerAction action) {
-    if (!mounted) return;
+    if (!_canDriveTimer) return;
     _userSelected = true;
     _pendingAction = action;
     _timer!.start(minutes, action: action);

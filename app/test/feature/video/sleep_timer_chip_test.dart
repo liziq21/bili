@@ -503,6 +503,51 @@ void main() {
 
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets('starts the shared timer after the chip is rebuilt', (
+      tester,
+    ) async {
+      useTallViewport(tester);
+      await controller.openQueue([
+        MediaStream(videoUrl: 'https://e.com/v.m4s'),
+      ]);
+      final timer = SleepTimerController(controller);
+      addTearDown(timer.dispose);
+      var started = 0;
+
+      Widget build({required bool showChip}) => MaterialApp(
+        localizationsDelegates: const [
+          ...AppLocalizations.localizationsDelegates,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('en'),
+        home: Scaffold(
+          body: showChip
+              ? SleepTimerScope(
+                  controller: timer,
+                  defaultAction: SleepTimerAction.pauseNow,
+                  onTimerStarted: (_) => started++,
+                  child: SleepTimerChip(controller: controller),
+                )
+              : const SizedBox(),
+        ),
+      );
+
+      await tester.pumpWidget(build(showChip: true));
+      await tester.tap(find.text('Timer'));
+      await tester.pumpAndSettle();
+
+      // 作用域里的控制器归播放器所有，chip 卸载不影响它：此时选档仍应启动计时。
+      await tester.pumpWidget(build(showChip: false));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('30 min'));
+      await tester.pumpAndSettle();
+
+      expect(timer.isActive, isTrue);
+      expect(started, 1);
+      timer.cancel();
+    });
   });
 
   group('SleepTimerController after-current mode', () {
