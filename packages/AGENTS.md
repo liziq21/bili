@@ -44,6 +44,13 @@ API 子包必须保持纯 Dart：不得在 `pubspec.yaml` 中添加 Flutter SDK 
 - 一个数据源可以只实现部分能力。消费者必须先检查能力是否存在；缺少能力是该来源的运行时支持边界。
 - App 和共享包依赖中立接口，不得通过 source ID 或平台名称分支调用平台专用实现。
 
+## 来源 Feed 与分区标题
+
+- Feed/分区以稳定的 `feedId` 作为机器标识；数据层 `title` 只是创建配置时的快照，作为调用方 fallback，不是展示文案的事实源。
+- 来源包新增静态 Feed 时，在来源 ARB 增加 `feedTitle<Name>` 键，并在来源 `feedTitle(feedId)` 扩展中映射该 `feedId`。不得写入 App ARB，也不得在 UI 中按平台 switch。
+- API 返回的动态标题属于用户生成内容，保持原样；未知 `feedId` 的 `feedTitle` 必须返回 null，由 `FeedTitleResolver` 回退到调用方标题。
+- 测试至少覆盖：同一 `feedId` 在中英文下解析、未知 `feedId` 回退、动态标题不被静态翻译覆盖、来源 delegate 未注册时仍按来源备用 Locale 安全解析。
+
 ## API 子包通用规范
 
 以下规则适用于 `packages/bilibili/bpi` 和 `packages/youtube/ypi`。通用边界、DTO、fixture 与测试要求由本节拥有；平台特有端点、字段、fixture 形态和实现细节写在对应子包的 `AGENTS.md`，子包文档只记录平台落地差异，不重新定义通用规则。

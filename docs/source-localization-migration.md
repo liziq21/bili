@@ -7,6 +7,11 @@
 > 并新增 `SourceNameResolver`。下文记录的调用点、类型分支与「组标题无 ARB key」
 > 等事实反映的是 #997 之前的代码；阅读时以当前源码与
 > [`architecture-principles.md`](architecture-principles.md) 为准。
+>
+> #999 的 Feed/分区标题已由 #793（#778）与 #997 落地：Bilibili/YouTube 的静态
+> Feed 标题使用稳定 `feedId` 在来源 ARB 中解析，`FeedTitleResolver` 通过
+> `SourceLocalizationRegistry` 分发；动态 API 标题与未知 `feedId` 原样回退。
+> 本文档不再重复维护 Feed 标题清单。
 
 本文件是 [ADR-0001](adr/0001-source-module-localization.md) 阶段 1「盘点和语义统一」的产出。
 它记录**当前代码事实**，不是目标形态；目标形态与 fallback 顺序由 ADR-0001 拥有，

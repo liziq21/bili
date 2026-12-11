@@ -229,6 +229,20 @@ void main() {
       expect(youtubeSortLabel(YoutubeSearchSort.rating, en), equals('Rating'));
     });
 
+    test('every static discovery feed id has a localized title', () {
+      final zh = lookupYoutubeLocalizations(const Locale('zh'));
+      final en = lookupYoutubeLocalizations(const Locale('en'));
+      final feedIds = YouTube().videoFeedDataSources.map((feed) => feed.id);
+
+      expect(feedIds, isNotEmpty);
+      for (final feedId in feedIds) {
+        expect(zh.feedTitle(feedId), isNotNull, reason: feedId);
+        expect(en.feedTitle(feedId), isNotNull, reason: feedId);
+      }
+      // Dynamic or unknown feed ids stay untranslated for the caller to render.
+      expect(en.feedTitle('dQw4w9WgXcQ'), isNull);
+    });
+
     test(
       'video search sends the encoded InnerTube params for sort and filters',
       () async {

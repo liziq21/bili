@@ -108,5 +108,23 @@ void main() {
         'Level (High to Low)',
       );
     });
+
+    test('every static feed id has a localized title', () {
+      final zhL10n = lookupBilibiliLocalizations(const Locale('zh'));
+      final enL10n = lookupBilibiliLocalizations(const Locale('en'));
+      final bili = Bili();
+      final feedIds = <String>{
+        for (final feed in bili.videoFeedDataSources) feed.id,
+        for (final feed in bili.liveRoomFeedDataSources) feed.id,
+      };
+
+      expect(feedIds, isNotEmpty);
+      for (final feedId in feedIds) {
+        expect(zhL10n.feedTitle(feedId), isNotNull, reason: feedId);
+        expect(enL10n.feedTitle(feedId), isNotNull, reason: feedId);
+      }
+      // Dynamic or unknown feed ids stay untranslated for the caller to render.
+      expect(zhL10n.feedTitle('dynamic-feed-id'), isNull);
+    });
   });
 }
