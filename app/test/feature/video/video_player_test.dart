@@ -1074,12 +1074,21 @@ void main() {
       expect(surfaceAspectRatio(tester), closeTo(1080 / 1920, 0.01));
       final rect = tester.getRect(find.byType(AspectRatio));
       expect(rect.height, greaterThan(rect.width));
-      // 竖条撑满播放器给画面留的高度，而不是缩成容器中央的一小块。
-      expect(rect.width, lessThan(300));
-      // 控制行（#737 之后是传输行 + 次要行两行）排在画面下方，占掉 390dp
-      // 窗口里的一部分高度，画面预算相应变小；阈值按此放宽，仍要求竖条
-      // 接近撑满剩余高度。
-      expect(rect.height, greaterThan(210));
+      // 竖条撑满播放器给画面的高度，而不是被控制栏再挤矮一截（#932）。
+      expect(rect.width, closeTo(390 * 9 / 16, 1));
+      expect(rect.height, closeTo(390, 1));
+
+      // 控制栏浮在画面底部，不再占据画面下方的高度预算。
+      final secondaryRect = tester.getRect(
+        find
+            .ancestor(
+              of: find.byTooltip('Fullscreen'),
+              matching: find.byType(Container),
+            )
+            .first,
+      );
+      expect(secondaryRect.bottom, closeTo(rect.bottom, 1));
+      expect(secondaryRect.top, lessThan(rect.bottom));
     });
 
     testWidgets('rotation metadata turns a landscape-encoded portrait clip', (
