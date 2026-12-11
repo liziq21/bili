@@ -169,12 +169,18 @@ class SleepTimerController(
     notifyListeners();
   }
 
+  /// 控制器是否已释放。弹层挂在 Navigator 上，可能比持有本控制器的 widget
+  /// 活得更久，回调据此避免再驱动一个已释放的控制器。
+  bool get isDisposed => _disposed;
+  bool _disposed = false;
+
   @override
   void dispose() {
     final hadState = isActive || _warned;
     _timer?.cancel();
     unawaited(_subscription?.cancel());
     if (hadState) onCanceled?.call();
+    _disposed = true;
     super.dispose();
   }
 }

@@ -213,11 +213,10 @@ class _SleepTimerChipState() extends State<SleepTimerChip> {
     );
   }
 
-  /// 弹层挂在 Navigator 上，可能比 chip 活得更久：控制栏重建会先销毁 chip，
-  /// 而弹层（含自定义时长对话框）仍在树里。自建控制器随 chip 一起释放，不能
-  /// 再碰；[SleepTimerScope] 里的控制器归播放器所有，chip 卸载后取消或选档
-  /// 仍然应当生效。
-  bool get _canDriveTimer => mounted || _ownedTimer == null;
+  /// 弹层挂在 Navigator 上，可能比 chip 甚至播放器活得更久：控制栏重建会先
+  /// 销毁 chip，页面退出会先销毁 [SleepTimerScope] 的持有者，而弹层（含自定义
+  /// 时长对话框）仍在树里。控制器释放后不能再驱动，未释放时取消与选档仍应生效。
+  bool get _canDriveTimer => !(_timer?.isDisposed ?? true);
 
   void _pick(int minutes, SleepTimerAction action) {
     if (!_canDriveTimer) return;

@@ -548,6 +548,55 @@ void main() {
       expect(started, 1);
       timer.cancel();
     });
+
+    testWidgets(
+      'ignores a duration chosen after the shared timer is disposed',
+      (tester) async {
+        useTallViewport(tester);
+        await controller.openQueue([
+          MediaStream(videoUrl: 'https://e.com/v.m4s'),
+        ]);
+        final timer = SleepTimerController(controller);
+        addTearDown(() {
+          if (!timer.isDisposed) timer.dispose();
+        });
+
+        Widget build({required bool showPlayer}) => MaterialApp(
+          localizationsDelegates: const [
+            ...AppLocalizations.localizationsDelegates,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('en'),
+          home: Scaffold(
+            body: showPlayer
+                ? SleepTimerScope(
+                    controller: timer,
+                    defaultAction: SleepTimerAction.pauseNow,
+                    onTimerStarted: (_) {},
+                    child: SleepTimerChip(controller: controller),
+                  )
+                : const SizedBox(),
+          ),
+        );
+
+        await tester.pumpWidget(build(showPlayer: true));
+        await tester.tap(find.text('Timer'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Custom').first);
+        await tester.pumpAndSettle();
+
+        // 页面退出时作用域持有者先释放控制器，弹层和对话框还留在 Navigator 上。
+        await tester.pumpWidget(build(showPlayer: false));
+        timer.dispose();
+
+        await tester.enterText(find.byType(TextField), '37');
+        await tester.tap(find.text('OK'));
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 
   group('SleepTimerController after-current mode', () {
