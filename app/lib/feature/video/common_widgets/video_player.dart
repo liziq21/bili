@@ -137,29 +137,46 @@ class _VideoPlayerState() extends State<VideoPlayer> {
   /// 是否由本组件创建（进而由本组件释放），区别于外部注入的会话。
   bool _ownsPlayback = false;
 
-  /// 全屏下控制层是否展开。内嵌态恒展开，不做自动隐藏。
+  /// 控制层是否展开。全屏与竖屏 / 方形内嵌（控制栏浮在画面上）都会自动收起。
   bool _controlsVisible = true;
 
-  /// 全屏下控制层的自动收起定时器。
+  /// 控制层的自动收起定时器。
   Timer? _autoHideControls;
 
-  /// 全屏时展开控制层后多久自动收起。
+  /// 展开控制层后多久自动收起。
   static const Duration _autoHideDelay = Duration(seconds: 3);
+
+  /// 竖屏 / 方形内嵌播放时控制栏浮在画面上，需要自动收起，避免一直遮住
+  /// 画面底部（含字幕）。
+  bool get _overlayControlsActive => !widget.fullscreen && _aspectRatio <= 1;
+
+  bool get _autoHideEnabled => widget.fullscreen || _overlayControlsActive;
 
   @override
   void initState() {
     super.initState();
     // 首次构建就处于全屏时同样先收起控制层，与切换进来的路径保持一致。
     _controlsVisible = !widget.fullscreen;
+    if (_overlayControlsActive) _armAutoHide();
   }
 
   @override
   void didUpdateWidget(covariant VideoPlayer oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.fullscreen == widget.fullscreen) return;
-    // 进全屏先收起控制层（画面要干净），退出全屏恢复常显。
-    _controlsVisible = !widget.fullscreen;
-    _scheduleAutoHide();
+    if (oldWidget.fullscreen != widget.fullscreen) {
+      // 进全屏先收起控制层（画面要干净），退出全屏恢复常显。
+      _controlsVisible = !widget.fullscreen;
+      _scheduleAutoHide();
+      return;
+    }
+    if (oldWidget.aspectRatio == widget.aspectRatio) return;
+    if (widget.fullscreen) return;
+    if (_overlayControlsActive) {
+      _armAutoHide();
+    } else {
+      _autoHideControls?.cancel();
+      _controlsVisible = true;
+    }
   }
 
   @override
@@ -179,10 +196,27 @@ class _VideoPlayerState() extends State<VideoPlayer> {
     _scheduleAutoHide();
   }
 
-  /// 重新计时：全屏且控制层展开时，到点自动收起。
+  /// 内嵌浮层：鼠标悬停或点击画面时展开控制栏并重新计时。
+  void _showControls() {
+    if (_controlsVisible) {
+      _scheduleAutoHide();
+      return;
+    }
+    setState(() => _controlsVisible = true);
+    _scheduleAutoHide();
+  }
+
+  /// 等当前帧布局完成后再计时，避免在 build 里直接创建 Timer。
+  void _armAutoHide() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _scheduleAutoHide();
+    });
+  }
+
+  /// 重新计时：控制层展开且当前模式需要自动收起时，到点收起。
   void _scheduleAutoHide() {
     _autoHideControls?.cancel();
-    if (!widget.fullscreen || !_controlsVisible) return;
+    if (!_autoHideEnabled || !_controlsVisible) return;
     _autoHideControls = Timer(_autoHideDelay, () {
       if (!mounted) return;
       setState(() => _controlsVisible = false);
@@ -198,13 +232,26 @@ class _VideoPlayerState() extends State<VideoPlayer> {
       _ownsPlayback = true;
     }
     _watchAspectRatio(_playback!);
+    if (_overlayControlsActive) _armAutoHide();
   }
 
   /// 跟随播放器解出的视频比例重建布局。
   void _watchAspectRatio(MediaPlaybackController controller) {
     _aspectRatioSubscription ??= controller.videoAspectRatios.listen((ratio) {
       if (!mounted || ratio == _videoAspectRatio) return;
-      setState(() => _videoAspectRatio = ratio);
+      setState(() {
+        _videoAspectRatio = ratio;
+        if (!widget.fullscreen && (ratio == null || ratio > 1)) {
+          _controlsVisible = true;
+        }
+      });
+      if (!widget.fullscreen) {
+        if (ratio != null && ratio <= 1) {
+          _armAutoHide();
+        } else {
+          _autoHideControls?.cancel();
+        }
+      }
     });
   }
 
@@ -315,6 +362,19 @@ class _VideoPlayerState() extends State<VideoPlayer> {
                 mainAxisSize: MainAxisSize.min,
                 children: buildRows(showProgressBar),
               );
+              final overlayControls = _aspectRatio <= 1;
+              // 浮层控制栏默认展开，3 秒后自动淡出，避免一直遮住竖屏 /
+              // 方形画面的底部（含字幕）；悬停或点击画面会重新展开。
+              final controlsChild = overlayControls
+                  ? IgnorePointer(
+                      ignoring: !_controlsVisible,
+                      child: AnimatedOpacity(
+                        opacity: _controlsVisible ? 1 : 0,
+                        duration: const Duration(milliseconds: 150),
+                        child: controls,
+                      ),
+                    )
+                  : controls;
               // 画面与控制栏共用同一条宽度线：画面按可用高度收缩后，控制栏
               // 跟着画面一起变窄，而不是铺满整个播放器方块。否则画面居中带
               // 黑边时，进度条会横跨整屏、时间码落在黑边上。
@@ -338,13 +398,13 @@ class _VideoPlayerState() extends State<VideoPlayer> {
               }
               // 高度上限容不下控制栏时（极矮窗口）控制栏会画到本框之外，
               // 裁剪避免它与下方内容重叠。
-              return ClipRect(
+              final layout = ClipRect(
                 child: _EmbeddedPlayerLayout(
                   aspectRatio: _aspectRatio,
                   maxVideoHeight: maxVideoHeight,
                   // 竖屏 / 方形画面收不窄控制栏：让它独占高度，控制栏浮在
                   // 底部，避免控制栏高度把画面再挤小（#932）。
-                  overlayControls: _aspectRatio <= 1,
+                  overlayControls: overlayControls,
                   children: [
                     ColoredBox(
                       color: $styles.colors.scrim,
@@ -353,8 +413,17 @@ class _VideoPlayerState() extends State<VideoPlayer> {
                         child: body,
                       ),
                     ),
-                    controls,
+                    controlsChild,
                   ],
+                ),
+              );
+              if (!overlayControls) return layout;
+              return MouseRegion(
+                onHover: (_) => _showControls(),
+                child: Listener(
+                  behavior: HitTestBehavior.translucent,
+                  onPointerDown: (_) => _showControls(),
+                  child: layout,
                 ),
               );
             },

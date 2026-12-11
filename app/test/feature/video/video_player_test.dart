@@ -1091,6 +1091,47 @@ void main() {
       expect(secondaryRect.top, lessThan(rect.bottom));
     });
 
+    testWidgets('portrait overlay controls auto-hide and return on tap', (
+      tester,
+    ) async {
+      final fake = FakePlatformPlayer();
+      final controller = MediaPlaybackController(fake);
+      final bloc = VideoBloc(repository: _ReadyStreamRepository());
+      addTearDown(controller.dispose);
+      addTearDown(bloc.close);
+
+      await pumpSized(
+        tester,
+        bloc: bloc,
+        controller: controller,
+        size: const Size(390, 720),
+      );
+
+      fake.emitVideoParams(const VideoParams(dw: 1080, dh: 1920));
+      await tester.pump();
+      await tester.pump();
+
+      AnimatedOpacity overlay() => tester.widget<AnimatedOpacity>(
+        find
+            .ancestor(
+              of: find.byTooltip('Fullscreen'),
+              matching: find.byType(AnimatedOpacity),
+            )
+            .first,
+      );
+      expect(overlay().opacity, 1);
+
+      // 3 秒后浮层淡出，画面底部（含字幕）不再被遮住。
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(overlay().opacity, 0);
+
+      // 点击画面重新展开。
+      await tester.tap(find.byType(VideoPlayer));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(overlay().opacity, 1);
+    });
+
     testWidgets('a square player grows the box when the controls are taller', (
       tester,
     ) async {
