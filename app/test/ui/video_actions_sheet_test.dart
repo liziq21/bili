@@ -7,7 +7,6 @@ import 'package:app/ui/video_actions_sheet.dart';
 import 'package:data/data.dart';
 import 'package:drift/drift.dart' show DatabaseConnection;
 import 'package:drift/native.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -48,32 +47,36 @@ void main() {
     });
   }
 
-  // Provider 放在 MaterialApp 之上：bottom sheet 挂在 Navigator 的 overlay 里，
-  // 只包在 home 下面就读不到了（正式 App 也是这么放的）。
-  Widget app([LocalLibraryRepository? repositoryOverride]) =>
-      RepositoryProvider<LocalLibraryRepository>.value(
-        value: repositoryOverride ?? repository,
-        child: MaterialApp(
-          localizationsDelegates: const [
-            ...AppLocalizations.localizationsDelegates,
-            ...GlobalMaterialLocalizations.delegates,
-          ],
-          supportedLocales: AppLocalizations.supportedLocales,
-          locale: const Locale('zh'),
-          home: Builder(
-            builder: (context) => Scaffold(
-              body: FilledButton(
-                onPressed: () => VideoActionsSheet.show(
-                  context,
-                  sourceId: 'bilibili',
-                  video: video,
-                ),
-                child: const Text('open'),
+  // 数据访问由调用方注入：面板不再从 Provider 读 Repository，测试直接接真实
+  // 仓库，覆盖读、写和失败路径。
+  Widget app([LocalLibraryRepository? repositoryOverride]) {
+    final target = repositoryOverride ?? repository;
+    return MaterialApp(
+      localizationsDelegates: const [
+        ...AppLocalizations.localizationsDelegates,
+        ...GlobalMaterialLocalizations.delegates,
+      ],
+      supportedLocales: AppLocalizations.supportedLocales,
+      locale: const Locale('zh'),
+      home: Builder(
+        builder: (context) => Scaffold(
+          body: FilledButton(
+            onPressed: () => VideoActionsSheet.show(
+              context,
+              video: video,
+              watchSaved: () => target.watchInWatchLater('bilibili', video.id),
+              onSetSaved: (saved) => target.setWatchLater(
+                sourceId: 'bilibili',
+                video: video,
+                saved: saved,
               ),
             ),
+            child: const Text('open'),
           ),
         ),
-      );
+      ),
+    );
+  }
 
   /// 帧推进之外还要让真实的数据库 I/O 跑完：`pump` 只清微任务，drift 的查询
   /// 完成得靠事件循环，否则断言可能早于写入完成。
@@ -127,6 +130,25 @@ void main() {
 
     expect(await repository.isInWatchLater('bilibili', 'video-1'), isFalse);
     expect(find.text(l10n.removedFromWatchLater), findsOneWidget);
+  });
+
+  testSheet('ignores a watch later entry saved under another source', (
+    tester,
+  ) async {
+    await repository.setWatchLater(
+      sourceId: 'other-source',
+      video: video,
+      saved: true,
+    );
+    await tester.pumpWidget(app());
+    await pumpSheet(tester);
+
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(ListTile).first),
+    )!;
+    // 同一条目 ID 在别的来源下保存，不该被当前来源当成「已在列表里」。
+    expect(find.text(l10n.saveToWatchLater), findsOneWidget);
+    expect(find.text(l10n.removeFromWatchLater), findsNothing);
   });
 
   testSheet(

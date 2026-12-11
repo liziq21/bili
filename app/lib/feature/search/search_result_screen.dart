@@ -304,11 +304,20 @@ class _SearchResultScreenState() extends State<SearchResultScreen> {
         onTap: () => widget.onVideo?.call(videoInfoBase.id),
         onMorePressed: sourceId == null
             ? null
-            : () => VideoActionsSheet.show(
-                context,
-                sourceId: sourceId,
-                video: videoInfoBase,
-              ),
+            : () {
+                final repository = context.read<LocalLibraryRepository>();
+                VideoActionsSheet.show(
+                  context,
+                  video: videoInfoBase,
+                  watchSaved: () =>
+                      repository.watchInWatchLater(sourceId, videoInfoBase.id),
+                  onSetSaved: (saved) => repository.setWatchLater(
+                    sourceId: sourceId,
+                    video: videoInfoBase,
+                    saved: saved,
+                  ),
+                );
+              },
       ),
     );
   }
