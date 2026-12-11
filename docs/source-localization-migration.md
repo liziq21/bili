@@ -305,7 +305,9 @@ SearchFilterPreferences（search_filter_preferences.dart:135-156）
 现状（#997 后）：Feed 标题、搜索标签与来源名称共用 `SourceLocalizationRegistry`
 作为注册入口；来源 delegate 未注册时 `BilibiliLocalizations.of` /
 `YoutubeLocalizations.of` 返回 null，Adapter 回退到来源备用 Locale；来源名称由
-`SourceNameResolver` 按 `sourceId` 解析。上述第 2–4 条已不再是当前实现。
+`SourceNameResolver` 按 `sourceId` 解析。上述第 3–4 条已不再是当前实现；
+第 2 条的底层来源注册入口虽已统一到该 Registry，但两个 resolver facade
+仍分别通过路由构造注入与 Provider 提供。
 
 ## 7. ARB 资源清单
 
