@@ -5,6 +5,8 @@ import 'package:app/datastore/preferences_data_source.dart';
 import 'package:app/domain/sleep_timer_action.dart';
 import 'package:app/feature/notification/sleep_timer_notifier.dart';
 import 'package:app/feature/video/common_widgets/sleep_timer_chip.dart';
+import 'package:app/feature/video/common_widgets/sleep_timer_controller.dart';
+import 'package:app/feature/video/common_widgets/sleep_timer_scope.dart';
 import 'package:app/feature/video/player/media_playback_controller.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:data/data.dart';
@@ -468,6 +470,133 @@ void main() {
 
       expect(find.text('Timer'), findsOneWidget);
     });
+
+    testWidgets('ignores a duration chosen after the chip is disposed', (
+      tester,
+    ) async {
+      useTallViewport(tester);
+      await pumpChip(tester);
+
+      await tester.tap(find.text('Timer'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Custom').first);
+      await tester.pumpAndSettle();
+
+      // 弹层挂在 Navigator 上：控制栏重建会先销毁 chip，但弹层和它的
+      // 自定义时长对话框仍在树里。此时完成选择不能再触碰已释放的控制器。
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: const [
+            ...AppLocalizations.localizationsDelegates,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('en'),
+          home: const Scaffold(body: SizedBox()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField), '37');
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('starts the shared timer after the chip is rebuilt', (
+      tester,
+    ) async {
+      useTallViewport(tester);
+      await controller.openQueue([
+        MediaStream(videoUrl: 'https://e.com/v.m4s'),
+      ]);
+      final timer = SleepTimerController(controller);
+      addTearDown(timer.dispose);
+      var started = 0;
+
+      Widget build({required bool showChip}) => MaterialApp(
+        localizationsDelegates: const [
+          ...AppLocalizations.localizationsDelegates,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('en'),
+        home: Scaffold(
+          body: showChip
+              ? SleepTimerScope(
+                  controller: timer,
+                  defaultAction: SleepTimerAction.pauseNow,
+                  onTimerStarted: (_) => started++,
+                  child: SleepTimerChip(controller: controller),
+                )
+              : const SizedBox(),
+        ),
+      );
+
+      await tester.pumpWidget(build(showChip: true));
+      await tester.tap(find.text('Timer'));
+      await tester.pumpAndSettle();
+
+      // 作用域里的控制器归播放器所有，chip 卸载不影响它：此时选档仍应启动计时。
+      await tester.pumpWidget(build(showChip: false));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('30 min'));
+      await tester.pumpAndSettle();
+
+      expect(timer.isActive, isTrue);
+      expect(started, 1);
+      timer.cancel();
+    });
+
+    testWidgets(
+      'ignores a duration chosen after the shared timer is disposed',
+      (tester) async {
+        useTallViewport(tester);
+        await controller.openQueue([
+          MediaStream(videoUrl: 'https://e.com/v.m4s'),
+        ]);
+        final timer = SleepTimerController(controller);
+        addTearDown(() {
+          if (!timer.isDisposed) timer.dispose();
+        });
+
+        Widget build({required bool showPlayer}) => MaterialApp(
+          localizationsDelegates: const [
+            ...AppLocalizations.localizationsDelegates,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('en'),
+          home: Scaffold(
+            body: showPlayer
+                ? SleepTimerScope(
+                    controller: timer,
+                    defaultAction: SleepTimerAction.pauseNow,
+                    onTimerStarted: (_) {},
+                    child: SleepTimerChip(controller: controller),
+                  )
+                : const SizedBox(),
+          ),
+        );
+
+        await tester.pumpWidget(build(showPlayer: true));
+        await tester.tap(find.text('Timer'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Custom').first);
+        await tester.pumpAndSettle();
+
+        // 页面退出时作用域持有者先释放控制器，弹层和对话框还留在 Navigator 上。
+        await tester.pumpWidget(build(showPlayer: false));
+        timer.dispose();
+
+        await tester.enterText(find.byType(TextField), '37');
+        await tester.tap(find.text('OK'));
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
 
   group('SleepTimerController after-current mode', () {
