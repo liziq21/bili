@@ -6,7 +6,7 @@ import 'package:model/model.dart';
 
 import '../../datastore/preferences_data_source.dart';
 import '../../l10n/localization_file/app_localizations.dart';
-import '../../main.dart';
+import '../../ui/common/loading_list_scaffold.dart';
 import 'app_settings.dart';
 import 'common_widgets/setting_tiles.dart';
 
@@ -32,13 +32,7 @@ class _AppearanceSettingsScreenState() extends State<AppearanceSettingsScreen> {
   }
 
   Future<void> _load() async {
-    PreferencesDataSource? preferences;
-    try {
-      preferences = context.read<PreferencesDataSource>();
-    } on Object catch (_) {
-      // Keep the page usable in isolated widget tests without app providers.
-    }
-
+    final preferences = context.read<PreferencesDataSource?>();
     if (preferences == null) {
       if (mounted) setState(() => _loading = false);
       return;
@@ -82,27 +76,23 @@ class _AppearanceSettingsScreenState() extends State<AppearanceSettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    return Scaffold(
-      appBar: AppBar(title: Text(l10n.settingsAppearance)),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : ListView(
-              padding: EdgeInsets.symmetric(vertical: $styles.insets.xs),
-              children: [
-                SettingValueTile(
-                  title: l10n.appearanceTheme,
-                  subtitle: l10n.appearanceThemeSubtitle,
-                  value: _themeLabel(l10n),
-                  onTap: () => _showThemePicker(context),
-                ),
-                SettingValueTile(
-                  title: l10n.appearanceFontSize,
-                  subtitle: l10n.appearanceFontSizeSubtitle,
-                  value: _fontScaleLabel(l10n),
-                  onTap: () => _showFontScalePicker(context),
-                ),
-              ],
-            ),
+    return LoadingListScaffold(
+      title: l10n.settingsAppearance,
+      loading: _loading,
+      children: [
+        SettingValueTile(
+          title: l10n.appearanceTheme,
+          subtitle: l10n.appearanceThemeSubtitle,
+          value: _themeLabel(l10n),
+          onTap: () => _showThemePicker(context),
+        ),
+        SettingValueTile(
+          title: l10n.appearanceFontSize,
+          subtitle: l10n.appearanceFontSizeSubtitle,
+          value: _fontScaleLabel(l10n),
+          onTap: () => _showFontScalePicker(context),
+        ),
+      ],
     );
   }
 

@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../datastore/preferences_data_source.dart';
 import '../../domain/sleep_timer_action.dart';
 import '../../l10n/localization_file/app_localizations.dart';
-import '../../main.dart';
+import '../../ui/common/loading_list_scaffold.dart';
 import 'app_settings.dart';
 import 'common_widgets/setting_tiles.dart';
 import 'sleep_timer_duration_dialog.dart';
@@ -27,13 +27,7 @@ class _PlayerSettingsScreenState() extends State<PlayerSettingsScreen> {
   }
 
   Future<void> _load() async {
-    PreferencesDataSource? preferences;
-    try {
-      preferences = context.read<PreferencesDataSource>();
-    } on Object catch (_) {
-      // Keep the page usable in isolated widget tests without app providers.
-    }
-
+    final preferences = context.read<PreferencesDataSource?>();
     if (preferences == null) {
       if (mounted) setState(() => _loading = false);
       return;
@@ -85,78 +79,69 @@ class _PlayerSettingsScreenState() extends State<PlayerSettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    return Scaffold(
-      appBar: AppBar(title: Text(l10n.settingsPlayer)),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : ListView(
-              padding: EdgeInsets.symmetric(vertical: $styles.insets.xs),
-              children: [
-                SettingValueTile(
-                  title: l10n.playerDefaultQuality,
-                  subtitle: l10n.playerDefaultQualitySubtitle,
-                  value: _qualityLabel(
-                    l10n,
-                    _playerSettings.preferredQualityHeight,
-                  ),
-                  onTap: () => _showQualityPicker(context),
-                ),
-                SettingValueTile(
-                  title: l10n.playerDefaultSpeed,
-                  subtitle: l10n.playerDefaultSpeedSubtitle,
-                  value: playbackRateLabel(_playerSettings.playbackRate),
-                  onTap: () => _showSpeedPicker(context),
-                ),
-                SettingSectionHeader(title: l10n.playerGestures),
-                SettingSwitchTile(
-                  title: l10n.playerGestureSeek,
-                  subtitle: l10n.playerGestureSeekSubtitle,
-                  value: _gestureSettings.seekEnabled,
-                  onChanged: (enabled) => _updateGestures(
-                    _gestureSettings.copyWith(seekEnabled: enabled),
-                  ),
-                ),
-                SettingSwitchTile(
-                  title: l10n.playerGestureVolume,
-                  subtitle: l10n.playerGestureVolumeSubtitle,
-                  value: _gestureSettings.volumeEnabled,
-                  onChanged: (enabled) => _updateGestures(
-                    _gestureSettings.copyWith(volumeEnabled: enabled),
-                  ),
-                ),
-                SettingSwitchTile(
-                  title: l10n.playerGestureBrightness,
-                  subtitle: l10n.playerGestureBrightnessSubtitle,
-                  value: _gestureSettings.brightnessEnabled,
-                  onChanged: (enabled) => _updateGestures(
-                    _gestureSettings.copyWith(brightnessEnabled: enabled),
-                  ),
-                ),
-                SettingSwitchTile(
-                  title: l10n.playerGestureBoost,
-                  subtitle: l10n.playerGestureBoostSubtitle,
-                  value: _gestureSettings.boostEnabled,
-                  onChanged: (enabled) => _updateGestures(
-                    _gestureSettings.copyWith(boostEnabled: enabled),
-                  ),
-                ),
-                SettingValueTile(
-                  title: l10n.playerSleepTimerDefault,
-                  subtitle: l10n.playerSleepTimerDefaultSubtitle,
-                  value: _sleepTimerLabel(l10n),
-                  onTap: () => _showSleepTimerPicker(context),
-                ),
-                SettingValueTile(
-                  title: l10n.playerSleepTimerAction,
-                  subtitle: l10n.playerSleepTimerActionSubtitle,
-                  value: _sleepTimerActionLabel(
-                    l10n,
-                    _playerSettings.sleepTimerDefaultAction,
-                  ),
-                  onTap: () => _showSleepTimerActionPicker(context),
-                ),
-              ],
-            ),
+    return LoadingListScaffold(
+      title: l10n.settingsPlayer,
+      loading: _loading,
+      children: [
+        SettingValueTile(
+          title: l10n.playerDefaultQuality,
+          subtitle: l10n.playerDefaultQualitySubtitle,
+          value: _qualityLabel(l10n, _playerSettings.preferredQualityHeight),
+          onTap: () => _showQualityPicker(context),
+        ),
+        SettingValueTile(
+          title: l10n.playerDefaultSpeed,
+          subtitle: l10n.playerDefaultSpeedSubtitle,
+          value: playbackRateLabel(_playerSettings.playbackRate),
+          onTap: () => _showSpeedPicker(context),
+        ),
+        SettingSectionHeader(title: l10n.playerGestures),
+        SettingSwitchTile(
+          title: l10n.playerGestureSeek,
+          subtitle: l10n.playerGestureSeekSubtitle,
+          value: _gestureSettings.seekEnabled,
+          onChanged: (enabled) =>
+              _updateGestures(_gestureSettings.copyWith(seekEnabled: enabled)),
+        ),
+        SettingSwitchTile(
+          title: l10n.playerGestureVolume,
+          subtitle: l10n.playerGestureVolumeSubtitle,
+          value: _gestureSettings.volumeEnabled,
+          onChanged: (enabled) => _updateGestures(
+            _gestureSettings.copyWith(volumeEnabled: enabled),
+          ),
+        ),
+        SettingSwitchTile(
+          title: l10n.playerGestureBrightness,
+          subtitle: l10n.playerGestureBrightnessSubtitle,
+          value: _gestureSettings.brightnessEnabled,
+          onChanged: (enabled) => _updateGestures(
+            _gestureSettings.copyWith(brightnessEnabled: enabled),
+          ),
+        ),
+        SettingSwitchTile(
+          title: l10n.playerGestureBoost,
+          subtitle: l10n.playerGestureBoostSubtitle,
+          value: _gestureSettings.boostEnabled,
+          onChanged: (enabled) =>
+              _updateGestures(_gestureSettings.copyWith(boostEnabled: enabled)),
+        ),
+        SettingValueTile(
+          title: l10n.playerSleepTimerDefault,
+          subtitle: l10n.playerSleepTimerDefaultSubtitle,
+          value: _sleepTimerLabel(l10n),
+          onTap: () => _showSleepTimerPicker(context),
+        ),
+        SettingValueTile(
+          title: l10n.playerSleepTimerAction,
+          subtitle: l10n.playerSleepTimerActionSubtitle,
+          value: _sleepTimerActionLabel(
+            l10n,
+            _playerSettings.sleepTimerDefaultAction,
+          ),
+          onTap: () => _showSleepTimerActionPicker(context),
+        ),
+      ],
     );
   }
 

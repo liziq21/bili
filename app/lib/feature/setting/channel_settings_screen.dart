@@ -6,7 +6,7 @@ import 'package:provider/provider.dart';
 
 import '../../datastore/preferences_data_source.dart';
 import '../../l10n/localization_file/app_localizations.dart';
-import '../../main.dart';
+import '../../ui/common/loading_list_scaffold.dart';
 import 'app_settings.dart';
 import 'common_widgets/setting_tiles.dart';
 
@@ -71,34 +71,30 @@ class _ChannelSettingsScreenState() extends State<ChannelSettingsScreen> {
     final l10n = AppLocalizations.of(context)!;
     final videosVisible = _settings.isVisible(ChannelTabs.videos);
     final playlistsVisible = _settings.isVisible(ChannelTabs.playlists);
-    return Scaffold(
-      appBar: AppBar(title: Text(l10n.settingsChannel)),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : ListView(
-              padding: EdgeInsets.symmetric(vertical: $styles.insets.xs),
-              children: [
-                SettingSectionHeader(title: l10n.settingsChannelTabs),
-                SettingSwitchTile(
-                  title: l10n.channelTabVideosVisibility,
-                  subtitle: l10n.settingsChannelTabVisibilitySubtitle,
-                  value: videosVisible,
-                  tooltip:
-                      '${l10n.channelTabVideosVisibility}: ${videosVisible ? l10n.homeConfigVisible : l10n.homeConfigHidden}',
-                  onChanged: (value) =>
-                      unawaited(_setTabVisible(ChannelTabs.videos, value)),
-                ),
-                SettingSwitchTile(
-                  title: l10n.channelTabPlaylistsVisibility,
-                  subtitle: l10n.settingsChannelTabVisibilitySubtitle,
-                  value: playlistsVisible,
-                  tooltip:
-                      '${l10n.channelTabPlaylistsVisibility}: ${playlistsVisible ? l10n.homeConfigVisible : l10n.homeConfigHidden}',
-                  onChanged: (value) =>
-                      unawaited(_setTabVisible(ChannelTabs.playlists, value)),
-                ),
-              ],
-            ),
+    return LoadingListScaffold(
+      title: l10n.settingsChannel,
+      loading: _loading,
+      children: [
+        SettingSectionHeader(title: l10n.settingsChannelTabs),
+        SettingSwitchTile(
+          title: l10n.channelTabVideosVisibility,
+          subtitle: l10n.settingsChannelTabVisibilitySubtitle,
+          value: videosVisible,
+          tooltip:
+              '${l10n.channelTabVideosVisibility}: ${videosVisible ? l10n.homeConfigVisible : l10n.homeConfigHidden}',
+          onChanged: (value) =>
+              unawaited(_setTabVisible(ChannelTabs.videos, value)),
+        ),
+        SettingSwitchTile(
+          title: l10n.channelTabPlaylistsVisibility,
+          subtitle: l10n.settingsChannelTabVisibilitySubtitle,
+          value: playlistsVisible,
+          tooltip:
+              '${l10n.channelTabPlaylistsVisibility}: ${playlistsVisible ? l10n.homeConfigVisible : l10n.homeConfigHidden}',
+          onChanged: (value) =>
+              unawaited(_setTabVisible(ChannelTabs.playlists, value)),
+        ),
+      ],
     );
   }
 }
