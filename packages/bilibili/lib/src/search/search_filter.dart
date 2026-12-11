@@ -1,5 +1,10 @@
 import 'package:data/data.dart';
 
+/// Bilibili video-duration filter values.
+///
+/// [value] (the enum name) is the stable identifier used by persistence and the
+/// request mapping. [label] is display-safe fallback copy only; localized text
+/// comes from the Bilibili ARB through `VideoDurationFilterOptionX`.
 enum VideoDurationFilterOption(@override final String label)
     implements FilterOption {
   allDuration('不限'),
@@ -12,6 +17,10 @@ enum VideoDurationFilterOption(@override final String label)
   String get value => name;
 }
 
+/// Bilibili user-type filter values.
+///
+/// [value] is the zero-based index string, so the label must never be used as
+/// identity. [label] is display-safe fallback copy only.
 enum UserType(@override final String label) implements FilterOption {
   allUsers('全部用户'),
   upMain('UP主'),
@@ -32,6 +41,7 @@ class const VideoDurationFilter() extends SingleFilterGroup {
       );
 
   /// Stable group key; the localized title is resolved by this key so a
-  /// neutral `SingleFilterGroup` copy keeps resolving after a pick.
+  /// neutral `SingleFilterGroup` copy keeps resolving after a pick. [label] is
+  /// only the display-safe fallback.
   static const groupKey = 'duration';
 }

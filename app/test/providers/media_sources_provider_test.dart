@@ -198,6 +198,43 @@ void main() {
     });
   });
 
+  group('neutral model label semantics', () {
+    test('labels are display copy, never machine identifiers', () {
+      expect(VideoDurationFilterOption.tenTo30Minutes.value, 'tenTo30Minutes');
+      expect(
+        VideoDurationFilterOption.tenTo30Minutes.label,
+        isNot(VideoDurationFilterOption.tenTo30Minutes.value),
+      );
+      expect(UserType.allUsers.value, '0');
+      expect(UserType.allUsers.label, isNot(UserType.allUsers.value));
+
+      expect(const VideoDurationFilter().key, VideoDurationFilter.groupKey);
+      expect(
+        const VideoDurationFilter().label,
+        isNot(VideoDurationFilter.groupKey),
+      );
+
+      expect(const YoutubeDurationFilterGroup().key, YoutubeFilterKey.duration);
+      expect(
+        const YoutubeDurationFilterGroup().label,
+        isNot(YoutubeFilterKey.duration),
+      );
+
+      expect(
+        ArticleSearchSort.pubdate.label,
+        isNot(ArticleSearchSort.pubdate.value),
+      );
+      expect(
+        YoutubeDurationFilterOption.under3Minutes.label,
+        isNot(YoutubeDurationFilterOption.under3Minutes.value),
+      );
+      expect(
+        YoutubeSearchSort.viewCount.label,
+        isNot(YoutubeSearchSort.viewCount.value),
+      );
+    });
+  });
+
   group('source package boundary', () {
     test('only the composition root imports concrete source packages', () {
       // `app/lib` consumes neutral capability interfaces from `packages/data`;

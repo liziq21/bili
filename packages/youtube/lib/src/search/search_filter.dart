@@ -10,9 +10,10 @@ abstract final class YoutubeFilterKey() {
 /// {@template youtube_filter_option}
 /// A selectable YouTube search filter option.
 ///
-/// [FilterOption.label] is the stable identifier of the option, never
-/// user-facing copy: the localized text lives in `youtube_<locale>.arb` and is
-/// read through `labelWithL10n` / `localizedLabel`.
+/// [FilterOption.value] is the stable identifier used by persistence and the
+/// request encoder. [FilterOption.label] is display-safe fallback copy only,
+/// never a stable identifier or a translation key: the localized text lives in
+/// `youtube_<locale>.arb` and is read through `labelWithL10n` / `localizedLabel`.
 /// {@endtemplate}
 
 /// {@macro youtube_filter_option}
@@ -29,11 +30,11 @@ enum YoutubeUploadDateFilterOption(
   @override final String label,
   @override final int paramValue,
 ) implements YoutubeFilterOption {
-  lastHour('lastHour', 1),
-  today('today', 2),
-  thisWeek('thisWeek', 3),
-  thisMonth('thisMonth', 4),
-  thisYear('thisYear', 5);
+  lastHour('Last hour', 1),
+  today('Today', 2),
+  thisWeek('This week', 3),
+  thisMonth('This month', 4),
+  thisYear('This year', 5);
 
   @override
   String get value => name;
@@ -44,10 +45,10 @@ enum YoutubeContentTypeFilterOption(
   @override final String label,
   @override final int paramValue,
 ) implements YoutubeFilterOption {
-  video('video', 1),
-  channel('channel', 2),
-  playlist('playlist', 3),
-  movie('movie', 4);
+  video('Video', 1),
+  channel('Channel', 2),
+  playlist('Playlist', 3),
+  movie('Movie', 4);
 
   /// The `contentType` value of the video search tab.
   int get contentType => paramValue;
@@ -63,15 +64,15 @@ enum YoutubeContentTypeFilterOption(
 enum YoutubeDurationFilterOption(
   @override final String label,
   @override final int paramValue,
-) implements YoutubeFilterOption {
-  under3Minutes('under4Minutes', 4),
-  threeTo20Minutes('fourTo20Minutes', 5),
-  over20Minutes('over20Minutes', 2);
 
-  /// The serialized identifier stays the pre-rename value so a duration filter
-  /// saved by an older build still resolves instead of falling back to "any".
-  @override
-  String get value => label;
+  /// The serialized identifier. It stays the pre-rename value so a duration
+  /// filter saved by an older build still resolves instead of falling back to
+  /// "any"; it is deliberately independent of [label].
+  @override final String value,
+) implements YoutubeFilterOption {
+  under3Minutes('Under 3 minutes', 4, 'under4Minutes'),
+  threeTo20Minutes('3-20 minutes', 5, 'fourTo20Minutes'),
+  over20Minutes('Over 20 minutes', 2, 'over20Minutes');
 
   /// Pre-rename name of [under3Minutes].
   @Deprecated('Use under3Minutes; the bucket is unchanged.')
@@ -87,14 +88,14 @@ enum YoutubeFeatureFilterOption(
   @override final String label,
   @override final int paramValue,
 ) implements YoutubeFilterOption {
-  live('live', 8),
-  fourK('fourK', 14),
-  hd('hd', 4),
-  subtitles('subtitles', 5),
-  creativeCommons('creativeCommons', 6),
-  threeD('threeD', 7),
-  threeSixty('threeSixty', 15),
-  hdr('hdr', 25);
+  live('Live', 8),
+  fourK('4K', 14),
+  hd('HD', 4),
+  subtitles('Subtitles', 5),
+  creativeCommons('Creative Commons', 6),
+  threeD('3D', 7),
+  threeSixty('360°', 15),
+  hdr('HDR', 25);
 
   @override
   String get value => name;
@@ -119,7 +120,7 @@ T? youtubeFilterOptionFrom<T extends YoutubeFilterOption>(
 
 class const YoutubeUploadDateFilterGroup({
   super.selection,
-  super.label = 'upload_date',
+  super.label = 'Upload date',
 }) extends SingleFilterGroup {
   this
     : super(
@@ -130,7 +131,7 @@ class const YoutubeUploadDateFilterGroup({
 
 class const YoutubeDurationFilterGroup({
   super.selection,
-  super.label = 'duration',
+  super.label = 'Duration',
 }) extends SingleFilterGroup {
   this
     : super(
@@ -141,7 +142,7 @@ class const YoutubeDurationFilterGroup({
 
 class const YoutubeFeatureFilterGroup({
   super.selections = const {},
-  super.label = 'feature',
+  super.label = 'Features',
 }) extends MultiFilterGroup {
   this
     : super(

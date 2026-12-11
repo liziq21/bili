@@ -4,6 +4,20 @@ import 'package:data/data.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:model/model.dart';
 
+/// A neutral option carrying a source option's stable value, used to prove the
+/// duration mapping reads [FilterOption.value] instead of the runtime type.
+class const _NeutralOption(
+  @override final String value,
+  @override final String label,
+) implements FilterOption {
+  @override
+  bool operator ==(Object other) =>
+      other is _NeutralOption && other.value == value;
+
+  @override
+  int get hashCode => value.hashCode;
+}
+
 class MockNetworkSearchDataSource() implements NetworkSearchDataSource {
   String? lastCapturedQuery;
   Map<Symbol, dynamic>? lastNamedArguments;
@@ -65,6 +79,29 @@ void main() {
         expect(mockNetwork.lastNamedArguments?[#order], 'pubdate');
         expect(mockNetwork.lastNamedArguments?[#duration], '2');
       });
+
+      test(
+        'maps the duration filter by stable value after a neutral rebuild',
+        () async {
+          const option = _NeutralOption('tenTo30Minutes', '10-30 minutes');
+
+          await dataSource.searchVideo(
+            const SearchQuery(
+              query: 'flutter',
+              filters: [
+                SingleFilterGroup(
+                  key: VideoDurationFilter.groupKey,
+                  label: 'Duration',
+                  options: [option],
+                  selection: option,
+                ),
+              ],
+            ),
+          );
+
+          expect(mockNetwork.lastNamedArguments?[#duration], '2');
+        },
+      );
 
       test(
         'omits the duration parameter for the all-duration option',

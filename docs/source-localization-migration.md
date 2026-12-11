@@ -8,6 +8,13 @@
 > 等事实反映的是 #997 之前的代码；阅读时以当前源码与
 > [`architecture-principles.md`](architecture-principles.md) 为准。
 >
+> #998 已统一中立模型的 `label` 语义：`FilterOption.label`、
+> `FilterGroup.label`、`SortOption.label` 现在只承担「可显示的中立 fallback」，
+> 不再被用作翻译 key、API token 或稳定标识。YouTube duration 的 `value` 已与
+> `label` 解耦（序列化值保持 `under4Minutes` 等旧写法），Bilibili duration 请求
+> 参数改为按 `FilterOption.value` 映射，避免中立副本丢失筛选。下文 §3–§5 中
+> 「当前 label 语义」列与 §11 的 fallback 表反映 #998 之前的代码，保留为历史基线。
+>
 > #999 的 Feed/分区标题已由 #793（#778）与 #997 落地：Bilibili/YouTube 的静态
 > Feed 标题使用稳定 `feedId` 在来源 ARB 中解析，`FeedTitleResolver` 通过
 > `SourceLocalizationRegistry` 分发；动态 API 标题与未知 `feedId` 原样回退。

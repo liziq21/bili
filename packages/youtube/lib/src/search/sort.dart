@@ -5,10 +5,10 @@ import 'search_filter.dart';
 
 /// A YouTube search sort order.
 ///
-/// [label] is the stable identifier of the option, not user-facing copy: the
-/// localized text lives in `youtube_<locale>.arb` and is read through
-/// `labelWithL10n` / `localizedLabel`. [apiValue] is the value the InnerTube
-/// request carries.
+/// [value] (the [apiValue]) is the stable identifier used by persistence and
+/// the request. [label] is display-safe fallback copy only, never a stable
+/// identifier or a translation key: the localized text lives in
+/// `youtube_<locale>.arb` and is read through `labelWithL10n` / `localizedLabel`.
 enum YoutubeSearchSort(
   @override final String label,
   final String apiValue,
@@ -20,10 +20,10 @@ enum YoutubeSearchSort(
   /// upload-date orders.
   final int sortValue,
 ) implements SortOption {
-  relevance('relevance', 'relevance', 0),
-  uploadDate('uploadDate', 'uploadDate', 2),
-  viewCount('viewCount', 'viewCount', 3),
-  rating('rating', 'rating', 1);
+  relevance('Relevance', 'relevance', 0),
+  uploadDate('Upload date', 'uploadDate', 2),
+  viewCount('View count', 'viewCount', 3),
+  rating('Rating', 'rating', 1);
 
   @override
   String get value => apiValue;

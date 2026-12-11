@@ -1,3 +1,11 @@
+/// A selectable value of a [FilterGroup].
+///
+/// [value] is the stable machine identity used for comparisons, persistence and
+/// request parameters; it never changes with the locale. [label] is only a
+/// display-safe fallback for the case where no source localization resolved the
+/// option. It must be human-readable copy, never a translation key, an API
+/// token or a stable identifier. Localized copy is owned by the source package
+/// and resolved in the active locale by the application's label resolver.
 abstract interface class const FilterOption({required final String label}) {
   String get value;
 
@@ -11,6 +19,12 @@ abstract interface class const FilterOption({required final String label}) {
   int get hashCode => value.hashCode;
 }
 
+/// A neutral search filter group.
+///
+/// [key] is the stable machine identity. A picked group is rebuilt as a neutral
+/// `SingleFilterGroup`/`MultiFilterGroup`, so [copyWith] preserves it and no
+/// resolution may rely on the concrete runtime type. [label] is only a
+/// display-safe fallback, with the same constraints as [FilterOption.label].
 sealed class const FilterGroup({
   required final String key,
   required final String label,

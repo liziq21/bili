@@ -6,9 +6,11 @@ import 'package:flutter/widgets.dart';
 /// Those widgets sit above the source packages and are rendered for every
 /// source, so they must not import any one of them. The application composition
 /// root registers an implementation that dispatches to each source package's
-/// localizations by canonical source ID; without a registered resolver the
-/// widgets fall back to the neutral [SortOption.label], [FilterOption.label] and
-/// [FilterGroup.label].
+/// localizations by canonical source ID. Without a registered resolver, or when
+/// the adapter does not own the requested item, the widgets fall back to the
+/// neutral [SortOption.label], [FilterOption.label] and [FilterGroup.label].
+/// Those labels are display-safe copy only; a machine identifier, API token or
+/// translation key is never a valid fallback (ADR-0001 §4.5).
 abstract interface class SearchLabelResolver() {
   /// The localized label of [option] in the active locale.
   ///
