@@ -62,6 +62,58 @@ void main() {
       expect(document.comments, isNotEmpty);
     });
 
+    test(
+      'parses the fixture off the caller isolate with identical comments',
+      () async {
+        final xml = loadFixture();
+        final expected = NetworkBiliDanmakuDocument.fromXml(xml);
+        final network = BiliNetworkSearch(
+          client: MockClient(
+            (_) async => http.Response.bytes(
+              utf8.encode(xml),
+              200,
+              headers: const {'content-type': 'application/xml'},
+            ),
+          ),
+        );
+        addTearDown(network.close);
+
+        final actual = await network.getDanmaku(cid: 42164617674);
+
+        expect(actual.comments, hasLength(expected.comments.length));
+        for (var i = 0; i < expected.comments.length; i++) {
+          expect(actual.comments[i].rowId, expected.comments[i].rowId);
+          expect(actual.comments[i].content, expected.comments[i].content);
+          expect(
+            actual.comments[i].startSeconds,
+            expected.comments[i].startSeconds,
+          );
+        }
+      },
+    );
+
+    test(
+      'decodes a gzip body before parsing in the background isolate',
+      () async {
+        final gzipped = GZipCodec().encode(utf8.encode(loadFixture()));
+        final network = BiliNetworkSearch(
+          client: MockClient(
+            (_) async => http.Response.bytes(
+              gzipped,
+              200,
+              headers: const {'content-encoding': 'gzip'},
+            ),
+          ),
+        );
+        addTearDown(network.close);
+
+        final document = await network.getDanmaku(cid: 42164617674);
+
+        expect(document.chatId, equals(42164617674));
+        expect(document.comments, isNotEmpty);
+      },
+    );
+
     test('maps non-2xx responses to BpiHttpException', () async {
       final network = BiliNetworkSearch(
         client: MockClient((_) async => http.Response('denied', 403)),
