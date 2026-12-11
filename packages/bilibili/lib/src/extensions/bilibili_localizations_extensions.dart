@@ -34,19 +34,50 @@ extension BilibiliFilterGroupTitleX on BilibiliLocalizations {
   };
 }
 
-/// [option] 属于 Bilibili 时返回其本地化文案，否则返回 null。
+/// [value] 在 [groupKey] 下属于 Bilibili 时返回其本地化文案，否则返回 null。
 ///
-/// 返回 null 而不是中立 `label`，让 App 的组合根区分「本来源没有这个选项」
-/// 与「本来源的译文缺失」，避免把 Bilibili 选项交给别的来源翻译。
-String? bilibiliOptionLabel(FilterOption option, BilibiliLocalizations l10n) =>
-    switch (option) {
-      final VideoDurationFilterOption o => o.labelWithL10n(l10n),
-      final UserType o => o.labelWithL10n(l10n),
-      _ => null,
-    };
+/// 选项按稳定 [FilterOption.value] 在组内解析，不依赖调用方对象的运行时
+/// 类型：过滤器被重建为中立副本后仍然能解析。返回 null 而不是中立 `label`，
+/// 让 App 的组合根区分「本来源没有这个选项」与「本来源的译文缺失」，避免把
+/// Bilibili 选项交给别的来源翻译。
+String? bilibiliOptionLabel(
+  String groupKey,
+  String value,
+  BilibiliLocalizations l10n,
+) => switch (groupKey) {
+  VideoDurationFilter.groupKey => _videoDurationLabel(value, l10n),
+  // UserType has no FilterGroup, so it has no group key to resolve under. Its
+  // labelWithL10n extension remains for direct enum use.
+  _ => null,
+};
 
-/// [option] 属于 Bilibili 时返回其本地化文案，否则返回 null。
-String? bilibiliSortLabel(SortOption option, BilibiliLocalizations l10n) =>
+String? _videoDurationLabel(String value, BilibiliLocalizations l10n) {
+  for (final option in VideoDurationFilterOption.values) {
+    if (option.value == value) return option.labelWithL10n(l10n);
+  }
+  return null;
+}
+
+/// [value] 属于 Bilibili 的搜索排序时返回其本地化文案，否则返回 null。
+///
+/// 排序按稳定 [SortOption.value] 解析，不依赖调用方对象的运行时类型。
+String? bilibiliSortLabel(String value, BilibiliLocalizations l10n) {
+  for (final option in _bilibiliSortOptions) {
+    if (option.value == value) return _localizedSort(option, l10n);
+  }
+  return null;
+}
+
+final List<SortOption> _bilibiliSortOptions = [
+  ...PhotoOrVideoSearchSort.values,
+  ...ArticleSearchSort.values,
+  ...LiveRoomSearchSort.values,
+  ...UserSearchSort.values,
+];
+
+// The match already happened by value; the type switch only selects the
+// source-owned copy and is never used as identity.
+String? _localizedSort(SortOption option, BilibiliLocalizations l10n) =>
     switch (option) {
       final PhotoOrVideoSearchSort o => o.labelWithL10n(l10n),
       final ArticleSearchSort o => o.labelWithL10n(l10n),
