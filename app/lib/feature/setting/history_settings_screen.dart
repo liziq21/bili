@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../datastore/media_history_settings.dart';
 import '../../datastore/preferences_data_source.dart';
 import '../../l10n/localization_file/app_localizations.dart';
-import '../../main.dart';
+import '../../ui/common/loading_list_scaffold.dart';
 import 'common_widgets/setting_tiles.dart';
 
 class const HistorySettingsScreen({super.key}) extends StatefulWidget {
@@ -24,14 +24,7 @@ class _HistorySettingsScreenState() extends State<HistorySettingsScreen> {
   }
 
   Future<void> _load() async {
-    PreferencesDataSource? preferences;
-    try {
-      preferences = context.read<PreferencesDataSource>();
-    } on Object catch (_) {
-      // Keep the skeleton subpage usable in isolated widget tests without the
-      // application-level repository providers.
-    }
-
+    final preferences = context.read<PreferencesDataSource?>();
     if (preferences == null) {
       if (mounted) setState(() => _loading = false);
       return;
@@ -55,29 +48,25 @@ class _HistorySettingsScreenState() extends State<HistorySettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    return Scaffold(
-      appBar: AppBar(title: Text(l10n.settingsHistory)),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : ListView(
-              padding: EdgeInsets.symmetric(vertical: $styles.insets.xs),
-              children: [
-                SettingSwitchTile(
-                  title: l10n.historyRecording,
-                  subtitle: l10n.historyRecordingSubtitle,
-                  value: _settings.recordHistory,
-                  onChanged: (enabled) =>
-                      _update(_settings.copyWith(recordHistory: enabled)),
-                ),
-                SettingSwitchTile(
-                  title: l10n.historyResumePlayback,
-                  subtitle: l10n.historyResumePlaybackSubtitle,
-                  value: _settings.resumePlayback,
-                  onChanged: (enabled) =>
-                      _update(_settings.copyWith(resumePlayback: enabled)),
-                ),
-              ],
-            ),
+    return LoadingListScaffold(
+      title: l10n.settingsHistory,
+      loading: _loading,
+      children: [
+        SettingSwitchTile(
+          title: l10n.historyRecording,
+          subtitle: l10n.historyRecordingSubtitle,
+          value: _settings.recordHistory,
+          onChanged: (enabled) =>
+              _update(_settings.copyWith(recordHistory: enabled)),
+        ),
+        SettingSwitchTile(
+          title: l10n.historyResumePlayback,
+          subtitle: l10n.historyResumePlaybackSubtitle,
+          value: _settings.resumePlayback,
+          onChanged: (enabled) =>
+              _update(_settings.copyWith(resumePlayback: enabled)),
+        ),
+      ],
     );
   }
 }
