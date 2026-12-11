@@ -68,6 +68,9 @@ class _FakePlatformPlayer() extends Fake implements PlatformPlayer {
   }
 
   @override
+  Future<void> add(Media media) async {}
+
+  @override
   Future<void> pause() async {
     pauseCalls.add(true);
     _playing.add(false);
@@ -730,11 +733,41 @@ void main() {
       await tester.pump(const Duration(seconds: 61));
       expect(sleep.pendingAfterCurrent, isTrue);
 
-      // 换到别的队列（这里用长度不同表示）：等的那条已经不在了，直接作废。
-      fake.emitPlaylist(index: 0, length: 3);
+      // 换到别的队列：等的那条已经不在了，直接作废。
+      await controller.openQueue([
+        MediaStream(videoUrl: 'https://e.com/c.m4s'),
+        MediaStream(videoUrl: 'https://e.com/d.m4s'),
+        MediaStream(videoUrl: 'https://e.com/e.m4s'),
+      ]);
       await tester.pump();
 
       expect(sleep.pendingAfterCurrent, isFalse);
+      expect(fake.pauseCalls, isEmpty);
+    });
+
+    testWidgets('keeps the wait when an item is appended to the queue', (
+      tester,
+    ) async {
+      await pumpChip(tester);
+      final sleep = SleepTimerController(controller);
+      addTearDown(sleep.dispose);
+      await controller.openQueue([
+        MediaStream(videoUrl: 'https://e.com/a.m4s'),
+        MediaStream(videoUrl: 'https://e.com/b.m4s'),
+      ]);
+      fake.emitPlaylist(index: 0, length: 2);
+      await tester.pump();
+
+      sleep.start(1, action: SleepTimerAction.afterCurrent);
+      await tester.pump(const Duration(seconds: 61));
+      expect(sleep.pendingAfterCurrent, isTrue);
+
+      // 追加条目只是队列变长，当前这条没被换掉：等待继续有效。
+      await controller.addToQueue(MediaStream(videoUrl: 'https://e.com/c.m4s'));
+      fake.emitPlaylist(index: 0, length: 3);
+      await tester.pump();
+
+      expect(sleep.pendingAfterCurrent, isTrue);
       expect(fake.pauseCalls, isEmpty);
     });
 

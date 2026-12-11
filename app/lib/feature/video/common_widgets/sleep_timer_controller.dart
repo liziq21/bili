@@ -24,7 +24,7 @@ class SleepTimerController(
   this {
     // 队列可能已经播到中间，从当前序号起算，避免把「同一条播完」误判成换条。
     _queueIndex = _controller.state.currentIndex;
-    _queueLength = _controller.state.queueLength;
+    _queueGeneration = _controller.state.queueGeneration;
     _subscription = _controller.states.listen(_onState);
   }
 
@@ -52,8 +52,8 @@ class SleepTimerController(
   /// 最近一次读到的队列序号，用来判定「要进下一条了」。
   int _queueIndex = 0;
 
-  /// 最近一次读到的队列长度，用来判定队列是否被换掉。
-  int _queueLength = 0;
+  /// 最近一次读到的队列身份，用来判定队列是否被换掉。
+  int _queueGeneration = 0;
 
   /// 本次倒计时的总时长，用来判断是否值得发「最后一分钟」提醒。
   Duration _total = Duration.zero;
@@ -94,12 +94,7 @@ class SleepTimerController(
         case SleepTimerAction.pauseNow:
           unawaited(_pause());
         case SleepTimerAction.afterCurrent:
-          // 归零时这条已经播完：直接生效，别留下会停下一次播放的标记。
-          if (_isLastItemFinished(_controller.state)) {
-            unawaited(_pause());
-          } else {
-            _pendingStop = true;
-          }
+          _armAfterCurrent();
         case SleepTimerAction.exitPlayer:
           // 先等暂停落地再关页面：页面一关，控制器随之释放，暂停可能丢。
           unawaited(_pauseThenExit());
@@ -144,6 +139,19 @@ class SleepTimerController(
     unawaited(onEndingSoon?.call() ?? Future<void>.value());
   }
 
+  /// 进入「等这条播完」的等待，并以归零这一刻的播放状态为基准。
+  void _armAfterCurrent() {
+    final state = _controller.state;
+    // 归零时这条已经播完：直接生效，别留下会停下一次播放的标记。
+    if (_isLastItemFinished(state)) {
+      unawaited(_pause());
+      return;
+    }
+    _queueIndex = state.currentIndex;
+    _queueGeneration = state.queueGeneration;
+    _pendingStop = true;
+  }
+
   /// 「播完这条再停」的收尾判定。
   ///
   /// 队列前进时停住，不再进入下一条；最后一条自然播完、或队列被换掉时结束
@@ -152,12 +160,12 @@ class SleepTimerController(
   void _onState(PlaybackState state) {
     if (!_pendingStop) {
       _queueIndex = state.currentIndex;
-      _queueLength = state.queueLength;
+      _queueGeneration = state.queueGeneration;
       return;
     }
     // 队列被换掉（含切到单条播放）：等的那条已经不在了，定时到此结束。
-    // 留着标记会把新队列的第一条也立刻暂停。
-    if (state.queueLength != _queueLength) {
+    // 留着标记会把新队列的第一条也立刻暂停。队列内增删条目不算换队列。
+    if (state.queueGeneration != _queueGeneration) {
       _settleAfterCurrent(pause: false);
       return;
     }

@@ -59,6 +59,9 @@ class const PlaybackState({
   /// 队列里正在播放的序号，没有队列时为 0。
   final int currentIndex = 0,
 
+  /// 队列身份。换队列或打开单条媒体时自增；队列内增删条目不变。
+  final int queueGeneration = 0,
+
   /// 队列播放模式，无队列时为 [PlaybackQueueMode.none]。
   final PlaybackQueueMode queueMode = PlaybackQueueMode.none,
 }) extends Equatable {
@@ -76,6 +79,7 @@ class const PlaybackState({
     volume,
     queueLength,
     currentIndex,
+    queueGeneration,
     queueMode,
   ];
 }
@@ -162,6 +166,7 @@ extension on PlaybackState {
     double? volume,
     int? queueLength,
     int? currentIndex,
+    int? queueGeneration,
     PlaybackQueueMode? queueMode,
   }) {
     return PlaybackState(
@@ -177,6 +182,7 @@ extension on PlaybackState {
       volume: volume ?? this.volume,
       queueLength: queueLength ?? this.queueLength,
       currentIndex: currentIndex ?? this.currentIndex,
+      queueGeneration: queueGeneration ?? this.queueGeneration,
       queueMode: queueMode ?? this.queueMode,
     );
   }
@@ -185,11 +191,12 @@ extension on PlaybackState {
 /// 会话初始状态：未播放、未缓冲、位置与时长归零、无错误。
 ///
 /// 换媒体时用：上一条媒体的错误、位置、时长都不该带进新会话。
-PlaybackState _initialPlaybackState() => PlaybackState(
+PlaybackState _initialPlaybackState(int queueGeneration) => PlaybackState(
   isPlaying: false,
   isBuffering: false,
   position: Duration.zero,
   duration: Duration.zero,
+  queueGeneration: queueGeneration,
 );
 
 /// 一条可播放媒体的会话。
@@ -250,8 +257,9 @@ class MediaPlaybackController([
   bool _queueModeActive = false;
   int _retryAttempt = 0;
   int _openGeneration = 0;
+  int _queueGeneration = 0;
 
-  PlaybackState _state = _initialPlaybackState();
+  PlaybackState _state = _initialPlaybackState(0);
 
   /// 播放器的播放与缓冲开关各自的状态。
   ///
@@ -422,6 +430,7 @@ class MediaPlaybackController([
         duration: Duration.zero,
         queueLength: streams.length,
         currentIndex: index,
+        queueGeneration: ++_queueGeneration,
       ),
     );
     await _applyAudioFallback();
@@ -614,6 +623,7 @@ class MediaPlaybackController([
     ]);
     _queueModeActive = false;
     _currentStream = stream;
+    _queueGeneration++;
     final generation = ++_openGeneration;
     await _openStream(stream, generation: generation);
   }
@@ -646,7 +656,7 @@ class MediaPlaybackController([
             isRetrying: automaticRetry,
             retryAttempt: _retryAttempt,
           )
-        : _initialPlaybackState();
+        : _initialPlaybackState(_queueGeneration);
     _emit(initialState);
     try {
       final playable = preserveQueue && _queueModeActive
