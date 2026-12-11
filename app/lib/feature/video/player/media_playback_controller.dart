@@ -62,6 +62,9 @@ class const PlaybackState({
   /// 队列身份。换队列或打开单条媒体时自增；队列内增删条目不变。
   final int queueGeneration = 0,
 
+  /// 当前条目的播放地址。队列内增删、重排不会改变它，换条才会；空串表示无媒体。
+  final String currentItemUri = '',
+
   /// 队列播放模式，无队列时为 [PlaybackQueueMode.none]。
   final PlaybackQueueMode queueMode = PlaybackQueueMode.none,
 }) extends Equatable {
@@ -80,6 +83,7 @@ class const PlaybackState({
     queueLength,
     currentIndex,
     queueGeneration,
+    currentItemUri,
     queueMode,
   ];
 }
@@ -167,6 +171,7 @@ extension on PlaybackState {
     int? queueLength,
     int? currentIndex,
     int? queueGeneration,
+    String? currentItemUri,
     PlaybackQueueMode? queueMode,
   }) {
     return PlaybackState(
@@ -183,6 +188,7 @@ extension on PlaybackState {
       queueLength: queueLength ?? this.queueLength,
       currentIndex: currentIndex ?? this.currentIndex,
       queueGeneration: queueGeneration ?? this.queueGeneration,
+      currentItemUri: currentItemUri ?? this.currentItemUri,
       queueMode: queueMode ?? this.queueMode,
     );
   }
@@ -191,12 +197,16 @@ extension on PlaybackState {
 /// 会话初始状态：未播放、未缓冲、位置与时长归零、无错误。
 ///
 /// 换媒体时用：上一条媒体的错误、位置、时长都不该带进新会话。
-PlaybackState _initialPlaybackState(int queueGeneration) => PlaybackState(
+PlaybackState _initialPlaybackState(
+  int queueGeneration,
+  String currentItemUri,
+) => PlaybackState(
   isPlaying: false,
   isBuffering: false,
   position: Duration.zero,
   duration: Duration.zero,
   queueGeneration: queueGeneration,
+  currentItemUri: currentItemUri,
 );
 
 /// 一条可播放媒体的会话。
@@ -259,7 +269,7 @@ class MediaPlaybackController([
   int _openGeneration = 0;
   int _queueGeneration = 0;
 
-  PlaybackState _state = _initialPlaybackState(0);
+  PlaybackState _state = _initialPlaybackState(0, '');
 
   /// 播放器的播放与缓冲开关各自的状态。
   ///
@@ -431,6 +441,9 @@ class MediaPlaybackController([
         queueLength: streams.length,
         currentIndex: index,
         queueGeneration: ++_queueGeneration,
+        currentItemUri: index >= 0 && index < streams.length
+            ? MediaEdl.uriOf(streams[index])
+            : '',
       ),
     );
     await _applyAudioFallback();
@@ -656,7 +669,7 @@ class MediaPlaybackController([
             isRetrying: automaticRetry,
             retryAttempt: _retryAttempt,
           )
-        : _initialPlaybackState(_queueGeneration);
+        : _initialPlaybackState(_queueGeneration, MediaEdl.uriOf(stream));
     _emit(initialState);
     try {
       final playable = preserveQueue && _queueModeActive
@@ -733,7 +746,8 @@ class MediaPlaybackController([
         _emit(_state.copyWith(duration: duration));
       }),
       _player.stream.playlist.listen((playlist) {
-        if (_queueModeActive && playlist.index != _state.currentIndex) {
+        final indexChanged = playlist.index != _state.currentIndex;
+        if (_queueModeActive && indexChanged) {
           _cancelAutomaticRetry();
           _retryAttempt = 0;
           _openGeneration++;
@@ -745,6 +759,14 @@ class MediaPlaybackController([
           _state.copyWith(
             queueLength: playlist.medias.length,
             currentIndex: playlist.index,
+            // 同一序号下的地址变化来自重试换源，不是换条：保留原标识，
+            // 免得把重试当成下一条。
+            currentItemUri:
+                indexChanged &&
+                    playlist.index >= 0 &&
+                    playlist.index < playlist.medias.length
+                ? playlist.medias[playlist.index].uri
+                : null,
           ),
         );
       }),

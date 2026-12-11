@@ -90,14 +90,9 @@ class _FakePlatformPlayer() extends Fake implements PlatformPlayer {
   /// 发射播放完成信号：用于让「播完当前这条再停」观察到本条播完。
   void emitCompleted(bool completed) => _completed.add(completed);
 
-  /// 发射队列状态：用于让「播完当前这条再停」观察到序号前进。
-  void emitPlaylist({required int index, required int length}) {
-    _playlist.add(
-      Playlist(
-        List.generate(length, (i) => Media('https://e.com/$i.m4s')),
-        index: index,
-      ),
-    );
+  /// 发射队列状态：用于让「播完当前这条再停」观察到序号前进或队列重排。
+  void emitPlaylist({required List<String> uris, int index = 0}) {
+    _playlist.add(Playlist([for (final uri in uris) Media(uri)], index: index));
   }
 
   void disposeStreams() {
@@ -106,6 +101,10 @@ class _FakePlatformPlayer() extends Fake implements PlatformPlayer {
     _completed.close();
   }
 }
+
+const _a = 'https://e.com/a.m4s';
+const _b = 'https://e.com/b.m4s';
+const _c = 'https://e.com/c.m4s';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -374,7 +373,7 @@ void main() {
         MediaStream(videoUrl: 'https://e.com/a.m4s'),
         MediaStream(videoUrl: 'https://e.com/b.m4s'),
       ]);
-      fake.emitPlaylist(index: 0, length: 2);
+      fake.emitPlaylist(uris: [_a, _b], index: 0);
       await tester.pump();
 
       expect(find.text('01:00'), findsOneWidget);
@@ -383,7 +382,7 @@ void main() {
       // after-current 默认值：归零时不打断当前条目。
       expect(fake.pauseCalls, isEmpty);
 
-      fake.emitPlaylist(index: 1, length: 2);
+      fake.emitPlaylist(uris: [_a, _b], index: 1);
       await tester.pump();
 
       expect(fake.pauseCalls, isNotEmpty);
@@ -616,7 +615,7 @@ void main() {
         MediaStream(videoUrl: 'https://e.com/a.m4s'),
         MediaStream(videoUrl: 'https://e.com/b.m4s'),
       ]);
-      fake.emitPlaylist(index: 0, length: 2);
+      fake.emitPlaylist(uris: [_a, _b], index: 0);
       await tester.pump();
 
       sleep.start(1, action: SleepTimerAction.afterCurrent);
@@ -639,7 +638,7 @@ void main() {
         MediaStream(videoUrl: 'https://e.com/a.m4s'),
         MediaStream(videoUrl: 'https://e.com/b.m4s'),
       ]);
-      fake.emitPlaylist(index: 0, length: 2);
+      fake.emitPlaylist(uris: [_a, _b], index: 0);
       await tester.pump();
 
       sleep.start(1, action: SleepTimerAction.afterCurrent);
@@ -647,7 +646,7 @@ void main() {
       expect(fake.pauseCalls, isEmpty);
 
       // 本条播完、队列要进下一条：此刻才停。
-      fake.emitPlaylist(index: 1, length: 2);
+      fake.emitPlaylist(uris: [_a, _b], index: 1);
       await tester.pump();
 
       expect(fake.pauseCalls, isNotEmpty);
@@ -697,7 +696,7 @@ void main() {
         MediaStream(videoUrl: 'https://e.com/a.m4s'),
         MediaStream(videoUrl: 'https://e.com/b.m4s'),
       ]);
-      fake.emitPlaylist(index: 1, length: 2);
+      fake.emitPlaylist(uris: [_a, _b], index: 1);
       await tester.pump();
 
       sleep.start(1, action: SleepTimerAction.afterCurrent);
@@ -714,7 +713,7 @@ void main() {
 
       // 之后的播放不该被残留标记停下。
       final pauses = fake.pauseCalls.length;
-      fake.emitPlaylist(index: 0, length: 2);
+      fake.emitPlaylist(uris: [_a, _b], index: 0);
       await tester.pump();
       expect(fake.pauseCalls.length, pauses);
     });
@@ -727,7 +726,7 @@ void main() {
         MediaStream(videoUrl: 'https://e.com/a.m4s'),
         MediaStream(videoUrl: 'https://e.com/b.m4s'),
       ]);
-      fake.emitPlaylist(index: 0, length: 2);
+      fake.emitPlaylist(uris: [_a, _b], index: 0);
       await tester.pump();
 
       sleep.start(1, action: SleepTimerAction.afterCurrent);
@@ -756,7 +755,7 @@ void main() {
         MediaStream(videoUrl: 'https://e.com/a.m4s'),
         MediaStream(videoUrl: 'https://e.com/b.m4s'),
       ]);
-      fake.emitPlaylist(index: 0, length: 2);
+      fake.emitPlaylist(uris: [_a, _b], index: 0);
       await tester.pump();
 
       sleep.start(1, action: SleepTimerAction.afterCurrent);
@@ -765,7 +764,7 @@ void main() {
 
       // 追加条目只是队列变长，当前这条没被换掉：等待继续有效。
       await controller.addToQueue(MediaStream(videoUrl: 'https://e.com/c.m4s'));
-      fake.emitPlaylist(index: 0, length: 3);
+      fake.emitPlaylist(uris: [_a, _b, _c], index: 0);
       await tester.pump();
 
       expect(sleep.pendingAfterCurrent, isTrue);
@@ -783,7 +782,7 @@ void main() {
         MediaStream(videoUrl: 'https://e.com/b.m4s'),
         MediaStream(videoUrl: 'https://e.com/c.m4s'),
       ]);
-      fake.emitPlaylist(index: 1, length: 3);
+      fake.emitPlaylist(uris: [_a, _b, _c], index: 1);
       await tester.pump();
 
       sleep.start(1, action: SleepTimerAction.afterCurrent);
@@ -791,7 +790,33 @@ void main() {
       expect(sleep.pendingAfterCurrent, isTrue);
 
       // 删掉前面的条目只会让序号前移，当前这条仍在播：等待继续。
-      fake.emitPlaylist(index: 0, length: 2);
+      fake.emitPlaylist(uris: [_b, _c], index: 0);
+      await tester.pump();
+
+      expect(sleep.pendingAfterCurrent, isTrue);
+      expect(fake.pauseCalls, isEmpty);
+    });
+
+    testWidgets('keeps the wait when the current item is reordered', (
+      tester,
+    ) async {
+      await pumpChip(tester);
+      final sleep = SleepTimerController(controller);
+      addTearDown(sleep.dispose);
+      await controller.openQueue([
+        MediaStream(videoUrl: _a),
+        MediaStream(videoUrl: _b),
+        MediaStream(videoUrl: _c),
+      ]);
+      fake.emitPlaylist(uris: [_a, _b, _c], index: 1);
+      await tester.pump();
+
+      sleep.start(1, action: SleepTimerAction.afterCurrent);
+      await tester.pump(const Duration(seconds: 61));
+      expect(sleep.pendingAfterCurrent, isTrue);
+
+      // 拖拽重排只改序号，当前条目仍在播：等待继续。
+      fake.emitPlaylist(uris: [_b, _a, _c], index: 0);
       await tester.pump();
 
       expect(sleep.pendingAfterCurrent, isTrue);
@@ -804,7 +829,7 @@ void main() {
       await pumpChip(tester);
       final sleep = SleepTimerController(controller);
       addTearDown(sleep.dispose);
-      fake.emitPlaylist(index: 0, length: 0);
+      fake.emitPlaylist(uris: const [], index: 0);
       await tester.pump();
 
       sleep.start(1, action: SleepTimerAction.afterCurrent);
@@ -824,7 +849,7 @@ void main() {
         MediaStream(videoUrl: 'https://e.com/a.m4s'),
         MediaStream(videoUrl: 'https://e.com/b.m4s'),
       ]);
-      fake.emitPlaylist(index: 0, length: 2);
+      fake.emitPlaylist(uris: [_a, _b], index: 0);
       await tester.pump();
 
       sleep.start(1, action: SleepTimerAction.afterCurrent);
@@ -832,7 +857,7 @@ void main() {
       expect(sleep.pendingAfterCurrent, isTrue);
 
       // 队列被清空：没有「这条」可等了，等待作废。
-      fake.emitPlaylist(index: 0, length: 0);
+      fake.emitPlaylist(uris: const [], index: 0);
       await tester.pump();
 
       expect(sleep.pendingAfterCurrent, isFalse);
@@ -846,7 +871,7 @@ void main() {
       await controller.openQueue([
         MediaStream(videoUrl: 'https://e.com/a.m4s'),
       ]);
-      fake.emitPlaylist(index: 0, length: 1);
+      fake.emitPlaylist(uris: [_a], index: 0);
       fake.emitCompleted(true);
       await tester.pump();
 

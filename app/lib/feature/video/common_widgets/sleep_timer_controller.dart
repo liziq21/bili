@@ -23,8 +23,7 @@ class SleepTimerController(
 }) extends ChangeNotifier {
   this {
     // 队列可能已经播到中间，从当前序号起算，避免把「同一条播完」误判成换条。
-    _queueIndex = _controller.state.currentIndex;
-    _queueLength = _controller.state.queueLength;
+    _itemUri = _controller.state.currentItemUri;
     _queueGeneration = _controller.state.queueGeneration;
     _subscription = _controller.states.listen(_onState);
   }
@@ -50,11 +49,8 @@ class SleepTimerController(
   bool get pendingAfterCurrent => _pendingStop;
   bool _pendingStop = false;
 
-  /// 最近一次读到的队列序号，用来判定「要进下一条了」。
-  int _queueIndex = 0;
-
-  /// 最近一次读到的队列长度，用来区分「换条」与「队列内删条目」。
-  int _queueLength = 0;
+  /// 最近一次读到的当前条目标识，用来判定是否真的换了条。
+  String _itemUri = '';
 
   /// 最近一次读到的队列身份，用来判定队列是否被换掉。
   int _queueGeneration = 0;
@@ -152,8 +148,7 @@ class SleepTimerController(
       unawaited(_pause());
       return;
     }
-    _queueIndex = state.currentIndex;
-    _queueLength = state.queueLength;
+    _itemUri = state.currentItemUri;
     _queueGeneration = state.queueGeneration;
     _pendingStop = true;
   }
@@ -165,8 +160,7 @@ class SleepTimerController(
   /// 不会被误当成播完。
   void _onState(PlaybackState state) {
     if (!_pendingStop) {
-      _queueIndex = state.currentIndex;
-      _queueLength = state.queueLength;
+      _itemUri = state.currentItemUri;
       _queueGeneration = state.queueGeneration;
       return;
     }
@@ -181,19 +175,11 @@ class SleepTimerController(
       _settleAfterCurrent(pause: false);
       return;
     }
-    if (state.currentIndex != _queueIndex) {
-      // 删掉当前条之前的条目会让序号整体前移，当前这条并没有换：按新序号继续等。
-      if (state.currentIndex < _queueIndex &&
-          state.queueLength < _queueLength) {
-        _queueIndex = state.currentIndex;
-        _queueLength = state.queueLength;
-        return;
-      }
+    // 队列内增删、重排只会改序号，当前条目没换；换了条目才停。
+    if (state.currentItemUri != _itemUri) {
       _settleAfterCurrent();
       return;
     }
-    _queueIndex = state.currentIndex;
-    _queueLength = state.queueLength;
     // 最后一条自然播完：队列不会再有下一条，定时到此为止。
     if (_isLastItemFinished(state)) _settleAfterCurrent();
   }
