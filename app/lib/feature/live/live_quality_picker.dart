@@ -1,11 +1,10 @@
 import 'package:data/data.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app_scaffold.dart';
-import '../../design/design.dart';
 import '../../l10n/localization_file/app_localizations.dart';
+import '../../ui/common/quality_chip.dart';
 import 'bloc/live_bloc.dart';
 
 /// 直播画质按钮：显示当前清晰度，点击弹底部选择器。
@@ -32,51 +31,12 @@ class _LiveQualityChipState() extends State<LiveQualityChip> {
       (bloc) => bloc.state.isSwitchingQuality,
     );
     final currentLabel = widget.stream.qualityLabel ?? l10n?.auto ?? 'Auto';
-    // `excludeSemantics: true` drops the InkWell's tap action, so the same
-    // callback has to be declared on the Semantics node as well.
-    final openPicker = switching
-        ? null
-        : () {
-            HapticFeedback.lightImpact();
-            _showQualityPicker(context);
-          };
 
-    return Tooltip(
-      message: qualityLabel,
-      child: Semantics(
-        button: true,
-        enabled: openPicker != null,
-        label: '$qualityLabel $currentLabel',
-        onTap: openPicker,
-        excludeSemantics: true,
-        child: Material(
-          color: $styles.colors.scrim.withValues(alpha: 0.6),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: InkWell(
-            onTap: openPicker,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              child: switching
-                  ? SizedBox(
-                      width: 14,
-                      height: 14,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: $styles.colors.onScrim,
-                      ),
-                    )
-                  : Text(
-                      currentLabel,
-                      style: $styles.text.bodySmall.copyWith(
-                        color: $styles.colors.onScrim,
-                      ),
-                    ),
-            ),
-          ),
-        ),
-      ),
+    return QualityChip(
+      label: qualityLabel,
+      currentLabel: currentLabel,
+      isBusy: switching,
+      onOpen: () => _showQualityPicker(context),
     );
   }
 
@@ -133,27 +93,21 @@ class _LiveQualityChipState() extends State<LiveQualityChip> {
     );
   }
 
-  /// 以目标 qn 重新请求流地址。与当前档相同则不发事件。
-  /// 一档直播画质。选中态写进 [ListTile.selected]，读屏才能听出当前是哪一档；
-  /// 标题颜色钉回普通文本色，保持只有对勾高亮的既有视觉。
+  /// 一档直播画质。选中态与读屏语义由 [QualityOptionTile] 统一。
   Widget _optionTile({
     required BuildContext sheetContext,
     required MediaQualityOption option,
     required bool selected,
-  }) => ListTile(
-    title: Text(option.label),
+  }) => QualityOptionTile(
+    label: option.label,
     selected: selected,
-    selectedColor: $styles.colors.onSurface,
-    trailing: selected
-        ? Icon(AppIcons.check, color: $styles.colors.accentText)
-        : null,
-    onTap: () {
-      HapticFeedback.selectionClick();
+    onSelected: () {
       Navigator.of(sheetContext).pop();
       _applyQuality(option);
     },
   );
 
+  /// 以目标 qn 重新请求流地址。与当前档相同则不发事件。
   void _applyQuality(MediaQualityOption option) {
     final targetQn = option.streamId;
     if (targetQn == null || targetQn == widget.stream.streamId) return;
