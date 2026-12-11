@@ -22,7 +22,7 @@ class SleepTimerController(
   final VoidCallback? onCanceled,
 }) extends ChangeNotifier {
   this {
-    // 队列可能已经播到中间，从当前序号起算，避免把「同一条播完」误判成换条。
+    // 队列可能已经播到中间，以当前条目的身份为基准，避免把「同一条播完」误判成换条。
     _itemId = _controller.state.currentItemId;
     _queueGeneration = _controller.state.queueGeneration;
     _subscription = _controller.states.listen(_onState);
@@ -155,9 +155,9 @@ class SleepTimerController(
 
   /// 「播完这条再停」的收尾判定。
   ///
-  /// 队列前进时停住，不再进入下一条；最后一条自然播完、或队列被换掉时结束
-  /// 等待。只在 [PlaybackState.isCompleted] 或换条时才动作，用户手动暂停
-  /// 不会被误当成播完。
+  /// 换到下一条时停住；最后一条自然播完、或队列被换掉时结束等待。只在
+  /// [PlaybackState.isCompleted] 或换条时才动作，用户手动暂停不会被误当成
+  /// 播完。
   void _onState(PlaybackState state) {
     if (!_pendingStop) {
       _itemId = state.currentItemId;
