@@ -24,6 +24,8 @@ import 'player_keyboard_shortcuts.dart';
 import 'playback_queue_sheet.dart';
 import 'quality_picker_chip.dart';
 import 'sleep_timer_chip.dart';
+import 'sleep_timer_controller.dart';
+import 'sleep_timer_scope.dart';
 import '../danmaku/danmaku_overlay.dart';
 import '../../../l10n/localization_file/app_localizations.dart';
 import '../../../main.dart';
