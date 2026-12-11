@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:http/http.dart' as http;
 
@@ -44,9 +45,15 @@ final class BiliDanmakuClient(final http.Client _client) {
       );
     }
 
+    // Decoding and parsing a real danmaku document builds a full element tree
+    // for thousands of comments. Keep that work off the caller's isolate so
+    // opening a video does not stall its frame pipeline; the DTOs are plain
+    // data, so they cross the isolate boundary by copy.
+    final bodyBytes = response.bodyBytes;
+    final contentEncoding = response.headers['content-encoding']?.toLowerCase();
     try {
-      return NetworkBiliDanmakuDocument.fromXml(
-        utf8.decode(_decodeBody(response)),
+      return await Isolate.run(
+        () => _parseDanmakuDocument(bodyBytes, contentEncoding),
       );
     } on BpiException {
       rethrow;
@@ -58,21 +65,29 @@ final class BiliDanmakuClient(final http.Client _client) {
       );
     }
   }
+}
 
-  List<int> _decodeBody(http.Response response) {
-    return switch (response.headers['content-encoding']?.toLowerCase()) {
-      'deflate' => _decodeDeflate(response.bodyBytes),
-      'gzip' => GZipCodec().decode(response.bodyBytes),
-      _ => response.bodyBytes,
-    };
-  }
+NetworkBiliDanmakuDocument _parseDanmakuDocument(
+  List<int> bodyBytes,
+  String? contentEncoding,
+) {
+  final xml = utf8.decode(_decodeBody(bodyBytes, contentEncoding));
+  return NetworkBiliDanmakuDocument.fromXml(xml);
+}
 
-  List<int> _decodeDeflate(List<int> bytes) {
-    try {
-      return ZLibCodec().decode(bytes);
-    } on Object {
-      // Some CDN edges label a raw DEFLATE stream as `deflate`.
-      return ZLibCodec(raw: true).decode(bytes);
-    }
+List<int> _decodeBody(List<int> bytes, String? contentEncoding) {
+  return switch (contentEncoding) {
+    'deflate' => _decodeDeflate(bytes),
+    'gzip' => GZipCodec().decode(bytes),
+    _ => bytes,
+  };
+}
+
+List<int> _decodeDeflate(List<int> bytes) {
+  try {
+    return ZLibCodec().decode(bytes);
+  } on Object {
+    // Some CDN edges label a raw DEFLATE stream as `deflate`.
+    return ZLibCodec(raw: true).decode(bytes);
   }
 }
