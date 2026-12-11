@@ -137,29 +137,49 @@ class _VideoPlayerState() extends State<VideoPlayer> {
   /// 是否由本组件创建（进而由本组件释放），区别于外部注入的会话。
   bool _ownsPlayback = false;
 
-  /// 全屏下控制层是否展开。内嵌态恒展开，不做自动隐藏。
+  /// 控制层是否展开。全屏与竖屏 / 方形内嵌（控制栏浮在画面上）都会自动收起。
   bool _controlsVisible = true;
 
-  /// 全屏下控制层的自动收起定时器。
+  /// 控制层的自动收起定时器。
   Timer? _autoHideControls;
 
-  /// 全屏时展开控制层后多久自动收起。
+  /// 当前按在播放器上的指针数；拖动进度条等交互期间暂停自动收起。
+  int _activePointers = 0;
+
+  /// 展开控制层后多久自动收起。
   static const Duration _autoHideDelay = Duration(seconds: 3);
+
+  /// 竖屏 / 方形内嵌播放时控制栏浮在画面上，需要自动收起，避免一直遮住
+  /// 画面底部（含字幕）。
+  bool get _overlayControlsActive => !widget.fullscreen && _aspectRatio <= 1;
+
+  bool get _autoHideEnabled => widget.fullscreen || _overlayControlsActive;
 
   @override
   void initState() {
     super.initState();
     // 首次构建就处于全屏时同样先收起控制层，与切换进来的路径保持一致。
     _controlsVisible = !widget.fullscreen;
+    if (_overlayControlsActive) _armAutoHide();
   }
 
   @override
   void didUpdateWidget(covariant VideoPlayer oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.fullscreen == widget.fullscreen) return;
-    // 进全屏先收起控制层（画面要干净），退出全屏恢复常显。
-    _controlsVisible = !widget.fullscreen;
-    _scheduleAutoHide();
+    if (oldWidget.fullscreen != widget.fullscreen) {
+      // 进全屏先收起控制层（画面要干净），退出全屏恢复常显。
+      _controlsVisible = !widget.fullscreen;
+      _scheduleAutoHide();
+      return;
+    }
+    if (oldWidget.aspectRatio == widget.aspectRatio) return;
+    if (widget.fullscreen) return;
+    if (_overlayControlsActive) {
+      _armAutoHide();
+    } else {
+      _autoHideControls?.cancel();
+      _controlsVisible = true;
+    }
   }
 
   @override
@@ -179,10 +199,49 @@ class _VideoPlayerState() extends State<VideoPlayer> {
     _scheduleAutoHide();
   }
 
-  /// 重新计时：全屏且控制层展开时，到点自动收起。
+  /// 内嵌浮层：鼠标悬停或点击画面时展开控制栏并重新计时。
+  void _showControls() {
+    if (_controlsVisible) {
+      _scheduleAutoHide();
+      return;
+    }
+    setState(() => _controlsVisible = true);
+    _scheduleAutoHide();
+  }
+
+  /// 竖屏 / 方形内嵌单击：收起时只唤出控制栏，展开时才切换播放暂停，
+  /// 避免「点一下看进度」顺手把视频暂停。
+  void _handleEmbeddedTap() {
+    if (!_controlsVisible) {
+      _showControls();
+      return;
+    }
+    unawaited(_playback?.playOrPause());
+    _scheduleAutoHide();
+  }
+
+  /// 指针按下期间暂停自动收起，拖进度条时不会半路消失。
+  void _pauseAutoHide() {
+    _activePointers++;
+    _autoHideControls?.cancel();
+  }
+
+  void _resumeAutoHide() {
+    if (_activePointers > 0) _activePointers--;
+    if (_activePointers == 0) _scheduleAutoHide();
+  }
+
+  /// 等当前帧布局完成后再计时，避免在 build 里直接创建 Timer。
+  void _armAutoHide() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _scheduleAutoHide();
+    });
+  }
+
+  /// 重新计时：控制层展开且当前模式需要自动收起时，到点收起。
   void _scheduleAutoHide() {
     _autoHideControls?.cancel();
-    if (!widget.fullscreen || !_controlsVisible) return;
+    if (_activePointers > 0 || !_autoHideEnabled || !_controlsVisible) return;
     _autoHideControls = Timer(_autoHideDelay, () {
       if (!mounted) return;
       setState(() => _controlsVisible = false);
@@ -198,13 +257,26 @@ class _VideoPlayerState() extends State<VideoPlayer> {
       _ownsPlayback = true;
     }
     _watchAspectRatio(_playback!);
+    if (_overlayControlsActive) _armAutoHide();
   }
 
   /// 跟随播放器解出的视频比例重建布局。
   void _watchAspectRatio(MediaPlaybackController controller) {
     _aspectRatioSubscription ??= controller.videoAspectRatios.listen((ratio) {
       if (!mounted || ratio == _videoAspectRatio) return;
-      setState(() => _videoAspectRatio = ratio);
+      setState(() {
+        _videoAspectRatio = ratio;
+        if (!widget.fullscreen && (ratio == null || ratio > 1)) {
+          _controlsVisible = true;
+        }
+      });
+      if (!widget.fullscreen) {
+        if (ratio != null && ratio <= 1) {
+          _armAutoHide();
+        } else {
+          _autoHideControls?.cancel();
+        }
+      }
     });
   }
 
@@ -276,6 +348,7 @@ class _VideoPlayerState() extends State<VideoPlayer> {
               onMinimize: widget.onMinimize,
               onExit: widget.onExit,
               onTapSurface: _toggleControls,
+              onEmbeddedTap: _aspectRatio <= 1 ? _handleEmbeddedTap : null,
               onRetry: widget.onRetry,
               surfaceBuilder: widget.surfaceBuilder,
               queue: widget.queue,
@@ -315,6 +388,19 @@ class _VideoPlayerState() extends State<VideoPlayer> {
                 mainAxisSize: MainAxisSize.min,
                 children: buildRows(showProgressBar),
               );
+              final overlayControls = _aspectRatio <= 1;
+              // 浮层控制栏默认展开，3 秒后自动淡出，避免一直遮住竖屏 /
+              // 方形画面的底部（含字幕）；悬停或点击画面会重新展开。
+              final controlsChild = overlayControls
+                  ? IgnorePointer(
+                      ignoring: !_controlsVisible,
+                      child: AnimatedOpacity(
+                        opacity: _controlsVisible ? 1 : 0,
+                        duration: $styles.motion.quick,
+                        child: controls,
+                      ),
+                    )
+                  : controls;
               // 画面与控制栏共用同一条宽度线：画面按可用高度收缩后，控制栏
               // 跟着画面一起变窄，而不是铺满整个播放器方块。否则画面居中带
               // 黑边时，进度条会横跨整屏、时间码落在黑边上。
@@ -338,10 +424,13 @@ class _VideoPlayerState() extends State<VideoPlayer> {
               }
               // 高度上限容不下控制栏时（极矮窗口）控制栏会画到本框之外，
               // 裁剪避免它与下方内容重叠。
-              return ClipRect(
+              final layout = ClipRect(
                 child: _EmbeddedPlayerLayout(
                   aspectRatio: _aspectRatio,
                   maxVideoHeight: maxVideoHeight,
+                  // 竖屏 / 方形画面收不窄控制栏：让它独占高度，控制栏浮在
+                  // 底部，避免控制栏高度把画面再挤小（#932）。
+                  overlayControls: overlayControls,
                   children: [
                     ColoredBox(
                       color: $styles.colors.scrim,
@@ -350,8 +439,19 @@ class _VideoPlayerState() extends State<VideoPlayer> {
                         child: body,
                       ),
                     ),
-                    controls,
+                    controlsChild,
                   ],
+                ),
+              );
+              if (!overlayControls) return layout;
+              return MouseRegion(
+                onHover: (_) => _showControls(),
+                child: Listener(
+                  behavior: HitTestBehavior.translucent,
+                  onPointerDown: (_) => _pauseAutoHide(),
+                  onPointerUp: (_) => _resumeAutoHide(),
+                  onPointerCancel: (_) => _resumeAutoHide(),
+                  child: layout,
                 ),
               );
             },
@@ -701,6 +801,10 @@ class const _VideoSurface({
   final VoidCallback? onExit,
   required final VoidCallback onTapSurface,
 
+  /// 竖屏 / 方形内嵌播放时的单击处理：控制栏收起时只唤出控制栏，已展开
+  /// 时才切换播放暂停。为 null 时退回内嵌默认的播放暂停（#932）。
+  final VoidCallback? onEmbeddedTap,
+
   /// 重新解析播放地址。
   ///
   /// 授权类失败（签名过期、token 被拒）重开同一地址不可能成功，必须让
@@ -976,10 +1080,12 @@ class _VideoSurfaceState() extends State<_VideoSurface> {
             brightnessEnabled: _gestureSettings.brightnessEnabled,
             boostEnabled: _gestureSettings.boostEnabled,
             // 全屏单击唤出 / 收起控制层；内嵌单击切换播放暂停，触屏与
-            // 只用鼠标的用户不必依赖键盘空格（#888）。
+            // 只用鼠标的用户不必依赖键盘空格（#888）。竖屏 / 方形内嵌的
+            // 浮层收起时，第一次单击只唤出控制栏（#932）。
             onTap: widget.fullscreen
                 ? widget.onTapSurface
-                : () => unawaited(widget.controller.playOrPause()),
+                : widget.onEmbeddedTap ??
+                      () => unawaited(widget.controller.playOrPause()),
             onDoubleTapScreen: widget.onToggleFullscreen,
             child: PlayerKeyboardShortcuts(
               controller: widget.controller,
@@ -1580,15 +1686,21 @@ class const _OverlayIconButton({
 /// 画面在矮视口里按可用高度收缩后，宽度会小于整个播放器方块；控制栏必须
 /// 跟着画面一起变窄，否则进度条会横跨整块区域、时间码落在画面外的留边上。
 /// 控制栏宽度又取决于自身换行后的高度，所以宽度只能量出来，不能用固定常量。
+///
+/// 竖屏 / 方形画面（[overlayControls]）走另一套：控制栏无法收窄到画面宽度
+/// （会换行变高），若仍排在画面下方就会把本就窄的画面再挤矮一截（#932）。
+/// 此时画面独占整个高度预算，控制栏浮在画面底部。
 class const _EmbeddedPlayerLayout({
   required final double aspectRatio,
   // 画面的高度上限；null 表示不限（宽度决定画面高度）。
   required final double? maxVideoHeight,
+  // 控制栏是否浮在画面底部，而不是占据画面下方的高度。
+  final bool overlayControls = false,
   required super.children,
 }) extends MultiChildRenderObjectWidget {
   @override
   _RenderEmbeddedPlayerLayout createRenderObject(BuildContext context) =>
-      _RenderEmbeddedPlayerLayout(aspectRatio, maxVideoHeight);
+      _RenderEmbeddedPlayerLayout(aspectRatio, maxVideoHeight, overlayControls);
 
   @override
   void updateRenderObject(
@@ -1596,12 +1708,14 @@ class const _EmbeddedPlayerLayout({
     _RenderEmbeddedPlayerLayout renderObject,
   ) {
     if (renderObject.aspectRatio == aspectRatio &&
-        renderObject.maxVideoHeight == maxVideoHeight) {
+        renderObject.maxVideoHeight == maxVideoHeight &&
+        renderObject.overlayControls == overlayControls) {
       return;
     }
     renderObject
       ..aspectRatio = aspectRatio
       ..maxVideoHeight = maxVideoHeight
+      ..overlayControls = overlayControls
       ..markNeedsLayout();
   }
 }
@@ -1609,6 +1723,7 @@ class const _EmbeddedPlayerLayout({
 class _RenderEmbeddedPlayerLayout(
   var double aspectRatio,
   var double? maxVideoHeight,
+  var bool overlayControls,
 ) extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, MultiChildLayoutParentData>,
@@ -1631,26 +1746,48 @@ class _RenderEmbeddedPlayerLayout(
     // 否则（竖屏画面、极矮的窗口）控制栏保持整宽，画面在它上方居中。
     controls.layout(BoxConstraints(maxWidth: maxWidth), parentUsesSize: true);
     final naturalControlsHeight = controls.size.height;
-    var videoWidth = _videoWidthFor(maxWidth, naturalControlsHeight);
-    // 收窄后既不能换行变高，也不能窄到塞不下自己的最小宽度：进度条这类单行
-    // 内容不会因换行而变高，高度判据拦不住它，只能用最小宽度拦。拦下时只让
-    // 控制栏保持整宽，画面宽度不受影响。
-    if (videoWidth < maxWidth &&
-        videoWidth >= controls.getMinIntrinsicWidth(double.infinity)) {
-      controls.layout(
-        BoxConstraints.tightFor(width: videoWidth),
-        parentUsesSize: true,
-      );
-      if (controls.size.height > naturalControlsHeight) {
+
+    late final double videoWidth;
+    late final double videoHeight;
+    late final double controlsTop;
+    late final double totalHeight;
+
+    // 竖屏 / 方形画面：控制栏收不到画面宽度，排在下方只会把画面再挤矮。
+    // 画面用满高度上限，控制栏浮在画面底部。控制栏比画面还高时（极窄的
+    // 方形播放器）盒子跟着控制栏长高，避免把控制栏裁掉。
+    final overlayWidth = _videoWidthForOverlay(maxWidth);
+    final overlayHeight = aspectRatio > 0 ? overlayWidth / aspectRatio : 0.0;
+    if (overlayControls) {
+      videoWidth = overlayWidth;
+      videoHeight = overlayHeight;
+      controlsTop = math.max(0.0, videoHeight - naturalControlsHeight);
+      totalHeight = math.max(videoHeight, naturalControlsHeight);
+    } else {
+      var stackedWidth = _videoWidthFor(maxWidth, naturalControlsHeight);
+      // 收窄后既不能换行变高，也不能窄到塞不下自己的最小宽度：进度条这类
+      // 单行内容不会因换行而变高，高度判据拦不住它，只能用最小宽度拦。拦下
+      // 时只让控制栏保持整宽，画面宽度不受影响。
+      if (stackedWidth < maxWidth &&
+          stackedWidth >= controls.getMinIntrinsicWidth(double.infinity)) {
         controls.layout(
-          BoxConstraints(maxWidth: maxWidth),
+          BoxConstraints.tightFor(width: stackedWidth),
           parentUsesSize: true,
         );
-        videoWidth = _videoWidthFor(maxWidth, naturalControlsHeight);
+        if (controls.size.height > naturalControlsHeight) {
+          controls.layout(
+            BoxConstraints(maxWidth: maxWidth),
+            parentUsesSize: true,
+          );
+          stackedWidth = _videoWidthFor(maxWidth, naturalControlsHeight);
+        }
       }
+
+      videoWidth = stackedWidth;
+      videoHeight = aspectRatio > 0 ? videoWidth / aspectRatio : 0.0;
+      controlsTop = videoHeight;
+      totalHeight = videoHeight + controls.size.height;
     }
 
-    final videoHeight = aspectRatio > 0 ? videoWidth / aspectRatio : 0.0;
     surface.layout(
       BoxConstraints.tight(Size(videoWidth, videoHeight)),
       parentUsesSize: true,
@@ -1664,12 +1801,10 @@ class _RenderEmbeddedPlayerLayout(
     );
     (controls.parentData! as MultiChildLayoutParentData).offset = Offset(
       controlsLeft,
-      videoHeight,
+      math.max(0.0, controlsTop),
     );
 
-    size = constraints.constrain(
-      Size(maxWidth, videoHeight + controls.size.height),
-    );
+    size = constraints.constrain(Size(maxWidth, totalHeight));
   }
 
   /// 高度受限时画面宽度 = （高度上限 - 控制栏高度）× 宽高比，且不超过可用宽度。
@@ -1678,6 +1813,13 @@ class _RenderEmbeddedPlayerLayout(
     if (cap == null || !cap.isFinite) return maxWidth;
     final available = math.max(0.0, cap - controlsHeight);
     return math.min(maxWidth, available * aspectRatio);
+  }
+
+  /// 控制栏浮在画面上时，画面宽度 = 高度上限 × 宽高比，不再扣控制栏高度。
+  double _videoWidthForOverlay(double maxWidth) {
+    final cap = maxVideoHeight;
+    if (cap == null || !cap.isFinite) return maxWidth;
+    return math.min(maxWidth, cap * aspectRatio);
   }
 
   @override

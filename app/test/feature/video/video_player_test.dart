@@ -1074,12 +1074,151 @@ void main() {
       expect(surfaceAspectRatio(tester), closeTo(1080 / 1920, 0.01));
       final rect = tester.getRect(find.byType(AspectRatio));
       expect(rect.height, greaterThan(rect.width));
-      // 竖条撑满播放器给画面留的高度，而不是缩成容器中央的一小块。
-      expect(rect.width, lessThan(300));
-      // 控制行（#737 之后是传输行 + 次要行两行）排在画面下方，占掉 390dp
-      // 窗口里的一部分高度，画面预算相应变小；阈值按此放宽，仍要求竖条
-      // 接近撑满剩余高度。
-      expect(rect.height, greaterThan(210));
+      // 竖条撑满播放器给画面的高度，而不是被控制栏再挤矮一截（#932）。
+      expect(rect.width, closeTo(390 * 9 / 16, 1));
+      expect(rect.height, closeTo(390, 1));
+
+      // 控制栏浮在画面底部，不再占据画面下方的高度预算。
+      final secondaryRect = tester.getRect(
+        find
+            .ancestor(
+              of: find.byTooltip('Fullscreen'),
+              matching: find.byType(Container),
+            )
+            .first,
+      );
+      expect(secondaryRect.bottom, closeTo(rect.bottom, 1));
+      expect(secondaryRect.top, lessThan(rect.bottom));
+    });
+
+    testWidgets('portrait overlay controls auto-hide and return on tap', (
+      tester,
+    ) async {
+      final fake = FakePlatformPlayer();
+      final controller = MediaPlaybackController(fake);
+      final bloc = VideoBloc(repository: _ReadyStreamRepository());
+      addTearDown(controller.dispose);
+      addTearDown(bloc.close);
+
+      await pumpSized(
+        tester,
+        bloc: bloc,
+        controller: controller,
+        size: const Size(390, 720),
+      );
+
+      fake.emitVideoParams(const VideoParams(dw: 1080, dh: 1920));
+      await tester.pump();
+      await tester.pump();
+
+      AnimatedOpacity overlay() => tester.widget<AnimatedOpacity>(
+        find
+            .ancestor(
+              of: find.byTooltip('Fullscreen'),
+              matching: find.byType(AnimatedOpacity),
+            )
+            .first,
+      );
+      expect(overlay().opacity, 1);
+
+      // 3 秒后浮层淡出，画面底部（含字幕）不再被遮住。
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(overlay().opacity, 0);
+
+      // 第一次点击只唤出控制栏，不应顺手切换播放暂停。
+      await tester.tap(find.byType(VideoPlayer));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(overlay().opacity, 1);
+      expect(fake.playOrPauseCalls, isEmpty);
+
+      // 控制栏已展开时，再点画面才切换播放暂停。
+      await tester.tap(find.byType(VideoPlayer));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(fake.playOrPauseCalls, hasLength(1));
+    });
+
+    testWidgets(
+      'dragging the portrait progress bar keeps the overlay visible',
+      (tester) async {
+        final fake = FakePlatformPlayer();
+        final controller = MediaPlaybackController(fake);
+        final bloc = VideoBloc(repository: _ReadyStreamRepository());
+        addTearDown(controller.dispose);
+        addTearDown(bloc.close);
+
+        await pumpSized(
+          tester,
+          bloc: bloc,
+          controller: controller,
+          size: const Size(390, 720),
+        );
+
+        fake.emitVideoParams(const VideoParams(dw: 1080, dh: 1920));
+        await tester.pump();
+        await tester.pump();
+
+        AnimatedOpacity overlay() => tester.widget<AnimatedOpacity>(
+          find
+              .ancestor(
+                of: find.byTooltip('Fullscreen'),
+                matching: find.byType(AnimatedOpacity),
+              )
+              .first,
+        );
+
+        final gesture = await tester.startGesture(
+          tester.getCenter(find.byType(Slider)),
+        );
+        await tester.pump();
+        // 拖动超过自动收起时长，控制栏仍然可见。
+        await tester.pump(const Duration(seconds: 3));
+        expect(overlay().opacity, 1);
+
+        await gesture.up();
+        await tester.pump(const Duration(seconds: 3));
+        await tester.pump(const Duration(milliseconds: 200));
+        expect(overlay().opacity, 0);
+      },
+    );
+
+    testWidgets('a square player grows the box when the controls are taller', (
+      tester,
+    ) async {
+      final fake = FakePlatformPlayer();
+      final controller = MediaPlaybackController(fake);
+      final bloc = VideoBloc(repository: _ReadyStreamRepository());
+      addTearDown(controller.dispose);
+      addTearDown(bloc.close);
+
+      // 高度无界、视口很矮：画面按 0.6 视口高度封顶后比控制栏还矮。
+      await pumpSized(
+        tester,
+        bloc: bloc,
+        controller: controller,
+        size: const Size(400, 200),
+        boundedHeight: false,
+      );
+
+      fake.emitVideoParams(const VideoParams(dw: 1080, dh: 1080));
+      await tester.pump();
+      await tester.pump();
+
+      final videoRect = tester.getRect(find.byType(AspectRatio));
+      final playerRect = tester.getRect(find.byType(VideoPlayer));
+      final secondaryRect = tester.getRect(
+        find
+            .ancestor(
+              of: find.byTooltip('Fullscreen'),
+              matching: find.byType(Container),
+            )
+            .first,
+      );
+      expect(videoRect.height, closeTo(200 * 0.6, 1));
+      // 盒子随控制栏长高，控制栏完整落在播放器内，不被 ClipRect 裁掉。
+      expect(playerRect.height, greaterThan(videoRect.height));
+      expect(secondaryRect.bottom, closeTo(playerRect.bottom, 1));
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('rotation metadata turns a landscape-encoded portrait clip', (
