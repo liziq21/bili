@@ -77,7 +77,8 @@ class LocalLibraryRepository({required final LocalLibraryDao dao}) {
 
   /// Whether the video is currently saved to watch later, as a live stream.
   ///
-  /// Shared UI consumes this instead of reading the Drift entity itself.
+  /// Keeps source matching in the data layer so callers, including shared UI,
+  /// never read a Drift entity.
   Stream<bool> watchInWatchLater(String sourceId, String originalId) {
     final key = _mediaKey(sourceId, originalId);
     return watchWatchLater().map(
