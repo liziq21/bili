@@ -60,14 +60,14 @@ Shared UI ──✕──► providers
 
 ## 4. 当前盘点
 
-### 4.1 确定违规（已有例外）
+### 4.1 违规盘点（当前无例外）
 
-当前没有登记例外：`lib/ui/` 的全部依赖都符合允许方向。
+`lib/ui/` 当前没有违规依赖，也没有登记例外：
 
 - `ui/video_actions_sheet.dart` 只接收展示模型与回调；稍后观看的订阅和写入由 Feature 层注入（#992）。
 - `ui/media_source_selector.dart` 使用 `data/model/media_source_definition.dart` 的中立值类型，不再导入 `providers/`（#992）。
 
-历史例外记录见 `test/ui/shared_ui_boundary_allowlist.txt` 的文件头注释。
+例外如何登记与到期见第 5 节。
 
 ### 4.2 允许依赖（已确认）
 
@@ -75,7 +75,6 @@ Shared UI ──✕──► providers
 
 - `ui/live_room_card.dart` 使用 `ui/live/live_cover_badges.dart`，属于 UI 内部复用，不是 Feature 依赖。
 - `ui/common/rate_limit_retry.dart`、`ui/video_card.dart`、`ui/live_room_card.dart`、`ui/search/creator_profile_item.dart` 使用 `package:data/data.dart` 的中立模型/失败类型，属于允许依赖。
-- `ui/video_actions_sheet.dart` 使用 `provider` / `flutter_bloc` 绑定展示状态；包本身允许，且它不再通过它们读取 Repository/DAO。
 - `data/model/` 是应用内中立展示模型的允许位置；该目录不得 import `database/`、`datastore/`、`data/repository/`、`feature/` 或 `providers/`，护栏会扫描 `lib/data/model`。
 - `ui/common/utils/duration_utils.dart`、`ui/creator_subscribe_button.dart`、`ui/live_room_card.dart`、`ui/video_card.dart`、`ui/media_source_selector.dart` 等为 `$styles` 读取 `main.dart`；这是现有全局样式入口约定，不属于 Feature 反向依赖。
 - `AppNavigationShell`（原 `ui/common/app_navigation_shell.dart`）已移至 `app/lib/routing/app_navigation_shell.dart`；它接收 `StatefulNavigationShell` 并调用 `goBranch`，属于应用级导航协调，不是共享展示组件。护栏禁止 `lib/ui` 引入 `package:go_router`。
