@@ -1644,51 +1644,47 @@ class _RenderEmbeddedPlayerLayout(
     controls.layout(BoxConstraints(maxWidth: maxWidth), parentUsesSize: true);
     final naturalControlsHeight = controls.size.height;
 
+    late final double videoWidth;
+    late final double videoHeight;
+    late final double controlsTop;
+    late final double totalHeight;
+
+    // 竖屏 / 方形画面：控制栏收不到画面宽度，排在下方只会把画面再挤矮。
+    // 画面用满高度上限，控制栏浮在画面底部。控制栏比画面还高时（极窄的
+    // 方形播放器）盒子跟着控制栏长高，避免把控制栏裁掉。
+    final overlayWidth = _videoWidthForOverlay(maxWidth);
+    final overlayHeight = aspectRatio > 0 ? overlayWidth / aspectRatio : 0.0;
     if (overlayControls) {
-      // 竖屏 / 方形画面：控制栏收不到画面宽度，排在下方只会把画面再挤矮。
-      // 画面用满高度上限，控制栏浮在画面底部。
-      final videoWidth = _videoWidthForOverlay(maxWidth);
-      final videoHeight = aspectRatio > 0 ? videoWidth / aspectRatio : 0.0;
-      surface.layout(
-        BoxConstraints.tight(Size(videoWidth, videoHeight)),
-        parentUsesSize: true,
-      );
-
-      final videoLeft = math.max(0.0, (maxWidth - videoWidth) / 2);
-      final controlsLeft = math.max(0.0, (maxWidth - controls.size.width) / 2);
-      (surface.parentData! as MultiChildLayoutParentData).offset = Offset(
-        videoLeft,
-        0,
-      );
-      (controls.parentData! as MultiChildLayoutParentData).offset = Offset(
-        controlsLeft,
-        math.max(0.0, videoHeight - controls.size.height),
-      );
-
-      size = constraints.constrain(Size(maxWidth, videoHeight));
-      return;
-    }
-
-    var videoWidth = _videoWidthFor(maxWidth, naturalControlsHeight);
-    // 收窄后既不能换行变高，也不能窄到塞不下自己的最小宽度：进度条这类单行
-    // 内容不会因换行而变高，高度判据拦不住它，只能用最小宽度拦。拦下时只让
-    // 控制栏保持整宽，画面宽度不受影响。
-    if (videoWidth < maxWidth &&
-        videoWidth >= controls.getMinIntrinsicWidth(double.infinity)) {
-      controls.layout(
-        BoxConstraints.tightFor(width: videoWidth),
-        parentUsesSize: true,
-      );
-      if (controls.size.height > naturalControlsHeight) {
+      videoWidth = overlayWidth;
+      videoHeight = overlayHeight;
+      controlsTop = math.max(0.0, videoHeight - naturalControlsHeight);
+      totalHeight = math.max(videoHeight, naturalControlsHeight);
+    } else {
+      var stackedWidth = _videoWidthFor(maxWidth, naturalControlsHeight);
+      // 收窄后既不能换行变高，也不能窄到塞不下自己的最小宽度：进度条这类
+      // 单行内容不会因换行而变高，高度判据拦不住它，只能用最小宽度拦。拦下
+      // 时只让控制栏保持整宽，画面宽度不受影响。
+      if (stackedWidth < maxWidth &&
+          stackedWidth >= controls.getMinIntrinsicWidth(double.infinity)) {
         controls.layout(
-          BoxConstraints(maxWidth: maxWidth),
+          BoxConstraints.tightFor(width: stackedWidth),
           parentUsesSize: true,
         );
-        videoWidth = _videoWidthFor(maxWidth, naturalControlsHeight);
+        if (controls.size.height > naturalControlsHeight) {
+          controls.layout(
+            BoxConstraints(maxWidth: maxWidth),
+            parentUsesSize: true,
+          );
+          stackedWidth = _videoWidthFor(maxWidth, naturalControlsHeight);
+        }
       }
+
+      videoWidth = stackedWidth;
+      videoHeight = aspectRatio > 0 ? videoWidth / aspectRatio : 0.0;
+      controlsTop = videoHeight;
+      totalHeight = videoHeight + controls.size.height;
     }
 
-    final videoHeight = aspectRatio > 0 ? videoWidth / aspectRatio : 0.0;
     surface.layout(
       BoxConstraints.tight(Size(videoWidth, videoHeight)),
       parentUsesSize: true,
@@ -1702,12 +1698,10 @@ class _RenderEmbeddedPlayerLayout(
     );
     (controls.parentData! as MultiChildLayoutParentData).offset = Offset(
       controlsLeft,
-      videoHeight,
+      math.max(0.0, controlsTop),
     );
 
-    size = constraints.constrain(
-      Size(maxWidth, videoHeight + controls.size.height),
-    );
+    size = constraints.constrain(Size(maxWidth, totalHeight));
   }
 
   /// 高度受限时画面宽度 = （高度上限 - 控制栏高度）× 宽高比，且不超过可用宽度。

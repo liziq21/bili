@@ -1091,6 +1091,45 @@ void main() {
       expect(secondaryRect.top, lessThan(rect.bottom));
     });
 
+    testWidgets('a square player grows the box when the controls are taller', (
+      tester,
+    ) async {
+      final fake = FakePlatformPlayer();
+      final controller = MediaPlaybackController(fake);
+      final bloc = VideoBloc(repository: _ReadyStreamRepository());
+      addTearDown(controller.dispose);
+      addTearDown(bloc.close);
+
+      // 高度无界、视口很矮：画面按 0.6 视口高度封顶后比控制栏还矮。
+      await pumpSized(
+        tester,
+        bloc: bloc,
+        controller: controller,
+        size: const Size(400, 200),
+        boundedHeight: false,
+      );
+
+      fake.emitVideoParams(const VideoParams(dw: 1080, dh: 1080));
+      await tester.pump();
+      await tester.pump();
+
+      final videoRect = tester.getRect(find.byType(AspectRatio));
+      final playerRect = tester.getRect(find.byType(VideoPlayer));
+      final secondaryRect = tester.getRect(
+        find
+            .ancestor(
+              of: find.byTooltip('Fullscreen'),
+              matching: find.byType(Container),
+            )
+            .first,
+      );
+      expect(videoRect.height, closeTo(200 * 0.6, 1));
+      // 盒子随控制栏长高，控制栏完整落在播放器内，不被 ClipRect 裁掉。
+      expect(playerRect.height, greaterThan(videoRect.height));
+      expect(secondaryRect.bottom, closeTo(playerRect.bottom, 1));
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('rotation metadata turns a landscape-encoded portrait clip', (
       tester,
     ) async {
