@@ -179,6 +179,7 @@ String? youtubeOptionLabel(
   YoutubeFilterKey.uploadDate => _youtubeUploadDateLabel(value, l10n),
   YoutubeFilterKey.duration => _youtubeDurationLabel(value, l10n),
   YoutubeFilterKey.feature => _youtubeFeatureLabel(value, l10n),
+  // Content type is a search tab, not a FilterGroup, so it has no group key.
   _ => null,
 };
 

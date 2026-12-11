@@ -269,6 +269,14 @@ void main() {
         equals('3分钟以下'),
       );
       expect(
+        youtubeOptionLabel(YoutubeFilterKey.feature, 'fourK', en),
+        equals('4K'),
+      );
+      expect(
+        youtubeOptionLabel(YoutubeFilterKey.feature, 'threeSixty', zh),
+        equals('360°'),
+      );
+      expect(
         youtubeOptionLabel(YoutubeFilterKey.uploadDate, 'unknown', en),
         isNull,
       );

@@ -46,6 +46,8 @@ String? bilibiliOptionLabel(
   BilibiliLocalizations l10n,
 ) => switch (groupKey) {
   VideoDurationFilter.groupKey => _videoDurationLabel(value, l10n),
+  // UserType has no FilterGroup, so it has no group key to resolve under. Its
+  // labelWithL10n extension remains for direct enum use.
   _ => null,
 };
 
