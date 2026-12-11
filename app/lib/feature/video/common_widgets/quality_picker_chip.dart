@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:data/data.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:model/model.dart';
@@ -9,9 +8,9 @@ import 'package:provider/provider.dart';
 
 import '../../../data/repository/video_detail_repository.dart';
 import '../../../datastore/preferences_data_source.dart';
-import '../../../design/design.dart';
 import '../../../l10n/localization_file/app_localizations.dart';
 import '../../../main.dart';
+import '../../../ui/common/quality_chip.dart';
 import '../bloc/video_bloc.dart';
 import '../player/media_playback_controller.dart';
 
@@ -38,51 +37,12 @@ class _QualityPickerChipState() extends State<QualityPickerChip> {
     final l10n = AppLocalizations.of(context);
     final currentLabel = _currentLabel(l10n);
     final qualityLabel = l10n?.qualitySelect ?? 'Quality';
-    // `excludeSemantics: true` drops the InkWell's tap action, so the same
-    // callback has to be declared on the Semantics node as well.
-    final openPicker = _switching
-        ? null
-        : () {
-            HapticFeedback.lightImpact();
-            _showQualityPicker(context);
-          };
 
-    return Tooltip(
-      message: qualityLabel,
-      child: Semantics(
-        button: true,
-        enabled: openPicker != null,
-        label: '$qualityLabel $currentLabel',
-        onTap: openPicker,
-        excludeSemantics: true,
-        child: Material(
-          color: $styles.colors.scrim.withValues(alpha: 0.6),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: InkWell(
-            onTap: openPicker,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              child: _switching
-                  ? SizedBox(
-                      width: 14,
-                      height: 14,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: $styles.colors.onScrim,
-                      ),
-                    )
-                  : Text(
-                      currentLabel,
-                      style: $styles.text.bodySmall.copyWith(
-                        color: $styles.colors.onScrim,
-                      ),
-                    ),
-            ),
-          ),
-        ),
-      ),
+    return QualityChip(
+      label: qualityLabel,
+      currentLabel: currentLabel,
+      isBusy: _switching,
+      onOpen: () => _showQualityPicker(context),
     );
   }
 
@@ -247,30 +207,17 @@ class _QualityPickerChipState() extends State<QualityPickerChip> {
     );
   }
 
-  /// 一档画质。选中态同时写进 [ListTile.selected]，读屏才能听出当前是哪一档；
-  /// 标题颜色钉回普通文本色，保持只有对勾高亮的既有视觉。
+  /// 一档画质。选中态、副标题与读屏语义由 [QualityOptionTile] 统一。
   Widget _optionTile({
     required BuildContext sheetContext,
     required MediaQualityOption option,
     required bool selected,
     required String? subtitle,
-  }) => ListTile(
-    title: Text(option.label),
-    subtitle: subtitle == null
-        ? null
-        : Text(
-            subtitle,
-            style: $styles.text.bodySmall.copyWith(
-              color: $styles.colors.onSurfaceVariant,
-            ),
-          ),
+  }) => QualityOptionTile(
+    label: option.label,
+    subtitle: subtitle,
     selected: selected,
-    selectedColor: $styles.colors.onSurface,
-    trailing: selected
-        ? Icon(AppIcons.check, color: $styles.colors.accentText)
-        : null,
-    onTap: () {
-      HapticFeedback.selectionClick();
+    onSelected: () {
       Navigator.of(sheetContext).pop();
       _applyQuality(option);
     },

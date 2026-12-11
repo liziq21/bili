@@ -1,0 +1,130 @@
+import 'dart:ui' show SemanticsAction, Tristate;
+
+import 'package:app/l10n/localization_file/app_localizations.dart';
+import 'package:app/ui/common/quality_chip.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+Future<void> _pump(WidgetTester tester, Widget child) => tester.pumpWidget(
+  MaterialApp(
+    localizationsDelegates: const [
+      ...AppLocalizations.localizationsDelegates,
+      ...GlobalMaterialLocalizations.delegates,
+    ],
+    supportedLocales: AppLocalizations.supportedLocales,
+    locale: const Locale('en'),
+    home: Scaffold(body: Center(child: child)),
+  ),
+);
+
+void main() {
+  testWidgets('shows the current label and opens the picker on tap', (
+    tester,
+  ) async {
+    var opened = 0;
+    await _pump(
+      tester,
+      QualityChip(
+        label: 'Select quality',
+        currentLabel: 'HD',
+        isBusy: false,
+        onOpen: () => opened++,
+      ),
+    );
+
+    expect(find.text('HD'), findsOneWidget);
+
+    await tester.tap(find.text('HD'));
+    await tester.pump();
+
+    expect(opened, 1);
+  });
+
+  testWidgets('announces the full label with one tap action', (tester) async {
+    final semantics = tester.ensureSemantics();
+    await _pump(
+      tester,
+      QualityChip(
+        label: 'Select quality',
+        currentLabel: 'HD',
+        isBusy: false,
+        onOpen: () {},
+      ),
+    );
+
+    final node = tester.getSemantics(
+      find.bySemanticsLabel('Select quality HD'),
+    );
+    expect(node.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+
+    semantics.dispose();
+  });
+
+  testWidgets('shows a spinner and drops the tap action while busy', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await _pump(
+      tester,
+      QualityChip(
+        label: 'Select quality',
+        currentLabel: 'HD',
+        isBusy: true,
+        onOpen: () {},
+      ),
+    );
+
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.text('HD'), findsNothing);
+    final node = tester.getSemantics(
+      find.bySemanticsLabel('Select quality HD'),
+    );
+    expect(node.getSemanticsData().hasAction(SemanticsAction.tap), isFalse);
+
+    semantics.dispose();
+  });
+
+  testWidgets('option tile renders its subtitle and selected state', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await _pump(
+      tester,
+      QualityOptionTile(
+        label: '1080P low',
+        subtitle: '1.0 Mbps | AVC',
+        selected: true,
+        onSelected: () {},
+      ),
+    );
+
+    expect(find.text('1.0 Mbps | AVC'), findsOneWidget);
+    expect(
+      tester
+          .getSemantics(find.text('1080P low'))
+          .getSemanticsData()
+          .flagsCollection
+          .isSelected,
+      Tristate.isTrue,
+    );
+
+    semantics.dispose();
+  });
+
+  testWidgets('option tile reports the selection callback', (tester) async {
+    var selected = 0;
+    await _pump(
+      tester,
+      QualityOptionTile(
+        label: '720P',
+        selected: false,
+        onSelected: () => selected++,
+      ),
+    );
+
+    await tester.tap(find.text('720P'));
+    await tester.pump();
+
+    expect(selected, 1);
+  });
+}
