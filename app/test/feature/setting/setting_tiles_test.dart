@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 Widget _buildWidget(
   Widget child, {
   TextScaler textScaler = TextScaler.noScaling,
+  bool appScaffold = false,
 }) {
   return MaterialApp(
     localizationsDelegates: const [
@@ -19,7 +20,9 @@ Widget _buildWidget(
       data: MediaQuery.of(context).copyWith(textScaler: textScaler),
       child: child!,
     ),
-    home: Scaffold(body: child),
+    home: appScaffold
+        ? AppScaffold(child: Scaffold(body: child))
+        : Scaffold(body: child),
   );
 }
 
@@ -545,12 +548,18 @@ void main() {
       WidgetTester tester,
       Widget tile, {
       required double width,
+      double height = 800,
       TextScaler textScaler = TextScaler.noScaling,
     }) async {
-      tester.view.physicalSize = Size(width, 800);
+      tester.view.physicalSize = Size(width, height);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
-      await tester.pumpWidget(_buildWidget(tile, textScaler: textScaler));
+      // AppScaffold derives `$styles` from this viewport, so the rows read a
+      // style owned by this test instead of whatever an earlier test left in
+      // the global.
+      await tester.pumpWidget(
+        _buildWidget(tile, textScaler: textScaler, appScaffold: true),
+      );
     }
 
     testWidgets('caps a long value at a share of a narrow row', (tester) async {
@@ -674,6 +683,64 @@ void main() {
           lessThanOrEqualTo(320 * 0.45 + 0.5),
         );
       }
+    });
+
+    testWidgets('shows only the chevron when a multi-select has no selection', (
+      tester,
+    ) async {
+      // Given a multi-select row with nothing selected.
+      await pumpTile(
+        tester,
+        SettingMultiSelectTile<String>(
+          title: 'Tabs',
+          options: const [
+            SettingMultiSelectOption('a', 'Alpha'),
+            SettingMultiSelectOption('b', 'Beta'),
+          ],
+          selected: const {},
+          onChanged: (_) {},
+        ),
+        width: 320,
+      );
+
+      // Then the trailing slot holds no summary text, only the chevron.
+      expect(find.byIcon(AppIcons.chevronRight), findsOneWidget);
+      expect(find.text('Alpha'), findsNothing);
+      expect(find.text('Beta'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('keeps the budget when the layout scale changes', (
+      tester,
+    ) async {
+      // Given a narrow row at the base layout scale.
+      await pumpTile(
+        tester,
+        SettingValueTile(title: 'Quality', value: longValue, onTap: () {}),
+        width: 320,
+      );
+      final baseHeight = tester.getSize(find.text(longValue)).height;
+
+      // When the same row is rendered on a tablet viewport, where AppScaffold
+      // raises `$styles.scale` and every text token grows with it.
+      await pumpTile(
+        tester,
+        SettingValueTile(title: 'Quality', value: longValue, onTap: () {}),
+        width: 1400,
+        height: 900,
+      );
+
+      // Then the scaled style is what actually rendered, and the summary still
+      // stays inside the row's share.
+      expect($styles.scale, greaterThan(1));
+      expect(
+        tester.getSize(find.text(longValue)).height,
+        greaterThan(baseHeight),
+      );
+      expect(
+        tester.getSize(find.text(longValue)).width,
+        lessThanOrEqualTo(1400 * 0.45 + 0.5),
+      );
     });
   });
 }
