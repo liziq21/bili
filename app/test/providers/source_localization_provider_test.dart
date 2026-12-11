@@ -279,20 +279,31 @@ void main() {
         _registryOf(const _EmptyAdapter()),
       );
       const option = _ForeignOption('Neutral');
-      late String label;
+      const group = SingleFilterGroup(
+        key: 'duration',
+        label: 'Display group',
+        options: [option],
+      );
+      const sort = _NeutralSortOption('Display sort');
+      late List<String> labels;
 
       await tester.pumpWidget(
         _host(const Locale('en'), (context) {
-          label = resolver.filterOptionLabel(
-            context,
-            sourceId: 'empty',
-            groupKey: 'duration',
-            option: option,
-          );
+          labels = [
+            resolver.filterOptionLabel(
+              context,
+              sourceId: 'empty',
+              groupKey: group.key,
+              option: option,
+            ),
+            resolver.filterGroupLabel(context, sourceId: 'empty', group: group),
+            resolver.sortLabel(context, sourceId: 'empty', option: sort),
+          ];
         }),
       );
 
-      expect(label, 'Neutral');
+      // The fallback is the model's display copy, not its machine key/value.
+      expect(labels, ['Neutral', 'Display group', 'Display sort']);
     });
 
     testWidgets('switching locale updates the same option id', (tester) async {

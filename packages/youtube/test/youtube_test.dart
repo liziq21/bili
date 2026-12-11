@@ -131,6 +131,22 @@ void main() {
       },
     );
 
+    test('neutral labels are display copy, not machine identifiers', () {
+      expect(YoutubeDurationFilterOption.under3Minutes.value, 'under4Minutes');
+      expect(
+        YoutubeDurationFilterOption.under3Minutes.label,
+        isNot(YoutubeDurationFilterOption.under3Minutes.value),
+      );
+      expect(
+        const YoutubeDurationFilterGroup().label,
+        isNot(YoutubeFilterKey.duration),
+      );
+      expect(
+        YoutubeSearchSort.viewCount.label,
+        isNot(YoutubeSearchSort.viewCount.value),
+      );
+    });
+
     test('Search sort and filter options localize correctly in Chinese (zh) and English (en)', () {
       final zh = lookupYoutubeLocalizations(const Locale('zh'));
       final en = lookupYoutubeLocalizations(const Locale('en'));

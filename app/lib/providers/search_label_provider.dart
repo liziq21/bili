@@ -8,8 +8,9 @@ import 'media_sources_provider.dart';
 ///
 /// Dispatch is by canonical source ID through [SourceLocalizationRegistry], so
 /// adding a source no longer adds a branch here. An option, group or sort the
-/// source does not localize falls back to its neutral label; another source's
-/// translations are never consulted.
+/// source does not localize falls back to its neutral, display-safe label;
+/// another source's translations are never consulted, and the fallback is never
+/// a machine identifier or translation key.
 class const MediaSourceSearchLabelResolver(
   final SourceLocalizationRegistry _registry,
 ) implements SearchLabelResolver {

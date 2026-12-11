@@ -111,7 +111,7 @@ App Repository 与 Feature 依赖 `packages/data` 的 **capability interface**�
 - 不得把翻译文案作为 ID、持久化值或 API 请求参数。
 - 来源专属用户可见文案只由来源本地化解析器在当前 Locale 下生成，不作为业务身份；App 通用文案仍由 App ARB 提供。
 
-`FilterGroup` 转换/复制后保留 `key`、来源作用域传递，以及 `FilterOption.label` / `FilterGroup.label` 双重语义的清理规则，见 [ADR-0001 §4.2、§4.6](adr/0001-source-module-localization.md)；清理由 #998 跟踪，不在本文件重复。
+`FilterOption.label` / `FilterGroup.label` / `SortOption.label` 只作为可显示的中立 fallback：不得作为翻译 key、API token 或稳定标识。`FilterGroup` 转换/复制后必须保留 `key`，来源作用域由调用方传递；详细规则见 [ADR-0001 §4.2、§4.6](adr/0001-source-module-localization.md)，本文件不重复。
 
 ## 6. Locale 动态性
 
@@ -178,7 +178,7 @@ App Repository ──✕──► 按 sourceId 或平台名称 switch 决定能�
 
 以下描述的是当前代码事实，用于让规范与实现可对照；迁移由关联 Issues 分阶段完成，本文件不把它们固化为目标。
 
-- `SearchLabelResolver` 接口位于 `app/lib/feature/search/search_label_resolver.dart`；组合根实现 `MediaSourceSearchLabelResolver` 位于 `app/lib/providers/search_label_provider.dart`，按规范化 `sourceId` 在 `SourceLocalizationRegistry` 中查找来源 Adapter，不再按来源 Dart 类型分支，也不再以 YouTube Localizations 作为组标题的默认解析器。未注册来源、未知 key 或 Adapter 不拥有该选项时回退到中立 `label`；该 `label` 必须是可显示文案，内部 key 或 API token 不能作为展示 fallback（ADR-0001 §4.5.5–4.5.6）。
+- `SearchLabelResolver` 接口位于 `app/lib/feature/search/search_label_resolver.dart`；组合根实现 `MediaSourceSearchLabelResolver` 位于 `app/lib/providers/search_label_provider.dart`，按规范化 `sourceId` 在 `SourceLocalizationRegistry` 中查找来源 Adapter，不再按来源 Dart 类型分支，也不再以 YouTube Localizations 作为组标题的默认解析器。未注册来源、未知 key 或 Adapter 不拥有该选项时回退到中立 `label`；该 `label` 必须是可显示文案，内部 key 或 API token 不能作为展示 fallback（ADR-0001 §4.5.5–4.5.6）。#998 已把 Bilibili/YouTube 的 `FilterOption` / `FilterGroup` / `SortOption` label 统一为可显示 fallback，并把 YouTube duration 的序列化 `value` 与 label 解耦。
 - `SourceLocalizationRegistry` 与各来源 Adapter 位于 `app/lib/providers/media_sources_provider.dart`；`defaultSourceLocalizationRegistrations` 是 Adapter 与其 `LocalizationsDelegate` 的唯一登记处，来源 `LocalizationsDelegate` 与解析器注册表都从它派生（`MaterialApp.localizationsDelegates` 在 `app/lib/app.dart` 中再与 App/Material 的 delegate 合并）。Adapter 先取当前 Locale 的文案，缺失时回退到该来源声明的备用 Locale（当前来源 ARB 模板语言为 `zh`，常量定义在各自 Adapter 内）。
 - `SourceNameResolver` 契约位于 `app/lib/l10n/source_name_resolver.dart`；组合根实现 `MediaSourceSourceNameResolver` 位于 `app/lib/providers/source_name_provider.dart`，来源名称按 `sourceId` 解析，未注册来源回退到调用方传入的显示名（目录名或 App 占位 `unknownSource`），不展示内部 `sourceId`。
 - `FeedTitleResolver` 接口位于 `app/lib/feature/home/feed_title_resolver.dart`；组合根实现 `MediaSourceFeedTitleResolver` 位于 `app/lib/providers/feed_title_provider.dart`，通过 `SourceLocalizationRegistry` 按 `sourceId` 分发到来源包 `feedTitle(feedId)`，并按当前 Locale → 来源备用 Locale → 调用方数据层标题的顺序回退。`feedId` 是稳定机器标识，来源包只映射已知静态 Feed；API 返回的动态标题不进入静态映射。

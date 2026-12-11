@@ -35,10 +35,13 @@ void main() {
     );
 
     expect(find.text(l10n.sortPubDate), findsOneWidget);
+    // The neutral fallback and the machine token must not leak when the source
+    // resolves the option.
     expect(find.text(ArticleSearchSort.pubdate.label), findsNothing);
+    expect(find.text(ArticleSearchSort.pubdate.value), findsNothing);
   });
 
-  testWidgets('falls back to the neutral label for an unknown source', (
+  testWidgets('falls back to the display label for an unknown source', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -46,5 +49,7 @@ void main() {
     );
 
     expect(find.text(ArticleSearchSort.pubdate.label), findsOneWidget);
+    // An unregistered source falls back to display copy, never the API token.
+    expect(find.text(ArticleSearchSort.pubdate.value), findsNothing);
   });
 }

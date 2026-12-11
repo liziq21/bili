@@ -38,6 +38,7 @@ API 子包必须保持纯 Dart：不得在 `pubspec.yaml` 中添加 Flutter SDK 
 
 - `packages/data` 拥有跨平台 canonical models、`RemoteDataSource`、`SearchQuery`、分页原语和可选 capability interfaces。
 - `packages/data` 与 `packages/model` 必须保持纯 Dart：不得依赖 Flutter、`BuildContext`、`Localizations`、生成的本地化类或 App。来源专属文案归来源包，中立包不承担来源文案。
+- `FilterOption.value`、`FilterGroup.key`、`SortOption.value` 是稳定机器标识；`label` 只能是可显示的中立 fallback，不得作为翻译 key、API token 或业务身份。详细语义见 [`docs/architecture-principles.md` §5](../docs/architecture-principles.md)。
 - `sourceId` 属于具体 `RemoteDataSource` 实例，不放在媒体模型实例上。
 - 使用 `VideoModel`、`LiveRoomModel` 等 canonical models；不要新增对已弃用 `VideoInfoBase` / `LiveRoom` alias 的依赖。
 - 可选能力以接口/mixin 表达，例如 `VideoDetailRemoteDataSource`、`VideoCommentRemoteDataSource`、`VideoFeedRemoteDataSource`、`LiveRoomFeedRemoteDataSource`。
