@@ -1126,11 +1126,61 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
       expect(overlay().opacity, 0);
 
-      // 点击画面重新展开。
+      // 第一次点击只唤出控制栏，不应顺手切换播放暂停。
       await tester.tap(find.byType(VideoPlayer));
       await tester.pump(const Duration(milliseconds: 300));
       expect(overlay().opacity, 1);
+      expect(fake.playOrPauseCalls, isEmpty);
+
+      // 控制栏已展开时，再点画面才切换播放暂停。
+      await tester.tap(find.byType(VideoPlayer));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(fake.playOrPauseCalls, hasLength(1));
     });
+
+    testWidgets(
+      'dragging the portrait progress bar keeps the overlay visible',
+      (tester) async {
+        final fake = FakePlatformPlayer();
+        final controller = MediaPlaybackController(fake);
+        final bloc = VideoBloc(repository: _ReadyStreamRepository());
+        addTearDown(controller.dispose);
+        addTearDown(bloc.close);
+
+        await pumpSized(
+          tester,
+          bloc: bloc,
+          controller: controller,
+          size: const Size(390, 720),
+        );
+
+        fake.emitVideoParams(const VideoParams(dw: 1080, dh: 1920));
+        await tester.pump();
+        await tester.pump();
+
+        AnimatedOpacity overlay() => tester.widget<AnimatedOpacity>(
+          find
+              .ancestor(
+                of: find.byTooltip('Fullscreen'),
+                matching: find.byType(AnimatedOpacity),
+              )
+              .first,
+        );
+
+        final gesture = await tester.startGesture(
+          tester.getCenter(find.byType(Slider)),
+        );
+        await tester.pump();
+        // 拖动超过自动收起时长，控制栏仍然可见。
+        await tester.pump(const Duration(seconds: 3));
+        expect(overlay().opacity, 1);
+
+        await gesture.up();
+        await tester.pump(const Duration(seconds: 3));
+        await tester.pump(const Duration(milliseconds: 200));
+        expect(overlay().opacity, 0);
+      },
+    );
 
     testWidgets('a square player grows the box when the controls are taller', (
       tester,

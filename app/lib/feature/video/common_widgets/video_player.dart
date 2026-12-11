@@ -143,6 +143,9 @@ class _VideoPlayerState() extends State<VideoPlayer> {
   /// 控制层的自动收起定时器。
   Timer? _autoHideControls;
 
+  /// 当前按在播放器上的指针数；拖动进度条等交互期间暂停自动收起。
+  int _activePointers = 0;
+
   /// 展开控制层后多久自动收起。
   static const Duration _autoHideDelay = Duration(seconds: 3);
 
@@ -206,6 +209,28 @@ class _VideoPlayerState() extends State<VideoPlayer> {
     _scheduleAutoHide();
   }
 
+  /// 竖屏 / 方形内嵌单击：收起时只唤出控制栏，展开时才切换播放暂停，
+  /// 避免「点一下看进度」顺手把视频暂停。
+  void _handleEmbeddedTap() {
+    if (!_controlsVisible) {
+      _showControls();
+      return;
+    }
+    unawaited(_playback?.playOrPause());
+    _scheduleAutoHide();
+  }
+
+  /// 指针按下期间暂停自动收起，拖进度条时不会半路消失。
+  void _pauseAutoHide() {
+    _activePointers++;
+    _autoHideControls?.cancel();
+  }
+
+  void _resumeAutoHide() {
+    if (_activePointers > 0) _activePointers--;
+    if (_activePointers == 0) _scheduleAutoHide();
+  }
+
   /// 等当前帧布局完成后再计时，避免在 build 里直接创建 Timer。
   void _armAutoHide() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -216,7 +241,7 @@ class _VideoPlayerState() extends State<VideoPlayer> {
   /// 重新计时：控制层展开且当前模式需要自动收起时，到点收起。
   void _scheduleAutoHide() {
     _autoHideControls?.cancel();
-    if (!_autoHideEnabled || !_controlsVisible) return;
+    if (_activePointers > 0 || !_autoHideEnabled || !_controlsVisible) return;
     _autoHideControls = Timer(_autoHideDelay, () {
       if (!mounted) return;
       setState(() => _controlsVisible = false);
@@ -323,6 +348,7 @@ class _VideoPlayerState() extends State<VideoPlayer> {
               onMinimize: widget.onMinimize,
               onExit: widget.onExit,
               onTapSurface: _toggleControls,
+              onEmbeddedTap: _aspectRatio <= 1 ? _handleEmbeddedTap : null,
               onRetry: widget.onRetry,
               surfaceBuilder: widget.surfaceBuilder,
               queue: widget.queue,
@@ -370,7 +396,7 @@ class _VideoPlayerState() extends State<VideoPlayer> {
                       ignoring: !_controlsVisible,
                       child: AnimatedOpacity(
                         opacity: _controlsVisible ? 1 : 0,
-                        duration: const Duration(milliseconds: 150),
+                        duration: $styles.motion.quick,
                         child: controls,
                       ),
                     )
@@ -422,7 +448,9 @@ class _VideoPlayerState() extends State<VideoPlayer> {
                 onHover: (_) => _showControls(),
                 child: Listener(
                   behavior: HitTestBehavior.translucent,
-                  onPointerDown: (_) => _showControls(),
+                  onPointerDown: (_) => _pauseAutoHide(),
+                  onPointerUp: (_) => _resumeAutoHide(),
+                  onPointerCancel: (_) => _resumeAutoHide(),
                   child: layout,
                 ),
               );
@@ -773,6 +801,10 @@ class const _VideoSurface({
   final VoidCallback? onExit,
   required final VoidCallback onTapSurface,
 
+  /// 竖屏 / 方形内嵌播放时的单击处理：控制栏收起时只唤出控制栏，已展开
+  /// 时才切换播放暂停。为 null 时退回内嵌默认的播放暂停（#932）。
+  final VoidCallback? onEmbeddedTap,
+
   /// 重新解析播放地址。
   ///
   /// 授权类失败（签名过期、token 被拒）重开同一地址不可能成功，必须让
@@ -1048,10 +1080,12 @@ class _VideoSurfaceState() extends State<_VideoSurface> {
             brightnessEnabled: _gestureSettings.brightnessEnabled,
             boostEnabled: _gestureSettings.boostEnabled,
             // 全屏单击唤出 / 收起控制层；内嵌单击切换播放暂停，触屏与
-            // 只用鼠标的用户不必依赖键盘空格（#888）。
+            // 只用鼠标的用户不必依赖键盘空格（#888）。竖屏 / 方形内嵌的
+            // 浮层收起时，第一次单击只唤出控制栏（#932）。
             onTap: widget.fullscreen
                 ? widget.onTapSurface
-                : () => unawaited(widget.controller.playOrPause()),
+                : widget.onEmbeddedTap ??
+                      () => unawaited(widget.controller.playOrPause()),
             onDoubleTapScreen: widget.onToggleFullscreen,
             child: PlayerKeyboardShortcuts(
               controller: widget.controller,
