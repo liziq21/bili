@@ -176,7 +176,10 @@ class const BilibiliLocalizationAdapter() implements SourceLocalizationAdapter {
     BuildContext context, {
     required String groupKey,
     required FilterOption option,
-  }) => _resolve(context, (l10n) => bilibiliOptionLabel(option, l10n));
+  }) => _resolve(
+    context,
+    (l10n) => bilibiliOptionLabel(groupKey, option.value, l10n),
+  );
 
   @override
   String? filterGroupLabel(BuildContext context, {required String groupKey}) =>
@@ -184,7 +187,7 @@ class const BilibiliLocalizationAdapter() implements SourceLocalizationAdapter {
 
   @override
   String? sortLabel(BuildContext context, SortOption option) =>
-      _resolve(context, (l10n) => bilibiliSortLabel(option, l10n));
+      _resolve(context, (l10n) => bilibiliSortLabel(option.value, l10n));
 
   @override
   String? feedTitle(BuildContext context, String feedId) =>
@@ -215,7 +218,10 @@ class const YoutubeLocalizationAdapter() implements SourceLocalizationAdapter {
     BuildContext context, {
     required String groupKey,
     required FilterOption option,
-  }) => _resolve(context, (l10n) => youtubeOptionLabel(option, l10n));
+  }) => _resolve(
+    context,
+    (l10n) => youtubeOptionLabel(groupKey, option.value, l10n),
+  );
 
   @override
   String? filterGroupLabel(BuildContext context, {required String groupKey}) =>
@@ -223,7 +229,7 @@ class const YoutubeLocalizationAdapter() implements SourceLocalizationAdapter {
 
   @override
   String? sortLabel(BuildContext context, SortOption option) =>
-      _resolve(context, (l10n) => youtubeSortLabel(option, l10n));
+      _resolve(context, (l10n) => youtubeSortLabel(option.value, l10n));
 
   @override
   String? feedTitle(BuildContext context, String feedId) =>

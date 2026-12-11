@@ -162,23 +162,54 @@ extension YoutubeFilterGroupTitleX on YoutubeLocalizations {
   };
 }
 
-/// The localized label of [option] when it belongs to YouTube, else null.
+/// The localized label of [value] under [groupKey] when it belongs to YouTube,
+/// else null.
 ///
-/// Returning null (instead of the neutral label) lets the app tell "this source
-/// has no such option" apart from "this source is missing a translation", so a
-/// Bilibili option is never handed to the YouTube translator.
-String? youtubeOptionLabel(FilterOption option, YoutubeLocalizations l10n) =>
-    switch (option) {
-      final YoutubeUploadDateFilterOption o => o.labelWithL10n(l10n),
-      final YoutubeContentTypeFilterOption o => o.labelWithL10n(l10n),
-      final YoutubeDurationFilterOption o => o.labelWithL10n(l10n),
-      final YoutubeFeatureFilterOption o => o.labelWithL10n(l10n),
-      _ => null,
-    };
+/// Options resolve by their stable [FilterOption.value] inside the group, never
+/// by the caller's concrete type, so a neutral option carrying a known value
+/// still finds its source translation. Returning null (instead of the neutral
+/// label) lets the app tell "this source has no such option" apart from "this
+/// source is missing a translation", so a Bilibili option is never handed to
+/// the YouTube translator.
+String? youtubeOptionLabel(
+  String groupKey,
+  String value,
+  YoutubeLocalizations l10n,
+) => switch (groupKey) {
+  YoutubeFilterKey.uploadDate => _youtubeUploadDateLabel(value, l10n),
+  YoutubeFilterKey.duration => _youtubeDurationLabel(value, l10n),
+  YoutubeFilterKey.feature => _youtubeFeatureLabel(value, l10n),
+  _ => null,
+};
 
-/// The localized label of [option] when it belongs to YouTube, else null.
-String? youtubeSortLabel(SortOption option, YoutubeLocalizations l10n) =>
-    switch (option) {
-      final YoutubeSearchSort o => o.labelWithL10n(l10n),
-      _ => null,
-    };
+String? _youtubeUploadDateLabel(String value, YoutubeLocalizations l10n) {
+  for (final option in YoutubeUploadDateFilterOption.values) {
+    if (option.value == value) return option.labelWithL10n(l10n);
+  }
+  return null;
+}
+
+String? _youtubeDurationLabel(String value, YoutubeLocalizations l10n) {
+  for (final option in YoutubeDurationFilterOption.values) {
+    if (option.value == value) return option.labelWithL10n(l10n);
+  }
+  return null;
+}
+
+String? _youtubeFeatureLabel(String value, YoutubeLocalizations l10n) {
+  for (final option in YoutubeFeatureFilterOption.values) {
+    if (option.value == value) return option.labelWithL10n(l10n);
+  }
+  return null;
+}
+
+/// The localized label of [value] when it is a YouTube search sort, else null.
+///
+/// Sorts resolve by their stable [SortOption.value], never by the caller's
+/// concrete type.
+String? youtubeSortLabel(String value, YoutubeLocalizations l10n) {
+  for (final option in YoutubeSearchSort.values) {
+    if (option.value == value) return option.labelWithL10n(l10n);
+  }
+  return null;
+}

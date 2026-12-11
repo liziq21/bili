@@ -10,6 +10,22 @@ import 'package:test/test.dart';
 import 'package:youtube/src/youtube_utils.dart';
 import 'package:youtube/youtube.dart';
 
+/// A neutral option whose value matches a YouTube option but whose type does
+/// not, proving label resolution uses the stable value.
+class const _NeutralOption(
+  @override final String label,
+  @override final String value,
+) implements FilterOption;
+
+/// A neutral sort whose value matches a YouTube sort but whose type does not.
+class const _NeutralSort(
+  @override final String label,
+  @override final String value,
+) implements SortOption {
+  @override
+  Map<String, String> toQueryParams() => const {};
+}
+
 void main() {
   group('YouTube Package Initializer Tests', () {
     test('YouTube facade creates RemoteDataSources with sourceId "youtube" and exposes sort & filter options', () {
@@ -228,11 +244,34 @@ void main() {
       );
       expect(en.filterGroupTitle(neutral.key), equals('Upload date'));
       expect(zh.filterGroupTitle(neutral.key), equals('上传时间'));
+      final selection = (neutral as SingleFilterGroup).selection!;
       expect(
-        youtubeOptionLabel((neutral as SingleFilterGroup).selection!, en),
+        youtubeOptionLabel(neutral.key, selection.value, en),
         equals('Today'),
       );
-      expect(youtubeOptionLabel(neutral.selection!, zh), equals('今天'));
+      expect(
+        youtubeOptionLabel(neutral.key, selection.value, zh),
+        equals('今天'),
+      );
+
+      // A neutral option with a known value resolves without its concrete type.
+      const neutralOption = _NeutralOption('Neutral', 'today');
+      expect(
+        youtubeOptionLabel(
+          YoutubeFilterKey.uploadDate,
+          neutralOption.value,
+          en,
+        ),
+        equals('Today'),
+      );
+      expect(
+        youtubeOptionLabel(YoutubeFilterKey.duration, 'under4Minutes', zh),
+        equals('3分钟以下'),
+      );
+      expect(
+        youtubeOptionLabel(YoutubeFilterKey.uploadDate, 'unknown', en),
+        isNull,
+      );
 
       // A key from another source resolves to nothing, so YouTube's copy is
       // never substituted for that source's label.
@@ -242,7 +281,13 @@ void main() {
         options: [],
       );
       expect(en.filterGroupTitle(otherGroup.key), isNull);
-      expect(youtubeSortLabel(YoutubeSearchSort.rating, en), equals('Rating'));
+      expect(
+        youtubeSortLabel(YoutubeSearchSort.rating.value, en),
+        equals('Rating'),
+      );
+      const neutralSort = _NeutralSort('Neutral', 'viewCount');
+      expect(youtubeSortLabel(neutralSort.value, en), equals('View count'));
+      expect(youtubeSortLabel('unknown', en), isNull);
     });
 
     test('every static discovery feed id has the expected localized title', () {

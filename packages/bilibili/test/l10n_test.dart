@@ -109,6 +109,41 @@ void main() {
       );
     });
 
+    test('resolves option and sort values without a concrete type', () {
+      final zhL10n = lookupBilibiliLocalizations(const Locale('zh'));
+      final enL10n = lookupBilibiliLocalizations(const Locale('en'));
+
+      expect(
+        bilibiliOptionLabel(
+          VideoDurationFilter.groupKey,
+          'tenTo30Minutes',
+          enL10n,
+        ),
+        '10-30 minutes',
+      );
+      expect(
+        bilibiliOptionLabel(
+          VideoDurationFilter.groupKey,
+          'tenTo30Minutes',
+          zhL10n,
+        ),
+        '10-30分钟',
+      );
+      expect(bilibiliOptionLabel('unknown', 'tenTo30Minutes', enL10n), isNull);
+      expect(
+        bilibiliOptionLabel(VideoDurationFilter.groupKey, 'unknown', enL10n),
+        isNull,
+      );
+
+      expect(bilibiliSortLabel('pubdate', enL10n), 'Latest Published');
+      expect(bilibiliSortLabel('online', zhL10n), '人气排序');
+      expect(
+        bilibiliSortLabel('fonsDescending', enL10n),
+        'Followers (High to Low)',
+      );
+      expect(bilibiliSortLabel('unknown', enL10n), isNull);
+    });
+
     test('every static feed id has the expected localized title', () {
       final zhL10n = lookupBilibiliLocalizations(const Locale('zh'));
       final enL10n = lookupBilibiliLocalizations(const Locale('en'));

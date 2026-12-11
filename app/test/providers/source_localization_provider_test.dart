@@ -44,6 +44,23 @@ class _FakeAdapter(@override final String sourceId, final String label)
       '$label-feed-$feedId';
 }
 
+/// A neutral option carrying a value a source owns, without that source's
+/// concrete type.
+class const _KnownValueOption(
+  @override final String label,
+  @override final String value,
+) implements FilterOption;
+
+/// A neutral sort carrying a value a source owns, without that source's
+/// concrete type.
+class const _KnownValueSort(
+  @override final String label,
+  @override final String value,
+) implements SortOption {
+  @override
+  Map<String, String> toQueryParams() => const {};
+}
+
 /// Neutral sort option no source package owns, used to prove the fallback is
 /// the option's own label rather than another source's translation.
 class const _NeutralSortOption(@override final String label)
@@ -304,6 +321,55 @@ void main() {
 
       // The fallback is the model's display copy, not its machine key/value.
       expect(labels, ['Neutral', 'Display group', 'Display sort']);
+    });
+
+    testWidgets('neutral options and sorts resolve by stable value', (
+      tester,
+    ) async {
+      const biliOption = _KnownValueOption(
+        'Neutral duration',
+        'tenTo30Minutes',
+      );
+      const ytOption = _KnownValueOption('Neutral upload date', 'today');
+      const biliSort = _KnownValueSort('Neutral sort', 'pubdate');
+      const ytSort = _KnownValueSort('Neutral sort', 'viewCount');
+      late List<String> labels;
+
+      await tester.pumpWidget(
+        _host(const Locale('en'), (context) {
+          labels = [
+            searchLabelResolver.filterOptionLabel(
+              context,
+              sourceId: 'bilibili',
+              groupKey: VideoDurationFilter.groupKey,
+              option: biliOption,
+            ),
+            searchLabelResolver.filterOptionLabel(
+              context,
+              sourceId: 'youtube',
+              groupKey: YoutubeFilterKey.uploadDate,
+              option: ytOption,
+            ),
+            searchLabelResolver.sortLabel(
+              context,
+              sourceId: 'bilibili',
+              option: biliSort,
+            ),
+            searchLabelResolver.sortLabel(
+              context,
+              sourceId: 'youtube',
+              option: ytSort,
+            ),
+          ];
+        }),
+      );
+
+      expect(labels, [
+        '10-30 minutes',
+        'Today',
+        'Latest Published',
+        'View count',
+      ]);
     });
 
     testWidgets('switching locale updates the same option id', (tester) async {
