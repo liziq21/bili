@@ -59,6 +59,12 @@ class const PlaybackState({
   /// 队列里正在播放的序号，没有队列时为 0。
   final int currentIndex = 0,
 
+  /// 队列身份。换队列或打开单条媒体时自增；队列内增删条目不变。
+  final int queueGeneration = 0,
+
+  /// 当前条目的身份。队列内增删、重排不变，换条才变；空串表示无媒体。
+  final String currentItemId = '',
+
   /// 队列播放模式，无队列时为 [PlaybackQueueMode.none]。
   final PlaybackQueueMode queueMode = PlaybackQueueMode.none,
 }) extends Equatable {
@@ -76,6 +82,8 @@ class const PlaybackState({
     volume,
     queueLength,
     currentIndex,
+    queueGeneration,
+    currentItemId,
     queueMode,
   ];
 }
@@ -162,6 +170,8 @@ extension on PlaybackState {
     double? volume,
     int? queueLength,
     int? currentIndex,
+    int? queueGeneration,
+    String? currentItemId,
     PlaybackQueueMode? queueMode,
   }) {
     return PlaybackState(
@@ -177,6 +187,8 @@ extension on PlaybackState {
       volume: volume ?? this.volume,
       queueLength: queueLength ?? this.queueLength,
       currentIndex: currentIndex ?? this.currentIndex,
+      queueGeneration: queueGeneration ?? this.queueGeneration,
+      currentItemId: currentItemId ?? this.currentItemId,
       queueMode: queueMode ?? this.queueMode,
     );
   }
@@ -185,11 +197,16 @@ extension on PlaybackState {
 /// 会话初始状态：未播放、未缓冲、位置与时长归零、无错误。
 ///
 /// 换媒体时用：上一条媒体的错误、位置、时长都不该带进新会话。
-PlaybackState _initialPlaybackState() => PlaybackState(
+PlaybackState _initialPlaybackState(
+  int queueGeneration,
+  String currentItemId,
+) => PlaybackState(
   isPlaying: false,
   isBuffering: false,
   position: Duration.zero,
   duration: Duration.zero,
+  queueGeneration: queueGeneration,
+  currentItemId: currentItemId,
 );
 
 /// 一条可播放媒体的会话。
@@ -250,8 +267,22 @@ class MediaPlaybackController([
   bool _queueModeActive = false;
   int _retryAttempt = 0;
   int _openGeneration = 0;
+  int _queueGeneration = 0;
+  int _nextItemId = 0;
 
-  PlaybackState _state = _initialPlaybackState();
+  PlaybackState _state = _initialPlaybackState(0, '');
+
+  /// 给队列条目分配身份，供睡眠定时区分「换条」与队列内增删、重排。
+  ///
+  /// 身份放在 [Media.extras] 里随条目移动，播放器发出的 playlist 事件因此自带
+  /// 当前条目的身份；同一地址的两条也能区分。
+  Media _mediaOf(MediaStream stream, {String? itemId}) => Media(
+    MediaEdl.uriOf(stream),
+    httpHeaders: stream.headers,
+    extras: {
+      'itemId': itemId == null || itemId.isEmpty ? '${_nextItemId++}' : itemId,
+    },
+  );
 
   /// 播放器的播放与缓冲开关各自的状态。
   ///
@@ -414,6 +445,7 @@ class MediaPlaybackController([
     _isBuffering = false;
     _resetVideoAspectRatio();
     _acceptVideoParams = false;
+    final medias = [for (final stream in streams) _mediaOf(stream)];
     _emit(
       PlaybackState(
         isPlaying: false,
@@ -422,20 +454,14 @@ class MediaPlaybackController([
         duration: Duration.zero,
         queueLength: streams.length,
         currentIndex: index,
+        queueGeneration: ++_queueGeneration,
+        currentItemId: index >= 0 && index < medias.length
+            ? '${medias[index].extras!['itemId']}'
+            : '',
       ),
     );
     await _applyAudioFallback();
-    await _player.open(
-      Playlist(
-        streams
-            .map(
-              (stream) =>
-                  Media(MediaEdl.uriOf(stream), httpHeaders: stream.headers),
-            )
-            .toList(),
-        index: index,
-      ),
-    );
+    await _player.open(Playlist(medias, index: index));
     if (generation == _openGeneration) _subscribeToPlayerErrors(generation);
   }
 
@@ -447,9 +473,7 @@ class MediaPlaybackController([
     String? creatorName,
     String? thumbnailUrl,
   }) async {
-    await _player.add(
-      Media(MediaEdl.uriOf(stream), httpHeaders: stream.headers),
-    );
+    await _player.add(_mediaOf(stream));
     _queueStreams.add(stream);
     _setQueueItems([
       ..._queueItems,
@@ -614,6 +638,7 @@ class MediaPlaybackController([
     ]);
     _queueModeActive = false;
     _currentStream = stream;
+    _queueGeneration++;
     final generation = ++_openGeneration;
     await _openStream(stream, generation: generation);
   }
@@ -635,6 +660,11 @@ class MediaPlaybackController([
     _isBuffering = false;
     _resetVideoAspectRatio();
     _acceptVideoParams = false;
+    // 重试沿用当前条目的身份：换了地址也不算换条。
+    final media = _mediaOf(
+      stream,
+      itemId: preserveQueue ? _state.currentItemId : null,
+    );
     final initialState = preserveQueue
         ? _state.copyWith(
             isPlaying: false,
@@ -646,20 +676,20 @@ class MediaPlaybackController([
             isRetrying: automaticRetry,
             retryAttempt: _retryAttempt,
           )
-        : _initialPlaybackState();
+        : _initialPlaybackState(_queueGeneration, '${media.extras!['itemId']}');
     _emit(initialState);
     try {
       final playable = preserveQueue && _queueModeActive
-          ? Playlist(
-              _queueStreams
-                  .map(
-                    (item) =>
-                        Media(MediaEdl.uriOf(item), httpHeaders: item.headers),
-                  )
-                  .toList(),
-              index: _state.currentIndex,
-            )
-          : Media(MediaEdl.uriOf(stream), httpHeaders: stream.headers);
+          ? Playlist([
+              for (var i = 0; i < _queueStreams.length; i++)
+                _mediaOf(
+                  _queueStreams[i],
+                  itemId: i == _state.currentIndex
+                      ? _state.currentItemId
+                      : null,
+                ),
+            ], index: _state.currentIndex)
+          : media;
       await _applyAudioFallback();
       await _player.open(playable);
       if (generation != _openGeneration) return;
@@ -723,7 +753,8 @@ class MediaPlaybackController([
         _emit(_state.copyWith(duration: duration));
       }),
       _player.stream.playlist.listen((playlist) {
-        if (_queueModeActive && playlist.index != _state.currentIndex) {
+        final indexChanged = playlist.index != _state.currentIndex;
+        if (_queueModeActive && indexChanged) {
           _cancelAutomaticRetry();
           _retryAttempt = 0;
           _openGeneration++;
@@ -731,10 +762,17 @@ class MediaPlaybackController([
               ? _queueStreams[playlist.index]
               : null;
         }
+        final current =
+            playlist.index >= 0 && playlist.index < playlist.medias.length
+            ? playlist.medias[playlist.index]
+            : null;
         _emit(
           _state.copyWith(
             queueLength: playlist.medias.length,
             currentIndex: playlist.index,
+            currentItemId: current == null
+                ? ''
+                : '${current.extras?['itemId'] ?? current.uri}',
           ),
         );
       }),
