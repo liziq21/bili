@@ -24,6 +24,7 @@ class SleepTimerController(
   this {
     // 队列可能已经播到中间，从当前序号起算，避免把「同一条播完」误判成换条。
     _queueIndex = _controller.state.currentIndex;
+    _queueLength = _controller.state.queueLength;
     _queueGeneration = _controller.state.queueGeneration;
     _subscription = _controller.states.listen(_onState);
   }
@@ -51,6 +52,9 @@ class SleepTimerController(
 
   /// 最近一次读到的队列序号，用来判定「要进下一条了」。
   int _queueIndex = 0;
+
+  /// 最近一次读到的队列长度，用来区分「换条」与「队列内删条目」。
+  int _queueLength = 0;
 
   /// 最近一次读到的队列身份，用来判定队列是否被换掉。
   int _queueGeneration = 0;
@@ -142,12 +146,14 @@ class SleepTimerController(
   /// 进入「等这条播完」的等待，并以归零这一刻的播放状态为基准。
   void _armAfterCurrent() {
     final state = _controller.state;
-    // 归零时这条已经播完：直接生效，别留下会停下一次播放的标记。
-    if (_isLastItemFinished(state)) {
+    // 归零时这条已经播完、或根本没有可等的条目：直接生效，
+    // 别留下会停下一次播放的标记。
+    if (state.queueLength == 0 || _isLastItemFinished(state)) {
       unawaited(_pause());
       return;
     }
     _queueIndex = state.currentIndex;
+    _queueLength = state.queueLength;
     _queueGeneration = state.queueGeneration;
     _pendingStop = true;
   }
@@ -160,6 +166,7 @@ class SleepTimerController(
   void _onState(PlaybackState state) {
     if (!_pendingStop) {
       _queueIndex = state.currentIndex;
+      _queueLength = state.queueLength;
       _queueGeneration = state.queueGeneration;
       return;
     }
@@ -175,10 +182,18 @@ class SleepTimerController(
       return;
     }
     if (state.currentIndex != _queueIndex) {
+      // 删掉当前条之前的条目会让序号整体前移，当前这条并没有换：按新序号继续等。
+      if (state.currentIndex < _queueIndex &&
+          state.queueLength < _queueLength) {
+        _queueIndex = state.currentIndex;
+        _queueLength = state.queueLength;
+        return;
+      }
       _settleAfterCurrent();
       return;
     }
     _queueIndex = state.currentIndex;
+    _queueLength = state.queueLength;
     // 最后一条自然播完：队列不会再有下一条，定时到此为止。
     if (_isLastItemFinished(state)) _settleAfterCurrent();
   }

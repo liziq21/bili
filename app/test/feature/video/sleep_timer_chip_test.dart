@@ -708,6 +708,7 @@ void main() {
       fake.emitCompleted(true);
       await tester.pump();
 
+      expect(fake.pauseCalls, hasLength(1));
       expect(sleep.pendingAfterCurrent, isFalse);
       expect(sleep.isActive, isFalse);
 
@@ -769,6 +770,50 @@ void main() {
 
       expect(sleep.pendingAfterCurrent, isTrue);
       expect(fake.pauseCalls, isEmpty);
+    });
+
+    testWidgets('keeps the wait when an earlier queue item is removed', (
+      tester,
+    ) async {
+      await pumpChip(tester);
+      final sleep = SleepTimerController(controller);
+      addTearDown(sleep.dispose);
+      await controller.openQueue([
+        MediaStream(videoUrl: 'https://e.com/a.m4s'),
+        MediaStream(videoUrl: 'https://e.com/b.m4s'),
+        MediaStream(videoUrl: 'https://e.com/c.m4s'),
+      ]);
+      fake.emitPlaylist(index: 1, length: 3);
+      await tester.pump();
+
+      sleep.start(1, action: SleepTimerAction.afterCurrent);
+      await tester.pump(const Duration(seconds: 61));
+      expect(sleep.pendingAfterCurrent, isTrue);
+
+      // 删掉前面的条目只会让序号前移，当前这条仍在播：等待继续。
+      fake.emitPlaylist(index: 0, length: 2);
+      await tester.pump();
+
+      expect(sleep.pendingAfterCurrent, isTrue);
+      expect(fake.pauseCalls, isEmpty);
+    });
+
+    testWidgets('fires instead of arming when the queue is empty', (
+      tester,
+    ) async {
+      await pumpChip(tester);
+      final sleep = SleepTimerController(controller);
+      addTearDown(sleep.dispose);
+      fake.emitPlaylist(index: 0, length: 0);
+      await tester.pump();
+
+      sleep.start(1, action: SleepTimerAction.afterCurrent);
+      await tester.pump(const Duration(seconds: 61));
+
+      // 没有可等的条目：立刻生效，不留下会停下一次播放的标记。
+      expect(sleep.pendingAfterCurrent, isFalse);
+      expect(sleep.isActive, isFalse);
+      expect(fake.pauseCalls, isNotEmpty);
     });
 
     testWidgets('drops the wait when the queue is emptied', (tester) async {
