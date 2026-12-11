@@ -32,6 +32,52 @@ class const SettingSectionHeader({super.key, required final String title})
   );
 }
 
+/// Share of the row a trailing summary may claim.
+///
+/// `ListTile` lays the trailing slot out against the whole tile width, so a
+/// fixed `maxWidth` cannot adapt: 160dp is half a 320dp row but a rounding
+/// error on a 1280dp one. Budgeting a share of the tile keeps the title
+/// readable at every width and lets a wide window show more of the summary.
+const double _trailingSummaryShare = 0.45;
+
+/// Fallback used only when the tile has no bounded width to measure against.
+const double _unboundedTrailingSummaryWidth = 160;
+
+/// Trailing slot shared by the value, text and multi-select setting rows.
+///
+/// Renders the summary and the chevron in one row, and caps the summary at
+/// [_trailingSummaryShare] of the width `ListTile` hands the slot.
+class const _SettingTrailing({final String? summary}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final width = constraints.maxWidth;
+      final budget = width.isFinite
+          ? width * _trailingSummaryShare
+          : _unboundedTrailingSummaryWidth;
+      final text = summary;
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (text != null)
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: budget),
+              child: Text(
+                text,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: $styles.text.bodySmall.copyWith(
+                  color: $styles.colors.onSurfaceVariant,
+                ),
+              ),
+            ),
+          Icon(AppIcons.chevronRight, color: $styles.colors.onSurfaceVariant),
+        ],
+      );
+    },
+  );
+}
+
 /// Boolean setting row rendered as a switch.
 class const SettingSwitchTile({
   super.key,
@@ -79,21 +125,7 @@ class const SettingValueTile({
         child: ListTile(
           title: Text(title),
           subtitle: subtitleText == null ? null : Text(subtitleText),
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                value,
-                style: $styles.text.bodySmall.copyWith(
-                  color: $styles.colors.onSurfaceVariant,
-                ),
-              ),
-              Icon(
-                AppIcons.chevronRight,
-                color: $styles.colors.onSurfaceVariant,
-              ),
-            ],
-          ),
+          trailing: _SettingTrailing(summary: value),
           onTap: () {
             HapticFeedback.lightImpact();
             onTap();
@@ -227,23 +259,7 @@ class const SettingTextTile({
     return ListTile(
       title: Text(title),
       subtitle: subtitleText == null ? null : Text(subtitleText),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 160),
-            child: Text(
-              value,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: $styles.text.bodySmall.copyWith(
-                color: $styles.colors.onSurfaceVariant,
-              ),
-            ),
-          ),
-          Icon(AppIcons.chevronRight, color: $styles.colors.onSurfaceVariant),
-        ],
-      ),
+      trailing: _SettingTrailing(summary: value),
       onTap: () => _edit(context),
     );
   }
@@ -334,23 +350,8 @@ class const SettingMultiSelectTile<T extends Object>({
     return ListTile(
       title: Text(title),
       subtitle: subtitleText == null ? null : Text(subtitleText),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (selectedLabels.isNotEmpty)
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 160),
-              child: Text(
-                selectedLabels.join(', '),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: $styles.text.bodySmall.copyWith(
-                  color: $styles.colors.onSurfaceVariant,
-                ),
-              ),
-            ),
-          Icon(AppIcons.chevronRight, color: $styles.colors.onSurfaceVariant),
-        ],
+      trailing: _SettingTrailing(
+        summary: selectedLabels.isEmpty ? null : selectedLabels.join(', '),
       ),
       onTap: () => _pick(context),
     );

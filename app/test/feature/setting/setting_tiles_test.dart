@@ -5,14 +5,24 @@ import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-Widget _buildWidget(Widget child) {
+Widget _buildWidget(
+  Widget child, {
+  TextScaler textScaler = TextScaler.noScaling,
+  bool appScaffold = false,
+}) {
   return MaterialApp(
     localizationsDelegates: const [
       ...AppLocalizations.localizationsDelegates,
       ...GlobalMaterialLocalizations.delegates,
     ],
     supportedLocales: AppLocalizations.supportedLocales,
-    home: Scaffold(body: child),
+    builder: (context, child) => MediaQuery(
+      data: MediaQuery.of(context).copyWith(textScaler: textScaler),
+      child: child!,
+    ),
+    home: appScaffold
+        ? AppScaffold(child: Scaffold(body: child))
+        : Scaffold(body: child),
   );
 }
 
@@ -526,6 +536,211 @@ void main() {
 
       // Then the unknown value is dropped.
       expect(changed, {'a'});
+    });
+  });
+
+  group('setting row trailing budget', () {
+    // Longer than any of the widths under test can show in the trailing slot.
+    const longValue =
+        'A deliberately long summary that overflows a fixed 160dp slot';
+
+    Future<void> pumpTile(
+      WidgetTester tester,
+      Widget tile, {
+      required double width,
+      double height = 800,
+      TextScaler textScaler = TextScaler.noScaling,
+    }) async {
+      tester.view.physicalSize = Size(width, height);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      // AppScaffold derives `$styles` from this viewport, so the rows read a
+      // style owned by this test instead of whatever an earlier test left in
+      // the global.
+      await tester.pumpWidget(
+        _buildWidget(tile, textScaler: textScaler, appScaffold: true),
+      );
+    }
+
+    testWidgets('caps a long value at a share of a narrow row', (tester) async {
+      // Given a 320dp row whose value cannot fit in the trailing slot.
+      await pumpTile(
+        tester,
+        SettingValueTile(title: 'Quality', value: longValue, onTap: () {}),
+        width: 320,
+      );
+
+      // Then the value is ellipsized inside 45% of the row instead of
+      // squeezing the title or overflowing.
+      expect(find.text('Quality'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      expect(
+        tester.getSize(find.text(longValue)).width,
+        lessThanOrEqualTo(320 * 0.45 + 0.5),
+      );
+    });
+
+    testWidgets('leaves a short value at its intrinsic width', (tester) async {
+      // Given a narrow row with a value that fits.
+      await pumpTile(
+        tester,
+        SettingValueTile(title: 'Quality', value: '1080p', onTap: () {}),
+        width: 320,
+      );
+
+      // Then the budget is a maximum, not a fixed width.
+      expect(tester.getSize(find.text('1080p')).width, lessThan(320 * 0.45));
+    });
+
+    testWidgets('lets a long value use a wide row', (tester) async {
+      // Given a 1280dp row, where a fixed 160dp cap would truncate early.
+      await pumpTile(
+        tester,
+        SettingValueTile(title: 'Quality', value: longValue, onTap: () {}),
+        width: 1280,
+      );
+
+      // Then the summary grows with the row.
+      expect(tester.takeException(), isNull);
+      final width = tester.getSize(find.text(longValue)).width;
+      expect(width, greaterThan(160));
+      expect(width, lessThanOrEqualTo(1280 * 0.45 + 0.5));
+    });
+
+    testWidgets('lets text and multi-select summaries use a wide row', (
+      tester,
+    ) async {
+      // Given text and multi-select rows on a wide viewport.
+      await pumpTile(
+        tester,
+        Column(
+          children: [
+            SettingTextTile(
+              title: 'Channel name',
+              value: longValue,
+              onChanged: (_) {},
+            ),
+            SettingMultiSelectTile<String>(
+              title: 'Tabs',
+              options: const [
+                SettingMultiSelectOption('a', longValue),
+                SettingMultiSelectOption('b', 'Beta'),
+              ],
+              selected: const {'a'},
+              onChanged: (_) {},
+            ),
+          ],
+        ),
+        width: 1280,
+      );
+
+      // Then neither summary is held at the old fixed 160dp cap.
+      expect(find.text(longValue), findsNWidgets(2));
+      for (var i = 0; i < 2; i++) {
+        expect(
+          tester.getSize(find.text(longValue).at(i)).width,
+          greaterThan(160),
+        );
+      }
+    });
+
+    testWidgets('keeps all three rows overflow-free at 1.3x text scale', (
+      tester,
+    ) async {
+      // Given the three setting rows stacked on a narrow viewport with
+      // enlarged text.
+      await pumpTile(
+        tester,
+        Column(
+          children: [
+            SettingValueTile(title: 'Quality', value: longValue, onTap: () {}),
+            SettingTextTile(
+              title: 'Channel name',
+              value: longValue,
+              onChanged: (_) {},
+            ),
+            SettingMultiSelectTile<String>(
+              title: 'Tabs',
+              options: const [
+                SettingMultiSelectOption('a', longValue),
+                SettingMultiSelectOption('b', 'Beta'),
+              ],
+              selected: const {'a'},
+              onChanged: (_) {},
+            ),
+          ],
+        ),
+        width: 320,
+        textScaler: const TextScaler.linear(1.3),
+      );
+
+      // Then every summary stays inside the same budget and nothing overflows.
+      expect(tester.takeException(), isNull);
+      expect(find.text(longValue), findsNWidgets(3));
+      for (var i = 0; i < 3; i++) {
+        expect(
+          tester.getSize(find.text(longValue).at(i)).width,
+          lessThanOrEqualTo(320 * 0.45 + 0.5),
+        );
+      }
+    });
+
+    testWidgets('shows only the chevron when a multi-select has no selection', (
+      tester,
+    ) async {
+      // Given a multi-select row with nothing selected.
+      await pumpTile(
+        tester,
+        SettingMultiSelectTile<String>(
+          title: 'Tabs',
+          options: const [
+            SettingMultiSelectOption('a', 'Alpha'),
+            SettingMultiSelectOption('b', 'Beta'),
+          ],
+          selected: const {},
+          onChanged: (_) {},
+        ),
+        width: 320,
+      );
+
+      // Then the trailing slot holds no summary text, only the chevron.
+      expect(find.byIcon(AppIcons.chevronRight), findsOneWidget);
+      expect(find.text('Alpha'), findsNothing);
+      expect(find.text('Beta'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('keeps the budget when the layout scale changes', (
+      tester,
+    ) async {
+      // Given a narrow row at the base layout scale.
+      await pumpTile(
+        tester,
+        SettingValueTile(title: 'Quality', value: longValue, onTap: () {}),
+        width: 320,
+      );
+      final baseHeight = tester.getSize(find.text(longValue)).height;
+
+      // When the same row is rendered on a tablet viewport, where AppScaffold
+      // raises `$styles.scale` and every text token grows with it.
+      await pumpTile(
+        tester,
+        SettingValueTile(title: 'Quality', value: longValue, onTap: () {}),
+        width: 1400,
+        height: 900,
+      );
+
+      // Then the scaled style is what actually rendered, and the summary still
+      // stays inside the row's share.
+      expect($styles.scale, greaterThan(1));
+      expect(
+        tester.getSize(find.text(longValue)).height,
+        greaterThan(baseHeight),
+      );
+      expect(
+        tester.getSize(find.text(longValue)).width,
+        lessThanOrEqualTo(1400 * 0.45 + 0.5),
+      );
     });
   });
 }
