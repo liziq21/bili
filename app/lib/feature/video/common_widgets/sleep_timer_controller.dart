@@ -24,6 +24,7 @@ class SleepTimerController(
   this {
     // 队列可能已经播到中间，从当前序号起算，避免把「同一条播完」误判成换条。
     _queueIndex = _controller.state.currentIndex;
+    _queueLength = _controller.state.queueLength;
     _subscription = _controller.states.listen(_onState);
   }
 
@@ -50,6 +51,9 @@ class SleepTimerController(
 
   /// 最近一次读到的队列序号，用来判定「要进下一条了」。
   int _queueIndex = 0;
+
+  /// 最近一次读到的队列长度，用来判定队列是否被换掉。
+  int _queueLength = 0;
 
   /// 本次倒计时的总时长，用来判断是否值得发「最后一分钟」提醒。
   Duration _total = Duration.zero;
@@ -90,7 +94,12 @@ class SleepTimerController(
         case SleepTimerAction.pauseNow:
           unawaited(_pause());
         case SleepTimerAction.afterCurrent:
-          _pendingStop = true;
+          // 归零时这条已经播完：直接生效，别留下会停下一次播放的标记。
+          if (_isLastItemFinished(_controller.state)) {
+            unawaited(_pause());
+          } else {
+            _pendingStop = true;
+          }
         case SleepTimerAction.exitPlayer:
           // 先等暂停落地再关页面：页面一关，控制器随之释放，暂停可能丢。
           unawaited(_pauseThenExit());
@@ -135,23 +144,41 @@ class SleepTimerController(
     unawaited(onEndingSoon?.call() ?? Future<void>.value());
   }
 
-  /// 队列序号前进时，若处于「播完这条再停」就停住，不再进入下一条。
+  /// 「播完这条再停」的收尾判定。
   ///
-  /// 只在有队列时判定：单条播放播完本就自然停下，无需也不该再插一次
-  /// pause——否则用户手动暂停会被误当成播完。
+  /// 队列前进时停住，不再进入下一条；最后一条自然播完、或队列被换掉时结束
+  /// 等待。只在 [PlaybackState.isCompleted] 或换条时才动作，用户手动暂停
+  /// 不会被误当成播完。
   void _onState(PlaybackState state) {
-    if (state.queueLength <= 0) return;
     if (!_pendingStop) {
       _queueIndex = state.currentIndex;
+      _queueLength = state.queueLength;
+      return;
+    }
+    // 队列被换掉（含切到单条播放）：等的那条已经不在了，定时到此结束。
+    // 留着标记会把新队列的第一条也立刻暂停。
+    if (state.queueLength != _queueLength) {
+      _settleAfterCurrent(pause: false);
       return;
     }
     if (state.currentIndex != _queueIndex) {
-      _pendingStop = false;
-      unawaited(_controller.pause());
-      notifyListeners();
+      _settleAfterCurrent();
       return;
     }
     _queueIndex = state.currentIndex;
+    // 最后一条自然播完：队列不会再有下一条，定时到此为止。
+    if (_isLastItemFinished(state)) _settleAfterCurrent();
+  }
+
+  /// 当前这条是否已播完、且后面没有下一条。
+  bool _isLastItemFinished(PlaybackState state) =>
+      state.isCompleted && state.currentIndex >= state.queueLength - 1;
+
+  /// 结束「播完这条再停」的等待：清掉待生效标记，避免残留标记停下一次播放。
+  void _settleAfterCurrent({bool pause = true}) {
+    _pendingStop = false;
+    if (pause) unawaited(_pause());
+    notifyListeners();
   }
 
   /// 取消计时。档位标记与待生效标记一并清掉，与「未启动」状态对齐。

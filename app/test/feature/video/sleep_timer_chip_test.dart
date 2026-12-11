@@ -22,6 +22,7 @@ import 'package:shared_preferences_platform_interface/shared_preferences_async_p
 class _FakePlatformPlayer() extends Fake implements PlatformPlayer {
   final _playlist = StreamController<Playlist>.broadcast();
   final _playing = StreamController<bool>.broadcast();
+  final _completed = StreamController<bool>.broadcast();
   final List<bool> pauseCalls = [];
 
   @override
@@ -31,7 +32,7 @@ class _FakePlatformPlayer() extends Fake implements PlatformPlayer {
   PlayerStream get stream => PlayerStream(
     _playlist.stream, // playlist
     _playing.stream, // playing
-    const Stream<bool>.empty(), // completed
+    _completed.stream, // completed
     const Stream<Duration>.empty(), // position
     const Stream<Duration>.empty(), // duration
     const Stream<double>.empty(), // volume
@@ -83,6 +84,9 @@ class _FakePlatformPlayer() extends Fake implements PlatformPlayer {
   @override
   Future<void> dispose() async {}
 
+  /// 发射播放完成信号：用于让「播完当前这条再停」观察到本条播完。
+  void emitCompleted(bool completed) => _completed.add(completed);
+
   /// 发射队列状态：用于让「播完当前这条再停」观察到序号前进。
   void emitPlaylist({required int index, required int length}) {
     _playlist.add(
@@ -96,6 +100,7 @@ class _FakePlatformPlayer() extends Fake implements PlatformPlayer {
   void disposeStreams() {
     _playlist.close();
     _playing.close();
+    _completed.close();
   }
 }
 
@@ -677,6 +682,80 @@ void main() {
 
       expect(sleep.pendingAfterCurrent, isFalse);
       expect(sleep.isActive, isFalse);
+    });
+
+    testWidgets('ends the wait once the last queue item finishes', (
+      tester,
+    ) async {
+      await pumpChip(tester);
+      final sleep = SleepTimerController(controller);
+      addTearDown(sleep.dispose);
+      await controller.openQueue([
+        MediaStream(videoUrl: 'https://e.com/a.m4s'),
+        MediaStream(videoUrl: 'https://e.com/b.m4s'),
+      ]);
+      fake.emitPlaylist(index: 1, length: 2);
+      await tester.pump();
+
+      sleep.start(1, action: SleepTimerAction.afterCurrent);
+      await tester.pump(const Duration(seconds: 61));
+      expect(sleep.pendingAfterCurrent, isTrue);
+
+      // 最后一条自然播完：队列不会再有下一条，等待到此结束。
+      fake.emitCompleted(true);
+      await tester.pump();
+
+      expect(sleep.pendingAfterCurrent, isFalse);
+      expect(sleep.isActive, isFalse);
+
+      // 之后的播放不该被残留标记停下。
+      final pauses = fake.pauseCalls.length;
+      fake.emitPlaylist(index: 0, length: 2);
+      await tester.pump();
+      expect(fake.pauseCalls.length, pauses);
+    });
+
+    testWidgets('drops the wait when the queue is replaced', (tester) async {
+      await pumpChip(tester);
+      final sleep = SleepTimerController(controller);
+      addTearDown(sleep.dispose);
+      await controller.openQueue([
+        MediaStream(videoUrl: 'https://e.com/a.m4s'),
+        MediaStream(videoUrl: 'https://e.com/b.m4s'),
+      ]);
+      fake.emitPlaylist(index: 0, length: 2);
+      await tester.pump();
+
+      sleep.start(1, action: SleepTimerAction.afterCurrent);
+      await tester.pump(const Duration(seconds: 61));
+      expect(sleep.pendingAfterCurrent, isTrue);
+
+      // 换到别的队列（这里用长度不同表示）：等的那条已经不在了，直接作废。
+      fake.emitPlaylist(index: 0, length: 3);
+      await tester.pump();
+
+      expect(sleep.pendingAfterCurrent, isFalse);
+      expect(fake.pauseCalls, isEmpty);
+    });
+
+    testWidgets('does not wait when the item already finished', (tester) async {
+      await pumpChip(tester);
+      final sleep = SleepTimerController(controller);
+      addTearDown(sleep.dispose);
+      await controller.openQueue([
+        MediaStream(videoUrl: 'https://e.com/a.m4s'),
+      ]);
+      fake.emitPlaylist(index: 0, length: 1);
+      fake.emitCompleted(true);
+      await tester.pump();
+
+      sleep.start(1, action: SleepTimerAction.afterCurrent);
+      await tester.pump(const Duration(seconds: 61));
+
+      // 归零时这条已经播完：定时立刻生效，不留下会停下一次播放的标记。
+      expect(sleep.pendingAfterCurrent, isFalse);
+      expect(sleep.isActive, isFalse);
+      expect(fake.pauseCalls, isNotEmpty);
     });
   });
 
