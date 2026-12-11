@@ -160,6 +160,7 @@ TEST_MATRIX = {
         'app/test/ui/creator_profile_item_test.dart',
         'app/test/ui/creator_subscribe_button_test.dart',
         'app/test/ui/horizontal_wheel_scroll_test.dart',
+        'app/test/ui/loading_list_scaffold_test.dart',
         'app/test/ui/metadata_line_test.dart',
         'app/test/ui/rate_limit_retry_test.dart',
         'app/test/ui/common/sliver_width_builder_test.dart',

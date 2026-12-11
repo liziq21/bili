@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../design/design.dart';
 import '../../l10n/localization_file/app_localizations.dart';
 import '../../main.dart';
+import '../../ui/common/loading_list_scaffold.dart';
 import '../video/danmaku/danmaku_settings_screen.dart';
 import 'common_widgets/setting_tiles.dart';
 
@@ -15,44 +16,42 @@ class const AdvancedSettingsScreen({super.key}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    return Scaffold(
-      appBar: AppBar(title: Text(l10n.settingsAdvanced)),
-      body: ListView(
-        padding: EdgeInsets.symmetric(vertical: $styles.insets.xs),
-        children: [
-          SettingActionTile(
-            icon: AppIcons.danmakuOn,
-            title: l10n.danmakuSettingsTitle,
-            subtitle: l10n.danmakuSettingsSubtitle,
-            showChevron: true,
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute<void>(
-                builder: (_) => const DanmakuSettingsScreen(),
-              ),
+    return LoadingListScaffold(
+      title: l10n.settingsAdvanced,
+      loading: false,
+      children: [
+        SettingActionTile(
+          icon: AppIcons.danmakuOn,
+          title: l10n.danmakuSettingsTitle,
+          subtitle: l10n.danmakuSettingsSubtitle,
+          showChevron: true,
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute<void>(
+              builder: (_) => const DanmakuSettingsScreen(),
             ),
           ),
-          SettingActionTile(
-            icon: AppIcons.deleteSweep,
-            title: l10n.clearImageCache,
-            subtitle: l10n.clearImageCacheSubtitle,
-            onTap: () {
-              // 先取 messenger：清缓存后列表会重建，发起调用的 context 可能
-              // 已经不在树里。
-              final messenger = ScaffoldMessenger.maybeOf(context);
-              PaintingBinding.instance.imageCache
-                ..clear()
-                ..clearLiveImages();
-              messenger?.showSnackBar(
-                SnackBar(
-                  content: Text(l10n.imageCacheCleared),
-                  duration: $styles.snackBarDuration,
-                ),
-              );
-            },
-          ),
-        ],
-      ),
+        ),
+        SettingActionTile(
+          icon: AppIcons.deleteSweep,
+          title: l10n.clearImageCache,
+          subtitle: l10n.clearImageCacheSubtitle,
+          onTap: () {
+            // 先取 messenger：清缓存后列表会重建，发起调用的 context 可能
+            // 已经不在树里。
+            final messenger = ScaffoldMessenger.maybeOf(context);
+            PaintingBinding.instance.imageCache
+              ..clear()
+              ..clearLiveImages();
+            messenger?.showSnackBar(
+              SnackBar(
+                content: Text(l10n.imageCacheCleared),
+                duration: $styles.snackBarDuration,
+              ),
+            );
+          },
+        ),
+      ],
     );
   }
 }

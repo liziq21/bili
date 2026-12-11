@@ -6,7 +6,7 @@ import 'package:model/model.dart';
 
 import '../../datastore/preferences_data_source.dart';
 import '../../l10n/localization_file/app_localizations.dart';
-import '../../main.dart';
+import '../../ui/common/loading_list_scaffold.dart';
 import 'common_widgets/setting_tiles.dart';
 
 class const LibrarySettingsScreen({super.key}) extends StatefulWidget {
@@ -28,14 +28,7 @@ class _LibrarySettingsScreenState() extends State<LibrarySettingsScreen> {
   }
 
   Future<void> _load() async {
-    PreferencesDataSource? preferences;
-    try {
-      preferences = context.read<PreferencesDataSource>();
-    } on Object catch (_) {
-      // Keep the skeleton subpage usable in isolated widget tests without the
-      // application-level repository providers.
-    }
-
+    final preferences = context.read<PreferencesDataSource?>();
     if (preferences == null) {
       if (mounted) setState(() => _loading = false);
       return;
@@ -83,36 +76,29 @@ class _LibrarySettingsScreenState() extends State<LibrarySettingsScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final retentionText = _retentionLabel(_searchHistoryRetentionDays, l10n);
-    return Scaffold(
-      appBar: AppBar(title: Text(l10n.settingsLibrary)),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : ListView(
-              padding: EdgeInsets.symmetric(vertical: $styles.insets.xs),
-              children: [
-                SettingValueTile(
-                  title: l10n.librarySearchHistoryRetention,
-                  subtitle: l10n.librarySearchHistoryRetentionSubtitle,
-                  value: retentionText,
-                  onTap: () => unawaited(
-                    showSettingPicker<int>(
-                      context: context,
-                      title: l10n.librarySearchHistoryRetention,
-                      selected: _searchHistoryRetentionDays,
-                      choices: [
-                        for (final days in _retentionOptions)
-                          SettingPickerChoice(
-                            days,
-                            _retentionLabel(days, l10n),
-                          ),
-                      ],
-                      onSelected: (days) =>
-                          unawaited(_updateSearchHistoryRetention(days)),
-                    ),
-                  ),
-                ),
+    return LoadingListScaffold(
+      title: l10n.settingsLibrary,
+      loading: _loading,
+      children: [
+        SettingValueTile(
+          title: l10n.librarySearchHistoryRetention,
+          subtitle: l10n.librarySearchHistoryRetentionSubtitle,
+          value: retentionText,
+          onTap: () => unawaited(
+            showSettingPicker<int>(
+              context: context,
+              title: l10n.librarySearchHistoryRetention,
+              selected: _searchHistoryRetentionDays,
+              choices: [
+                for (final days in _retentionOptions)
+                  SettingPickerChoice(days, _retentionLabel(days, l10n)),
               ],
+              onSelected: (days) =>
+                  unawaited(_updateSearchHistoryRetention(days)),
             ),
+          ),
+        ),
+      ],
     );
   }
 }

@@ -6,7 +6,7 @@ import 'package:model/model.dart';
 
 import '../../datastore/preferences_data_source.dart';
 import '../../l10n/localization_file/app_localizations.dart';
-import '../../main.dart';
+import '../../ui/common/loading_list_scaffold.dart';
 import 'common_widgets/setting_tiles.dart';
 import '../notification/feed_update_notifier.dart';
 
@@ -33,20 +33,10 @@ class _NotificationSettingsScreenState()
   }
 
   Future<void> _load() async {
-    PreferencesDataSource? preferences;
-    FeedUpdateNotifier? notifier;
-    try {
-      preferences = context.read<PreferencesDataSource>();
-    } on Object catch (_) {
-      // Keep the subpage usable in isolated widget tests without the
-      // application-level repository providers.
-    }
-    try {
-      notifier = context.read<FeedUpdateNotifier>();
-    } on Object catch (_) {
-      // No notifier registered (tests, unsupported builds): the toggle still
-      // persists the preference.
-    }
+    final preferences = context.read<PreferencesDataSource?>();
+    // No notifier registered (tests, unsupported builds): the toggle still
+    // persists the preference.
+    final notifier = context.read<FeedUpdateNotifier?>();
 
     if (preferences == null) {
       if (mounted) setState(() => _loading = false);
@@ -121,43 +111,39 @@ class _NotificationSettingsScreenState()
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    return Scaffold(
-      appBar: AppBar(title: Text(l10n.settingsNotifications)),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : ListView(
-              padding: EdgeInsets.symmetric(vertical: $styles.insets.xs),
-              children: [
-                SettingSwitchTile(
-                  title: l10n.feedUpdateNotifications,
-                  subtitle: l10n.feedUpdateNotificationsSubtitle,
-                  value: _feedUpdateEnabled,
-                  onChanged: (enabled) => unawaited(_updateEnabled(enabled)),
-                ),
-                if (_feedUpdateEnabled)
-                  SettingValueTile(
-                    title: l10n.feedUpdateThreshold,
-                    subtitle: l10n.feedUpdateThresholdSubtitle,
-                    value: _thresholdLabel(_threshold, l10n),
-                    onTap: () => unawaited(
-                      showSettingPicker<int>(
-                        context: context,
-                        title: l10n.feedUpdateThreshold,
-                        selected: _threshold,
-                        choices: [
-                          for (final threshold in _thresholdOptions)
-                            SettingPickerChoice(
-                              threshold,
-                              _thresholdLabel(threshold, l10n),
-                            ),
-                        ],
-                        onSelected: (threshold) =>
-                            unawaited(_updateThreshold(threshold)),
-                      ),
+    return LoadingListScaffold(
+      title: l10n.settingsNotifications,
+      loading: _loading,
+      children: [
+        SettingSwitchTile(
+          title: l10n.feedUpdateNotifications,
+          subtitle: l10n.feedUpdateNotificationsSubtitle,
+          value: _feedUpdateEnabled,
+          onChanged: (enabled) => unawaited(_updateEnabled(enabled)),
+        ),
+        if (_feedUpdateEnabled)
+          SettingValueTile(
+            title: l10n.feedUpdateThreshold,
+            subtitle: l10n.feedUpdateThresholdSubtitle,
+            value: _thresholdLabel(_threshold, l10n),
+            onTap: () => unawaited(
+              showSettingPicker<int>(
+                context: context,
+                title: l10n.feedUpdateThreshold,
+                selected: _threshold,
+                choices: [
+                  for (final threshold in _thresholdOptions)
+                    SettingPickerChoice(
+                      threshold,
+                      _thresholdLabel(threshold, l10n),
                     ),
-                  ),
-              ],
+                ],
+                onSelected: (threshold) =>
+                    unawaited(_updateThreshold(threshold)),
+              ),
             ),
+          ),
+      ],
     );
   }
 }
