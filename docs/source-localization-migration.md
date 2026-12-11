@@ -11,7 +11,10 @@
 > #999 的 Feed/分区标题已由 #793（#778）与 #997 落地：Bilibili/YouTube 的静态
 > Feed 标题使用稳定 `feedId` 在来源 ARB 中解析，`FeedTitleResolver` 通过
 > `SourceLocalizationRegistry` 分发；动态 API 标题与未知 `feedId` 原样回退。
-> 本文档不再重复维护 Feed 标题清单。
+> §6 保留为 #997 之前的 Feed 标题盘点：§6.1 的稳定 ID / ARB 映射仍有效，
+> §6.2 的字符串分发与 §6.4 的 delegate 崩溃 / 双注册结论已被 #997 的
+> `SourceLocalizationRegistry` + Adapter 取代，当前行为以
+> [`architecture-principles.md`](architecture-principles.md) 为准。
 
 本文件是 [ADR-0001](adr/0001-source-module-localization.md) 阶段 1「盘点和语义统一」的产出。
 它记录**当前代码事实**，不是目标形态；目标形态与 fallback 顺序由 ADR-0001 拥有，
@@ -233,6 +236,11 @@ SearchFilterPreferences（search_filter_preferences.dart:135-156）
 
 ## 6. Feed / 分区标题
 
+> 历史盘点（#997 之前）。§6.1 的 `feedId` / ARB 映射仍与当前实现一致；
+> §6.2 和 §6.4 的解析实现描述已被 #997 的 `SourceLocalizationRegistry`
+> 与来源 Adapter 取代，当前行为见
+> [`architecture-principles.md`](architecture-principles.md)。
+
 ### 6.1 稳定 ID、数据层标题与翻译资源
 
 | 来源 | `feedId` | 数据层 `title`（中文快照） | 数据源 | ARB key（zh / en） | 解析结果 |
@@ -249,9 +257,11 @@ SearchFilterPreferences（search_filter_preferences.dart:135-156）
 `FeedTitleResolver.resolve(context, sourceId:, feedId:, fallback:)`
 （`app/lib/feature/home/feed_title_resolver.dart:9-16`）：
 
-- 组合根实现按 `sourceId` 字符串分发：`'bilibili'` → `biliL10n.feedTitle(feedId)`，
-  `'youtube'` → `youtubeL10n.feedTitle(feedId)`，其他来源 → `fallback`
-  （`app/lib/providers/feed_title_provider.dart:14-23`）。
+- （#997 前的实现）组合根按 `sourceId` 字符串分发：`'bilibili'` →
+  `biliL10n.feedTitle(feedId)`，`'youtube'` → `youtubeL10n.feedTitle(feedId)`，
+  其他来源 → `fallback`（`app/lib/providers/feed_title_provider.dart:14-23`）。
+  当前实现改为 `SourceLocalizationRegistry` 按 `sourceId` 查找 Adapter，再由
+  Adapter 调用来源包的 `feedTitle(feedId)`。
 - 来源包内 `feedTitle(feedId)` 对未知 `feedId` 返回 `null`，由调用方回退到数据层标题
   （`bilibili_localizations_extensions.dart:30-36`、`youtube_localizations_extensions.dart:26-30`）。
 - 没有注册解析器时使用 `fallbackFeedTitleResolver`，原样返回数据层标题
@@ -291,6 +301,11 @@ SearchFilterPreferences（search_filter_preferences.dart:135-156）
    测试覆盖的项。
 4. **来源名没有进入 Feed 标题机制。** Feed 标题按 sourceId 分发，来源名却仍渲染静态字符串；
    两者是同一类「来源拥有的用户可见文案」，当前只有一半接入了按来源解析。
+
+现状（#997 后）：Feed 标题、搜索标签与来源名称共用 `SourceLocalizationRegistry`
+作为注册入口；来源 delegate 未注册时 `BilibiliLocalizations.of` /
+`YoutubeLocalizations.of` 返回 null，Adapter 回退到来源备用 Locale；来源名称由
+`SourceNameResolver` 按 `sourceId` 解析。上述第 2–4 条已不再是当前实现。
 
 ## 7. ARB 资源清单
 

@@ -229,15 +229,23 @@ void main() {
       expect(youtubeSortLabel(YoutubeSearchSort.rating, en), equals('Rating'));
     });
 
-    test('every static discovery feed id has a localized title', () {
+    test('every static discovery feed id has the expected localized title', () {
       final zh = lookupYoutubeLocalizations(const Locale('zh'));
       final en = lookupYoutubeLocalizations(const Locale('en'));
-      final feedIds = YouTube().videoFeedDataSources.map((feed) => feed.id);
+      final youtube = YouTube();
+      addTearDown(youtube.close);
+      final expected = <String, (String, String)>{
+        'live': ('直播', 'Live'),
+        'gaming': ('游戏', 'Gaming'),
+        'podcasts': ('播客', 'Podcasts'),
+      };
+      final feedIds = youtube.videoFeedDataSources.map((feed) => feed.id);
 
-      expect(feedIds, isNotEmpty);
-      for (final feedId in feedIds) {
-        expect(zh.feedTitle(feedId), isNotNull, reason: feedId);
-        expect(en.feedTitle(feedId), isNotNull, reason: feedId);
+      expect(feedIds.toSet(), expected.keys.toSet());
+      for (final MapEntry(key: feedId, value: (zhTitle, enTitle))
+          in expected.entries) {
+        expect(zh.feedTitle(feedId), zhTitle, reason: feedId);
+        expect(en.feedTitle(feedId), enTitle, reason: feedId);
       }
       // Dynamic or unknown feed ids stay untranslated for the caller to render.
       expect(en.feedTitle('dQw4w9WgXcQ'), isNull);
