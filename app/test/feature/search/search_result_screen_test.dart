@@ -1525,6 +1525,22 @@ void main() {
     expect(width, lessThan(VideoCard.feedCompactWidth));
     expect(tester.widget<VideoCard>(card).compact, isTrue);
   });
+
+  test('SearchResult requires exactly one item builder', () {
+    expect(
+      () => SearchResult<VideoModel>(
+        scope: 'both-builders',
+        itemBuilder: (context, item, index) => const SizedBox.shrink(),
+        itemBuilderWithWidth: (context, item, index, width) =>
+            const SizedBox.shrink(),
+      ),
+      throwsAssertionError,
+    );
+    expect(
+      () => SearchResult<VideoModel>(scope: 'no-builder'),
+      throwsAssertionError,
+    );
+  });
 }
 
 /// 订阅写入失败时抛出带内部细节的异常，用来验证 UI 只显示通用原因。

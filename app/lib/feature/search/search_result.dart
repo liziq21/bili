@@ -22,10 +22,10 @@ typedef SearchResultItemBuilder<T> = Widget Function(
 class const SearchResult<T>({
   super.key,
 
-  /// 不带格子宽度的 item 构建器；与 [itemBuilderWithWidth] 二选一。
+  /// 不带格子宽度的 item 构建器；与 [itemBuilderWithWidth] 必须二选一。
   final ItemWidgetBuilder<T>? itemBuilder,
 
-  /// 带格子宽度的 item 构建器；与 [itemBuilder] 二选一。
+  /// 带格子宽度的 item 构建器；与 [itemBuilder] 必须二选一。
   final SearchResultItemBuilder<T>? itemBuilderWithWidth,
 
   /// 冷却分组：同一来源的同一个结果端点共用一个 key。
@@ -61,8 +61,8 @@ class const SearchResult<T>({
 }) extends StatefulWidget {
   this
     : assert(
-        itemBuilder != null || itemBuilderWithWidth != null,
-        'SearchResult needs itemBuilder or itemBuilderWithWidth.',
+        (itemBuilder == null) != (itemBuilderWithWidth == null),
+        'SearchResult needs exactly one of itemBuilder or itemBuilderWithWidth.',
       );
 
   @override
