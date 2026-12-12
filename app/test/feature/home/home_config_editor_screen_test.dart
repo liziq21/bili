@@ -544,4 +544,25 @@ void main() {
       ),
     );
   });
+
+  testWidgets('keeps tab actions usable when the row is narrower than them', (
+    tester,
+  ) async {
+    // 160dp leaves the card 128dp of content, below three 48dp targets.
+    await pumpAt(tester, size: const Size(160, 500), textScale: 1.3);
+
+    expect(tester.takeException(), isNull);
+    expect(find.byIcon(AppIcons.mainSection), findsOneWidget);
+    expect(find.byIcon(AppIcons.moveUp), findsNWidgets(2));
+    expect(find.byIcon(AppIcons.moveDown), findsNWidgets(2));
+    for (
+      var index = 0;
+      index < find.byType(IconButton).evaluate().length;
+      index++
+    ) {
+      final button = tester.getSize(find.byType(IconButton).at(index));
+      expect(button.width, greaterThanOrEqualTo(48), reason: 'width $index');
+      expect(button.height, greaterThanOrEqualTo(48), reason: 'height $index');
+    }
+  });
 }

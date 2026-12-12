@@ -317,12 +317,13 @@ class _HomeConfigEditorScreenState() extends State<HomeConfigEditorScreen> {
           );
         }
         // Narrow rows give the label the full width by moving the actions
-        // under it instead of shrinking their 48dp touch targets.
+        // under it instead of shrinking their 48dp touch targets. `Wrap` keeps
+        // them usable even when the window is narrower than three targets.
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(children: [toggle, labelBlock]),
-            Row(mainAxisAlignment: MainAxisAlignment.end, children: actions),
+            Wrap(alignment: WrapAlignment.end, children: actions),
           ],
         );
       },
