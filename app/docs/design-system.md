@@ -105,7 +105,7 @@ DynamicColorBuilder 拿到壁纸色  →  ThemeData.copyWith(colorScheme: dynami
 | `buttonDense` | 12 / 12（w500） | 紧凑按钮、胶囊标签 |
 | `buttonDenseSmall` | 10 / 10（w500） | 压在画面上的小号按钮（清晰度胶囊） |
 
-行高沿用 `bodySmall` 的 23/14 比例（按钮沿用 `btn` 的 1:1）。迁移前同一角色的字号并不统一（10–14 混杂），收敛后手机上有几处 1px 级变化，由 golden 基线记录。新增角色请补 token，`app/test/design/hardcoded_font_size_test.dart` 会拦下回退到字面量的改动。
+行高沿用 `bodySmall` 的 23/14 比例（按钮沿用 `btn` 的 1:1）。新增角色请补 token，`app/test/design/hardcoded_font_size_test.dart` 会拦下回退到字面量的改动。
 
 **例外：`app.dart` 的启动失败屏。** 它用等宽字体输出异常文本，属日志/错误类文案，不参与排版体系，因此 `fontSize: 12` 留在原处；测试按精确路径 `lib/app.dart` 豁免该文件。
 

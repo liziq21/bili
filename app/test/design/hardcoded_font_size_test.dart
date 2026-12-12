@@ -60,7 +60,9 @@ void main() {
 
     for (final entity in Directory('lib').listSync(recursive: true)) {
       if (entity is! File || !entity.path.endsWith('.dart')) continue;
-      if (_allowedPaths.contains(entity.path)) continue;
+      if (_allowedPaths.contains(entity.path.replaceAll(r'\', '/'))) {
+        continue;
+      }
 
       final source = entity.readAsStringSync();
       for (final hit in findFontSizeLiterals(source)) {

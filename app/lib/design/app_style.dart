@@ -177,9 +177,9 @@ class _Text(final double _scale) {
   /// `copyWith(fontSize: N)` 的 N 不跟随，同一屏出现「标题放大、标签没放大」
   /// （#973）。角色固定后，密集行不再覆盖字号（R6）。
   ///
-  /// 行高沿用 `bodySmall` 的 23/14 比例，按钮沿用 `btn` 的 1:1。迁移前同一
-  /// 角色的字号本就不统一（10–14 混杂），收敛后手机上有几处 1px 级变化，
-  /// 由 `video_info_view.png` 基线记录；平板上的变化是本次修复的目标。
+  /// 行高沿用 `bodySmall` 的 23/14 比例，按钮沿用 `btn` 的 1:1。同一角色的
+  /// 字号原先并不统一（10–14 混杂），收敛到 token 后手机上有几处 1px 级变化；
+  /// 平板上的变化是本次修复的目标。
   late final TextStyle labelDense = _createFont(
     baseKern,
     sizePx: 13,
