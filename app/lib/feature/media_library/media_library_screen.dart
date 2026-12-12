@@ -93,16 +93,13 @@ class const MediaLibraryScreen({
               // 出错且已经有条目时不整页替换：列表内容比错误更该被看见，
               // 但错误不能因此消失，所以在这里补一条。
               if (headerState.hasError && headerState.itemCount > 0) {
-                return Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        l10n?.tabLoadFailed(label) ?? label,
-                        style: $styles.text.bodySmall.copyWith(
-                          color: $styles.colors.errorText,
-                        ),
-                      ),
-                    ),
+                return _historyToolbar(
+                  label: _historyToolbarLabel(
+                    l10n?.tabLoadFailed(label) ?? label,
+                    color: $styles.colors.errorText,
+                    singleLine: false,
+                  ),
+                  actions: (_) => [
                     TextButton(
                       onPressed: () {
                         HapticFeedback.lightImpact();
@@ -116,16 +113,12 @@ class const MediaLibraryScreen({
 
               // 加载期间保留按钮、只把它禁用：换成进度圈会让翻页入口
               // 忽隐忽现（列表为空时页内还有一个），读者刚要按就找不到。
-              return Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      label,
-                      style: $styles.text.bodySmall.copyWith(
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
+              return _historyToolbar(
+                label: _historyToolbarLabel(
+                  label,
+                  color: colorScheme.onSurfaceVariant,
+                ),
+                actions: (compact) => [
                   // 清空入口同样常驻、只按状态禁用：出现/消失会让整行文字在
                   // 删除最后一条的瞬间横跳。
                   IconButton(
@@ -143,18 +136,32 @@ class const MediaLibraryScreen({
                   // 读者会先读到结束标记再看到下面还有记录。结束标记改由列表
                   // 末尾的 [_HistoryFooter] 承载。
                   if (headerState.hasMore)
-                    Tooltip(
-                      message: tooltipMessage(l10n, headerState: headerState),
-                      child: TextButton(
+                    if (compact)
+                      // 窄屏大字号下文字按钮本身就超过可用宽度，收成图标后
+                      // 仍保留 tooltip、读屏标签和禁用状态。
+                      IconButton(
                         onPressed: buttonEnabled
                             ? () {
                                 HapticFeedback.lightImpact();
                                 context.read<MediaHistoryCubit>().loadMore();
                               }
                             : null,
-                        child: Text(l10n?.loadMore ?? 'Load more'),
+                        tooltip: tooltipMessage(l10n, headerState: headerState),
+                        icon: const Icon(AppIcons.expandMore),
+                      )
+                    else
+                      Tooltip(
+                        message: tooltipMessage(l10n, headerState: headerState),
+                        child: TextButton(
+                          onPressed: buttonEnabled
+                              ? () {
+                                  HapticFeedback.lightImpact();
+                                  context.read<MediaHistoryCubit>().loadMore();
+                                }
+                              : null,
+                          child: Text(l10n?.loadMore ?? 'Load more'),
+                        ),
                       ),
-                    ),
                 ],
               );
             },
@@ -163,6 +170,68 @@ class const MediaLibraryScreen({
       ),
     );
   }
+}
+
+/// Below this content width the history toolbar stacks its actions.
+///
+/// At 320dp with a 2x text scale the label, the clear button and the text
+/// "Load more" button cannot share one line, so the actions move under the
+/// label and "Load more" collapses to a tooltip icon.
+const double _historyToolbarInlineMinWidth = 480;
+
+/// One toolbar row that keeps its actions reachable at every width.
+///
+/// Wide rows keep the actions beside the label; narrow rows give the label its
+/// own line and wrap the actions underneath, so fixed-size buttons never push
+/// the row past its bounds.
+Widget _historyToolbar({
+  required Widget label,
+  required List<Widget> Function(bool compact) actions,
+}) => LayoutBuilder(
+  builder: (context, constraints) {
+    final compact = constraints.maxWidth < _historyToolbarInlineMinWidth;
+    final actionWidgets = actions(compact);
+    if (!compact) {
+      return Row(
+        children: [
+          Expanded(child: label),
+          ...actionWidgets,
+        ],
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        label,
+        Wrap(alignment: WrapAlignment.end, children: actionWidgets),
+      ],
+    );
+  },
+);
+
+/// Toolbar label; a truncated label carries the full text in a tooltip.
+///
+/// The inline failure message opts out of truncation: a reader must see that
+/// loading failed without discovering a tooltip.
+Widget _historyToolbarLabel(
+  String text, {
+  required Color color,
+  bool singleLine = true,
+}) {
+  final label = Text(
+    text,
+    maxLines: singleLine ? 1 : null,
+    overflow: singleLine ? TextOverflow.ellipsis : TextOverflow.clip,
+    style: $styles.text.bodySmall.copyWith(color: color),
+  );
+  if (!singleLine) return label;
+  return Tooltip(
+    message: text,
+    // The `Text` already exposes the full string to screen readers; adding the
+    // tooltip as well would announce it twice.
+    excludeFromSemantics: true,
+    child: label,
+  );
 }
 
 bool _loadMoreButtonEnabled({required bool hasMore, required bool isLoading}) =>
