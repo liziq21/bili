@@ -33,6 +33,7 @@ abstract final class AppIcons() {
   static const IconData close = Icons.close_rounded;
   static const IconData add = Icons.add_rounded;
   static const IconData check = Icons.check_rounded;
+  static const IconData markAllRead = Icons.done_all_rounded;
   static const IconData copy = Icons.copy_rounded;
   static const IconData refresh = Icons.refresh_rounded;
   static const IconData moveUp = Icons.arrow_upward_rounded;
