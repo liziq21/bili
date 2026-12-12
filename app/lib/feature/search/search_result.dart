@@ -144,9 +144,22 @@ class _SearchResultState<T>() extends State<SearchResult<T>> {
                           itemBuilder: (context, item, index) {
                             final withWidth = widget.itemBuilderWithWidth;
                             if (withWidth != null) {
+                              if (widget.itemBuilder != null) {
+                                throw StateError(
+                                  'SearchResult accepts only one of itemBuilder '
+                                  'and itemBuilderWithWidth.',
+                                );
+                              }
                               return withWidth(context, item, index, itemWidth);
                             }
-                            return widget.itemBuilder!(context, item, index);
+                            final builder = widget.itemBuilder;
+                            if (builder == null) {
+                              throw StateError(
+                                'SearchResult needs one of itemBuilder or '
+                                'itemBuilderWithWidth.',
+                              );
+                            }
+                            return builder(context, item, index);
                           },
                           firstPageErrorIndicatorBuilder: (context, error) =>
                               _SearchErrorView<T>(

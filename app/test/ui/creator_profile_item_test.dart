@@ -411,12 +411,12 @@ void main() {
           home: Scaffold(
             body: Builder(
               builder: (context) => SizedBox(
-                width: 320,
-                height: CreatorProfileItem.extent(context, 320),
+                width: 200,
+                height: CreatorProfileItem.extent(context, 200),
                 child: CreatorProfileItem(
                   creatorProfile: creator,
-                  availableWidth: 320,
-                  isSubscribed: false,
+                  availableWidth: 200,
+                  isSubscribed: true,
                   onToggleSubscribe: () {},
                 ),
               ),
@@ -429,13 +429,16 @@ void main() {
       final item = find.byType(CreatorProfileItem);
       expect(
         tester.getSize(item).height,
-        closeTo(CreatorProfileItem.extent(tester.element(item), 320), 0.01),
+        closeTo(CreatorProfileItem.extent(tester.element(item), 200), 0.01),
       );
-      expect(find.text('Follow'), findsOneWidget);
-      expect(
-        tester.getSize(find.byType(CreatorSubscribeButton)).width,
-        lessThanOrEqualTo(320 * 0.45 + 0.01),
-      );
+      final label = tester.widget<Text>(find.text('Following'));
+      expect(label.maxLines, 1);
+      expect(label.overflow, TextOverflow.ellipsis);
+      final buttonWidth = tester
+          .getSize(find.byType(CreatorSubscribeButton))
+          .width;
+      // 45% 上限必须真正生效：按钮自然宽度大于 90，才会被压到 90。
+      expect(buttonWidth, closeTo(200 * 0.45, 1));
       await clearImageCacheDuringTest(tester);
     },
   );
