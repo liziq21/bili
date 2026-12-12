@@ -51,12 +51,18 @@ class const FeedChannelHeader({
                       children: [
                         SizedBox.square(
                           dimension: kMinInteractiveDimension,
-                          child: Center(
-                            child: AnimatedRotation(
-                              turns: expanded ? 0 : -0.25,
-                              duration: $styles.motion.quick,
-                              curve: Motion.easingStandard,
-                              child: const Icon(AppIcons.expandMore),
+                          // 频道名被省略时，悬停箭头仍能看全名；语义已由
+                          // 外层 Semantics 提供，这里不重复。
+                          child: Tooltip(
+                            message: tooltip,
+                            excludeFromSemantics: true,
+                            child: Center(
+                              child: AnimatedRotation(
+                                turns: expanded ? 0 : -0.25,
+                                duration: $styles.motion.quick,
+                                curve: Motion.easingStandard,
+                                child: const Icon(AppIcons.expandMore),
+                              ),
                             ),
                           ),
                         ),

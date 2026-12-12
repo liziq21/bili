@@ -69,6 +69,28 @@ void main() {
     expect(rotation.curve, Motion.easingStandard);
   });
 
+  testWidgets('exposes the full channel name as a hover tooltip', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      harness(
+        channelName: _longChannelName,
+        onToggle: () {},
+        onMarkChannelRead: () {},
+      ),
+    );
+
+    // 名称被省略时，箭头仍保留完整名称的悬停提示。material_ui 的
+    // Tooltip 不是 flutter_test 的 byTooltip 所匹配的类型，直接断言消息。
+    final expected = l10nOf(tester).feedCollapseChannel(_longChannelName);
+    expect(
+      find.byWidgetPredicate(
+        (widget) => widget is Tooltip && widget.message == expected,
+      ),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('header exposes a single toggle interaction', (tester) async {
     var toggles = 0;
     await tester.pumpWidget(
