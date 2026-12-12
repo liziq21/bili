@@ -146,17 +146,15 @@ class const CreatorProfileItem({
                         creatorProfile.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.bold,
+                        style: $styles.text.bodySmallBold.copyWith(
+                          color: $styles.colors.onSurfaceStrong,
                         ),
                       ),
                       const SizedBox(height: 4),
                       MetadataLine(
                         parts: statsParts,
                         separator: l10n?.spacedBullet ?? ' - ',
-                        style: TextStyle(
-                          fontSize: 11,
+                        style: $styles.text.metaDense.copyWith(
                           color: $styles.colors.onSurfaceVariant,
                         ),
                       ),

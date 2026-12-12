@@ -212,9 +212,8 @@ class const _VideoHeaderSection() extends StatelessWidget {
 
     Widget statsText(String text) => Text(
       text,
-      style: $styles.text.bodySmall.copyWith(
+      style: $styles.text.metaDense.copyWith(
         color: $styles.colors.onSurfaceVariant,
-        fontSize: 12,
       ),
     );
 
@@ -233,10 +232,7 @@ class const _VideoHeaderSection() extends StatelessWidget {
         color: $styles.colors.surfaceContainerHighest.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular($styles.corners.sm),
       ),
-      child: Text(
-        text,
-        style: $styles.text.btn.copyWith(color: color, fontSize: 11),
-      ),
+      child: Text(text, style: $styles.text.buttonDense.copyWith(color: color)),
     );
 
     final titleStyle = $styles.text.h3.copyWith(
@@ -490,9 +486,8 @@ class const _CreatorProfileSection() extends StatelessWidget {
                 creator.name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: $styles.text.bodyBold.copyWith(
+                style: $styles.text.bodySmallBold.copyWith(
                   color: $styles.colors.onSurfaceStrong,
-                  fontSize: 14,
                 ),
               ),
             ),
@@ -511,9 +506,8 @@ class const _CreatorProfileSection() extends StatelessWidget {
             ),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: $styles.text.bodySmall.copyWith(
+            style: $styles.text.metaDense.copyWith(
               color: $styles.colors.onSurfaceVariant,
-              fontSize: 11,
             ),
           ),
       ],
@@ -613,7 +607,7 @@ class const _CreatorProfileSection() extends StatelessWidget {
             ),
             label: Text(
               isSubscribed ? l10n.following : l10n.follow,
-              style: $styles.text.btn.copyWith(fontSize: 12),
+              style: $styles.text.buttonDense,
             ),
           ),
         ),
@@ -879,9 +873,8 @@ class _SynopsisSectionState()
             children: [
               Text(
                 l10n.synopsisSectionTitle,
-                style: $styles.text.bodyBold.copyWith(
+                style: $styles.text.labelDense.copyWith(
                   color: $styles.colors.onSurfaceStrong,
-                  fontSize: 13,
                 ),
               ),
               Semantics(
@@ -922,9 +915,8 @@ class _SynopsisSectionState()
                             _isDescExpanded
                                 ? l10n.collapse
                                 : l10n.expandSynopsis,
-                            style: $styles.text.bodySmall.copyWith(
+                            style: $styles.text.bodyDense.copyWith(
                               color: $styles.colors.accentText,
-                              fontSize: 12,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
@@ -987,9 +979,8 @@ class const _ChaptersSection() extends StatelessWidget {
             children: [
               Text(
                 l10n.chapters,
-                style: $styles.text.bodyBold.copyWith(
+                style: $styles.text.labelDense.copyWith(
                   color: $styles.colors.onSurfaceStrong,
-                  fontSize: 13,
                 ),
               ),
               const Gap(8),
@@ -1052,9 +1043,8 @@ class const _ChapterItem({
                   child: Text(
                     formattedTime,
                     maxLines: 1,
-                    style: $styles.text.bodySmallBold.copyWith(
+                    style: $styles.text.labelDenseSmall.copyWith(
                       color: $styles.colors.accentText,
-                      fontSize: 12,
                     ),
                   ),
                 ),
@@ -1064,9 +1054,8 @@ class const _ChapterItem({
                     chapter.title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: $styles.text.bodySmall.copyWith(
+                    style: $styles.text.bodyDense.copyWith(
                       color: $styles.colors.onSurface,
-                      fontSize: 13,
                     ),
                   ),
                 ),
@@ -1131,18 +1120,16 @@ class const _PlaylistSection() extends StatelessWidget {
                           playlist.title,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: $styles.text.bodyBold.copyWith(
+                          style: $styles.text.labelDense.copyWith(
                             color: $styles.colors.onSurfaceStrong,
-                            fontSize: 13,
                           ),
                         ),
                         if (totalCount != null) ...[
                           const Gap(2),
                           Text(
                             l10n.playlistItemCount('$totalCount'),
-                            style: $styles.text.bodySmall.copyWith(
+                            style: $styles.text.metaDense.copyWith(
                               color: $styles.colors.onSurfaceVariant,
-                              fontSize: 12,
                             ),
                           ),
                         ],
@@ -1282,9 +1269,8 @@ class _RelatedVideoCardState() extends State<_RelatedVideoCard> {
                               ),
                               child: Text(
                                 _formatDuration(video.duration),
-                                style: $styles.text.bodySmall.copyWith(
+                                style: $styles.text.badgeDense.copyWith(
                                   color: $styles.colors.onScrim,
-                                  fontSize: 10,
                                 ),
                               ),
                             ),
@@ -1303,10 +1289,9 @@ class _RelatedVideoCardState() extends State<_RelatedVideoCard> {
                           video.title,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: $styles.text.bodySmallBold.copyWith(
+                          style: $styles.text.labelDense.copyWith(
                             color: $styles.colors.onSurfaceStrong,
                             height: 1.25,
-                            fontSize: 13,
                           ),
                         ),
                         const Gap(4),
@@ -1315,9 +1300,8 @@ class _RelatedVideoCardState() extends State<_RelatedVideoCard> {
                           '${_formatCount(video.viewCount ?? 0, l10n)}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: $styles.text.bodySmall.copyWith(
+                          style: $styles.text.metaDense.copyWith(
                             color: $styles.colors.onSurfaceVariant,
-                            fontSize: 11,
                           ),
                         ),
                       ],
@@ -1452,9 +1436,8 @@ class const _ActionButton({
             const Gap(4),
             Text(
               label,
-              style: $styles.text.bodySmall.copyWith(
+              style: $styles.text.metaDense.copyWith(
                 color: isActive ? color : $styles.colors.onSurfaceVariant,
-                fontSize: 11,
                 fontWeight: isActive ? FontWeight.bold : FontWeight.normal,
               ),
             ),

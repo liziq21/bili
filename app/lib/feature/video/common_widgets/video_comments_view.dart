@@ -285,9 +285,8 @@ class const _CommentItem({required final int index}) extends StatelessWidget {
                         comment.authorName,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: $styles.text.bodyBold.copyWith(
+                        style: $styles.text.labelDense.copyWith(
                           color: $styles.colors.onSurfaceStrong,
-                          fontSize: 13,
                         ),
                       ),
                     ),
@@ -303,9 +302,8 @@ class const _CommentItem({required final int index}) extends StatelessWidget {
                           VideoCard.formatRelativeDate(comment.createdAt, l10n),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: $styles.text.bodySmall.copyWith(
+                          style: $styles.text.metaDense.copyWith(
                             color: $styles.colors.onSurfaceVariant,
-                            fontSize: 11,
                           ),
                         ),
                       ),
@@ -317,9 +315,8 @@ class const _CommentItem({required final int index}) extends StatelessWidget {
               _CommentContent(
                 content: comment.content,
                 emotes: comment.emotes,
-                style: $styles.text.body.copyWith(
+                style: $styles.text.bodyDense.copyWith(
                   color: $styles.colors.onSurface,
-                  fontSize: 13,
                   height: 1.35,
                 ),
               ),
@@ -471,15 +468,13 @@ class const _CommentReplies({
                   return _CommentContent(
                     content: reply.content,
                     emotes: reply.emotes,
-                    style: $styles.text.bodySmall.copyWith(
+                    style: $styles.text.bodyDense.copyWith(
                       color: $styles.colors.onSurface,
-                      fontSize: 12,
                     ),
                     leading: TextSpan(
                       text: '${reply.authorName}: ',
-                      style: $styles.text.bodyBold.copyWith(
+                      style: $styles.text.labelDenseSmall.copyWith(
                         color: $styles.colors.onSurfaceStrong,
-                        fontSize: 12,
                       ),
                     ),
                   );
