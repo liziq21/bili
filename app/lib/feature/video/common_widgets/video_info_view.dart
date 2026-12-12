@@ -1022,10 +1022,11 @@ class const _ChapterItem({
             ),
             child: Row(
               children: [
-                SizedBox(
-                  width: 44,
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minWidth: 44),
                   child: Text(
                     formattedTime,
+                    maxLines: 1,
                     style: $styles.text.bodySmallBold.copyWith(
                       color: $styles.colors.accentText,
                       fontSize: 12,

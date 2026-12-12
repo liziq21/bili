@@ -1681,6 +1681,72 @@ void main() {
         ),
       );
     });
+
+    testWidgets('a narrow creator row does not overflow at 1.3x text', (
+      tester,
+    ) async {
+      const longName = '一个非常非常长的创作者名称用于验证窄栏截断行为';
+      for (final isSubscribed in [false, true]) {
+        final bloc = MockVideoBloc(
+          VideoState(
+            isLoading: false,
+            videoDetail: VideoDetail(
+              video: const VideoModel(
+                id: 'BV1creator',
+                url: 'https://example.com/creator',
+                title: '创作者订阅测试',
+              ),
+              creator: const CreatorProfile(id: 'test_creator', name: longName),
+              isSubscribed: isSubscribed,
+            ),
+          ),
+        );
+        addTearDown(bloc.close);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: appThemeData(AppColors(BrandPalette.of(Brightness.light))),
+            localizationsDelegates: const [
+              ...AppLocalizations.localizationsDelegates,
+              ...GlobalMaterialLocalizations.delegates,
+            ],
+            supportedLocales: AppLocalizations.supportedLocales,
+            locale: const Locale('zh'),
+            home: Builder(
+              builder: (context) => MediaQuery(
+                data: MediaQuery.of(context)
+                    .copyWith(textScaler: const TextScaler.linear(1.3)),
+                child: AppScaffold(
+                  child: Scaffold(
+                    body: Center(
+                      child: SizedBox(
+                        width: 300,
+                        height: 800,
+                        child: BlocProvider<VideoBloc>.value(
+                          value: bloc,
+                          child: const VideoInfoView(),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        expect(
+          find.widgetWithText(ElevatedButton, isSubscribed ? '已关注' : '关注'),
+          findsOneWidget,
+        );
+
+        final name = tester.widget<Text>(find.text(longName));
+        expect(name.maxLines, 1);
+        expect(name.overflow, TextOverflow.ellipsis);
+      }
+    });
   });
 }
 

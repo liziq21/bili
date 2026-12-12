@@ -384,4 +384,67 @@ void main() {
       isFalse,
     );
   });
+
+  testWidgets('a long chapter timestamp keeps one line in a narrow pane', (
+    tester,
+  ) async {
+    final longDetail = VideoDetail(
+      video: VideoModel(
+        id: 'BV1main',
+        url: 'https://example.com/main',
+        title: '测试视频',
+      ),
+      chapters: const [
+        VideoChapter(title: '长章节标题用于验证剩余宽度', startSeconds: 45296),
+      ],
+    );
+    final mockBloc = _MockVideoBloc(
+      VideoState(isLoading: false, videoDetail: longDetail),
+    );
+    addTearDown(mockBloc.close);
+    final controller = _RecordingPlaybackController();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: const [
+          ...AppLocalizations.localizationsDelegates,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('zh'),
+        home: Builder(
+          builder: (context) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(1.3)),
+            child: Scaffold(
+              body: Center(
+                child: SizedBox(
+                  width: 300,
+                  height: 800,
+                  child: MultiProvider(
+                    providers: [
+                      BlocProvider<VideoBloc>.value(value: mockBloc),
+                      Provider<MediaPlaybackController>.value(
+                        value: controller,
+                      ),
+                    ],
+                    child: const VideoInfoView(),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('12:34:56'), findsOneWidget);
+
+    final time = tester.widget<Text>(find.text('12:34:56'));
+    expect(time.maxLines, 1);
+    // 固定 44dp 会让 h:mm:ss 换行或裁切；允许它按文字实际宽度生长。
+    expect(tester.getSize(find.text('12:34:56')).width, greaterThan(44));
+  });
 }
