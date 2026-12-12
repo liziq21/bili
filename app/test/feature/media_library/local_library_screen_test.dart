@@ -56,6 +56,15 @@ class _FailOnceBookmarkRepository({required super.dao})
   }
 }
 
+class _FailingWatchLaterRepository({required super.dao})
+    extends LocalLibraryRepository {
+  @override
+  Stream<List<LocalWatchLaterEntity>> watchWatchLater() =>
+      Stream<List<LocalWatchLaterEntity>>.error(
+        StateError('watch later watch failed'),
+      );
+}
+
 void main() {
   late AppDatabase database;
   late LocalLibraryRepository repository;
@@ -115,6 +124,23 @@ void main() {
       value: value ?? repository,
       child: Provider<MediaSourceCatalog>.value(value: catalog, child: child),
     ),
+  );
+
+  /// 矮横屏 + 大字号：状态区最容易放不下的组合。
+  Widget sizedApp(
+    Widget child, {
+    required Size size,
+    required double textScale,
+    LocalLibraryRepository? value,
+  }) => app(
+    MediaQuery(
+      data: MediaQueryData(
+        size: size,
+        textScaler: TextScaler.linear(textScale),
+      ),
+      child: child,
+    ),
+    value: value,
   );
 
   LocalLibraryScreen screen({
@@ -1156,6 +1182,62 @@ void main() {
     final items = await repository.getPlaylistItems(playlistId);
     expect(items.map((item) => item.originalId), ['b', 'c', 'a']);
   });
+
+  testLibraryWidgets(
+    'watch later empty state fits a short landscape viewport at 2x text',
+    (tester) async {
+      tester.view.physicalSize = const Size(640, 240);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        sizedApp(screen(), size: const Size(640, 240), textScale: 2),
+      );
+      await pumpLibrary(tester);
+      await openTab(tester, '稍后观看');
+
+      // #1029：状态区此前直接放 Column，240dp 高的横屏视口里溢出。
+      expect(tester.takeException(), isNull);
+      expect(find.text('还没有稍后观看的视频'), findsOneWidget);
+    },
+  );
+
+  testLibraryWidgets(
+    'watch later error state scrolls its retry action into view at 2x text',
+    (tester) async {
+      tester.view.physicalSize = const Size(640, 240);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final failing = _FailingWatchLaterRepository(
+        dao: database.localLibraryDao,
+      );
+
+      await tester.pumpWidget(
+        sizedApp(
+          screen(),
+          size: const Size(640, 240),
+          textScale: 2,
+          value: failing,
+        ),
+      );
+      await pumpLibrary(tester);
+      await openTab(tester, '稍后观看');
+
+      expect(tester.takeException(), isNull);
+      final retry = find.widgetWithText(TextButton, '重试');
+      expect(retry, findsOneWidget);
+
+      // 文案 + 重试按钮超出 240dp 视口时，状态区自身滚动，按钮仍可完整点到。
+      await tester.ensureVisible(retry);
+      await tester.pump();
+      final rect = tester.getRect(retry);
+      expect(rect.top, greaterThanOrEqualTo(0));
+      expect(rect.bottom, lessThanOrEqualTo(240));
+      await tester.tap(retry);
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testLibraryWidgets('hides drag handles while searching or editing', (
     tester,
