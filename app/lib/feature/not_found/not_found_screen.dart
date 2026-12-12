@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/localization_file/app_localizations.dart';
+import '../../main.dart';
+import '../../ui/common/scroll_safe_center.dart';
 
 class const NotFoundScreen({
   super.key,
@@ -33,7 +35,13 @@ class const NotFoundScreen({
     final sanitizedPath = path.replaceAll(_controlChars, '');
     return Scaffold(
       appBar: AppBar(title: Text(l10n.notFoundTitle)),
-      body: Center(child: Text(l10n.notFoundBody(sanitizedUri, sanitizedPath))),
+      body: ScrollSafeCenter(
+        padding: EdgeInsets.all($styles.insets.lg),
+        child: Text(
+          l10n.notFoundBody(sanitizedUri, sanitizedPath),
+          textAlign: TextAlign.center,
+        ),
+      ),
     );
   }
 }

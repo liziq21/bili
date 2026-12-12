@@ -8,6 +8,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:model/model.dart';
+import 'package:app/ui/video_card.dart';
+import 'package:network_image_mock/network_image_mock.dart';
 import 'package:app/design/design.dart';
 
 /// 记录调用参数并按需返回固定内容的 fake 仓库。
@@ -82,6 +84,27 @@ const _detail = data.PlaylistDetail(
   ],
 );
 
+const _coverDetail = data.PlaylistDetail(
+  id: '2:12345',
+  title: 'Flutter 入门列表',
+  description: 'Flutter 播放列表页',
+  creatorName: 'CodeCraft',
+  totalCount: 3,
+  coverUrl: 'https://example.com/cover.jpg',
+  items: [
+    data.VideoModel(
+      id: 'BV1',
+      title: '第一个视频',
+      url: 'https://www.bilibili.com/video/BV1',
+    ),
+    data.VideoModel(
+      id: 'BV2',
+      title: '列表样本视频',
+      url: 'https://www.bilibili.com/video/BV2',
+    ),
+  ],
+);
+
 Result<data.Page<data.PlaylistDetail>, Exception> _successDetail() =>
     Result.success(
       data.Page<data.PlaylistDetail>(number: 1, totalPages: 2, data: [_detail]),
@@ -90,6 +113,7 @@ Result<data.Page<data.PlaylistDetail>, Exception> _successDetail() =>
 Widget _screenUnder(
   PlaylistContentRepository repository, {
   VoidCallback? onBack,
+  TextScaler textScaler = TextScaler.noScaling,
 }) {
   return RepositoryProvider<PlaylistContentRepository>.value(
     value: repository,
@@ -99,6 +123,10 @@ Widget _screenUnder(
         ...GlobalMaterialLocalizations.delegates,
       ],
       supportedLocales: AppLocalizations.supportedLocales,
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(textScaler: textScaler),
+        child: child!,
+      ),
       home: PlaylistScreen(playlistId: '2:12345', onBackClick: onBack),
     ),
   );
@@ -108,6 +136,15 @@ Widget _screenUnder(
 /// 避免卡片被固定高度裁剪。
 Future<void> _useTallSurface(WidgetTester tester) async {
   tester.view.physicalSize = const Size(900, 2400);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  await tester.pump();
+}
+
+/// 固定窗口尺寸与字体缩放，用来验证布局预算而不是默认桌面尺寸。
+Future<void> _useSurface(WidgetTester tester, Size size) async {
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
@@ -313,5 +350,107 @@ void main() {
     // The grid resolves the source once at build time; a non-null source is what
     // makes `onMorePressed` non-null and renders the per-card button.
     expect(find.byTooltip(l10n.moreOptions), findsNWidgets(2));
+  });
+
+  testWidgets('caps the cover so the grid stays on a desktop first screen', (
+    tester,
+  ) async {
+    await _useSurface(tester, const Size(1280, 720));
+    final repository = _FakePlaylistContentRepository(
+      pageResult: Result.success(
+        data.Page<data.PlaylistDetail>(
+          number: 1,
+          totalPages: 1,
+          data: [_coverDetail],
+        ),
+      ),
+    );
+
+    await mockNetworkImagesFor(() async {
+      await tester.pumpWidget(_screenUnder(repository));
+      await tester.pumpAndSettle();
+    });
+    final l10n = _l10nOf(tester);
+
+    final header = tester.getRect(
+      find
+          .ancestor(of: find.text('Flutter 入门列表'), matching: find.byType(Card))
+          .first,
+    );
+    // 全宽 16:9 封面在 1280 宽下会有 700 多高；按视口高度给的预算应该把
+    // 头部压到首屏的一小半，留出身份信息、操作按钮与网格的空间。
+    expect(header.height, lessThan(720 * 0.4));
+    expect(
+      tester.getRect(find.text(l10n.playlistFetchAll)).bottom,
+      lessThan(720),
+    );
+    expect(tester.getTopLeft(find.byType(VideoCard).first).dy, lessThan(720));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('lines the header cover up with the video grid covers', (
+    tester,
+  ) async {
+    await _useTallSurface(tester);
+    final repository = _FakePlaylistContentRepository(
+      pageResult: Result.success(
+        data.Page<data.PlaylistDetail>(
+          number: 1,
+          totalPages: 2,
+          data: [_coverDetail],
+        ),
+      ),
+    );
+    await mockNetworkImagesFor(() async {
+      await tester.pumpWidget(_screenUnder(repository));
+      await tester.pumpAndSettle();
+    });
+
+    // 网格卡片没有表面色与描边，可见边线是封面槽位（16:9 的 `AspectRatio`）：
+    // `VideoCard` 外框比它外扩一圈 `_feedInset()`，只比外框测不到偏差。
+    final headerCard = tester.getRect(
+      find
+          .ancestor(of: find.text('Flutter 入门列表'), matching: find.byType(Card))
+          .first,
+    );
+    final gridCover = tester.getRect(
+      find.descendant(
+        of: find.byType(VideoCard).first,
+        matching: find.byType(AspectRatio),
+      ),
+    );
+
+    expect(headerCard.left, gridCover.left);
+  });
+
+  testWidgets('scrolls the load error into view in a short window', (
+    tester,
+  ) async {
+    await _useSurface(tester, const Size(480, 200));
+    final repository = _FakePlaylistContentRepository(
+      pageResult: Result.error(Exception('failed')),
+    );
+
+    await tester.pumpWidget(
+      _screenUnder(repository, textScaler: const TextScaler.linear(2)),
+    );
+    await tester.pumpAndSettle();
+    final l10n = _l10nOf(tester);
+
+    expect(tester.takeException(), isNull);
+    final scrollable = tester.state<ScrollableState>(find.byType(Scrollable));
+    expect(scrollable.position.maxScrollExtent, greaterThan(0));
+
+    await tester.drag(
+      find.byType(SingleChildScrollView),
+      const Offset(0, -400),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      tester.getRect(find.text(l10n.retry)).bottom,
+      lessThanOrEqualTo(200),
+    );
+    expect(tester.takeException(), isNull);
   });
 }
