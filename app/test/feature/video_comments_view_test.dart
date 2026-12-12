@@ -386,7 +386,147 @@ class _EmoteVideoCommentRepository() implements VideoCommentRepository {
   }) async => Result.success(Page(number: page, totalPages: 1, data: const []));
 }
 
+/// 一条超长昵称 + 发布时间的评论，用于窄栏截断验证。
+class _LongAuthorVideoCommentRepository({final int daysAgo = 3})
+    implements VideoCommentRepository {
+  static const authorName =
+      'A very long commenter name that cannot fit a narrow column';
+
+  @override
+  bool get supportsReplies => true;
+
+  @override
+  Future<Result<Page<VideoComment>, Exception>> getVideoComments(
+    String videoId, {
+    int page = 1,
+    int pageSize = 20,
+  }) async => Result.success(
+    Page(
+      number: page,
+      totalPages: 1,
+      data: [
+        VideoComment(
+          id: 'c-long',
+          authorName: authorName,
+          content: 'Long author',
+          createdAt: DateTime.now().subtract(Duration(days: daysAgo)),
+        ),
+      ],
+    ),
+  );
+
+  @override
+  Future<Result<Page<VideoComment>, Exception>> getVideoCommentReplies(
+    String videoId,
+    String rootCommentId, {
+    int page = 1,
+    int pageSize = 20,
+  }) async => Result.success(Page(number: page, totalPages: 1, data: const []));
+}
+
+/// 一条带 40 条回复的评论，用于验证长回复列表的滚动所有权。
+class _ManyRepliesVideoCommentRepository() implements VideoCommentRepository {
+  @override
+  bool get supportsReplies => true;
+
+  @override
+  Future<Result<Page<VideoComment>, Exception>> getVideoComments(
+    String videoId, {
+    int page = 1,
+    int pageSize = 20,
+  }) async => Result.success(
+    Page(
+      number: page,
+      totalPages: 1,
+      data: [
+        VideoComment(
+          id: 'c-many',
+          authorName: 'Commenter',
+          content: 'Root comment',
+          replyCount: 40,
+        ),
+      ],
+    ),
+  );
+
+  @override
+  Future<Result<Page<VideoComment>, Exception>> getVideoCommentReplies(
+    String videoId,
+    String rootCommentId, {
+    int page = 1,
+    int pageSize = 20,
+  }) async => Result.success(
+    Page(
+      number: page,
+      totalPages: 1,
+      data: [
+        for (var i = 0; i < 40; i++)
+          VideoComment(
+            id: 'r$i',
+            authorName: 'Reply author $i',
+            content: 'Reply body $i',
+          ),
+      ],
+    ),
+  );
+}
+
 void main() {
+  /// Pumps the comments view at [size] with [textScale]; a null [bloc] renders
+  /// the unsupported-source branch.
+  Future<void> pumpComments(
+    WidgetTester tester, {
+    required VideoCommentBloc? bloc,
+    Size size = const Size(800, 600),
+    double textScale = 1,
+  }) async {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final view = const VideoCommentsView();
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: const [
+          ...AppLocalizations.localizationsDelegates,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('en'),
+        theme: appThemeData(AppColors(BrandPalette.of(Brightness.light))),
+        home: Builder(
+          builder: (context) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: TextScaler.linear(textScale)),
+            child: AppScaffold(
+              child: Material(
+                child: bloc == null
+                    ? view
+                    : BlocProvider.value(value: bloc, child: view),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Pumps the comments view, loads the first page, then expands [commentId].
+  Future<void> openReplies(
+    WidgetTester tester, {
+    required VideoCommentRepository repository,
+    required String commentId,
+  }) async {
+    final bloc = VideoCommentBloc(repository: repository);
+    addTearDown(bloc.close);
+    await pumpComments(tester, bloc: bloc);
+    bloc.add(const LoadVideoComments('video'));
+    await tester.pump();
+    await tester.pump();
+    await tester.tap(find.byKey(ValueKey('comment-replies-$commentId')));
+    await tester.pump();
+    await tester.pump();
+  }
+
   testWidgets('expands replies through an explicit control and keeps preview', (
     tester,
   ) async {
@@ -1027,5 +1167,117 @@ void main() {
       expect(emoteImage.width, 39);
       expect(emoteImage.height, 39);
     });
+  });
+
+  testWidgets('a long author name ellipsizes in a 300dp column', (
+    tester,
+  ) async {
+    final bloc = VideoCommentBloc(
+      repository: _LongAuthorVideoCommentRepository(),
+    );
+    addTearDown(bloc.close);
+    await pumpComments(
+      tester,
+      bloc: bloc,
+      size: const Size(300, 600),
+      textScale: 1.3,
+    );
+    bloc.add(const LoadVideoComments('video'));
+    await tester.pump();
+    await tester.pump();
+
+    expect(tester.takeException(), isNull);
+    final name = tester.widget<Text>(
+      find.text(_LongAuthorVideoCommentRepository.authorName),
+    );
+    expect(name.maxLines, 1);
+    expect(name.overflow, TextOverflow.ellipsis);
+    expect(find.text('3 days ago'), findsOneWidget);
+  });
+
+  testWidgets('a short reply thread keeps its content height', (tester) async {
+    await openReplies(
+      tester,
+      repository: _FakeVideoCommentRepository(),
+      commentId: 'c1',
+    );
+
+    final repliesList = find.byType(ListView).last;
+    expect(tester.getSize(repliesList).height, lessThan(100));
+  });
+
+  testWidgets('a long reply thread scrolls inside its capped height', (
+    tester,
+  ) async {
+    await openReplies(
+      tester,
+      repository: _ManyRepliesVideoCommentRepository(),
+      commentId: 'c-many',
+    );
+
+    final repliesList = find.byType(ListView).last;
+    expect(tester.getSize(repliesList).height, greaterThan(150));
+    final scrollable = tester.state<ScrollableState>(
+      find.descendant(of: repliesList, matching: find.byType(Scrollable)),
+    );
+    expect(scrollable.position.maxScrollExtent, greaterThan(0));
+
+    await tester.drag(repliesList, const Offset(0, -120));
+    await tester.pump();
+    expect(scrollable.position.pixels, greaterThan(0));
+  });
+
+  testWidgets('a long date is capped at half the author row', (tester) async {
+    final bloc = VideoCommentBloc(
+      repository: _LongAuthorVideoCommentRepository(daysAgo: 340),
+    );
+    addTearDown(bloc.close);
+    await pumpComments(
+      tester,
+      bloc: bloc,
+      size: const Size(300, 600),
+      textScale: 3,
+    );
+    bloc.add(const LoadVideoComments('video'));
+    await tester.pump();
+    await tester.pump();
+
+    final date = find.text('11 months ago');
+    expect(date, findsOneWidget);
+    final row = tester.getSize(
+      find.ancestor(of: date, matching: find.byType(Row)).first,
+    );
+    // 日期按固有宽度排版，但被限制在半行内，超长时省略而不是推破整行。
+    expect(tester.getSize(date).width, lessThanOrEqualTo(row.width / 2 + 1));
+    final dateText = tester.widget<Text>(date);
+    expect(dateText.maxLines, 1);
+    expect(dateText.overflow, TextOverflow.ellipsis);
+  });
+
+  testWidgets('the unsupported source state keeps padding and can scroll', (
+    tester,
+  ) async {
+    await pumpComments(
+      tester,
+      bloc: null,
+      size: const Size(300, 80),
+      textScale: 1.3,
+    );
+    await tester.pump();
+
+    final message = find.text("This source doesn't support comments");
+    expect(message, findsOneWidget);
+    expect(
+      find.ancestor(of: message, matching: find.byType(SingleChildScrollView)),
+      findsOneWidget,
+    );
+    expect(tester.getTopLeft(message).dx, greaterThanOrEqualTo(32));
+    final scrollable = tester.state<ScrollableState>(
+      find.descendant(
+        of: find.byType(SingleChildScrollView),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    expect(scrollable.position.maxScrollExtent, greaterThan(0));
   });
 }

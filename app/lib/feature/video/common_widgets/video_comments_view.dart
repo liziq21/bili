@@ -28,10 +28,8 @@ class const VideoCommentsView({super.key}) extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     if (context.read<VideoCommentBloc?>() == null) {
-      return Center(
-        child: Text(
-          l10n?.commentsUnsupportedSource ?? 'Comments not supported',
-        ),
+      return _CommentEmptyState(
+        message: l10n?.commentsUnsupportedSource ?? 'Comments not supported',
       );
     }
 
@@ -279,25 +277,41 @@ class const _CommentItem({required final int index}) extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    comment.authorName,
-                    style: $styles.text.bodyBold.copyWith(
-                      color: $styles.colors.onSurfaceStrong,
-                      fontSize: 13,
-                    ),
-                  ),
-                  if (comment.createdAt != null)
-                    Text(
-                      VideoCard.formatRelativeDate(comment.createdAt, l10n),
-                      style: $styles.text.bodySmall.copyWith(
-                        color: $styles.colors.onSurfaceVariant,
-                        fontSize: 11,
+              LayoutBuilder(
+                builder: (context, constraints) => Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        comment.authorName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: $styles.text.bodyBold.copyWith(
+                          color: $styles.colors.onSurfaceStrong,
+                          fontSize: 13,
+                        ),
                       ),
                     ),
-                ],
+                    if (comment.createdAt != null) ...[
+                      Gap($styles.insets.xs),
+                      ConstrainedBox(
+                        // 日期按固有宽度排版，但最多占半行：超大字号或长本地化
+                        // 日期不能把作者名挤到零宽，也不能把整行推出边界。
+                        constraints: BoxConstraints(
+                          maxWidth: constraints.maxWidth * 0.5,
+                        ),
+                        child: Text(
+                          VideoCard.formatRelativeDate(comment.createdAt, l10n),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: $styles.text.bodySmall.copyWith(
+                            color: $styles.colors.onSurfaceVariant,
+                            fontSize: 11,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
               ),
               const Gap(4),
               _CommentContent(
@@ -391,6 +405,9 @@ class const _CommentReplies({
                 ),
               )
             : ListView.separated(
+                // 父级是滚动列表里高度无界的 Column，Container 只给了
+                // maxHeight：shrinkWrap 让短列表按内容收缩，长列表仍在此
+                // 高度内滚动，不能去掉。
                 shrinkWrap: true,
                 itemCount:
                     state.replies.length +

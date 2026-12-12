@@ -384,4 +384,63 @@ void main() {
       isFalse,
     );
   });
+
+  testWidgets('a long chapter timestamp is not clipped to 44dp', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(300, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    detail = VideoDetail(
+      video: VideoModel(
+        id: 'BV1main',
+        url: 'https://example.com/main',
+        title: '测试视频',
+      ),
+      chapters: const [
+        VideoChapter(title: '第一章', startSeconds: 0),
+        VideoChapter(title: '长章节', startSeconds: 5025),
+      ],
+    );
+    final mockBloc = _MockVideoBloc(
+      VideoState(isLoading: false, videoDetail: detail),
+    );
+    addTearDown(mockBloc.close);
+    final controller = _RecordingPlaybackController();
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: const [
+          ...AppLocalizations.localizationsDelegates,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('zh'),
+        home: Builder(
+          builder: (context) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(1.3)),
+            child: Scaffold(
+              body: MultiProvider(
+                providers: [
+                  BlocProvider<VideoBloc>.value(value: mockBloc),
+                  Provider<MediaPlaybackController>.value(value: controller),
+                ],
+                child: const VideoInfoView(),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final time = tester.getSize(find.text('1:23:45'));
+    // 时间列只保证 44dp 下限，长 h:mm:ss 必须按内容变宽。
+    expect(time.width, greaterThan(44));
+    // 单行高度，而不是在 44dp 里折成三行。
+    expect(time.height, lessThan(40));
+  });
 }
