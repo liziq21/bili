@@ -100,11 +100,14 @@ DynamicColorBuilder 拿到壁纸色  →  ThemeData.copyWith(colorScheme: dynami
 | `labelDense` | 13 / 21.36（w600） | 区块标题、条目标题 |
 | `labelDenseSmall` | 12 / 19.71（w600） | 回复作者、时长角标 |
 | `bodyDense` | 13 / 21.36 | 简介、评论内容、条目副标题 |
-| `metaDense` | 11 / 18.07 | 播放量、发布时间、计数 |
+| `metaDense` | 12 / 19.71 | 播放量、发布时间、计数 |
 | `badgeDense` | 10 / 16.43（w600） | 封面角标 |
 | `buttonDense` | 12 / 12（w500） | 紧凑按钮、胶囊标签 |
+| `buttonDenseSmall` | 10 / 10（w500） | 压在画面上的小号按钮（清晰度胶囊） |
 
-行高沿用 `bodySmall` 的 23/14 比例（`buttonDense` 沿用 `btn` 的 1:1），所以换成 token 不改变手机上的渲染结果。新增角色请补 token，`app/test/design/hardcoded_font_size_test.dart` 会拦下回退到字面量的改动。
+行高沿用 `bodySmall` 的 23/14 比例（按钮沿用 `btn` 的 1:1）。迁移前同一角色的字号并不统一（10–14 混杂），收敛后手机上有几处 1px 级变化，由 golden 基线记录。新增角色请补 token，`app/test/design/hardcoded_font_size_test.dart` 会拦下回退到字面量的改动。
+
+**例外：`app.dart` 的启动失败屏。** 它用等宽字体输出异常文本，属日志/错误类文案，不参与排版体系，因此 `fontSize: 12` 留在原处；测试按精确路径 `lib/app.dart` 豁免该文件。
 
 **尺寸字面量不强制升 token。** `120×68` 缩略图、`32×32` 图标槽、`height: 1.25/1.3` 行高比、`EdgeInsets.all(8)` 这类一次性布局约束或组件内部细节留在原处：它们没有跨组件复用价值，提升为全局 token 只会增加设计系统的维护成本。只有具备稳定跨组件语义的尺寸才进 `$styles`。
 

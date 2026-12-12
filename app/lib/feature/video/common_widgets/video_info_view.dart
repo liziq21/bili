@@ -894,7 +894,7 @@ class _SynopsisSectionState()
                     });
                   },
                   borderRadius: BorderRadius.circular($styles.corners.sm),
-                  // 文字视觉保持 12px；命中区撑到 44×44（WCAG 2.5.5，与
+                  // 文字用 `bodyDense`（13px）；命中区撑到 44×44（WCAG 2.5.5，与
                   // `_OverlayIconButton` 同口径）。InkWell 必须包住 ConstrainedBox，
                   // 否则它只按文字大小命中，上下边缘点不到。
                   child: ConstrainedBox(
@@ -1269,7 +1269,7 @@ class _RelatedVideoCardState() extends State<_RelatedVideoCard> {
                               ),
                               child: Text(
                                 _formatDuration(video.duration),
-                                style: $styles.text.badgeDense.copyWith(
+                                style: $styles.text.labelDenseSmall.copyWith(
                                   color: $styles.colors.onScrim,
                                 ),
                               ),

@@ -43,9 +43,10 @@ void main() {
     expect(phone.labelDense.fontSize, 13);
     expect(phone.labelDenseSmall.fontSize, 12);
     expect(phone.bodyDense.fontSize, 13);
-    expect(phone.metaDense.fontSize, 11);
+    expect(phone.metaDense.fontSize, 12);
     expect(phone.badgeDense.fontSize, 10);
     expect(phone.buttonDense.fontSize, 12);
+    expect(phone.buttonDenseSmall.fontSize, 10);
 
     // 平板（shortestSide > 800）：scale = 1.1，密集行必须跟着放大。
     // 改回 copyWith(fontSize: N) 时 N 不乘 scale，同一屏会出现
@@ -54,9 +55,10 @@ void main() {
     expect(tablet.labelDense.fontSize, closeTo(13 * 1.1, 1e-9));
     expect(tablet.labelDenseSmall.fontSize, closeTo(12 * 1.1, 1e-9));
     expect(tablet.bodyDense.fontSize, closeTo(13 * 1.1, 1e-9));
-    expect(tablet.metaDense.fontSize, closeTo(11 * 1.1, 1e-9));
+    expect(tablet.metaDense.fontSize, closeTo(12 * 1.1, 1e-9));
     expect(tablet.badgeDense.fontSize, closeTo(10 * 1.1, 1e-9));
     expect(tablet.buttonDense.fontSize, closeTo(12 * 1.1, 1e-9));
+    expect(tablet.buttonDenseSmall.fontSize, closeTo(10 * 1.1, 1e-9));
   });
 
   test('keeps the dense line-height ratio of bodySmall', () {

@@ -63,7 +63,7 @@ class const CreatorSubscribeButton({
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: $styles.text.btn.copyWith(fontSize: compact ? 12 : 13),
+            style: $styles.text.buttonDense,
           ),
         ),
       ),

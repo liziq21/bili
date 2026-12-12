@@ -239,7 +239,7 @@ class _VideoPlayerPlaceholderState() extends State<VideoPlayerPlaceholder> {
                         ),
                         child: Text(
                           qualityLabels[_selectedQuality]!,
-                          style: $styles.text.badgeDense.copyWith(
+                          style: $styles.text.buttonDenseSmall.copyWith(
                             color: $styles.colors.onScrim,
                           ),
                         ),
