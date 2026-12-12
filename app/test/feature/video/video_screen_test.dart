@@ -5,6 +5,7 @@ import 'package:app/database/table/media.dart';
 import 'package:app/datastore/media_history_settings.dart';
 import 'package:app/datastore/preferences_data_source.dart';
 import 'package:app/feature/video/common_widgets/playback_queue_sheet.dart';
+import 'package:app/feature/video/common_widgets/player_gesture_layer.dart';
 import 'package:app/feature/video/common_widgets/video_comments_view.dart';
 import 'package:app/feature/video/common_widgets/video_info_view.dart';
 import 'package:app/feature/video/common_widgets/video_player.dart';
@@ -118,6 +119,122 @@ void main() {
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
+  });
+
+  group('fullscreen safe area', () {
+    const safePadding = EdgeInsets.only(
+      top: 24,
+      bottom: 34,
+      left: 12,
+      right: 12,
+    );
+
+    Future<void> pumpFullscreen(
+      WidgetTester tester, {
+      required Size size,
+      double textScale = 1,
+    }) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      final fake = FakePlatformPlayer();
+      final controller = MediaPlaybackController(fake);
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(
+        Provider<MediaSource>.value(
+          value: const _TestMediaSource(),
+          child: RepositoryProvider<VideoDetailRepository>.value(
+            value: const _ReadyStreamRepository(),
+            child: MaterialApp(
+              localizationsDelegates: const [
+                ...AppLocalizations.localizationsDelegates,
+                ...GlobalMaterialLocalizations.delegates,
+              ],
+              supportedLocales: AppLocalizations.supportedLocales,
+              locale: const Locale('en'),
+              home: Builder(
+                builder: (context) => MediaQuery(
+                  data: MediaQuery.of(context).copyWith(
+                    padding: safePadding,
+                    textScaler: TextScaler.linear(textScale),
+                  ),
+                  child: VideoScreen(
+                    playbackController: controller,
+                    surfaceBuilder: (_) => const SizedBox.expand(),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 10));
+      await tester.pump();
+
+      await tester.tap(find.byTooltip('Fullscreen'));
+      await tester.pump();
+      // 进全屏时控制层会先收起；收起状态下点一下画面把它唤回来。
+      if (find
+          .byKey(const ValueKey('fullscreenControlBar'))
+          .evaluate()
+          .isEmpty) {
+        await tester.tap(find.byType(PlayerGestureLayer));
+        await tester.pump(const Duration(milliseconds: 400));
+      }
+    }
+
+    testWidgets('controls stay inside the system safe area', (tester) async {
+      await pumpFullscreen(tester, size: const Size(800, 400));
+
+      final back = tester.getRect(find.byIcon(AppIcons.back));
+      expect(back.left, greaterThanOrEqualTo(safePadding.left));
+      expect(back.top, greaterThanOrEqualTo(safePadding.top));
+
+      final bar = tester.getRect(
+        find.byKey(const ValueKey('fullscreenControlBar')),
+      );
+      expect(bar.top, greaterThanOrEqualTo(safePadding.top));
+      expect(bar.right, lessThanOrEqualTo(800 - safePadding.right));
+      // 返回按钮在左、控制栏在右，两者不能互相覆盖。
+      expect(bar.overlaps(back), isFalse);
+
+      final slider = tester.getRect(find.byType(Slider));
+      expect(slider.left, greaterThanOrEqualTo(safePadding.left));
+      expect(slider.right, lessThanOrEqualTo(800 - safePadding.right));
+      expect(slider.bottom, lessThanOrEqualTo(400 - safePadding.bottom));
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    });
+
+    testWidgets(
+      'narrow fullscreen control bar wraps clear of the back button',
+      (tester) async {
+        await pumpFullscreen(
+          tester,
+          size: const Size(360, 640),
+          textScale: 1.3,
+        );
+
+        expect(tester.takeException(), isNull);
+
+        final back = tester.getRect(find.byIcon(AppIcons.back));
+        final bar = tester.getRect(
+          find.byKey(const ValueKey('fullscreenControlBar')),
+        );
+        expect(bar.left, greaterThanOrEqualTo(back.right));
+        expect(bar.overlaps(back), isFalse);
+        expect(bar.right, lessThanOrEqualTo(360 - safePadding.right));
+        // 单行放不下时折行，而不是横向溢出到返回按钮上。
+        expect(bar.height, greaterThan(60));
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+      },
+    );
   });
 
   group('responsive layout', () {

@@ -827,6 +827,9 @@ class _VideoSurfaceState() extends State<_VideoSurface> {
   late final BoostRateController _boost;
   late final BrightnessService _brightnessService;
 
+  /// 全屏左上角页面级返回按钮占用的横向空间（48dp 按钮 + 8dp 间距）。
+  static const double _fullscreenLeadingReserve = 56;
+
   /// 已经自动重新解析过地址的那条流。
   ///
   /// 授权失败后重开同一地址必然再失败，只能让源重新签发；每条流最多自动
@@ -1064,6 +1067,7 @@ class _VideoSurfaceState() extends State<_VideoSurface> {
   Widget build(BuildContext context) {
     final state = _playbackState;
     final hasError = state != null && state.error != null;
+    final mediaPadding = MediaQuery.paddingOf(context);
     final videoId = context.select<VideoBloc, String?>(
       (bloc) => bloc.state.videoDetail?.video.id,
     );
@@ -1107,20 +1111,33 @@ class _VideoSurfaceState() extends State<_VideoSurface> {
           ),
         if (widget.fullscreen)
           Positioned(
-            top: $styles.insets.xs,
-            right: $styles.insets.xs,
+            top: mediaPadding.top + $styles.insets.xs,
+            right: mediaPadding.right + $styles.insets.xs,
             // 自动隐藏只把控制栏收起，不卸载：卸载会重建整条控制栏，
             // 里面的倒计时状态随之丢失。
             child: Visibility(
               visible: widget.controlsVisible,
               maintainState: true,
-              child: _PlayerControlBar(
-                controller: widget.controller,
-                stream: widget.stream,
-                fullscreen: true,
-                onToggleFullscreen: widget.onToggleFullscreen,
-                onMinimize: widget.onMinimize,
-                onExit: widget.onExit,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  // 左上角的返回按钮不在本组件里；给页面级返回入口留出
+                  // 按钮宽度和间距，窄屏下控制栏才不会压到它上面。
+                  maxWidth: math.max(
+                    0.0,
+                    MediaQuery.sizeOf(context).width -
+                        mediaPadding.horizontal -
+                        $styles.insets.xs * 2 -
+                        _fullscreenLeadingReserve,
+                  ),
+                ),
+                child: _PlayerControlBar(
+                  controller: widget.controller,
+                  stream: widget.stream,
+                  fullscreen: true,
+                  onToggleFullscreen: widget.onToggleFullscreen,
+                  onMinimize: widget.onMinimize,
+                  onExit: widget.onExit,
+                ),
               ),
             ),
           ),
@@ -1128,9 +1145,9 @@ class _VideoSurfaceState() extends State<_VideoSurface> {
         // 四个 chip，看不到播放位置也无法拖动（#890）。
         if (widget.fullscreen)
           Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
+            left: mediaPadding.left,
+            right: mediaPadding.right,
+            bottom: mediaPadding.bottom,
             child: Visibility(
               visible: widget.controlsVisible,
               maintainState: true,
@@ -1234,16 +1251,13 @@ class const _PlayerControlBar({
           },
         ),
     ];
-    return Row(mainAxisSize: MainAxisSize.min, children: _withGaps(items));
-  }
-
-  List<Widget> _withGaps(List<Widget> items) {
-    final result = <Widget>[];
-    for (final item in items) {
-      if (result.isNotEmpty) result.add(const Gap(6));
-      result.add(item);
-    }
-    return result;
+    return Wrap(
+      key: const ValueKey('fullscreenControlBar'),
+      alignment: WrapAlignment.end,
+      spacing: 6,
+      runSpacing: 6,
+      children: items,
+    );
   }
 }
 
