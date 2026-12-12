@@ -1681,6 +1681,76 @@ void main() {
         ),
       );
     });
+
+    testWidgets('a narrow column stacks the actions under the name', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(300, 600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      const longName = 'A very long creator name that must ellipsize';
+      final bloc = MockVideoBloc(
+        VideoState(
+          isLoading: false,
+          videoDetail: VideoDetail(
+            video: const VideoModel(
+              id: 'BV1creator',
+              url: 'https://example.com/creator',
+              title: '创作者订阅测试',
+            ),
+            creator: const CreatorProfile(id: 'test_creator', name: longName),
+          ),
+        ),
+      );
+      addTearDown(bloc.close);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: appThemeData(AppColors(BrandPalette.of(Brightness.light))),
+          localizationsDelegates: const [
+            ...AppLocalizations.localizationsDelegates,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('zh'),
+          home: Builder(
+            builder: (context) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(1.3)),
+              child: AppScaffold(
+                child: Scaffold(
+                  body: BlocProvider<VideoBloc>.value(
+                    value: bloc,
+                    child: const VideoInfoView(),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      final name = tester.widget<Text>(find.text(longName));
+      expect(name.maxLines, 1);
+      expect(name.overflow, TextOverflow.ellipsis);
+      // 操作区折到身份行下方，而不是和名称抢同一行宽度。
+      final follow = find.widgetWithText(ElevatedButton, '关注');
+      expect(
+        tester.getTopLeft(follow).dy,
+        greaterThan(tester.getBottomLeft(find.text(longName)).dy),
+      );
+
+      // $styles 是全局静态量：恢复默认，避免污染同文件后续测试。
+      await tester.pumpWidget(
+        const MediaQuery(
+          data: MediaQueryData(),
+          child: MaterialApp(home: AppScaffold(child: SizedBox())),
+        ),
+      );
+    });
   });
 }
 
