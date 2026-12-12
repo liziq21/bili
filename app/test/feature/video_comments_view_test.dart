@@ -387,7 +387,8 @@ class _EmoteVideoCommentRepository() implements VideoCommentRepository {
 }
 
 /// 一条超长昵称 + 发布时间的评论，用于窄栏截断验证。
-class _LongAuthorVideoCommentRepository() implements VideoCommentRepository {
+class _LongAuthorVideoCommentRepository({final int daysAgo = 3})
+    implements VideoCommentRepository {
   static const authorName =
       'A very long commenter name that cannot fit a narrow column';
 
@@ -408,7 +409,7 @@ class _LongAuthorVideoCommentRepository() implements VideoCommentRepository {
           id: 'c-long',
           authorName: authorName,
           content: 'Long author',
-          createdAt: DateTime.now().subtract(const Duration(days: 3)),
+          createdAt: DateTime.now().subtract(Duration(days: daysAgo)),
         ),
       ],
     ),
@@ -507,6 +508,23 @@ void main() {
         ),
       ),
     );
+  }
+
+  /// Pumps the comments view, loads the first page, then expands [commentId].
+  Future<void> openReplies(
+    WidgetTester tester, {
+    required VideoCommentRepository repository,
+    required String commentId,
+  }) async {
+    final bloc = VideoCommentBloc(repository: repository);
+    addTearDown(bloc.close);
+    await pumpComments(tester, bloc: bloc);
+    bloc.add(const LoadVideoComments('video'));
+    await tester.pump();
+    await tester.pump();
+    await tester.tap(find.byKey(ValueKey('comment-replies-$commentId')));
+    await tester.pump();
+    await tester.pump();
   }
 
   testWidgets('expands replies through an explicit control and keeps preview', (
@@ -1178,16 +1196,11 @@ void main() {
   });
 
   testWidgets('a short reply thread keeps its content height', (tester) async {
-    final bloc = VideoCommentBloc(repository: _FakeVideoCommentRepository());
-    addTearDown(bloc.close);
-    await pumpComments(tester, bloc: bloc);
-    bloc.add(const LoadVideoComments('video'));
-    await tester.pump();
-    await tester.pump();
-
-    await tester.tap(find.byKey(const ValueKey('comment-replies-c1')));
-    await tester.pump();
-    await tester.pump();
+    await openReplies(
+      tester,
+      repository: _FakeVideoCommentRepository(),
+      commentId: 'c1',
+    );
 
     final repliesList = find.byType(ListView).last;
     expect(tester.getSize(repliesList).height, lessThan(100));
@@ -1196,18 +1209,11 @@ void main() {
   testWidgets('a long reply thread scrolls inside its capped height', (
     tester,
   ) async {
-    final bloc = VideoCommentBloc(
+    await openReplies(
+      tester,
       repository: _ManyRepliesVideoCommentRepository(),
+      commentId: 'c-many',
     );
-    addTearDown(bloc.close);
-    await pumpComments(tester, bloc: bloc);
-    bloc.add(const LoadVideoComments('video'));
-    await tester.pump();
-    await tester.pump();
-
-    await tester.tap(find.byKey(const ValueKey('comment-replies-c-many')));
-    await tester.pump();
-    await tester.pump();
 
     final repliesList = find.byType(ListView).last;
     expect(tester.getSize(repliesList).height, greaterThan(150));
@@ -1219,6 +1225,33 @@ void main() {
     await tester.drag(repliesList, const Offset(0, -120));
     await tester.pump();
     expect(scrollable.position.pixels, greaterThan(0));
+  });
+
+  testWidgets('a long date is capped at half the author row', (tester) async {
+    final bloc = VideoCommentBloc(
+      repository: _LongAuthorVideoCommentRepository(daysAgo: 340),
+    );
+    addTearDown(bloc.close);
+    await pumpComments(
+      tester,
+      bloc: bloc,
+      size: const Size(300, 600),
+      textScale: 3,
+    );
+    bloc.add(const LoadVideoComments('video'));
+    await tester.pump();
+    await tester.pump();
+
+    final date = find.text('11 months ago');
+    expect(date, findsOneWidget);
+    final row = tester.getSize(
+      find.ancestor(of: date, matching: find.byType(Row)).first,
+    );
+    // 日期按固有宽度排版，但被限制在半行内，超长时省略而不是推破整行。
+    expect(tester.getSize(date).width, lessThanOrEqualTo(row.width / 2 + 1));
+    final dateText = tester.widget<Text>(date);
+    expect(dateText.maxLines, 1);
+    expect(dateText.overflow, TextOverflow.ellipsis);
   });
 
   testWidgets('the unsupported source state keeps padding and can scroll', (
