@@ -1239,4 +1239,55 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
   });
+
+  testWidgets('scrolls the profile error into view in a short window', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(480, 200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final repository = _FakeCreatorProfileRepository(
+      Result.error(Exception('Failed to load')),
+    );
+
+    await tester.pumpWidget(
+      RepositoryProvider<CreatorProfileRepository>.value(
+        value: repository,
+        child: MaterialApp(
+          localizationsDelegates: const [
+            ...AppLocalizations.localizationsDelegates,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('zh'),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!,
+          ),
+          home: const SpaceScreen(mid: 'creator-1'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final l10n = AppLocalizationsZh();
+
+    // 资料页错误态挂在 Scaffold body 下，高度有界且不滚动；矮横屏 + 2x 字号
+    // 必须能滚到「重试」，而不是把按钮挤出屏幕。
+    expect(tester.takeException(), null);
+    final scrollable = tester.state<ScrollableState>(find.byType(Scrollable));
+    expect(scrollable.position.maxScrollExtent, greaterThan(0));
+
+    await tester.drag(
+      find.byType(SingleChildScrollView),
+      const Offset(0, -400),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      tester.getRect(find.text(l10n.retry)).bottom,
+      lessThanOrEqualTo(200),
+    );
+    expect(tester.takeException(), null);
+  });
 }

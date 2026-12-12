@@ -21,6 +21,7 @@ import '../../l10n/source_labels.dart';
 import '../../main.dart';
 import '../../routing/navigation_callbacks.dart';
 import '../../ui/common/rate_limit_retry.dart';
+import '../../ui/common/scroll_safe_center.dart';
 import '../../ui/common/sliver_width_builder.dart';
 import '../../ui/creator_subscribe_button.dart';
 import '../../ui/video_actions_sheet.dart';
@@ -471,29 +472,34 @@ class const _ChannelSectionError({
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final rateLimited = isRateLimited(error);
+    // 分页库把首屏错误态放进 SliverFillRemaining，父级已经负责滚动；这里只
+    // 补内边距，再套滚动容器会和外层 CustomScrollView 抢手势。
     return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(AppIcons.error, color: $styles.colors.outline),
-          SizedBox(height: $styles.insets.xs),
-          Text(
-            rateLimited
-                ? l10n.rateLimitedRetryLater
-                : l10n.loadFailedRetryLater,
-            textAlign: TextAlign.center,
-            style: $styles.text.body.copyWith(
-              color: $styles.colors.onSurfaceVariant,
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: $styles.insets.sm),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(AppIcons.error, color: $styles.colors.outline),
+            SizedBox(height: $styles.insets.xs),
+            Text(
+              rateLimited
+                  ? l10n.rateLimitedRetryLater
+                  : l10n.loadFailedRetryLater,
+              textAlign: TextAlign.center,
+              style: $styles.text.body.copyWith(
+                color: $styles.colors.onSurfaceVariant,
+              ),
             ),
-          ),
-          SizedBox(height: $styles.insets.xs),
-          RetryCooldownButton(
-            rateLimited: rateLimited,
-            scope: scope,
-            failure: error,
-            onRetry: onRetry,
-          ),
-        ],
+            SizedBox(height: $styles.insets.xs),
+            RetryCooldownButton(
+              rateLimited: rateLimited,
+              scope: scope,
+              failure: error,
+              onRetry: onRetry,
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -531,19 +537,24 @@ class const _ChannelVideosEmpty() extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    // 同 [_ChannelSectionError]：父级 SliverFillRemaining 负责滚动，这里只补内边距。
     return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(AppIcons.videoLibrary, color: $styles.colors.outline),
-          SizedBox(height: $styles.insets.xs),
-          Text(
-            l10n.channelVideosEmpty,
-            style: $styles.text.body.copyWith(
-              color: $styles.colors.onSurfaceVariant,
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: $styles.insets.sm),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(AppIcons.videoLibrary, color: $styles.colors.outline),
+            SizedBox(height: $styles.insets.xs),
+            Text(
+              l10n.channelVideosEmpty,
+              textAlign: TextAlign.center,
+              style: $styles.text.body.copyWith(
+                color: $styles.colors.onSurfaceVariant,
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -553,23 +564,21 @@ class const _ChannelVideosUnsupported() extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    return Center(
-      child: Padding(
-        padding: EdgeInsets.all($styles.insets.lg),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(AppIcons.videoLibrary, color: $styles.colors.outline),
-            SizedBox(height: $styles.insets.xs),
-            Text(
-              l10n.channelVideosUnsupported,
-              textAlign: TextAlign.center,
-              style: $styles.text.body.copyWith(
-                color: $styles.colors.onSurfaceVariant,
-              ),
+    return ScrollSafeCenter(
+      padding: EdgeInsets.all($styles.insets.lg),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(AppIcons.videoLibrary, color: $styles.colors.outline),
+          SizedBox(height: $styles.insets.xs),
+          Text(
+            l10n.channelVideosUnsupported,
+            textAlign: TextAlign.center,
+            style: $styles.text.body.copyWith(
+              color: $styles.colors.onSurfaceVariant,
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -677,19 +686,24 @@ class const _ChannelPlaylistsEmpty() extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    // 同 [_ChannelSectionError]：父级 SliverFillRemaining 负责滚动，这里只补内边距。
     return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(AppIcons.videoLibrary, color: $styles.colors.outline),
-          SizedBox(height: $styles.insets.xs),
-          Text(
-            l10n.channelPlaylistsEmpty,
-            style: $styles.text.body.copyWith(
-              color: $styles.colors.onSurfaceVariant,
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: $styles.insets.sm),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(AppIcons.videoLibrary, color: $styles.colors.outline),
+            SizedBox(height: $styles.insets.xs),
+            Text(
+              l10n.channelPlaylistsEmpty,
+              textAlign: TextAlign.center,
+              style: $styles.text.body.copyWith(
+                color: $styles.colors.onSurfaceVariant,
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -704,32 +718,32 @@ class const _ProfileLoadError({
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final rateLimited = isRateLimited(error);
-    return Center(
-      child: Padding(
-        padding: EdgeInsets.all($styles.insets.lg),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(AppIcons.error, color: $styles.colors.outline),
-            SizedBox(height: $styles.insets.xs),
-            Text(
-              rateLimited
-                  ? l10n.rateLimitedRetryLater
-                  : l10n.loadFailedRetryLater,
-              textAlign: TextAlign.center,
-              style: $styles.text.body.copyWith(
-                color: $styles.colors.onSurfaceVariant,
-              ),
+    // 资料页错误态挂在 Scaffold body 下：高度有界但不滚动，矮横屏或大字号
+    // 时需要它自己滚动。
+    return ScrollSafeCenter(
+      padding: EdgeInsets.all($styles.insets.lg),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(AppIcons.error, color: $styles.colors.outline),
+          SizedBox(height: $styles.insets.xs),
+          Text(
+            rateLimited
+                ? l10n.rateLimitedRetryLater
+                : l10n.loadFailedRetryLater,
+            textAlign: TextAlign.center,
+            style: $styles.text.body.copyWith(
+              color: $styles.colors.onSurfaceVariant,
             ),
-            SizedBox(height: $styles.insets.xs),
-            RetryCooldownButton(
-              rateLimited: rateLimited,
-              scope: scope,
-              failure: error,
-              onRetry: onRetry,
-            ),
-          ],
-        ),
+          ),
+          SizedBox(height: $styles.insets.xs),
+          RetryCooldownButton(
+            rateLimited: rateLimited,
+            scope: scope,
+            failure: error,
+            onRetry: onRetry,
+          ),
+        ],
       ),
     );
   }

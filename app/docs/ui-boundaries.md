@@ -77,6 +77,7 @@ Shared UI ──✕──► providers
 - `ui/common/rate_limit_retry.dart`、`ui/video_card.dart`、`ui/live_room_card.dart`、`ui/search/creator_profile_item.dart` 使用 `package:data/data.dart` 的中立模型/失败类型，属于允许依赖。
 - `data/model/` 是应用内中立展示模型的允许位置；该目录不得 import `database/`、`datastore/`、`data/repository/`、`feature/` 或 `providers/`，护栏会扫描 `lib/data/model`。
 - `ui/common/utils/duration_utils.dart`、`ui/creator_subscribe_button.dart`、`ui/live_room_card.dart`、`ui/video_card.dart`、`ui/media_source_selector.dart` 等为 `$styles` 读取 `main.dart`；这是现有全局样式入口约定，不属于 Feature 反向依赖。
+- `ui/common/scroll_safe_center.dart` 只接收 `Widget` 与内边距，提供「放得下居中、放不下可滚动」的布局原语，被 playlist / space / not_found 三个 Feature 复用（#1027）。
 - `AppNavigationShell`（原 `ui/common/app_navigation_shell.dart`）已移至 `app/lib/routing/app_navigation_shell.dart`；它接收 `StatefulNavigationShell` 并调用 `goBranch`，属于应用级导航协调，不是共享展示组件。护栏禁止 `lib/ui` 引入 `package:go_router`。
 
 ### 4.3 需要业务判断

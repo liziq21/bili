@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/localization_file/app_localizations.dart';
+import '../../main.dart';
+import '../../ui/common/scroll_safe_center.dart';
 
 /// Shown when no registered source can satisfy a route.
 ///
@@ -13,7 +15,13 @@ class const NoMediaSourceScreen({super.key, final String? message})
     final l10n = AppLocalizations.of(context)!;
     return Scaffold(
       appBar: AppBar(title: Text(l10n.sourceUnavailable)),
-      body: Center(child: Text(message ?? l10n.sourceUnavailableBody)),
+      body: ScrollSafeCenter(
+        padding: EdgeInsets.all($styles.insets.lg),
+        child: Text(
+          message ?? l10n.sourceUnavailableBody,
+          textAlign: TextAlign.center,
+        ),
+      ),
     );
   }
 }
