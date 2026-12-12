@@ -346,6 +346,13 @@ class const _VideoHeaderSection() extends StatelessWidget {
 /// 摆出来既读不懂也没法用来查找，所以按编号形态判断而不是按来源名分支。
 bool isBiliVideoId(String id) => RegExp(r'^BV[0-9A-Za-z]{10}$').hasMatch(id);
 
+/// Below this content width the creator card moves its actions under the name.
+///
+/// At ~300dp (the narrowest two-pane column) the avatar, name, copy button and
+/// follow button cannot share a line without squeezing the name to a few
+/// glyphs.
+const double _creatorActionsInlineMinWidth = 380;
+
 class const _CreatorProfileSection() extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -369,6 +376,25 @@ class const _CreatorProfileSection() extends StatelessWidget {
     final isSubscribed = creatorData.isSubscribed;
     final sourceId = context.read<MediaSource?>()?.id;
 
+    // 头像与昵称整块可点：进入 UP 主空间页。关注按钮留在 InkWell 外，
+    // 免得点关注时连带跳页。
+    final identity = InkWell(
+      onTap: () {
+        HapticFeedback.lightImpact();
+        context.navigateToSpace(creator.id);
+      },
+      borderRadius: BorderRadius.circular($styles.corners.sm),
+      child: Row(
+        children: [
+          _creatorAvatar(creator, isSubscribed),
+          Gap($styles.insets.xs),
+          Expanded(child: _creatorNames(creator, l10n, sourceId: sourceId)),
+        ],
+      ),
+    );
+    final copyLink = _copyCreatorLinkButton(context, l10n, creator);
+    final follow = _followButton(context, l10n, creator, isSubscribed);
+
     return Container(
       padding: EdgeInsets.all($styles.insets.xs),
       decoration: BoxDecoration(
@@ -378,32 +404,31 @@ class const _CreatorProfileSection() extends StatelessWidget {
           color: $styles.colors.outline.withValues(alpha: 0.2),
         ),
       ),
-      child: Row(
-        children: [
-          // 头像与昵称整块可点：进入 UP 主空间页。关注按钮留在 InkWell 外，
-          // 免得点关注时连带跳页。
-          Expanded(
-            child: InkWell(
-              onTap: () {
-                HapticFeedback.lightImpact();
-                context.navigateToSpace(creator.id);
-              },
-              borderRadius: BorderRadius.circular($styles.corners.sm),
-              child: Row(
-                children: [
-                  _creatorAvatar(creator, isSubscribed),
-                  Gap($styles.insets.xs),
-                  Expanded(
-                    child: _creatorNames(creator, l10n, sourceId: sourceId),
-                  ),
-                ],
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxWidth >= _creatorActionsInlineMinWidth) {
+            return Row(
+              children: [
+                Expanded(child: identity),
+                Gap($styles.insets.xs),
+                copyLink,
+                follow,
+              ],
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              identity,
+              Gap($styles.insets.xxs),
+              Wrap(
+                alignment: WrapAlignment.end,
+                spacing: $styles.insets.xs,
+                children: [copyLink, follow],
               ),
-            ),
-          ),
-          Gap($styles.insets.xs),
-          _copyCreatorLinkButton(context, l10n, creator),
-          _followButton(context, l10n, creator, isSubscribed),
-        ],
+            ],
+          );
+        },
       ),
     );
   }
@@ -1022,8 +1047,8 @@ class const _ChapterItem({
             ),
             child: Row(
               children: [
-                SizedBox(
-                  width: 44,
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minWidth: 44),
                   child: Text(
                     formattedTime,
                     style: $styles.text.bodySmallBold.copyWith(
