@@ -42,6 +42,20 @@ void main() {
       );
     },
   );
+
+  test('rejects a blank source or original id', () async {
+    await expectLater(
+      dao.saveWatchLater(_watchLater('  ', 'v1', 'One')),
+      throwsArgumentError,
+    );
+    await expectLater(
+      dao.saveWatchLater(_watchLater('source-a', '  ', 'One')),
+      throwsArgumentError,
+    );
+    await expectLater(dao.isInWatchLater(' ', 'v1'), throwsArgumentError);
+
+    expect(await dao.getWatchLater(), isEmpty);
+  });
 }
 
 LocalWatchLaterCompanion _watchLater(

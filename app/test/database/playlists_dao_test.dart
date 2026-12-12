@@ -562,6 +562,25 @@ void main() {
     expect(await dao.getPlaylistItems(playlistId), isEmpty);
   });
 
+  test('keeps entries of another playlist when deleting by id', () async {
+    final firstId = await dao.createPlaylist('source-a', 'First');
+    final secondId = await dao.createPlaylist('source-a', 'Second');
+    await dao.addPlaylistItem(
+      playlistId: secondId,
+      item: _playlistItem(secondId, 'source-a', 'video-2'),
+    );
+    final secondItem = (await dao.getPlaylistItems(secondId)).single;
+
+    await dao.deletePlaylistItems(
+      playlistId: firstId,
+      itemIds: [secondItem.internalId],
+    );
+
+    final remaining = await dao.getPlaylistItems(secondId);
+    expect(remaining.single.internalId, secondItem.internalId);
+    expect(remaining.single.position, 0);
+  });
+
   test('rejects cross-source entries and rolls back a failed batch', () async {
     final playlistId = await dao.createPlaylist('source-a', 'Queue');
 

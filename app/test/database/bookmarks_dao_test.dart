@@ -54,6 +54,20 @@ void main() {
     await dao.deleteBookmarks(internalIds: const []);
     expect(await dao.getBookmarks(), hasLength(1));
   });
+
+  test('rejects a blank source or original id', () async {
+    await expectLater(
+      dao.saveBookmark(_bookmark('  ', 'v1', 'One')),
+      throwsArgumentError,
+    );
+    await expectLater(
+      dao.saveBookmark(_bookmark('source-a', '  ', 'One')),
+      throwsArgumentError,
+    );
+    await expectLater(dao.isBookmarked(' ', 'v1'), throwsArgumentError);
+
+    expect(await dao.getBookmarks(), isEmpty);
+  });
 }
 
 LocalBookmarkCompanion _bookmark(

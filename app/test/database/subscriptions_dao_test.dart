@@ -28,6 +28,23 @@ void main() {
     await dao.setSubscriptionGroup('source-a', 'creator-1', '');
     expect((await dao.getSubscriptions()).single.groupName, isEmpty);
   });
+
+  test('rejects a blank source, original id, or name', () async {
+    await expectLater(
+      dao.saveSubscription(_subscription('  ', 'creator-1', 'Creator')),
+      throwsArgumentError,
+    );
+    await expectLater(
+      dao.saveSubscription(_subscription('source-a', '  ', 'Creator')),
+      throwsArgumentError,
+    );
+    await expectLater(
+      dao.saveSubscription(_subscription('source-a', 'creator-1', '  ')),
+      throwsArgumentError,
+    );
+
+    expect(await dao.getSubscriptions(), isEmpty);
+  });
 }
 
 LocalSubscriptionCompanion _subscription(

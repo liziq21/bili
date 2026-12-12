@@ -14,16 +14,11 @@ import '../../database/local_media_key.dart';
 /// imports a concrete service package and therefore keeps local
 /// personalization source-neutral.
 class LocalLibraryRepository({
-  required final BookmarksDao bookmarksDao,
-  required final WatchLaterDao watchLaterDao,
-  required final SubscriptionsDao subscriptionsDao,
-  required final PlaylistsDao playlistsDao,
+  required final BookmarksDao _bookmarksDao,
+  required final WatchLaterDao _watchLaterDao,
+  required final SubscriptionsDao _subscriptionsDao,
+  required final PlaylistsDao _playlistsDao,
 }) {
-  final BookmarksDao _bookmarksDao = bookmarksDao;
-  final WatchLaterDao _watchLaterDao = watchLaterDao;
-  final SubscriptionsDao _subscriptionsDao = subscriptionsDao;
-  final PlaylistsDao _playlistsDao = playlistsDao;
-
   Future<bool> isBookmarked(String sourceId, String originalId) async {
     final key = _mediaKey(sourceId, originalId);
     return _bookmarksDao.isBookmarked(key.sourceId, key.originalId);

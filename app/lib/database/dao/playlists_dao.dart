@@ -8,9 +8,9 @@ part 'playlists_dao.g.dart';
 
 /// Local playlists and their entries.
 ///
-/// Entries live here rather than in a separate DAO: positions are normalized
-/// against the owning playlist on every mutation, so both tables are only ever
-/// written together.
+/// Entries live here rather than in a separate DAO: their positions are kept
+/// per playlist, and every entry write also refreshes the owning playlist's
+/// `updatedAt`.
 @DriftAccessor(tables: [LocalPlaylist, LocalPlaylistItem])
 class PlaylistsDao(super.db)
     extends DatabaseAccessor<AppDatabase>
@@ -131,7 +131,9 @@ class PlaylistsDao(super.db)
         for (final itemId in itemIds) {
           batch.deleteWhere(
             localPlaylistItem,
-            (entry) => entry.internalId.equals(itemId),
+            (entry) =>
+                entry.playlistId.equals(playlistId) &
+                entry.internalId.equals(itemId),
           );
         }
       });
