@@ -4,46 +4,48 @@ import 'package:drift/native.dart';
 import 'package:test/test.dart';
 
 void main() {
-  late AppDatabase db;
-  late SubscriptionsDao dao;
+  group(SubscriptionsDao, () {
+    late AppDatabase db;
+    late SubscriptionsDao dao;
 
-  setUp(() {
-    db = AppDatabase(NativeDatabase.memory());
-    dao = db.subscriptionsDao;
-  });
+    setUp(() {
+      db = AppDatabase(NativeDatabase.memory());
+      dao = db.subscriptionsDao;
+    });
 
-  tearDown(() => db.close());
+    tearDown(() => db.close());
 
-  test('preserves subscription groups across metadata upserts', () async {
-    await dao.saveSubscription(_subscription('source-a', 'creator-1', 'Old'));
-    await dao.setSubscriptionGroup('source-a', 'creator-1', 'Editors');
-    await dao.saveSubscription(
-      _subscription('source-a', 'creator-1', 'Renamed'),
-    );
+    test('preserves subscription groups across metadata upserts', () async {
+      await dao.saveSubscription(_subscription('source-a', 'creator-1', 'Old'));
+      await dao.setSubscriptionGroup('source-a', 'creator-1', 'Editors');
+      await dao.saveSubscription(
+        _subscription('source-a', 'creator-1', 'Renamed'),
+      );
 
-    final subscription = (await dao.getSubscriptions()).single;
-    expect(subscription.name, 'Renamed');
-    expect(subscription.groupName, 'Editors');
+      final subscription = (await dao.getSubscriptions()).single;
+      expect(subscription.name, 'Renamed');
+      expect(subscription.groupName, 'Editors');
 
-    await dao.setSubscriptionGroup('source-a', 'creator-1', '');
-    expect((await dao.getSubscriptions()).single.groupName, isEmpty);
-  });
+      await dao.setSubscriptionGroup('source-a', 'creator-1', '');
+      expect((await dao.getSubscriptions()).single.groupName, isEmpty);
+    });
 
-  test('rejects a blank source, original id, or name', () async {
-    await expectLater(
-      dao.saveSubscription(_subscription('  ', 'creator-1', 'Creator')),
-      throwsArgumentError,
-    );
-    await expectLater(
-      dao.saveSubscription(_subscription('source-a', '  ', 'Creator')),
-      throwsArgumentError,
-    );
-    await expectLater(
-      dao.saveSubscription(_subscription('source-a', 'creator-1', '  ')),
-      throwsArgumentError,
-    );
+    test('rejects a blank source, original id, or name', () async {
+      await expectLater(
+        dao.saveSubscription(_subscription('  ', 'creator-1', 'Creator')),
+        throwsArgumentError,
+      );
+      await expectLater(
+        dao.saveSubscription(_subscription('source-a', '  ', 'Creator')),
+        throwsArgumentError,
+      );
+      await expectLater(
+        dao.saveSubscription(_subscription('source-a', 'creator-1', '  ')),
+        throwsArgumentError,
+      );
 
-    expect(await dao.getSubscriptions(), isEmpty);
+      expect(await dao.getSubscriptions(), isEmpty);
+    });
   });
 }
 
