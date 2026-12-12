@@ -763,6 +763,14 @@ void main() {
     description: 'tooltip "$message"',
   );
 
+  /// Locale and text-scale pairs the toolbar must survive at 320dp.
+  const toolbarVariants = <(Locale, double)>[
+    (Locale('en'), 2.0),
+    (Locale('en'), 3.0),
+    (Locale('zh'), 2.0),
+    (Locale('zh'), 3.0),
+  ];
+
   /// Pumps the screen at the reported 320dp viewport and asserts the toolbar
   /// itself did not overflow. The height matches the issue's repro.
   Future<void> expectToolbarFits(
@@ -788,38 +796,36 @@ void main() {
   testWidgets('the empty history toolbar fits 320dp at 2x and 3x', (
     tester,
   ) async {
-    for (final locale in const [Locale('en'), Locale('zh')]) {
+    for (final (locale, textScale) in toolbarVariants) {
       final l10n = stringsFor(locale);
-      for (final textScale in const [2.0, 3.0]) {
-        final cubit = MediaHistoryCubit(
-          mediaHistoryDao: db.mediaHistoryDao,
-          pageSize: 10,
-        );
-        registerHistoryCleanup(tester, cubit);
-        await settle(cubit);
-        await expectToolbarFits(
-          tester,
-          cubit: cubit,
-          locale: locale,
-          textScale: textScale,
-        );
+      final cubit = MediaHistoryCubit(
+        mediaHistoryDao: db.mediaHistoryDao,
+        pageSize: 10,
+      );
+      registerHistoryCleanup(tester, cubit);
+      await settle(cubit);
+      await expectToolbarFits(
+        tester,
+        cubit: cubit,
+        locale: locale,
+        textScale: textScale,
+      );
 
-        // The label keeps the full string for screen readers and shows it in a
-        // tooltip; only the paint is ellipsized.
-        final label = tester.widget<Text>(find.text(l10n.watchHistory));
-        expect(label.maxLines, 1);
-        expect(label.overflow, TextOverflow.ellipsis);
-        expect(tooltipWithMessage(l10n.watchHistory), findsOneWidget);
-        expect(
-          tester
-              .widget<IconButton>(
-                find.widgetWithIcon(IconButton, AppIcons.deleteSweep),
-              )
-              .onPressed,
-          isNull,
-        );
-        expect(find.byIcon(AppIcons.expandMore), findsNothing);
-      }
+      // The label keeps the full string for screen readers and shows it in a
+      // tooltip; only the paint is ellipsized.
+      final label = tester.widget<Text>(find.text(l10n.watchHistory));
+      expect(label.maxLines, 1);
+      expect(label.overflow, TextOverflow.ellipsis);
+      expect(tooltipWithMessage(l10n.watchHistory), findsOneWidget);
+      expect(
+        tester
+            .widget<IconButton>(
+              find.widgetWithIcon(IconButton, AppIcons.deleteSweep),
+            )
+            .onPressed,
+        isNull,
+      );
+      expect(find.byIcon(AppIcons.expandMore), findsNothing);
     }
   });
 
@@ -829,76 +835,72 @@ void main() {
     await addVideo('v1', sourceId: 'bilibili', minutesAgo: 1);
     await addVideo('v2', sourceId: 'bilibili', minutesAgo: 2);
 
-    for (final locale in const [Locale('en'), Locale('zh')]) {
+    for (final (locale, textScale) in toolbarVariants) {
       final l10n = stringsFor(locale);
-      for (final textScale in const [2.0, 3.0]) {
-        final cubit = MediaHistoryCubit(
-          mediaHistoryDao: db.mediaHistoryDao,
-          pageSize: 1,
-        );
-        registerHistoryCleanup(tester, cubit);
-        await settle(cubit);
-        expect(cubit.state.items, hasLength(1));
-        expect(cubit.state.hasMore, isTrue);
+      final cubit = MediaHistoryCubit(
+        mediaHistoryDao: db.mediaHistoryDao,
+        pageSize: 1,
+      );
+      registerHistoryCleanup(tester, cubit);
+      await settle(cubit);
+      expect(cubit.state.items, hasLength(1));
+      expect(cubit.state.hasMore, isTrue);
 
-        await expectToolbarFits(
-          tester,
-          cubit: cubit,
-          locale: locale,
-          textScale: textScale,
-        );
+      await expectToolbarFits(
+        tester,
+        cubit: cubit,
+        locale: locale,
+        textScale: textScale,
+      );
 
-        final label = tester.widget<Text>(
-          find.text(l10n.watchHistoryLoadedCount(1)),
-        );
-        expect(label.maxLines, 1);
-        expect(label.overflow, TextOverflow.ellipsis);
-        expect(find.byTooltip(l10n.loadMoreHistory), findsOneWidget);
-        expect(
-          tester
-              .widget<IconButton>(
-                find.widgetWithIcon(IconButton, AppIcons.expandMore),
-              )
-              .onPressed,
-          isNotNull,
-        );
-        expect(
-          tester
-              .widget<IconButton>(
-                find.widgetWithIcon(IconButton, AppIcons.deleteSweep),
-              )
-              .onPressed,
-          isNotNull,
-        );
-      }
+      final label = tester.widget<Text>(
+        find.text(l10n.watchHistoryLoadedCount(1)),
+      );
+      expect(label.maxLines, 1);
+      expect(label.overflow, TextOverflow.ellipsis);
+      expect(find.byTooltip(l10n.loadMoreHistory), findsOneWidget);
+      expect(
+        tester
+            .widget<IconButton>(
+              find.widgetWithIcon(IconButton, AppIcons.expandMore),
+            )
+            .onPressed,
+        isNotNull,
+      );
+      expect(
+        tester
+            .widget<IconButton>(
+              find.widgetWithIcon(IconButton, AppIcons.deleteSweep),
+            )
+            .onPressed,
+        isNotNull,
+      );
     }
   });
 
   testWidgets('the error history toolbar fits 320dp at 2x and 3x', (
     tester,
   ) async {
-    for (final locale in const [Locale('en'), Locale('zh')]) {
+    for (final (locale, textScale) in toolbarVariants) {
       final l10n = stringsFor(locale);
-      for (final textScale in const [2.0, 3.0]) {
-        final cubit = MediaHistoryCubit(
-          mediaHistoryDao: _FailingLoadHistoryDao(db),
-          pageSize: 10,
-        );
-        registerHistoryCleanup(tester, cubit);
-        await settle(cubit);
-        expect(cubit.state.error, isNotNull);
-        expect(cubit.state.items, isEmpty);
+      final cubit = MediaHistoryCubit(
+        mediaHistoryDao: _FailingLoadHistoryDao(db),
+        pageSize: 10,
+      );
+      registerHistoryCleanup(tester, cubit);
+      await settle(cubit);
+      expect(cubit.state.error, isNotNull);
+      expect(cubit.state.items, isEmpty);
 
-        await expectToolbarFits(
-          tester,
-          cubit: cubit,
-          locale: locale,
-          textScale: textScale,
-        );
+      await expectToolbarFits(
+        tester,
+        cubit: cubit,
+        locale: locale,
+        textScale: textScale,
+      );
 
-        expect(find.text(l10n.watchHistory), findsOneWidget);
-        expect(find.text(l10n.historyLoadFailed), findsOneWidget);
-      }
+      expect(find.text(l10n.watchHistory), findsOneWidget);
+      expect(find.text(l10n.historyLoadFailed), findsOneWidget);
     }
   });
 
@@ -908,35 +910,34 @@ void main() {
     await addVideo('v1', sourceId: 'bilibili', minutesAgo: 1);
     await addVideo('v2', sourceId: 'bilibili', minutesAgo: 2);
 
-    for (final locale in const [Locale('en'), Locale('zh')]) {
+    for (final (locale, textScale) in toolbarVariants) {
       final l10n = stringsFor(locale);
-      for (final textScale in const [2.0, 3.0]) {
-        final cubit = MediaHistoryCubit(
-          mediaHistoryDao: _FailAfterFirstLoadHistoryDao(db),
-          pageSize: 1,
-        );
-        registerHistoryCleanup(tester, cubit);
-        await settle(cubit);
-        expect(cubit.state.items, hasLength(1));
+      final cubit = MediaHistoryCubit(
+        mediaHistoryDao: _FailAfterFirstLoadHistoryDao(db),
+        pageSize: 1,
+      );
+      registerHistoryCleanup(tester, cubit);
+      await settle(cubit);
+      expect(cubit.state.items, hasLength(1));
 
-        // The failing fetch ends in a microtask-only future; the fake-async
-        // test zone only drains it inside runAsync.
-        await tester.runAsync(cubit.loadMore);
-        expect(cubit.state.error, isNotNull);
-        expect(cubit.state.items, hasLength(1));
+      // The failing fetch ends in a microtask-only future; the fake-async
+      // test zone only drains it inside runAsync.
+      await tester.runAsync(cubit.loadMore);
+      expect(cubit.state.error, isNotNull);
+      expect(cubit.state.items, hasLength(1));
 
-        await expectToolbarFits(
-          tester,
-          cubit: cubit,
-          locale: locale,
-          textScale: textScale,
-        );
+      await expectToolbarFits(
+        tester,
+        cubit: cubit,
+        locale: locale,
+        textScale: textScale,
+      );
 
-        final banner = l10n.tabLoadFailed(l10n.watchHistoryLoadedCount(1));
-        expect(find.text(banner), findsOneWidget);
-        expect(tooltipWithMessage(banner), findsOneWidget);
-        expect(find.widgetWithText(TextButton, l10n.retry), findsOneWidget);
-      }
+      final banner = l10n.tabLoadFailed(l10n.watchHistoryLoadedCount(1));
+      final bannerLabel = tester.widget<Text>(find.text(banner));
+      expect(bannerLabel.maxLines, isNull);
+      expect(bannerLabel.overflow, TextOverflow.clip);
+      expect(find.widgetWithText(TextButton, l10n.retry), findsOneWidget);
     }
   });
 }

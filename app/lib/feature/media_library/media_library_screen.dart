@@ -97,6 +97,7 @@ class const MediaLibraryScreen({
                   label: _historyToolbarLabel(
                     l10n?.tabLoadFailed(label) ?? label,
                     color: $styles.colors.errorText,
+                    singleLine: false,
                   ),
                   actions: (_) => [
                     TextButton(
@@ -208,19 +209,30 @@ Widget _historyToolbar({
   },
 );
 
-/// Single-line toolbar label; the tooltip carries the full text when it clips.
-Widget _historyToolbarLabel(String text, {required Color color}) => Tooltip(
-  message: text,
-  // The `Text` already exposes the full string to screen readers; adding the
-  // tooltip as well would announce it twice.
-  excludeFromSemantics: true,
-  child: Text(
+/// Toolbar label; a truncated label carries the full text in a tooltip.
+///
+/// The inline failure message opts out of truncation: a reader must see that
+/// loading failed without discovering a tooltip.
+Widget _historyToolbarLabel(
+  String text, {
+  required Color color,
+  bool singleLine = true,
+}) {
+  final label = Text(
     text,
-    maxLines: 1,
-    overflow: TextOverflow.ellipsis,
+    maxLines: singleLine ? 1 : null,
+    overflow: singleLine ? TextOverflow.ellipsis : TextOverflow.clip,
     style: $styles.text.bodySmall.copyWith(color: color),
-  ),
-);
+  );
+  if (!singleLine) return label;
+  return Tooltip(
+    message: text,
+    // The `Text` already exposes the full string to screen readers; adding the
+    // tooltip as well would announce it twice.
+    excludeFromSemantics: true,
+    child: label,
+  );
+}
 
 bool _loadMoreButtonEnabled({required bool hasMore, required bool isLoading}) =>
     hasMore && !isLoading;
