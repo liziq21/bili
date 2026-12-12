@@ -678,28 +678,31 @@ class const _Message({
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 48, color: theme.colorScheme.onSurfaceVariant),
-          SizedBox(height: $styles.insets.sm),
-          Text(
-            message,
-            style: $styles.text.body.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: $styles.insets.md),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 48, color: theme.colorScheme.onSurfaceVariant),
+            SizedBox(height: $styles.insets.sm),
+            Text(
+              message,
+              style: $styles.text.body.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
             ),
-          ),
-          if (onAction != null) ...[
-            SizedBox(height: $styles.insets.xs),
-            TextButton(
-              onPressed: () {
-                HapticFeedback.lightImpact();
-                onAction?.call();
-              },
-              child: Text(actionLabel ?? ''),
-            ),
+            if (onAction != null) ...[
+              SizedBox(height: $styles.insets.xs),
+              TextButton(
+                onPressed: () {
+                  HapticFeedback.lightImpact();
+                  onAction?.call();
+                },
+                child: Text(actionLabel ?? ''),
+              ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
