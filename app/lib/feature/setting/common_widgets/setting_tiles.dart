@@ -6,6 +6,13 @@ import 'package:material_ui/material_ui.dart';
 import '../../../app_scaffold.dart' show $styles;
 import '../../../design/design.dart';
 
+/// Horizontal inset shared by setting section headers and the rows they group.
+///
+/// Fixed rather than `$styles.insets.sm`: `ListTile`'s content padding does not
+/// scale with the layout breakpoint, so a scaled inset would drift off the row
+/// text on tablets (design-system R2.4).
+const double settingSectionInset = 16;
+
 /// Section label that groups related setting rows.
 ///
 /// Only add one when it names the **group** and holds several rows. A header
@@ -16,10 +23,7 @@ class const SettingSectionHeader({super.key, required final String title})
   @override
   Widget build(BuildContext context) => Padding(
     padding: EdgeInsets.only(
-      // Fixed rather than `$styles.insets.sm`: ListTile's content padding does
-      // not scale with the layout breakpoint, so a scaled inset would drift off
-      // the row text on tablets (design-system R2.4).
-      left: 16,
+      left: settingSectionInset,
       top: $styles.insets.sm,
       bottom: $styles.insets.xs,
     ),
