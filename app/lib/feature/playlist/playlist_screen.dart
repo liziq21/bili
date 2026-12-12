@@ -147,7 +147,8 @@ class _PlaylistScreenState() extends State<PlaylistScreen> {
     final items = useFullItems ? fullResult.items : detail.items;
 
     final spacing = $styles.insets.sm;
-    // 头部与视频网格共用同一条水平边线：两者都用 xs，卡片左右边缘才对得齐。
+    // 网格卡片自身还有一圈 xs 内缩，可见边线（封面）因此落在 xs + xs。头部
+    // 卡片的可见外缘必须落在同一处，所以头部用 sm，空态文案与网格用 xs。
     final contentInset = $styles.insets.xs;
     // The whole grid shares one MediaSource; resolve it once instead of doing an
     // InheritedWidget lookup inside every itemBuilder call.
@@ -156,12 +157,7 @@ class _PlaylistScreenState() extends State<PlaylistScreen> {
     return CustomScrollView(
       slivers: [
         SliverPadding(
-          padding: EdgeInsets.fromLTRB(
-            contentInset,
-            contentInset,
-            contentInset,
-            spacing,
-          ),
+          padding: EdgeInsets.fromLTRB(spacing, contentInset, spacing, spacing),
           sliver: SliverToBoxAdapter(
             child: _PlaylistHeader(
               detail: detail,
@@ -354,15 +350,11 @@ class const _PlaylistHeader({
 
     return Card(
       clipBehavior: Clip.antiAlias,
-      // 水平内边距与 [VideoCard] 的 `_feedInset()` 相同，且去掉 Card 默认的
-      // 4px 外边距：头部卡片外框落在 xs，内容再内缩 xs，封面与网格封面同一条
-      // 左边线。
+      // 去掉 Card 默认的 4px 外边距：外层 SliverPadding 给的是 sm，卡片可见
+      // 外缘才正好落在 sm，与网格封面的可见边线（xs + 卡片内缩 xs）重合。
       margin: EdgeInsets.zero,
       child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: $styles.insets.xs,
-          vertical: $styles.insets.sm,
-        ),
+        padding: EdgeInsets.all($styles.insets.sm),
         child: LayoutBuilder(
           builder: (context, constraints) {
             if (cover == null) return info;

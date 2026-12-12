@@ -406,21 +406,21 @@ void main() {
       await tester.pumpAndSettle();
     });
 
-    final headerCard = find
-        .ancestor(of: find.text('Flutter 入门列表'), matching: find.byType(Card))
-        .first;
-    final firstCard = find.byType(VideoCard).first;
-    // 网格卡片自身还有一圈 `_feedInset()`，只看卡片外框会漏掉封面那 8px 的
-    // 偏差；封面槽位（16:9 的 `AspectRatio`）才是真正要对齐的基准。
-    final headerCover = tester.getRect(
-      find.descendant(of: headerCard, matching: find.byType(AspectRatio)),
+    // 网格卡片没有表面色与描边，可见边线是封面槽位（16:9 的 `AspectRatio`）：
+    // `VideoCard` 外框比它外扩一圈 `_feedInset()`，只比外框测不到偏差。
+    final headerCard = tester.getRect(
+      find
+          .ancestor(of: find.text('Flutter 入门列表'), matching: find.byType(Card))
+          .first,
     );
     final gridCover = tester.getRect(
-      find.descendant(of: firstCard, matching: find.byType(AspectRatio)),
+      find.descendant(
+        of: find.byType(VideoCard).first,
+        matching: find.byType(AspectRatio),
+      ),
     );
 
-    expect(tester.getRect(headerCard).left, tester.getRect(firstCard).left);
-    expect(headerCover.left, gridCover.left);
+    expect(headerCard.left, gridCover.left);
   });
 
   testWidgets('scrolls the load error into view in a short window', (
