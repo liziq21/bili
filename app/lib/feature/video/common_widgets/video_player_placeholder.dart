@@ -168,9 +168,8 @@ class _VideoPlayerPlaceholderState() extends State<VideoPlayerPlaceholder> {
                     ),
                     Text(
                       '03:12 / 12:00',
-                      style: $styles.text.bodySmall.copyWith(
+                      style: $styles.text.metaDense.copyWith(
                         color: $styles.colors.onScrim,
-                        fontSize: 11,
                       ),
                     ),
                     Expanded(
@@ -240,9 +239,8 @@ class _VideoPlayerPlaceholderState() extends State<VideoPlayerPlaceholder> {
                         ),
                         child: Text(
                           qualityLabels[_selectedQuality]!,
-                          style: $styles.text.btn.copyWith(
+                          style: $styles.text.buttonDenseSmall.copyWith(
                             color: $styles.colors.onScrim,
-                            fontSize: 10,
                           ),
                         ),
                       ),

@@ -604,11 +604,10 @@ class const _HistoryRow({
                                   ),
                                   child: Text(
                                     duration,
-                                    style: $styles.text.bodySmall.copyWith(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w600,
-                                      color: $styles.colors.onScrim,
-                                    ),
+                                    style: $styles.text.labelDenseSmall
+                                        .copyWith(
+                                          color: $styles.colors.onScrim,
+                                        ),
                                   ),
                                 ),
                               ),
@@ -642,8 +641,7 @@ class const _HistoryRow({
                             progressLabel,
                           ),
                           separator: l10n?.spacedDot ?? ' - ',
-                          style: $styles.text.bodySmall.copyWith(
-                            fontSize: 12,
+                          style: $styles.text.metaDense.copyWith(
                             color: colorScheme.onSurfaceVariant,
                           ),
                         ),

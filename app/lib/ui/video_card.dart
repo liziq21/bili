@@ -244,9 +244,7 @@ class const VideoCard({
                                   ),
                                   child: Text(
                                     sourceBadge!,
-                                    style: $styles.text.bodySmall.copyWith(
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.bold,
+                                    style: $styles.text.badgeDense.copyWith(
                                       color: colorScheme.onPrimaryContainer,
                                     ),
                                   ),
@@ -272,11 +270,10 @@ class const VideoCard({
                                   ),
                                   child: Text(
                                     durationStr,
-                                    style: $styles.text.bodySmall.copyWith(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                      color: $styles.colors.onScrim,
-                                    ),
+                                    style: $styles.text.labelDenseSmall
+                                        .copyWith(
+                                          color: $styles.colors.onScrim,
+                                        ),
                                   ),
                                 ),
                               ),
@@ -431,8 +428,7 @@ class const VideoCard({
 TextStyle _cardTitleStyle() => $styles.text.bodyBold.copyWith(height: 1.25);
 
 /// 卡片元信息行：单行，字号介于标题与正文之间。
-TextStyle _cardMetadataStyle() =>
-    $styles.text.bodySmall.copyWith(fontSize: 13, height: 1.4);
+TextStyle _cardMetadataStyle() => $styles.text.bodyDense.copyWith(height: 1.4);
 
 /// 网格卡片在给定宽度下需要的高度。
 ///

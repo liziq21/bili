@@ -91,6 +91,26 @@ DynamicColorBuilder 拿到壁纸色  →  ThemeData.copyWith(colorScheme: dynami
 
 **`kern` 不得删除。** `fontFeatures: [FontFeature.enable('kern')]` 改变字形间距，属渲染配置而非死配置（实测依据见 decisions）。有 kern 与无 kern 的两个基底样式并存，**不统一** —— 统一任一方向都会改变真实设备渲染结果。
 
+**字号只能来自 token，不得用 `copyWith(fontSize: N)` 覆盖。** `AppStyle.scale` 在平板（`shortestSide > 800`）是 1.1、`> 1000` 是 1.2；token 的字号乘这个尺度，字面量的 `N` 不乘，同一屏因此会出现「标题放大、标签没放大」。
+
+紧凑行（详情页区块、卡片、列表条目）使用一组角色固定的 dense token，不再逐处覆盖字号：
+
+| token | 字号 / 行高 | 角色 |
+|---|---|---|
+| `labelDense` | 13 / 21.36（w600） | 区块标题、条目标题 |
+| `labelDenseSmall` | 12 / 19.71（w600） | 回复作者、时长角标 |
+| `bodyDense` | 13 / 21.36 | 简介、评论内容、条目副标题 |
+| `metaDense` | 12 / 19.71 | 播放量、发布时间、计数 |
+| `badgeDense` | 10 / 16.43（w600） | 封面角标 |
+| `buttonDense` | 12 / 12（w500） | 紧凑按钮、胶囊标签 |
+| `buttonDenseSmall` | 10 / 10（w500） | 压在画面上的小号按钮（清晰度胶囊） |
+
+行高沿用 `bodySmall` 的 23/14 比例（按钮沿用 `btn` 的 1:1）。新增角色请补 token，`app/test/design/hardcoded_font_size_test.dart` 会拦下回退到字面量的改动。
+
+**例外：`app.dart` 的启动失败屏。** 它用等宽字体输出异常文本，属日志/错误类文案，不参与排版体系，因此 `fontSize: 12` 留在原处；测试按精确路径 `lib/app.dart` 豁免该文件。
+
+**尺寸字面量不强制升 token。** `120×68` 缩略图、`32×32` 图标槽、`height: 1.25/1.3` 行高比、`EdgeInsets.all(8)` 这类一次性布局约束或组件内部细节留在原处：它们没有跨组件复用价值，提升为全局 token 只会增加设计系统的维护成本。只有具备稳定跨组件语义的尺寸才进 `$styles`。
+
 ### R7 —— 死代码不保留
 
 零调用点的 token getter 一律不暴露；零调用点的定义应当删除，不以「以备后用」为由留存。

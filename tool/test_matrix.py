@@ -58,6 +58,7 @@ TEST_MATRIX = {
         'app/test/l10n/localization_contract_test.dart',
         'app/test/packages/package_boundaries_test.dart',
         'app/test/design/app_style_test.dart',
+        'app/test/design/hardcoded_font_size_test.dart',
         'app/test/design/contrast_test.dart',
         'app/test/design/hardcoded_color_test.dart',
         'app/test/design/hardcoded_icon_test.dart',

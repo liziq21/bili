@@ -167,6 +167,74 @@ class _Text(final double _scale) {
     heightPx: 14,
   );
 
+  /// 紧凑层级的行高比，取自 `bodySmall`（23/14）。
+  static const double _denseLineHeightRatio = 23 / 14;
+
+  /// 紧凑排版层级：详情页区块、卡片、列表条目等密集行使用。
+  ///
+  /// 与语义样式同源（同基底、同 kern），字号仍乘 [AppStyle.scale]。存在的
+  /// 理由：语义层级在平板（`scale` 1.1/1.2）会整体放大，而逐处
+  /// `copyWith(fontSize: N)` 的 N 不跟随，同一屏出现「标题放大、标签没放大」
+  /// （#973）。角色固定后，密集行不再覆盖字号（R6）。
+  ///
+  /// 行高沿用 `bodySmall` 的 23/14 比例，按钮沿用 `btn` 的 1:1。同一角色的
+  /// 字号原先并不统一（10–14 混杂），收敛到 token 后手机上有几处 1px 级变化；
+  /// 平板上的变化是本次修复的目标。
+  late final TextStyle labelDense = _createFont(
+    baseKern,
+    sizePx: 13,
+    heightPx: 13 * _denseLineHeightRatio,
+    weight: FontWeight.w600,
+  );
+
+  /// 紧凑层级的小号标签：回复作者、时长角标等。
+  late final TextStyle labelDenseSmall = _createFont(
+    baseKern,
+    sizePx: 12,
+    heightPx: 12 * _denseLineHeightRatio,
+    weight: FontWeight.w600,
+  );
+
+  /// 紧凑层级的正文：简介、评论内容、条目副标题。
+  late final TextStyle bodyDense = _createFont(
+    baseKern,
+    sizePx: 13,
+    heightPx: 13 * _denseLineHeightRatio,
+  );
+
+  /// 紧凑层级的元信息：播放量、发布时间、计数。
+  late final TextStyle metaDense = _createFont(
+    baseKern,
+    sizePx: 12,
+    heightPx: 12 * _denseLineHeightRatio,
+  );
+
+  /// 压在封面之上的角标：来源徽标。
+  late final TextStyle badgeDense = _createFont(
+    baseKern,
+    sizePx: 10,
+    heightPx: 10 * _denseLineHeightRatio,
+    weight: FontWeight.w600,
+  );
+
+  /// 紧凑按钮 / 胶囊标签。
+  late final TextStyle buttonDense = _createFont(
+    baseKern,
+    sizePx: 12,
+    weight: FontWeight.w500,
+    spacingPc: 2,
+    heightPx: 12,
+  );
+
+  /// 压在画面之上的小号按钮（清晰度胶囊等）。
+  late final TextStyle buttonDenseSmall = _createFont(
+    baseKern,
+    sizePx: 10,
+    weight: FontWeight.w500,
+    spacingPc: 2,
+    heightPx: 10,
+  );
+
   TextStyle _createFont(
     TextStyle style, {
     required double sizePx,
