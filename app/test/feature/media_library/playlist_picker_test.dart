@@ -11,7 +11,12 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-class _FailOnceRepository({required super.dao}) extends LocalLibraryRepository {
+class _FailOnceRepository({
+  required super.bookmarksDao,
+  required super.watchLaterDao,
+  required super.subscriptionsDao,
+  required super.playlistsDao,
+}) extends LocalLibraryRepository {
   var failFirstAppend = true;
   var failFirstWatch = true;
   var failFirstCreate = false;
@@ -65,7 +70,12 @@ void main() {
         closeStreamsSynchronously: true,
       ),
     );
-    repository = LocalLibraryRepository(dao: database.localLibraryDao);
+    repository = LocalLibraryRepository(
+      bookmarksDao: database.bookmarksDao,
+      watchLaterDao: database.watchLaterDao,
+      subscriptionsDao: database.subscriptionsDao,
+      playlistsDao: database.playlistsDao,
+    );
   });
 
   tearDown(() => database.close());
@@ -205,7 +215,10 @@ void main() {
     'retries a failed stream and a failed append without closing',
     (tester) async {
       final failingRepository = _FailOnceRepository(
-        dao: database.localLibraryDao,
+        bookmarksDao: database.bookmarksDao,
+        watchLaterDao: database.watchLaterDao,
+        subscriptionsDao: database.subscriptionsDao,
+        playlistsDao: database.playlistsDao,
       );
       final playlistId = await failingRepository.createPlaylist(
         'bilibili',
@@ -253,9 +266,15 @@ void main() {
   testPickerWidgets('shows a generic message instead of the raw create error', (
     tester,
   ) async {
-    final failingRepository = _FailOnceRepository(dao: database.localLibraryDao)
-      ..failFirstWatch = false
-      ..failFirstCreate = true;
+    final failingRepository =
+        _FailOnceRepository(
+            bookmarksDao: database.bookmarksDao,
+            watchLaterDao: database.watchLaterDao,
+            subscriptionsDao: database.subscriptionsDao,
+            playlistsDao: database.playlistsDao,
+          )
+          ..failFirstWatch = false
+          ..failFirstCreate = true;
 
     await tester.pumpWidget(app(failingRepository));
     await pumpDb(tester);

@@ -6,7 +6,7 @@ import 'package:model/model.dart';
 
 import '../../database/app_database.dart';
 import '../../database/dao/feed_dao.dart';
-import '../../database/dao/local_library_dao.dart';
+import '../../database/dao/subscriptions_dao.dart';
 import '../../database/table/local_library.dart';
 
 /// 一次订阅 Feed 加载的汇总。
@@ -35,7 +35,7 @@ final class const FeedLoadResult({
 /// 该能力写入的条目会回滚，避免半页数据被下次加载误当成同步边界。
 class FeedRepository({
   required final FeedDao _feedDao,
-  required final LocalLibraryDao _libraryDao,
+  required final SubscriptionsDao _subscriptionsDao,
   final UserVideosRemoteDataSource? videoDataSource,
   final UserArticlesRemoteDataSource? articleDataSource,
   final int pageSize = 30,
@@ -56,7 +56,7 @@ class FeedRepository({
     final articles = _articleDataSource;
     if (videos == null && articles == null) return const FeedLoadResult();
 
-    final subscriptions = await _libraryDao.getSubscriptions();
+    final subscriptions = await _subscriptionsDao.getSubscriptions();
     var newEntryCount = 0;
     final failedChannelIds = <String>{};
     for (final subscription in subscriptions) {

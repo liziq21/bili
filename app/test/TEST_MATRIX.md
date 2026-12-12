@@ -6,13 +6,13 @@
 
 | 分类 | 文件数 |
 |------|--------|
-| unit | 116 |
+| unit | 118 |
 | widget | 85 |
 | golden | 8 |
 | contract | 18 |
 | integration | 2 |
 | performance | 0 |
-| **合计** | **229** |
+| **合计** | **231** |
 
 ## 分类定义
 
@@ -24,7 +24,7 @@
 - **integration**：跨层组合（app 启动接线、全壳冒烟）
 - **performance**：帧率/耗时基准（当前无文件）
 
-## unit（116）
+## unit（118）
 
 - `app/test/data/local_library_repository_test.dart`
 - `app/test/data/repository/channel_videos_repository_test.dart`
@@ -34,11 +34,13 @@
 - `app/test/data/repository/video_comment_repository_test.dart`
 - `app/test/data/repository/video_detail_repository_test.dart`
 - `app/test/database/app_database_test.dart`
+- `app/test/database/bookmarks_dao_test.dart`
 - `app/test/database/feed_dao_test.dart`
-- `app/test/database/local_library_dao_test.dart`
 - `app/test/database/local_media_key_test.dart`
-- `app/test/database/local_playlist_dao_test.dart`
 - `app/test/database/local_playlist_migration_test.dart`
+- `app/test/database/playlists_dao_test.dart`
+- `app/test/database/subscriptions_dao_test.dart`
+- `app/test/database/watch_later_dao_test.dart`
 - `app/test/datastore/media_history_settings_test.dart`
 - `app/test/datastore/preferences_data_source_test.dart`
 - `app/test/domain/feed_load_manager_test.dart`
