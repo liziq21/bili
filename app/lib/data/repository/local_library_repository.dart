@@ -8,7 +8,7 @@ import '../../database/dao/subscriptions_dao.dart';
 import '../../database/dao/watch_later_dao.dart';
 import '../../database/local_media_key.dart';
 
-/// Coordinates local-only bookmarks, playlists, and subscriptions.
+/// Coordinates local-only bookmarks, watch later, playlists, and subscriptions.
 ///
 /// The repository receives the source identity from the route scope. It never
 /// imports a concrete service package and therefore keeps local
