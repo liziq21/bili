@@ -104,7 +104,7 @@ void main() {
   tearDown(() => db.close());
 
   Future<void> subscribe(String channelId, {String name = 'Creator'}) =>
-      db.localLibraryDao.saveSubscription(
+      db.subscriptionsDao.saveSubscription(
         LocalSubscriptionCompanion.insert(
           sourceId: 'bilibili',
           originalId: channelId,
@@ -117,7 +117,7 @@ void main() {
     UserArticlesRemoteDataSource? articles,
   }) => FeedRepository(
     feedDao: db.feedDao,
-    libraryDao: db.localLibraryDao,
+    subscriptionsDao: db.subscriptionsDao,
     videoDataSource: remote,
     articleDataSource: articles,
   );
@@ -261,7 +261,7 @@ void main() {
 
   test('ignores subscriptions belonging to another source', () async {
     // Given a subscription recorded under a different source.
-    await db.localLibraryDao.saveSubscription(
+    await db.subscriptionsDao.saveSubscription(
       LocalSubscriptionCompanion.insert(
         sourceId: 'youtube',
         originalId: 'channel-yt',
@@ -293,7 +293,7 @@ void main() {
       await subscribe('creator-1');
       repository = FeedRepository(
         feedDao: db.feedDao,
-        libraryDao: db.localLibraryDao,
+        subscriptionsDao: db.subscriptionsDao,
       );
 
       // When the feed is loaded.
@@ -458,7 +458,7 @@ void main() {
     await subscribe('creator-1');
     repository = FeedRepository(
       feedDao: db.feedDao,
-      libraryDao: db.localLibraryDao,
+      subscriptionsDao: db.subscriptionsDao,
       articleDataSource: _FakeUserArticlesDataSource(
         pagesByChannel: {
           'creator-1': [

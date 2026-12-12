@@ -6068,9 +6068,12 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   );
   late final ArticleDao articleDao = ArticleDao(this as AppDatabase);
   late final PostDao postDao = PostDao(this as AppDatabase);
-  late final LocalLibraryDao localLibraryDao = LocalLibraryDao(
+  late final BookmarksDao bookmarksDao = BookmarksDao(this as AppDatabase);
+  late final WatchLaterDao watchLaterDao = WatchLaterDao(this as AppDatabase);
+  late final SubscriptionsDao subscriptionsDao = SubscriptionsDao(
     this as AppDatabase,
   );
+  late final PlaylistsDao playlistsDao = PlaylistsDao(this as AppDatabase);
   late final FeedDao feedDao = FeedDao(this as AppDatabase);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>

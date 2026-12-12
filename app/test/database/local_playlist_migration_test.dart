@@ -34,8 +34,8 @@ void main() {
 
     // v7 新增的本地稍后观看表要在升级时就建好，用户升级后第一次点「保存」
     // 才不会撞上缺表。
-    expect(await db.localLibraryDao.getWatchLater(), isEmpty);
-    await db.localLibraryDao.saveWatchLater(
+    expect(await db.watchLaterDao.getWatchLater(), isEmpty);
+    await db.watchLaterDao.saveWatchLater(
       LocalWatchLaterCompanion.insert(
         sourceId: 'source-a',
         originalId: 'video-1',
@@ -44,7 +44,7 @@ void main() {
       ),
     );
     expect(
-      await db.localLibraryDao.isInWatchLater('source-a', 'video-1'),
+      await db.watchLaterDao.isInWatchLater('source-a', 'video-1'),
       isTrue,
     );
 
@@ -58,16 +58,14 @@ void main() {
       contains('handle'),
     );
 
-    final playlist = (await db.localLibraryDao.getPlaylists()).single;
+    final playlist = (await db.playlistsDao.getPlaylists()).single;
     expect(playlist.internalId, 10);
     expect(playlist.sourceId, 'source-a');
     expect(playlist.name, 'Saved queue');
     expect(playlist.createdAt, DateTime.parse('2025-01-02T03:04:05.000Z'));
     expect(playlist.updatedAt, DateTime.parse('2025-01-03T04:05:06.000Z'));
 
-    final items = await db.localLibraryDao.getPlaylistItems(
-      playlist.internalId,
-    );
+    final items = await db.playlistsDao.getPlaylistItems(playlist.internalId);
     expect(items.map((item) => item.internalId), [101, 100, 102]);
     expect(items.map((item) => item.position), [2, 7, 11]);
     expect(items.map((item) => item.sourceId), [
@@ -101,7 +99,7 @@ void main() {
       DateTime.parse('2025-01-06T07:08:09.000Z'),
     ]);
 
-    final bookmarks = await db.localLibraryDao.getBookmarks();
+    final bookmarks = await db.bookmarksDao.getBookmarks();
     expect(bookmarks, hasLength(1));
     expect(bookmarks.single.sourceId, 'source-a');
     expect(bookmarks.single.originalId, 'bookmarked-video');
@@ -115,7 +113,7 @@ void main() {
       DateTime.parse('2025-01-07T08:09:10.000Z'),
     );
 
-    final subscriptions = await db.localLibraryDao.getSubscriptions();
+    final subscriptions = await db.subscriptionsDao.getSubscriptions();
     expect(subscriptions, hasLength(1));
     expect(subscriptions.single.sourceId, 'source-a');
     expect(subscriptions.single.originalId, 'creator-1');
@@ -155,7 +153,7 @@ void main() {
     expect(creator?.subscribers, 1234);
     expect(creator?.videos, 56);
 
-    await db.localLibraryDao.addPlaylistItem(
+    await db.playlistsDao.addPlaylistItem(
       playlistId: playlist.internalId,
       item: LocalPlaylistItemCompanion.insert(
         playlistId: playlist.internalId,
@@ -166,7 +164,7 @@ void main() {
         position: 99,
       ),
     );
-    final appended = await db.localLibraryDao.getPlaylistItems(
+    final appended = await db.playlistsDao.getPlaylistItems(
       playlist.internalId,
     );
     expect(appended.map((item) => item.originalId), [
@@ -177,12 +175,12 @@ void main() {
     ]);
     expect(appended.map((item) => item.position), [2, 7, 11, 12]);
 
-    await db.localLibraryDao.movePlaylistItem(
+    await db.playlistsDao.movePlaylistItem(
       playlistId: playlist.internalId,
       fromIndex: 0,
       toIndex: 3,
     );
-    final reordered = await db.localLibraryDao.getPlaylistItems(
+    final reordered = await db.playlistsDao.getPlaylistItems(
       playlist.internalId,
     );
     expect(reordered.map((item) => item.originalId), [
@@ -197,7 +195,7 @@ void main() {
       hasLength(4),
     );
 
-    final searchMatches = await db.localLibraryDao.getPlaylistItems(
+    final searchMatches = await db.playlistsDao.getPlaylistItems(
       playlist.internalId,
       query: 'Other source',
     );
@@ -205,9 +203,9 @@ void main() {
       'other-source-video',
     ]);
 
-    await db.localLibraryDao.deletePlaylist(playlist.internalId);
+    await db.playlistsDao.deletePlaylist(playlist.internalId);
     expect(
-      await db.localLibraryDao.getPlaylistItems(playlist.internalId),
+      await db.playlistsDao.getPlaylistItems(playlist.internalId),
       isEmpty,
     );
   });
@@ -228,7 +226,7 @@ void main() {
         expect(await _pragmaInt(first, 'user_version'), 8);
         await _expectPlaylistItemOrderIndex(first);
         await _expectFeedEntryIndex(first);
-        expect(await first.localLibraryDao.getBookmarks(), hasLength(1));
+        expect(await first.bookmarksDao.getBookmarks(), hasLength(1));
       } finally {
         await first.close();
       }
@@ -238,11 +236,8 @@ void main() {
         expect(await _pragmaInt(reopened, 'user_version'), 8);
         await _expectPlaylistItemOrderIndex(reopened);
         await _expectFeedEntryIndex(reopened);
-        expect(await reopened.localLibraryDao.getPlaylists(), hasLength(1));
-        expect(
-          await reopened.localLibraryDao.getPlaylistItems(10),
-          hasLength(3),
-        );
+        expect(await reopened.playlistsDao.getPlaylists(), hasLength(1));
+        expect(await reopened.playlistsDao.getPlaylistItems(10), hasLength(3));
       } finally {
         await reopened.close();
         raw.close();
@@ -284,8 +279,8 @@ void main() {
     expect(await _pragmaInt(db, 'user_version'), 8);
     await _expectPlaylistItemOrderIndex(db);
     await _expectFeedEntryIndex(db);
-    expect((await db.localLibraryDao.getPlaylists()).single.name, 'v3 queue');
-    final item = (await db.localLibraryDao.getPlaylistItems(20)).single;
+    expect((await db.playlistsDao.getPlaylists()).single.name, 'v3 queue');
+    final item = (await db.playlistsDao.getPlaylistItems(20)).single;
     expect(item.originalId, 'v3-video');
     expect(item.position, 4);
     expect(item.addedAt, DateTime.parse('2024-03-04T05:06:07.000Z'));
@@ -298,6 +293,55 @@ void main() {
     expect(creator?.description, isNull);
     expect(creator?.subscribers, isNull);
     expect(creator?.videos, isNull);
+  });
+
+  test('migrates a real v2 sqlite fixture without losing history', () async {
+    final migrated = _openLegacyMemory(
+      schema: _v2Schema,
+      version: 2,
+      seed: (raw) {
+        raw.execute('''
+          INSERT INTO media (
+            internal_id, source_id, original_id, title, url, type
+          ) VALUES (1, 'source-a', 'legacy-video', 'Legacy',
+            'https://example.test/legacy-video', 'video')
+        ''');
+        raw.execute('''
+          INSERT INTO media_history (
+            media_id, progress_seconds, completed
+          ) VALUES (1, 42, 0)
+        ''');
+      },
+    );
+
+    addTearDown(migrated.close);
+
+    final history = await migrated.mediaHistoryDao.getHistoryWithMedia();
+    expect(history, hasLength(1));
+    expect(history.single.media.originalId, 'legacy-video');
+    expect(history.single.history.progressSeconds, BigInt.from(42));
+    expect(migrated.schemaVersion, 8);
+    expect(
+      (await migrated.customSelect('PRAGMA user_version').getSingle())
+          .read<int>('user_version'),
+      8,
+    );
+
+    final playlistId = await migrated.playlistsDao.createPlaylist(
+      'source-a',
+      'Migrated queue',
+    );
+    await migrated.playlistsDao.addPlaylistItem(
+      playlistId: playlistId,
+      item: _playlistItem(playlistId, 'source-a', 'legacy-video'),
+    );
+    await migrated.playlistsDao.deletePlaylist(playlistId);
+    expect(await migrated.playlistsDao.getPlaylistItems(playlistId), isEmpty);
+
+    await (migrated.delete(
+      migrated.media,
+    )..where((media) => media.internalId.equals(1))).go();
+    expect(await migrated.mediaHistoryDao.getHistoryWithMedia(), isEmpty);
   });
 }
 
@@ -630,3 +674,69 @@ CREATE TABLE local_subscription (
   UNIQUE (source_id, original_id)
 );
 ''';
+
+const _v2Schema = '''
+CREATE TABLE recent_search_query (
+  query TEXT NOT NULL PRIMARY KEY,
+  queried_date TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE media (
+  internal_id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+  source_id TEXT NOT NULL,
+  original_id TEXT NOT NULL,
+  title TEXT NOT NULL,
+  url TEXT NOT NULL,
+  thumbnail_url TEXT,
+  creator_profile_name TEXT,
+  creator_profile_id TEXT,
+  upload_date TEXT,
+  type TEXT NOT NULL CHECK (type IN ('video', 'article', 'post')),
+  UNIQUE (source_id, type, original_id)
+);
+CREATE TABLE media_history (
+  internal_id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+  media_id INTEGER NOT NULL REFERENCES media (internal_id) ON DELETE CASCADE,
+  accessed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  progress_seconds INTEGER,
+  completed INTEGER NOT NULL DEFAULT 0,
+  UNIQUE (media_id)
+);
+CREATE TABLE video (
+  media_id INTEGER NOT NULL PRIMARY KEY REFERENCES media (internal_id) ON DELETE CASCADE,
+  duration INTEGER NOT NULL,
+  view_count INTEGER
+);
+CREATE TABLE creator_profile (
+  internal_id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+  service_id TEXT NOT NULL,
+  id TEXT NOT NULL,
+  url TEXT NOT NULL,
+  name TEXT NOT NULL,
+  thumbnail_url TEXT,
+  UNIQUE (service_id, id)
+);
+CREATE TABLE article (
+  media_id INTEGER NOT NULL PRIMARY KEY REFERENCES media (internal_id) ON DELETE CASCADE,
+  content TEXT NOT NULL,
+  author TEXT,
+  word_count INTEGER
+);
+CREATE TABLE post (
+  media_id INTEGER NOT NULL PRIMARY KEY REFERENCES media (internal_id) ON DELETE CASCADE,
+  content TEXT NOT NULL,
+  image_urls_json TEXT NOT NULL
+);
+''';
+
+LocalPlaylistItemCompanion _playlistItem(
+  int playlistId,
+  String sourceId,
+  String originalId,
+) => LocalPlaylistItemCompanion.insert(
+  playlistId: playlistId,
+  sourceId: sourceId,
+  originalId: originalId,
+  title: originalId,
+  url: 'https://example.test/$originalId',
+  position: 0,
+);

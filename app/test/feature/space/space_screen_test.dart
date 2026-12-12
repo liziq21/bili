@@ -32,8 +32,12 @@ class const _TestMediaSource() extends MediaSource {
 }
 
 /// 订阅写入失败时抛出带内部细节的异常，用来验证 UI 只显示通用原因。
-class _FailingSubscriptionRepository({required super.dao})
-    extends LocalLibraryRepository {
+class _FailingSubscriptionRepository({
+  required super.bookmarksDao,
+  required super.watchLaterDao,
+  required super.subscriptionsDao,
+  required super.playlistsDao,
+}) extends LocalLibraryRepository {
   @override
   Future<void> setSubscription({
     required String sourceId,
@@ -1141,7 +1145,12 @@ void main() {
       ),
     );
     addTearDown(database.close);
-    final library = LocalLibraryRepository(dao: database.localLibraryDao);
+    final library = LocalLibraryRepository(
+      bookmarksDao: database.bookmarksDao,
+      watchLaterDao: database.watchLaterDao,
+      subscriptionsDao: database.subscriptionsDao,
+      playlistsDao: database.playlistsDao,
+    );
 
     await tester.pumpWidget(
       MultiRepositoryProvider(
@@ -1194,7 +1203,10 @@ void main() {
     );
     addTearDown(database.close);
     final library = _FailingSubscriptionRepository(
-      dao: database.localLibraryDao,
+      bookmarksDao: database.bookmarksDao,
+      watchLaterDao: database.watchLaterDao,
+      subscriptionsDao: database.subscriptionsDao,
+      playlistsDao: database.playlistsDao,
     );
 
     await tester.pumpWidget(

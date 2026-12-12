@@ -24,7 +24,7 @@ import '../data/repository/video_detail_repository.dart';
 import 'media_sources_provider.dart';
 import '../database/dao/creator_profile_dao.dart';
 import '../database/dao/feed_dao.dart';
-import '../database/dao/local_library_dao.dart';
+import '../database/dao/subscriptions_dao.dart';
 import '../domain/feed_load_manager.dart';
 import '../feature/notification/feed_update_notifier.dart';
 import '../datastore/preferences_data_source.dart';
@@ -207,7 +207,7 @@ class _SourceScopeState() extends State<_SourceScope> {
         RepositoryProvider<FeedRepository>(
           create: (context) => FeedRepository(
             feedDao: context.read<FeedDao>(),
-            libraryDao: context.read<LocalLibraryDao>(),
+            subscriptionsDao: context.read<SubscriptionsDao>(),
             videoDataSource: source.userVideosDataSource,
             articleDataSource: source.userArticlesDataSource,
           ),

@@ -17,7 +17,12 @@ void main() {
         closeStreamsSynchronously: true,
       ),
     );
-    repository = LocalLibraryRepository(dao: db.localLibraryDao);
+    repository = LocalLibraryRepository(
+      bookmarksDao: db.bookmarksDao,
+      watchLaterDao: db.watchLaterDao,
+      subscriptionsDao: db.subscriptionsDao,
+      playlistsDao: db.playlistsDao,
+    );
   });
 
   tearDown(() => db.close());
@@ -236,7 +241,10 @@ void main() {
         ),
       );
       final firstRepository = LocalLibraryRepository(
-        dao: first.localLibraryDao,
+        bookmarksDao: first.bookmarksDao,
+        watchLaterDao: first.watchLaterDao,
+        subscriptionsDao: first.subscriptionsDao,
+        playlistsDao: first.playlistsDao,
       );
       late final int playlistId;
       try {
@@ -257,7 +265,10 @@ void main() {
         ),
       );
       final reopenedRepository = LocalLibraryRepository(
-        dao: reopened.localLibraryDao,
+        bookmarksDao: reopened.bookmarksDao,
+        watchLaterDao: reopened.watchLaterDao,
+        subscriptionsDao: reopened.subscriptionsDao,
+        playlistsDao: reopened.playlistsDao,
       );
 
       try {

@@ -356,7 +356,7 @@ Widget _buildHome(BuildContext context) {
 ///
 /// 与首页共用 [_ScopedSourceBuilder]：两个分支都从 [AppBloc] 的
 /// `userData.sourceId` 解析源目录。`FeedCubit` 直接读 [FeedDao] 与
-/// [LocalLibraryDao]（顶层 provider 注入），不依赖数据源实例；只有刷新时
+/// [SubscriptionsDao]（顶层 provider 注入），不依赖数据源实例；只有刷新时
 /// 用到的 [FeedLoadManager] 是可选能力，数据源不提供频道投稿时页面显示
 /// 「该数据源暂不支持订阅动态」。
 Widget _buildFeed(BuildContext context) {
@@ -367,7 +367,7 @@ Widget _buildFeed(BuildContext context) {
       return BlocProvider<FeedCubit>(
         create: (context) => FeedCubit(
           feedDao: context.read(),
-          libraryDao: context.read(),
+          subscriptionsDao: context.read(),
           sourceId: source.id,
           feedLoadManager: context.read<FeedLoadManager?>(),
         ),
