@@ -1,18 +1,18 @@
 import 'dart:async';
 
 import 'package:app/database/app_database.dart';
-import 'package:app/database/dao/local_library_dao.dart';
+import 'package:app/database/dao/playlists_dao.dart';
 import 'package:drift/drift.dart' hide isNotNull;
 import 'package:drift/native.dart';
 import 'package:test/test.dart';
 
 void main() {
   late AppDatabase db;
-  late LocalLibraryDao dao;
+  late PlaylistsDao dao;
 
   setUp(() {
     db = AppDatabase(NativeDatabase.memory());
-    dao = db.localLibraryDao;
+    dao = db.playlistsDao;
   });
 
   tearDown(() async {
@@ -480,6 +480,112 @@ void main() {
       'second',
     ]);
   });
+
+  test(
+    'keeps duplicate playlist entries distinct and positions dense',
+    () async {
+      final playlistId = await dao.createPlaylist('source-a', 'Queue');
+      await dao.addPlaylistItem(
+        playlistId: playlistId,
+        item: _playlistItem(playlistId, 'source-a', 'video-1'),
+      );
+      await dao.addPlaylistItem(
+        playlistId: playlistId,
+        item: _playlistItem(playlistId, 'source-a', 'video-1'),
+      );
+      await dao.addPlaylistItem(
+        playlistId: playlistId,
+        item: _playlistItem(playlistId, 'source-a', 'video-2'),
+      );
+
+      final beforeMove = await dao.getPlaylistItems(playlistId);
+      expect(beforeMove.map((item) => item.originalId), [
+        'video-1',
+        'video-1',
+        'video-2',
+      ]);
+      expect(beforeMove.map((item) => item.position), [0, 1, 2]);
+      expect(beforeMove.map((item) => item.internalId).toSet(), hasLength(3));
+
+      await dao.movePlaylistItem(
+        playlistId: playlistId,
+        fromIndex: 0,
+        toIndex: 2,
+      );
+      final afterMove = await dao.getPlaylistItems(playlistId);
+      expect(afterMove.map((item) => item.originalId), [
+        'video-1',
+        'video-2',
+        'video-1',
+      ]);
+      expect(afterMove.map((item) => item.position), [0, 1, 2]);
+      expect(afterMove.map((item) => item.internalId), [
+        beforeMove[1].internalId,
+        beforeMove[2].internalId,
+        beforeMove[0].internalId,
+      ]);
+
+      await dao.removePlaylistItem(afterMove[1].internalId);
+      final afterRemoval = await dao.getPlaylistItems(playlistId);
+      expect(afterRemoval.map((item) => item.originalId), [
+        'video-1',
+        'video-1',
+      ]);
+      expect(afterRemoval.map((item) => item.position), [0, 1]);
+    },
+  );
+
+  test('deletes multiple playlist items by internal id', () async {
+    final playlistId = await dao.createPlaylist('source-a', 'Queue');
+    await dao.addPlaylistItems(
+      playlistId: playlistId,
+      items: [
+        _playlistItem(playlistId, 'source-a', 'video-1'),
+        _playlistItem(playlistId, 'source-a', 'video-2'),
+        _playlistItem(playlistId, 'source-a', 'video-3'),
+      ],
+    );
+
+    final before = await dao.getPlaylistItems(playlistId);
+    expect(before, hasLength(3));
+
+    await dao.deletePlaylistItems(
+      playlistId: playlistId,
+      itemIds: [before[0].internalId],
+    );
+    expect(await dao.getPlaylistItems(playlistId), hasLength(2));
+
+    await dao.deletePlaylistItems(
+      playlistId: playlistId,
+      itemIds: [before[1].internalId, before[2].internalId],
+    );
+    expect(await dao.getPlaylistItems(playlistId), isEmpty);
+  });
+
+  test('rejects cross-source entries and rolls back a failed batch', () async {
+    final playlistId = await dao.createPlaylist('source-a', 'Queue');
+
+    await expectLater(
+      dao.addPlaylistItem(
+        playlistId: playlistId,
+        item: _playlistItem(playlistId, 'source-b', 'video-1'),
+      ),
+      throwsArgumentError,
+    );
+    expect(await dao.getPlaylistItems(playlistId), isEmpty);
+
+    await expectLater(
+      dao.addPlaylistItems(
+        playlistId: playlistId,
+        items: [
+          _playlistItem(playlistId, 'source-a', 'video-1'),
+          _playlistItem(playlistId, 'source-a', '   '),
+        ],
+      ),
+      throwsArgumentError,
+    );
+    expect(await dao.getPlaylistItems(playlistId), isEmpty);
+  });
 }
 
 Future<LocalPlaylistEntity> _insertPlaylist(
@@ -499,7 +605,7 @@ Future<LocalPlaylistEntity> _insertPlaylist(
     );
 
 Future<LocalPlaylistEntity> _getPlaylist(
-  LocalLibraryDao dao,
+  PlaylistsDao dao,
   int playlistId,
 ) async => (await dao.getPlaylists()).singleWhere(
   (playlist) => playlist.internalId == playlistId,

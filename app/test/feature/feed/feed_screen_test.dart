@@ -28,7 +28,7 @@ void main() {
     db = AppDatabase(NativeDatabase.memory());
     cubit = FeedCubit(
       feedDao: db.feedDao,
-      libraryDao: db.localLibraryDao,
+      subscriptionsDao: db.subscriptionsDao,
       sourceId: 'bilibili',
     );
   });
@@ -52,7 +52,7 @@ void main() {
     String name,
   ) => io(
     tester,
-    () => db.localLibraryDao.saveSubscription(
+    () => db.subscriptionsDao.saveSubscription(
       LocalSubscriptionCompanion.insert(
         sourceId: 'bilibili',
         originalId: channelId,
@@ -473,7 +473,7 @@ void main() {
     final manager = _RecordingFeedLoadManager();
     final feedCubit = FeedCubit(
       feedDao: db.feedDao,
-      libraryDao: db.localLibraryDao,
+      subscriptionsDao: db.subscriptionsDao,
       sourceId: 'bilibili',
       feedLoadManager: manager,
     );
@@ -508,7 +508,7 @@ void main() {
     final manager = _RecordingFeedLoadManager();
     final feedCubit = FeedCubit(
       feedDao: db.feedDao,
-      libraryDao: db.localLibraryDao,
+      subscriptionsDao: db.subscriptionsDao,
       sourceId: 'bilibili',
       feedLoadManager: manager,
     );
@@ -549,7 +549,7 @@ void main() {
     final manager = _RecordingFeedLoadManager();
     final feedCubit = FeedCubit(
       feedDao: db.feedDao,
-      libraryDao: db.localLibraryDao,
+      subscriptionsDao: db.subscriptionsDao,
       sourceId: 'bilibili',
       feedLoadManager: manager,
     );

@@ -4,13 +4,16 @@ import 'package:path_provider/path_provider.dart';
 import 'package:flutter/foundation.dart';
 
 import 'dao/article_dao.dart';
+import 'dao/bookmarks_dao.dart';
 import 'dao/creator_profile_dao.dart';
 import 'dao/feed_dao.dart';
 import 'dao/media_history_dao.dart';
-import 'dao/local_library_dao.dart';
+import 'dao/playlists_dao.dart';
 import 'dao/post_dao.dart';
 import 'dao/recent_search_query_dao.dart';
+import 'dao/subscriptions_dao.dart';
 import 'dao/video_dao.dart';
+import 'dao/watch_later_dao.dart';
 import 'table/article.dart';
 import 'table/creator_profile.dart';
 import 'table/media.dart';
@@ -45,7 +48,10 @@ part 'app_database.g.dart';
     CreatorProfileDao,
     ArticleDao,
     PostDao,
-    LocalLibraryDao,
+    BookmarksDao,
+    WatchLaterDao,
+    SubscriptionsDao,
+    PlaylistsDao,
     FeedDao,
   ],
 )

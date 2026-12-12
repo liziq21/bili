@@ -21,7 +21,12 @@ void main() {
         closeStreamsSynchronously: true,
       ),
     );
-    repository = LocalLibraryRepository(dao: database.localLibraryDao);
+    repository = LocalLibraryRepository(
+      bookmarksDao: database.bookmarksDao,
+      watchLaterDao: database.watchLaterDao,
+      subscriptionsDao: database.subscriptionsDao,
+      playlistsDao: database.playlistsDao,
+    );
   });
 
   tearDown(() => database.close());
@@ -192,7 +197,10 @@ void main() {
     tester,
   ) async {
     final recovering = _RecoveringWatchLaterRepository(
-      dao: database.localLibraryDao,
+      bookmarksDao: database.bookmarksDao,
+      watchLaterDao: database.watchLaterDao,
+      subscriptionsDao: database.subscriptionsDao,
+      playlistsDao: database.playlistsDao,
     );
     addTearDown(recovering.close);
     await tester.pumpWidget(app(recovering));
@@ -249,8 +257,12 @@ void main() {
 }
 
 /// 用可控流模拟「先出错、后恢复」的稍后观看订阅。
-class _RecoveringWatchLaterRepository({required super.dao})
-    extends LocalLibraryRepository {
+class _RecoveringWatchLaterRepository({
+  required super.bookmarksDao,
+  required super.watchLaterDao,
+  required super.subscriptionsDao,
+  required super.playlistsDao,
+}) extends LocalLibraryRepository {
   final StreamController<List<LocalWatchLaterEntity>> _states =
       StreamController<List<LocalWatchLaterEntity>>.broadcast();
 

@@ -25,8 +25,12 @@ class const _FakeSource({required final String id, required final String name})
     extends MediaSource;
 
 /// 写入失败时抛出带内部细节的异常，用来验证 UI 只显示通用原因。
-class _FailingMoveRepository({required super.dao})
-    extends LocalLibraryRepository {
+class _FailingMoveRepository({
+  required super.bookmarksDao,
+  required super.watchLaterDao,
+  required super.subscriptionsDao,
+  required super.playlistsDao,
+}) extends LocalLibraryRepository {
   @override
   Future<void> movePlaylistItem({
     required int playlistId,
@@ -40,8 +44,12 @@ class _FailingMoveRepository({required super.dao})
   }
 }
 
-class _FailOnceBookmarkRepository({required super.dao})
-    extends LocalLibraryRepository {
+class _FailOnceBookmarkRepository({
+  required super.bookmarksDao,
+  required super.watchLaterDao,
+  required super.subscriptionsDao,
+  required super.playlistsDao,
+}) extends LocalLibraryRepository {
   var failFirstWatch = true;
 
   @override
@@ -56,8 +64,12 @@ class _FailOnceBookmarkRepository({required super.dao})
   }
 }
 
-class _FailingWatchLaterRepository({required super.dao})
-    extends LocalLibraryRepository {
+class _FailingWatchLaterRepository({
+  required super.bookmarksDao,
+  required super.watchLaterDao,
+  required super.subscriptionsDao,
+  required super.playlistsDao,
+}) extends LocalLibraryRepository {
   @override
   Stream<List<LocalWatchLaterEntity>> watchWatchLater() =>
       Stream<List<LocalWatchLaterEntity>>.error(
@@ -89,7 +101,12 @@ void main() {
         closeStreamsSynchronously: true,
       ),
     );
-    repository = LocalLibraryRepository(dao: database.localLibraryDao);
+    repository = LocalLibraryRepository(
+      bookmarksDao: database.bookmarksDao,
+      watchLaterDao: database.watchLaterDao,
+      subscriptionsDao: database.subscriptionsDao,
+      playlistsDao: database.playlistsDao,
+    );
   });
 
   tearDown(() => database.close());
@@ -244,7 +261,7 @@ void main() {
 
       expect(find.text('Saved for later'), findsNothing);
       expect(find.text('还没有稍后观看的视频'), findsOneWidget);
-      expect(await database.localLibraryDao.getWatchLater(), isEmpty);
+      expect(await database.watchLaterDao.getWatchLater(), isEmpty);
     },
   );
 
@@ -599,7 +616,10 @@ void main() {
     tester,
   ) async {
     final failingRepository = _FailOnceBookmarkRepository(
-      dao: database.localLibraryDao,
+      bookmarksDao: database.bookmarksDao,
+      watchLaterDao: database.watchLaterDao,
+      subscriptionsDao: database.subscriptionsDao,
+      playlistsDao: database.playlistsDao,
     );
     await tester.pumpWidget(app(screen(), value: failingRepository));
     await pumpLibrary(tester);
@@ -780,7 +800,12 @@ void main() {
   testLibraryWidgets(
     'shows a generic message instead of the raw exception text',
     (tester) async {
-      final failing = _FailingMoveRepository(dao: database.localLibraryDao);
+      final failing = _FailingMoveRepository(
+        bookmarksDao: database.bookmarksDao,
+        watchLaterDao: database.watchLaterDao,
+        subscriptionsDao: database.subscriptionsDao,
+        playlistsDao: database.playlistsDao,
+      );
       final playlistId = await failing.createPlaylist('bilibili', 'Queue');
       for (final video in const [
         VideoModel(id: 'a', title: 'Alpha', url: 'https://example.com/a'),
@@ -1209,7 +1234,10 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       final failing = _FailingWatchLaterRepository(
-        dao: database.localLibraryDao,
+        bookmarksDao: database.bookmarksDao,
+        watchLaterDao: database.watchLaterDao,
+        subscriptionsDao: database.subscriptionsDao,
+        playlistsDao: database.playlistsDao,
       );
 
       await tester.pumpWidget(

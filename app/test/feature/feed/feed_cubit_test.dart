@@ -17,7 +17,7 @@ void main() {
     db = AppDatabase(NativeDatabase.memory());
     cubit = FeedCubit(
       feedDao: db.feedDao,
-      libraryDao: db.localLibraryDao,
+      subscriptionsDao: db.subscriptionsDao,
       sourceId: 'bilibili',
     );
   });
@@ -28,7 +28,7 @@ void main() {
   });
 
   Future<void> addSubscription(String channelId, String name) =>
-      db.localLibraryDao.saveSubscription(
+      db.subscriptionsDao.saveSubscription(
         LocalSubscriptionCompanion.insert(
           sourceId: 'bilibili',
           originalId: channelId,
@@ -71,7 +71,7 @@ void main() {
     final manager = _RecordingFeedLoadManager();
     final feedCubit = FeedCubit(
       feedDao: db.feedDao,
-      libraryDao: db.localLibraryDao,
+      subscriptionsDao: db.subscriptionsDao,
       sourceId: 'bilibili',
       feedLoadManager: manager,
     );
@@ -163,7 +163,7 @@ void main() {
     final completer = Completer<FeedLoadResult>();
     final feedCubit = FeedCubit(
       feedDao: db.feedDao,
-      libraryDao: db.localLibraryDao,
+      subscriptionsDao: db.subscriptionsDao,
       sourceId: 'bilibili',
       feedLoadManager: _PendingFeedLoadManager(completer),
     );
@@ -186,7 +186,7 @@ void main() {
   test('surfaces a refresh failure while the feed is empty', () async {
     final feedCubit = FeedCubit(
       feedDao: db.feedDao,
-      libraryDao: db.localLibraryDao,
+      subscriptionsDao: db.subscriptionsDao,
       sourceId: 'bilibili',
       feedLoadManager: _FailingFeedLoadManager(),
     );
@@ -208,7 +208,7 @@ void main() {
     final completer = Completer<FeedLoadResult>();
     final feedCubit = FeedCubit(
       feedDao: db.feedDao,
-      libraryDao: db.localLibraryDao,
+      subscriptionsDao: db.subscriptionsDao,
       sourceId: 'bilibili',
       feedLoadManager: _PendingFeedLoadManager(completer),
     );

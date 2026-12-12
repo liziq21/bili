@@ -8,11 +8,14 @@ import '../data/repository/local_library_repository.dart';
 import '../data/repository/user_data/default_user_data_repository.dart';
 import '../data/repository/user_data/user_data_repository.dart';
 import '../database/app_database.dart';
-import '../database/dao/media_history_dao.dart';
-import '../database/dao/local_library_dao.dart';
+import '../database/dao/bookmarks_dao.dart';
 import '../database/dao/creator_profile_dao.dart';
 import '../database/dao/feed_dao.dart';
+import '../database/dao/media_history_dao.dart';
+import '../database/dao/playlists_dao.dart';
 import '../database/dao/recent_search_query_dao.dart';
+import '../database/dao/subscriptions_dao.dart';
+import '../database/dao/watch_later_dao.dart';
 import '../datastore/preferences_data_source.dart';
 import '../domain/feed_load_manager.dart';
 import '../domain/get_recent_search_queries_use_case.dart';
@@ -44,8 +47,17 @@ List<RepositoryProvider> get databaseProviders => [
   RepositoryProvider<MediaHistoryDao>(
     create: (context) => context.read<AppDatabase>().mediaHistoryDao,
   ),
-  RepositoryProvider<LocalLibraryDao>(
-    create: (context) => context.read<AppDatabase>().localLibraryDao,
+  RepositoryProvider<BookmarksDao>(
+    create: (context) => context.read<AppDatabase>().bookmarksDao,
+  ),
+  RepositoryProvider<WatchLaterDao>(
+    create: (context) => context.read<AppDatabase>().watchLaterDao,
+  ),
+  RepositoryProvider<SubscriptionsDao>(
+    create: (context) => context.read<AppDatabase>().subscriptionsDao,
+  ),
+  RepositoryProvider<PlaylistsDao>(
+    create: (context) => context.read<AppDatabase>().playlistsDao,
   ),
   RepositoryProvider<CreatorProfileDao>(
     create: (context) => context.read<AppDatabase>().creatorProfileDao,
@@ -77,7 +89,12 @@ List<RepositoryProvider> get repoProviders => [
     create: (context) => LocalMediaHistoryRepository(dao: context.read()),
   ),
   RepositoryProvider<LocalLibraryRepository>(
-    create: (context) => LocalLibraryRepository(dao: context.read()),
+    create: (context) => LocalLibraryRepository(
+      bookmarksDao: context.read(),
+      watchLaterDao: context.read(),
+      subscriptionsDao: context.read(),
+      playlistsDao: context.read(),
+    ),
   ),
   RepositoryProvider<GetRecentSearchQueriesUseCase>(
     create: (context) => .new(recentSearchQueryRepository: context.read()),

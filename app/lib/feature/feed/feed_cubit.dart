@@ -6,7 +6,7 @@ import 'package:stream_transform/stream_transform.dart';
 
 import '../../database/app_database.dart';
 import '../../database/dao/feed_dao.dart';
-import '../../database/dao/local_library_dao.dart';
+import '../../database/dao/subscriptions_dao.dart';
 import '../../domain/feed_load_manager.dart';
 
 import 'feed_state.dart';
@@ -20,13 +20,13 @@ export 'feed_state.dart';
 /// 落库、标记已读、退订都会让页面自己更新，不需要页面手动刷新。
 class FeedCubit({
   required final FeedDao feedDao,
-  required final LocalLibraryDao libraryDao,
+  required final SubscriptionsDao subscriptionsDao,
   required final String sourceId,
   final FeedLoadManager? feedLoadManager,
 }) extends Cubit<FeedState> {
   this
     : _feedDao = feedDao,
-      _libraryDao = libraryDao,
+      _subscriptionsDao = subscriptionsDao,
       _sourceId = sourceId,
       _feedLoadManager = feedLoadManager,
       super(const FeedState()) {
@@ -38,7 +38,7 @@ class FeedCubit({
   }
 
   final FeedDao _feedDao;
-  final LocalLibraryDao _libraryDao;
+  final SubscriptionsDao _subscriptionsDao;
   final String _sourceId;
   final FeedLoadManager? _feedLoadManager;
   final _log = Logger('FeedCubit');
@@ -55,7 +55,7 @@ class FeedCubit({
     _subscription = _feedDao
         .watchEntries(sourceId: _sourceId)
         .combineLatest(
-          _libraryDao.watchSubscriptions(),
+          _subscriptionsDao.watchSubscriptions(),
           (entries, subscriptions) => (entries, subscriptions),
         )
         .listen(

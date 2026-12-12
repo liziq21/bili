@@ -2,7 +2,10 @@ import 'package:drift/drift.dart';
 import 'package:data/data.dart';
 
 import '../../database/app_database.dart';
-import '../../database/dao/local_library_dao.dart';
+import '../../database/dao/bookmarks_dao.dart';
+import '../../database/dao/playlists_dao.dart';
+import '../../database/dao/subscriptions_dao.dart';
+import '../../database/dao/watch_later_dao.dart';
 import '../../database/local_media_key.dart';
 
 /// Coordinates local-only bookmarks, playlists, and subscriptions.
@@ -10,10 +13,20 @@ import '../../database/local_media_key.dart';
 /// The repository receives the source identity from the route scope. It never
 /// imports a concrete service package and therefore keeps local
 /// personalization source-neutral.
-class LocalLibraryRepository({required final LocalLibraryDao dao}) {
+class LocalLibraryRepository({
+  required final BookmarksDao bookmarksDao,
+  required final WatchLaterDao watchLaterDao,
+  required final SubscriptionsDao subscriptionsDao,
+  required final PlaylistsDao playlistsDao,
+}) {
+  final BookmarksDao _bookmarksDao = bookmarksDao;
+  final WatchLaterDao _watchLaterDao = watchLaterDao;
+  final SubscriptionsDao _subscriptionsDao = subscriptionsDao;
+  final PlaylistsDao _playlistsDao = playlistsDao;
+
   Future<bool> isBookmarked(String sourceId, String originalId) async {
     final key = _mediaKey(sourceId, originalId);
-    return dao.isBookmarked(key.sourceId, key.originalId);
+    return _bookmarksDao.isBookmarked(key.sourceId, key.originalId);
   }
 
   Future<void> setBookmark({
@@ -23,7 +36,7 @@ class LocalLibraryRepository({required final LocalLibraryDao dao}) {
   }) async {
     final key = _mediaKey(sourceId, video.id);
     if (bookmarked) {
-      await dao.saveBookmark(
+      await _bookmarksDao.saveBookmark(
         LocalBookmarkCompanion.insert(
           sourceId: key.sourceId,
           originalId: key.originalId,
@@ -35,18 +48,19 @@ class LocalLibraryRepository({required final LocalLibraryDao dao}) {
         ),
       );
     } else {
-      await dao.removeBookmark(key.sourceId, key.originalId);
+      await _bookmarksDao.removeBookmark(key.sourceId, key.originalId);
     }
   }
 
   Future<void> deleteBookmarks({required List<int> internalIds}) =>
-      dao.deleteBookmarks(internalIds: internalIds);
+      _bookmarksDao.deleteBookmarks(internalIds: internalIds);
 
-  Future<List<LocalBookmarkEntity>> getBookmarks() => dao.getBookmarks();
+  Future<List<LocalBookmarkEntity>> getBookmarks() =>
+      _bookmarksDao.getBookmarks();
 
   Future<bool> isInWatchLater(String sourceId, String originalId) async {
     final key = _mediaKey(sourceId, originalId);
-    return dao.isInWatchLater(key.sourceId, key.originalId);
+    return _watchLaterDao.isInWatchLater(key.sourceId, key.originalId);
   }
 
   Future<void> setWatchLater({
@@ -56,7 +70,7 @@ class LocalLibraryRepository({required final LocalLibraryDao dao}) {
   }) async {
     final key = _mediaKey(sourceId, video.id);
     if (saved) {
-      await dao.saveWatchLater(
+      await _watchLaterDao.saveWatchLater(
         LocalWatchLaterCompanion.insert(
           sourceId: key.sourceId,
           originalId: key.originalId,
@@ -68,12 +82,12 @@ class LocalLibraryRepository({required final LocalLibraryDao dao}) {
         ),
       );
     } else {
-      await dao.removeFromWatchLater(key.sourceId, key.originalId);
+      await _watchLaterDao.removeFromWatchLater(key.sourceId, key.originalId);
     }
   }
 
   Stream<List<LocalWatchLaterEntity>> watchWatchLater() =>
-      dao.watchWatchLater();
+      _watchLaterDao.watchWatchLater();
 
   /// Whether the video is currently saved to watch later, as a live stream.
   ///
@@ -92,7 +106,7 @@ class LocalLibraryRepository({required final LocalLibraryDao dao}) {
 
   Future<bool> isSubscribed(String sourceId, String originalId) async {
     final key = _mediaKey(sourceId, originalId);
-    return dao.isSubscribed(key.sourceId, key.originalId);
+    return _subscriptionsDao.isSubscribed(key.sourceId, key.originalId);
   }
 
   Future<void> setSubscription({
@@ -102,7 +116,7 @@ class LocalLibraryRepository({required final LocalLibraryDao dao}) {
   }) async {
     final key = _mediaKey(sourceId, creator.id);
     if (subscribed) {
-      await dao.saveSubscription(
+      await _subscriptionsDao.saveSubscription(
         LocalSubscriptionCompanion.insert(
           sourceId: key.sourceId,
           originalId: key.originalId,
@@ -111,45 +125,49 @@ class LocalLibraryRepository({required final LocalLibraryDao dao}) {
         ),
       );
     } else {
-      await dao.removeSubscription(key.sourceId, key.originalId);
+      await _subscriptionsDao.removeSubscription(key.sourceId, key.originalId);
     }
   }
 
   Future<List<LocalSubscriptionEntity>> getSubscriptions() =>
-      dao.getSubscriptions();
+      _subscriptionsDao.getSubscriptions();
 
-  Stream<List<LocalBookmarkEntity>> watchBookmarks() => dao.watchBookmarks();
+  Stream<List<LocalBookmarkEntity>> watchBookmarks() =>
+      _bookmarksDao.watchBookmarks();
 
   Stream<List<LocalSubscriptionEntity>> watchSubscriptions() =>
-      dao.watchSubscriptions();
+      _subscriptionsDao.watchSubscriptions();
 
   Future<void> setSubscriptionGroup(
     String sourceId,
     String originalId,
     String groupName,
-  ) => dao.setSubscriptionGroup(sourceId, originalId, groupName);
+  ) => _subscriptionsDao.setSubscriptionGroup(sourceId, originalId, groupName);
 
   Future<int> createPlaylist(String sourceId, String name) =>
-      dao.createPlaylist(sourceId, name);
+      _playlistsDao.createPlaylist(sourceId, name);
 
-  Future<void> deletePlaylist(int playlistId) => dao.deletePlaylist(playlistId);
+  Future<void> deletePlaylist(int playlistId) =>
+      _playlistsDao.deletePlaylist(playlistId);
 
   Future<void> renamePlaylist(int playlistId, String name) =>
-      dao.renamePlaylist(playlistId, name);
+      _playlistsDao.renamePlaylist(playlistId, name);
 
-  Future<List<LocalPlaylistEntity>> getPlaylists() => dao.getPlaylists();
+  Future<List<LocalPlaylistEntity>> getPlaylists() =>
+      _playlistsDao.getPlaylists();
 
-  Stream<List<LocalPlaylistEntity>> watchPlaylists() => dao.watchPlaylists();
+  Stream<List<LocalPlaylistEntity>> watchPlaylists() =>
+      _playlistsDao.watchPlaylists();
 
   Future<List<LocalPlaylistItemEntity>> getPlaylistItems(
     int playlistId, {
     String query = '',
-  }) => dao.getPlaylistItems(playlistId, query: query);
+  }) => _playlistsDao.getPlaylistItems(playlistId, query: query);
 
   Stream<List<LocalPlaylistItemEntity>> watchPlaylistItems(
     int playlistId, {
     String query = '',
-  }) => dao.watchPlaylistItems(playlistId, query: query);
+  }) => _playlistsDao.watchPlaylistItems(playlistId, query: query);
 
   Future<void> addToPlaylist({
     required int playlistId,
@@ -167,7 +185,7 @@ class LocalLibraryRepository({required final LocalLibraryDao dao}) {
     required List<VideoModel> videos,
   }) async {
     _requireNonBlank(sourceId, 'sourceId');
-    return dao.addPlaylistItems(
+    return _playlistsDao.addPlaylistItems(
       playlistId: playlistId,
       items: [
         for (final video in videos) _playlistItem(playlistId, sourceId, video),
@@ -175,18 +193,22 @@ class LocalLibraryRepository({required final LocalLibraryDao dao}) {
     );
   }
 
-  Future<void> removePlaylistItem(int itemId) => dao.removePlaylistItem(itemId);
+  Future<void> removePlaylistItem(int itemId) =>
+      _playlistsDao.removePlaylistItem(itemId);
 
   Future<void> deletePlaylistItems({
     required int playlistId,
     required List<int> itemIds,
-  }) => dao.deletePlaylistItems(playlistId: playlistId, itemIds: itemIds);
+  }) => _playlistsDao.deletePlaylistItems(
+    playlistId: playlistId,
+    itemIds: itemIds,
+  );
 
   Future<void> movePlaylistItem({
     required int playlistId,
     required int fromIndex,
     required int toIndex,
-  }) => dao.movePlaylistItem(
+  }) => _playlistsDao.movePlaylistItem(
     playlistId: playlistId,
     fromIndex: fromIndex,
     toIndex: toIndex,

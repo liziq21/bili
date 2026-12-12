@@ -105,7 +105,7 @@ void main() {
   });
 
   Future<void> subscribe(String channelId) =>
-      db.localLibraryDao.saveSubscription(
+      db.subscriptionsDao.saveSubscription(
         LocalSubscriptionCompanion.insert(
           sourceId: 'bilibili',
           originalId: channelId,
@@ -120,7 +120,7 @@ void main() {
   }) => FeedLoadManager(
     repository: FeedRepository(
       feedDao: db.feedDao,
-      libraryDao: db.localLibraryDao,
+      subscriptionsDao: db.subscriptionsDao,
       videoDataSource: remote,
     ),
     notifier: notifier,
@@ -268,7 +268,7 @@ void main() {
     final manager = FeedLoadManager(
       repository: FeedRepository(
         feedDao: db.feedDao,
-        libraryDao: db.localLibraryDao,
+        subscriptionsDao: db.subscriptionsDao,
       ),
       notifier: notifier,
       preferences: preferences,
