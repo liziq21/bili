@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/design.dart';
+import '../../../design/motion.dart';
 import '../../../l10n/localization_file/app_localizations.dart';
 import '../../../main.dart';
 import '../feed_state.dart';
@@ -27,49 +28,71 @@ class const FeedChannelHeader({
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        InkWell(
-          onTap: onToggle,
-          child: Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: $styles.insets.sm,
-              vertical: $styles.insets.xxs,
-            ),
-            child: Row(
-              children: [
-                IconButton(
-                  tooltip: tooltip,
-                  onPressed: onToggle,
-                  icon: AnimatedRotation(
-                    turns: expanded ? 0 : -0.25,
-                    duration: $styles.snackBarDuration,
-                    child: const Icon(AppIcons.expandMore),
-                  ),
-                ),
-                Expanded(
-                  child: Text(
-                    group.channelName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: $styles.text.title2.copyWith(
-                      color: colorScheme.onSurface,
+        Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: $styles.insets.sm,
+            vertical: $styles.insets.xxs,
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                // 整行只有一个展开/收起交互：语义节点同时承担按钮角色与
+                // 点击动作，内部图标只作视觉指示，不再嵌套可点击的
+                // IconButton（两者同一回调会形成重复的手势与语义）。
+                child: Semantics(
+                  button: true,
+                  expanded: expanded,
+                  label: tooltip,
+                  onTap: onToggle,
+                  excludeSemantics: true,
+                  child: InkWell(
+                    onTap: onToggle,
+                    child: Row(
+                      children: [
+                        SizedBox.square(
+                          dimension: kMinInteractiveDimension,
+                          child: Center(
+                            child: AnimatedRotation(
+                              turns: expanded ? 0 : -0.25,
+                              duration: $styles.motion.quick,
+                              curve: Motion.easingStandard,
+                              child: const Icon(AppIcons.expandMore),
+                            ),
+                          ),
+                        ),
+                        Expanded(
+                          child: Text(
+                            group.channelName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: $styles.text.title2.copyWith(
+                              color: colorScheme.onSurface,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
-                if (group.hasUnread) ...[
-                  UnreadBadge(
-                    count: group.unreadCount,
-                    label:
-                        l10n?.feedUnreadCount(group.unreadCount) ??
-                        '${group.unreadCount}',
-                  ),
-                  SizedBox(width: $styles.insets.xxs),
-                  TextButton(
-                    onPressed: onMarkChannelRead,
-                    child: Text(l10n?.feedMarkAllRead ?? 'Mark all as read'),
-                  ),
-                ],
+              ),
+              if (group.hasUnread) ...[
+                SizedBox(width: $styles.insets.xs),
+                UnreadBadge(
+                  count: group.unreadCount,
+                  label:
+                      l10n?.feedUnreadCount(group.unreadCount) ??
+                      '${group.unreadCount}',
+                ),
+                // 窄屏上「全部已读」用图标而不是文字按钮：频道名、角标和
+                // 操作共享单行时，文字按钮会吃掉名称的可读宽度。tooltip 与
+                // 读屏标签仍是完整的「全部已读」。
+                IconButton(
+                  tooltip: l10n?.feedMarkAllRead ?? 'Mark all as read',
+                  onPressed: onMarkChannelRead,
+                  icon: const Icon(AppIcons.markAllRead),
+                ),
               ],
-            ),
+            ],
           ),
         ),
         Divider(

@@ -414,13 +414,13 @@ void main() {
       tester.widget<UnreadBadge>(find.byType(UnreadBadge)).label,
       l10n.feedUnreadCount(1),
     );
-    expect(find.text(l10n.feedMarkAllRead), findsOneWidget);
+    expect(find.byTooltip(l10n.feedMarkAllRead), findsOneWidget);
 
     await io(tester, () => cubit.markChannelRead('c1'));
     await settleUntil(tester, () => cubit.state.groups.single.unreadCount == 0);
 
     expect(find.byType(UnreadBadge), findsNothing);
-    expect(find.text(l10n.feedMarkAllRead), findsNothing);
+    expect(find.byTooltip(l10n.feedMarkAllRead), findsNothing);
   });
 
   testWidgets('a 120-entry channel builds only the rows on screen', (
