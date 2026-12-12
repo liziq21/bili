@@ -22,6 +22,9 @@ class const LiveDanmakuOverlay({
   super.key,
   required final MediaPlaybackController controller,
   required final int roomId,
+  // 画面在容器内按 contain 显示时的宽高比。给出后浮层收缩到画面矩形，
+  // 全屏 / 黑边场景下弹幕不会画到画面之外。
+  final double? aspectRatio,
 }) extends StatefulWidget {
   @override
   State<LiveDanmakuOverlay> createState() => LiveDanmakuOverlayState();
@@ -299,18 +302,36 @@ class LiveDanmakuOverlayState()
       onScrim: $styles.colors.onScrim,
       outline: $styles.colors.outline,
     );
-    return Positioned.fill(
-      child: IgnorePointer(
-        child: CustomPaint(
-          painter: DanmakuPainter(
-            comments: _comments,
-            position: position,
-            settings: _settings,
-            colors: colors,
-            cache: _renderCache,
+    final layer = IgnorePointer(
+      // 画面按 contain 居中后可能带黑边；不裁剪时滚动到画面外的文字会
+      // 画在黑边上。安全边距同时让首行不被画面顶边裁切。
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: $styles.insets.xs,
+          vertical: $styles.insets.xxs,
+        ),
+        child: ClipRect(
+          child: CustomPaint(
+            painter: DanmakuPainter(
+              comments: _comments,
+              position: position,
+              settings: _settings,
+              colors: colors,
+              cache: _renderCache,
+            ),
           ),
         ),
       ),
+    );
+    final aspectRatio = widget.aspectRatio;
+    return Positioned.fill(
+      // 已知画面比例时把浮层收缩到 contain 后的画面矩形，与点播弹幕层
+      // 一致；否则铺满播放器容器。
+      child: aspectRatio == null
+          ? layer
+          : Center(
+              child: AspectRatio(aspectRatio: aspectRatio, child: layer),
+            ),
     );
   }
 }

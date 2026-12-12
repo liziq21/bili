@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' show SemanticsAction;
 
 import 'package:app/data/repository/app_live_room_repository.dart';
@@ -5,6 +6,7 @@ import 'package:app/design/design.dart';
 import 'package:app/feature/live/live_screen.dart';
 import 'package:app/feature/video/player/media_playback_controller.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
+import 'package:app/main.dart' show $styles;
 import 'package:data/data.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -24,8 +26,20 @@ class _FakeLiveDataSource() extends LiveRoomDetailRemoteDataSource {
   /// 详情接口返回的在线人数。
   int online = 100;
 
+  /// 详情接口返回的主播名。
+  String anchorName = 'Streamer';
+
+  /// 非 null 时详情接口挂起，用来稳定观察加载态。
+  Completer<void>? detailGate;
+
+  /// 非 null 时流地址接口挂起，避免加载态被流错误替换。
+  Completer<void>? streamGate;
+
   /// 置为 true 时返回可播放地址，用来渲染播放器与控制条。
   bool streamSucceeds = false;
+
+  /// 直播流返回的画质标签；null 时页面显示 Auto。
+  String? qualityLabel;
 
   /// getLiveRoomDetail 被调用的次数，用于验证后台轮询的启停。
   int detailCalls = 0;
@@ -35,6 +49,8 @@ class _FakeLiveDataSource() extends LiveRoomDetailRemoteDataSource {
     int roomId,
   ) async {
     detailCalls++;
+    final gate = detailGate;
+    if (gate != null) await gate.future;
     if (failDetail) {
       return Result.error(Exception('room detail offline'));
     }
@@ -42,7 +58,7 @@ class _FakeLiveDataSource() extends LiveRoomDetailRemoteDataSource {
       LiveRoomDetail(
         roomId: 12345,
         title: 'Test Live Room',
-        anchorName: 'Streamer',
+        anchorName: anchorName,
         online: online,
         isLive: true,
       ),
@@ -54,9 +70,14 @@ class _FakeLiveDataSource() extends LiveRoomDetailRemoteDataSource {
     int roomId, {
     int? preferQn,
   }) async {
+    final gate = streamGate;
+    if (gate != null) await gate.future;
     if (!streamSucceeds) return Result.error(Exception('Stream unavailable'));
     return Result.success(
-      MediaStream(videoUrl: 'https://example.com/live.m3u8'),
+      MediaStream(
+        videoUrl: 'https://example.com/live.m3u8',
+        qualityLabel: qualityLabel,
+      ),
     );
   }
 }
@@ -67,6 +88,7 @@ Widget _buildScreen(
   MediaPlaybackController? playbackController,
   Widget Function(BuildContext context, MediaPlaybackController controller)?
   surfaceBuilder,
+  VoidCallback? onBackClick,
 }) {
   return Provider<AppLiveRoomRepository>.value(
     value: AppLiveRoomRepository(source),
@@ -81,6 +103,7 @@ Widget _buildScreen(
         roomId: '12345',
         playbackController: playbackController,
         surfaceBuilder: surfaceBuilder,
+        onBackClick: onBackClick,
       ),
     ),
   );
@@ -207,6 +230,173 @@ void main() {
     // 16:9 铺满 1280 宽会占 720 高，把房间标题推到折叠线以下（#891）。
     expect(find.text('Test Live Room'), findsOneWidget);
     expect(tester.getTopLeft(find.text('Test Live Room')).dy, lessThan(720));
+  });
+
+  group('live player layout', () {
+    Future<MediaPlaybackController> pumpWithStream(
+      WidgetTester tester,
+      _FakeLiveDataSource source, {
+      Size size = const Size(800, 600),
+    }) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      final fake = FakePlatformPlayer();
+      final controller = MediaPlaybackController(fake);
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(
+        _buildScreen(
+          source,
+          locale: const Locale('en'),
+          playbackController: controller,
+          surfaceBuilder: (_, _) => const SizedBox.expand(),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 10));
+      await tester.pump();
+      return controller;
+    }
+
+    testWidgets('the height-capped player keeps 16:9 and stays centered', (
+      tester,
+    ) async {
+      await pumpWithStream(
+        tester,
+        _FakeLiveDataSource()..streamSucceeds = true,
+        size: const Size(1280, 720),
+      );
+
+      final player = tester.getRect(find.byKey(const ValueKey('livePlayer')));
+      expect(player.width / player.height, closeTo(16 / 9, 0.01));
+      expect(player.center.dx, closeTo(640, 0.5));
+      expect(player.height, lessThanOrEqualTo(720));
+
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('control icons use the onScrim foreground role', (
+      tester,
+    ) async {
+      await pumpWithStream(
+        tester,
+        _FakeLiveDataSource()..streamSucceeds = true,
+      );
+
+      final bar = find.byKey(const ValueKey('liveControlBar'));
+      final icons = tester.widgetList<Icon>(
+        find.descendant(of: bar, matching: find.byType(Icon)),
+      );
+      expect(icons, isNotEmpty);
+      for (final icon in icons) {
+        expect(icon.color, $styles.colors.onScrim);
+      }
+
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('a long anchor name and 1.3x text do not overflow at 320dp', (
+      tester,
+    ) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+      final source = _FakeLiveDataSource()
+        ..streamSucceeds = true
+        ..qualityLabel = '1080P60 HDR'
+        ..anchorName = 'A very long streamer name that must be ellipsized';
+      await pumpWithStream(tester, source, size: const Size(320, 568));
+
+      expect(tester.takeException(), isNull);
+
+      final name = tester.widget<Text>(find.text(source.anchorName));
+      expect(name.maxLines, 1);
+      expect(name.overflow, TextOverflow.ellipsis);
+
+      // 长画质标签 + 1.3x 下控制栏折行，而不是把图标挤出画面。
+      final bar = find.byKey(const ValueKey('liveControlBar'));
+      expect(bar, findsOneWidget);
+      expect(tester.getSize(bar).height, greaterThan(60));
+
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('hides the back button when no back callback is provided', (
+      tester,
+    ) async {
+      await tester.pumpWidget(_buildScreen(_FakeLiveDataSource()));
+      await tester.pumpAndSettle();
+
+      expect(find.byTooltip('Back'), findsNothing);
+      expect(find.byIcon(AppIcons.back), findsNothing);
+    });
+
+    testWidgets('the back button invokes the provided callback', (
+      tester,
+    ) async {
+      var taps = 0;
+      await tester.pumpWidget(
+        _buildScreen(_FakeLiveDataSource(), onBackClick: () => taps++),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Back'));
+      expect(taps, 1);
+    });
+
+    testWidgets('the loading state stays scrollable in a short viewport', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(320, 100);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      final source = _FakeLiveDataSource()
+        ..detailGate = Completer<void>()
+        ..streamGate = Completer<void>();
+      await tester.pumpWidget(_buildScreen(source));
+      await tester.pump();
+
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      expect(
+        find.ancestor(
+          of: find.byType(CircularProgressIndicator),
+          matching: find.byType(SingleChildScrollView),
+        ),
+        findsOneWidget,
+      );
+
+      source.detailGate!.complete();
+      source.streamGate!.complete();
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('the error state stays scrollable in a short viewport', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(320, 100);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      final source = _FakeLiveDataSource()..failDetail = true;
+      await tester.pumpWidget(_buildScreen(source));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(
+        find.ancestor(
+          of: find.text('Failed to load live room'),
+          matching: find.byType(SingleChildScrollView),
+        ),
+        findsOneWidget,
+      );
+
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
   });
 
   testWidgets('the app bar title follows the active locale', (tester) async {
