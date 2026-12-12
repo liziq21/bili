@@ -124,11 +124,13 @@ class _LiveScreenState() extends State<LiveScreen> {
             ? null
             : AppBar(
                 automaticallyImplyLeading: false,
-                leading: IconButton(
-                  onPressed: widget.onBackClick,
-                  tooltip: l10n.back,
-                  icon: const Icon(AppIcons.back, size: 18),
-                ),
+                leading: widget.onBackClick == null
+                    ? null
+                    : IconButton(
+                        onPressed: widget.onBackClick,
+                        tooltip: l10n.back,
+                        icon: const Icon(AppIcons.back, size: 18),
+                      ),
                 title: Text(l10n.liveScreenTitle),
               ),
         body: _LiveVisibilityReporter(
@@ -156,7 +158,7 @@ class _LiveScreenState() extends State<LiveScreen> {
 
               // 详情加载中（尚未成功）。
               if (state.isLoading && state.roomDetail == null) {
-                return Center(
+                return _ScrollableStatus(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -214,7 +216,14 @@ class _LiveScreenState() extends State<LiveScreen> {
                           constraints: BoxConstraints(
                             maxHeight: maxPlayerHeight,
                           ),
-                          child: player,
+                          // 高度受限时给画面松宽度，让 16:9 通过缩小宽度保持
+                          // 比例并水平居中；直接塞进 sliver 的紧宽度会把画面
+                          // 压扁成视口宽 × 高度上限。
+                          child: Align(
+                            alignment: Alignment.center,
+                            heightFactor: 1,
+                            child: player,
+                          ),
                         ),
                       ),
                       // 房间信息头。
@@ -236,9 +245,13 @@ class _LiveScreenState() extends State<LiveScreen> {
                                 // 主播名 + 直播状态。
                                 Row(
                                   children: [
-                                    Text(
-                                      detail.anchorName,
-                                      style: $styles.text.body,
+                                    Flexible(
+                                      child: Text(
+                                        detail.anchorName,
+                                        style: $styles.text.body,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
                                     ),
                                     const Gap(8),
                                     // 后台刷新后主播可能已下播，徽标随详情切换。
@@ -251,10 +264,14 @@ class _LiveScreenState() extends State<LiveScreen> {
                                   children: [
                                     const Icon(AppIcons.viewers, size: 16),
                                     const Gap(4),
-                                    Text(
-                                      '${VideoCard.formatViewCount(detail.online, l10n)} '
-                                      '${l10n.liveViewers}',
-                                      style: $styles.text.bodySmall,
+                                    Flexible(
+                                      child: Text(
+                                        '${VideoCard.formatViewCount(detail.online, l10n)} '
+                                        '${l10n.liveViewers}',
+                                        style: $styles.text.bodySmall,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
                                     ),
                                   ],
                                 ),
@@ -422,11 +439,18 @@ class _PlayerAreaState() extends State<_PlayerArea> {
   late PlaybackState _state = widget.controller.state;
   StreamSubscription<(bool, MediaPlaybackException?)>? _stateSubscription;
 
+  /// 直播流解出的画面比例；未知时按 16:9 布局。
+  double? _videoAspectRatio;
+  StreamSubscription<double?>? _aspectRatioSubscription;
+
+  double get _aspectRatio => _videoAspectRatio ?? 16 / 9;
+
   @override
   void initState() {
     super.initState();
     _controlsVisible = true;
     _listenToPlayback();
+    _watchAspectRatio();
     // 全屏挂载时（进入全屏会重建本 State）也要排自动收起。
     _scheduleAutoHide();
   }
@@ -441,6 +465,16 @@ class _PlayerAreaState() extends State<_PlayerArea> {
         });
   }
 
+  /// 跟随直播流解出的画面比例：容器与弹幕层都按它收缩，避免在黑边上绘制。
+  void _watchAspectRatio() {
+    _aspectRatioSubscription ??= widget.controller.videoAspectRatios.listen((
+      ratio,
+    ) {
+      if (!mounted || ratio == null || ratio == _videoAspectRatio) return;
+      setState(() => _videoAspectRatio = ratio);
+    });
+  }
+
   @override
   void didUpdateWidget(covariant _PlayerArea oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -448,6 +482,10 @@ class _PlayerAreaState() extends State<_PlayerArea> {
       _stateSubscription?.cancel();
       _state = widget.controller.state;
       _listenToPlayback();
+      _aspectRatioSubscription?.cancel();
+      _aspectRatioSubscription = null;
+      _videoAspectRatio = null;
+      _watchAspectRatio();
     }
     if (oldWidget.fullscreen == widget.fullscreen) return;
     // 进入全屏先让控制条可见，3 秒后自动收起；退出全屏保持常显。
@@ -459,6 +497,7 @@ class _PlayerAreaState() extends State<_PlayerArea> {
   void dispose() {
     _autoHideControls?.cancel();
     _stateSubscription?.cancel();
+    _aspectRatioSubscription?.cancel();
     super.dispose();
   }
 
@@ -485,10 +524,11 @@ class _PlayerAreaState() extends State<_PlayerArea> {
     // 流地址错误 → 播放器区域显示错误态 + 重试。
     if (widget.streamError != null) {
       return AspectRatio(
-        aspectRatio: 16 / 9,
+        aspectRatio: _aspectRatio,
         child: Container(
           color: $styles.colors.surfaceContainerHighest,
-          child: Center(
+          child: _ScrollableStatus(
+            padding: EdgeInsets.zero,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -517,10 +557,13 @@ class _PlayerAreaState() extends State<_PlayerArea> {
     // 流地址尚未就绪 → 加载态。
     if (stream == null) {
       return AspectRatio(
-        aspectRatio: 16 / 9,
+        aspectRatio: _aspectRatio,
         child: Container(
           color: $styles.colors.surfaceContainerHighest,
-          child: const Center(child: CircularProgressIndicator()),
+          child: const _ScrollableStatus(
+            padding: EdgeInsets.zero,
+            child: CircularProgressIndicator(),
+          ),
         ),
       );
     }
@@ -545,7 +588,8 @@ class _PlayerAreaState() extends State<_PlayerArea> {
           );
 
     return AspectRatio(
-      aspectRatio: 16 / 9,
+      key: const ValueKey('livePlayer'),
+      aspectRatio: _aspectRatio,
       child: GestureDetector(
         onTap: _toggleControls,
         child: Stack(
@@ -560,7 +604,11 @@ class _PlayerAreaState() extends State<_PlayerArea> {
             ?playbackErrorOverlay,
             // 直播弹幕浮层。
             if (widget.roomId > 0)
-              LiveDanmakuOverlay(controller: controller, roomId: widget.roomId),
+              LiveDanmakuOverlay(
+                controller: controller,
+                roomId: widget.roomId,
+                aspectRatio: _aspectRatio,
+              ),
             // 控制条：内嵌时常显，全屏时单击唤出 / 自动收起。
             if (_controlsVisible)
               Positioned(
@@ -583,7 +631,11 @@ class _PlayerAreaState() extends State<_PlayerArea> {
                       ],
                     ),
                   ),
-                  child: Row(
+                  child: Wrap(
+                    key: const ValueKey('liveControlBar'),
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 8,
+                    runSpacing: 4,
                     children: [
                       // 播放 / 暂停。
                       IconButton(
@@ -598,6 +650,7 @@ class _PlayerAreaState() extends State<_PlayerArea> {
                         },
                         icon: Icon(
                           _state.isPlaying ? AppIcons.pause : AppIcons.play,
+                          color: $styles.colors.onScrim,
                         ),
                       ),
                       // 画质切换。
@@ -613,6 +666,7 @@ class _PlayerAreaState() extends State<_PlayerArea> {
                           widget.fullscreen
                               ? AppIcons.fullscreenExit
                               : AppIcons.fullscreen,
+                          color: $styles.colors.onScrim,
                         ),
                       ),
                       // 弹幕设置。
@@ -627,7 +681,10 @@ class _PlayerAreaState() extends State<_PlayerArea> {
                             ),
                           );
                         },
-                        icon: const Icon(AppIcons.comment),
+                        icon: Icon(
+                          AppIcons.comment,
+                          color: $styles.colors.onScrim,
+                        ),
                       ),
                     ],
                   ),
@@ -640,6 +697,29 @@ class _PlayerAreaState() extends State<_PlayerArea> {
   }
 }
 
+/// 状态容器：内容不足一屏时居中，矮视口下可滚动查看。
+class const _ScrollableStatus({
+  required final Widget child,
+  final EdgeInsetsGeometry? padding,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => SingleChildScrollView(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          minHeight: constraints.maxHeight.isFinite ? constraints.maxHeight : 0,
+        ),
+        child: Center(
+          child: Padding(
+            padding: padding ?? EdgeInsets.all($styles.insets.lg),
+            child: child,
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 /// 整页错误态：详情加载失败时显示。
 ///
 /// 原始异常不上屏（可能带签名参数），只显示本地化分类与重试。
@@ -649,7 +729,7 @@ class const _ErrorView({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    return Center(
+    return _ScrollableStatus(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [

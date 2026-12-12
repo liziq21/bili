@@ -104,7 +104,7 @@ void main() {
     }
   });
 
-  Widget appFor(int roomId) => MaterialApp(
+  Widget appFor(int roomId, {double? aspectRatio}) => MaterialApp(
     localizationsDelegates: const [
       ...AppLocalizations.localizationsDelegates,
       ...GlobalMaterialLocalizations.delegates,
@@ -117,7 +117,11 @@ void main() {
         child: Scaffold(
           body: Stack(
             children: [
-              LiveDanmakuOverlay(controller: controller, roomId: roomId),
+              LiveDanmakuOverlay(
+                controller: controller,
+                roomId: roomId,
+                aspectRatio: aspectRatio,
+              ),
             ],
           ),
         ),
@@ -137,6 +141,37 @@ void main() {
       _painterOf(tester).comments.map((c) => c.content),
       contains('hello live'),
     );
+
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('clips the layer to the centered video rect', (tester) async {
+    await tester.pumpWidget(appFor(7, aspectRatio: 16 / 9));
+    await tester.pumpAndSettle();
+
+    repository.controllerFor(7).add(_comment('clipped'));
+    await tester.pump();
+    await tester.pump();
+
+    final aspect = find.ancestor(
+      of: _overlayPainter,
+      matching: find.byType(AspectRatio),
+    );
+    expect(aspect, findsOneWidget);
+    final aspectRect = tester.getRect(aspect);
+    expect(aspectRect.width / aspectRect.height, closeTo(16 / 9, 0.01));
+    expect(aspectRect.center.dx, closeTo(400, 0.5));
+
+    final clip = find.ancestor(
+      of: _overlayPainter,
+      matching: find.byType(ClipRect),
+    );
+    expect(clip, findsOneWidget);
+    final clipRect = tester.getRect(clip);
+    expect(clipRect.left, greaterThanOrEqualTo(aspectRect.left));
+    expect(clipRect.right, lessThanOrEqualTo(aspectRect.right));
+    expect(clipRect.top, greaterThanOrEqualTo(aspectRect.top));
+    expect(clipRect.bottom, lessThanOrEqualTo(aspectRect.bottom));
 
     await tester.pumpWidget(const SizedBox.shrink());
   });
