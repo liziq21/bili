@@ -93,6 +93,7 @@ TEST_MATRIX = {
         'app/test/feature/history_settings_screen_test.dart',
         'app/test/feature/l10n_locale_resolution_test.dart',
         'app/test/feature/feed/feed_screen_test.dart',
+        'app/test/feature/feed/feed_channel_header_test.dart',
         'app/test/feature/notification/feed_notification_listener_test.dart',
         'app/test/feature/home/feed_status_view_test.dart',
         'app/test/feature/home/feed_title_localization_test.dart',

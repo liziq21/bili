@@ -16,6 +16,12 @@ class const FeedChannelHeader({
   required final VoidCallback onToggle,
   required final VoidCallback onMarkChannelRead,
 }) extends StatelessWidget {
+  /// 行宽低于此值时，「全部已读」只保留图标 + tooltip。
+  ///
+  /// 320dp 的行上 chevron、角标与文字按钮会把频道名挤到约 115dp；换成图标
+  /// 按钮后省下约 60dp，频道名能多放 4~5 个字符。
+  static const double _labeledMarkReadMinWidth = 360;
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
@@ -23,54 +29,80 @@ class const FeedChannelHeader({
     final tooltip = expanded
         ? (l10n?.feedCollapseChannel(group.channelName) ?? group.channelName)
         : (l10n?.feedExpandChannel(group.channelName) ?? group.channelName);
+    final markAllRead = l10n?.feedMarkAllRead ?? 'Mark all as read';
 
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        InkWell(
-          onTap: onToggle,
-          child: Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: $styles.insets.sm,
-              vertical: $styles.insets.xxs,
-            ),
-            child: Row(
-              children: [
-                IconButton(
-                  tooltip: tooltip,
-                  onPressed: onToggle,
-                  icon: AnimatedRotation(
-                    turns: expanded ? 0 : -0.25,
-                    duration: $styles.snackBarDuration,
-                    child: const Icon(AppIcons.expandMore),
-                  ),
-                ),
-                Expanded(
-                  child: Text(
-                    group.channelName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: $styles.text.title2.copyWith(
-                      color: colorScheme.onSurface,
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final showMarkReadLabel =
+                !constraints.maxWidth.isFinite ||
+                constraints.maxWidth >= _labeledMarkReadMinWidth;
+            // 整行是一个切换目标：chevron 只做指示，不再套一个同样 onPressed
+            // 的 IconButton，否则同一动作会有两个焦点与两条语义。InkWell 本身
+            // 只声明 tap 动作，补 button 标记让读屏仍把它念成按钮。
+            return Semantics(
+              button: true,
+              child: Tooltip(
+                message: tooltip,
+                child: InkWell(
+                  onTap: onToggle,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      minHeight: kMinInteractiveDimension,
+                    ),
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: $styles.insets.sm,
+                        vertical: $styles.insets.xxs,
+                      ),
+                      child: Row(
+                        children: [
+                          AnimatedRotation(
+                            turns: expanded ? 0 : -0.25,
+                            duration: $styles.motion.quick,
+                            child: const Icon(AppIcons.expandMore),
+                          ),
+                          SizedBox(width: $styles.insets.xxs),
+                          Expanded(
+                            child: Text(
+                              group.channelName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: $styles.text.title2.copyWith(
+                                color: colorScheme.onSurface,
+                              ),
+                            ),
+                          ),
+                          if (group.hasUnread) ...[
+                            UnreadBadge(
+                              count: group.unreadCount,
+                              label:
+                                  l10n?.feedUnreadCount(group.unreadCount) ??
+                                  '${group.unreadCount}',
+                            ),
+                            SizedBox(width: $styles.insets.xxs),
+                            if (showMarkReadLabel)
+                              TextButton(
+                                onPressed: onMarkChannelRead,
+                                child: Text(markAllRead),
+                              )
+                            else
+                              IconButton(
+                                tooltip: markAllRead,
+                                onPressed: onMarkChannelRead,
+                                icon: const Icon(AppIcons.markAllRead),
+                              ),
+                          ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
-                if (group.hasUnread) ...[
-                  UnreadBadge(
-                    count: group.unreadCount,
-                    label:
-                        l10n?.feedUnreadCount(group.unreadCount) ??
-                        '${group.unreadCount}',
-                  ),
-                  SizedBox(width: $styles.insets.xxs),
-                  TextButton(
-                    onPressed: onMarkChannelRead,
-                    child: Text(l10n?.feedMarkAllRead ?? 'Mark all as read'),
-                  ),
-                ],
-              ],
-            ),
-          ),
+              ),
+            );
+          },
         ),
         Divider(
           height: 1,
