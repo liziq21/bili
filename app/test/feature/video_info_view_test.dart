@@ -1586,13 +1586,16 @@ void main() {
   });
 
   group('VideoInfoView creator subscription affordance', () {
-    VideoDetail creatorDetail({required bool isSubscribed}) => VideoDetail(
+    VideoDetail creatorDetail({
+      required bool isSubscribed,
+      String name = '测试UP主',
+    }) => VideoDetail(
       video: const VideoModel(
         id: 'BV1creator',
         url: 'https://example.com/creator',
         title: '创作者订阅测试',
       ),
-      creator: const CreatorProfile(id: 'test_creator', name: '测试UP主'),
+      creator: CreatorProfile(id: 'test_creator', name: name),
       isSubscribed: isSubscribed,
     );
 
@@ -1600,11 +1603,22 @@ void main() {
       WidgetTester tester, {
       required bool isSubscribed,
       ThemeMode mode = ThemeMode.light,
+      Size? viewSize,
+      double textScale = 1,
+      String creatorName = '测试UP主',
     }) async {
+      if (viewSize != null) {
+        tester.view.physicalSize = viewSize;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+      }
       final bloc = MockVideoBloc(
         VideoState(
           isLoading: false,
-          videoDetail: creatorDetail(isSubscribed: isSubscribed),
+          videoDetail: creatorDetail(
+            isSubscribed: isSubscribed,
+            name: creatorName,
+          ),
         ),
       );
       addTearDown(bloc.close);
@@ -1620,11 +1634,17 @@ void main() {
           ],
           supportedLocales: AppLocalizations.supportedLocales,
           locale: const Locale('zh'),
-          home: AppScaffold(
-            child: Scaffold(
-              body: BlocProvider<VideoBloc>.value(
-                value: bloc,
-                child: const VideoInfoView(),
+          home: Builder(
+            builder: (context) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: TextScaler.linear(textScale)),
+              child: AppScaffold(
+                child: Scaffold(
+                  body: BlocProvider<VideoBloc>.value(
+                    value: bloc,
+                    child: const VideoInfoView(),
+                  ),
+                ),
               ),
             ),
           ),
@@ -1685,63 +1705,30 @@ void main() {
     testWidgets('a narrow column stacks the actions under the name', (
       tester,
     ) async {
-      tester.view.physicalSize = const Size(300, 600);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-
       const longName = 'A very long creator name that must ellipsize';
-      final bloc = MockVideoBloc(
-        VideoState(
-          isLoading: false,
-          videoDetail: VideoDetail(
-            video: const VideoModel(
-              id: 'BV1creator',
-              url: 'https://example.com/creator',
-              title: '创作者订阅测试',
-            ),
-            creator: const CreatorProfile(id: 'test_creator', name: longName),
-          ),
-        ),
-      );
-      addTearDown(bloc.close);
+      for (final isSubscribed in [false, true]) {
+        await pumpCreatorRow(
+          tester,
+          isSubscribed: isSubscribed,
+          viewSize: const Size(300, 600),
+          textScale: 1.3,
+          creatorName: longName,
+        );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: appThemeData(AppColors(BrandPalette.of(Brightness.light))),
-          localizationsDelegates: const [
-            ...AppLocalizations.localizationsDelegates,
-            ...GlobalMaterialLocalizations.delegates,
-          ],
-          supportedLocales: AppLocalizations.supportedLocales,
-          locale: const Locale('zh'),
-          home: Builder(
-            builder: (context) => MediaQuery(
-              data: MediaQuery.of(context)
-                  .copyWith(textScaler: const TextScaler.linear(1.3)),
-              child: AppScaffold(
-                child: Scaffold(
-                  body: BlocProvider<VideoBloc>.value(
-                    value: bloc,
-                    child: const VideoInfoView(),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(tester.takeException(), isNull);
-      final name = tester.widget<Text>(find.text(longName));
-      expect(name.maxLines, 1);
-      expect(name.overflow, TextOverflow.ellipsis);
-      // 操作区折到身份行下方，而不是和名称抢同一行宽度。
-      final follow = find.widgetWithText(ElevatedButton, '关注');
-      expect(
-        tester.getTopLeft(follow).dy,
-        greaterThan(tester.getBottomLeft(find.text(longName)).dy),
-      );
+        expect(tester.takeException(), isNull);
+        final name = tester.widget<Text>(find.text(longName));
+        expect(name.maxLines, 1);
+        expect(name.overflow, TextOverflow.ellipsis);
+        // 操作区折到身份行下方，而不是和名称抢同一行宽度。
+        final follow = find.widgetWithText(
+          ElevatedButton,
+          isSubscribed ? '已关注' : '关注',
+        );
+        expect(
+          tester.getTopLeft(follow).dy,
+          greaterThan(tester.getBottomLeft(find.text(longName)).dy),
+        );
+      }
 
       // $styles 是全局静态量：恢复默认，避免污染同文件后续测试。
       await tester.pumpWidget(
