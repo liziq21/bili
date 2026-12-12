@@ -568,16 +568,18 @@ class _VideoContentState() extends State<_VideoContent> {
       surfaceBuilder: widget.surfaceBuilder,
     );
 
-    // 全屏走沉浸模式，不套 SafeArea：系统栏 inset 会在画面四周压出一圈边。
+    // 全屏走沉浸模式，画面不套 SafeArea：系统栏 inset 会在画面四周压出一圈边。
+    // 交互控件单独按 MediaQuery padding 内缩，避免被刘海 / 手势条盖住。
     if (_fullscreen) {
+      final mediaPadding = MediaQuery.paddingOf(context);
       return Stack(
         children: [
           Positioned.fill(child: player),
           // 返回按钮独立于播放器控制层：控制层会自动收起，页面级返回入口
           // 必须始终可见。全屏下它先退出全屏，而不是直接离开页面。
           Positioned(
-            top: $styles.insets.xs,
-            left: $styles.insets.xs,
+            top: mediaPadding.top + $styles.insets.xs,
+            left: mediaPadding.left + $styles.insets.xs,
             child: _PlayerBackButton(
               onPressed: _toggleFullscreen,
               tooltip: l10n.exitFullscreen,
