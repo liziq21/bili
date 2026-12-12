@@ -181,7 +181,7 @@ class const CreatorProfileItem({
                         parts: statsParts,
                         separator: l10n?.spacedBullet ?? ' - ',
                         style: $styles.text.bodySmall.copyWith(
-                          color: colorScheme.onSurfaceVariant,
+                          color: $styles.colors.onSurfaceVariant,
                         ),
                       ),
                     ],
