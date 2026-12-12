@@ -218,19 +218,25 @@ class _SearchResultScreenState() extends State<SearchResultScreen> {
       views.add(_liveRoomResultView(context));
     }
 
+    // 标题区高度预算必须和搜索栏 + 上下内边距一致：默认 toolbarHeight 56
+    // 减去 16 只剩 40，而 SearchBar 的最小高度是 56，二者会互相挤压。
+    const searchBarHeight = 56.0;
+    const titleVerticalPadding = 8.0;
+
     return DefaultTabController(
       length: tabs.isEmpty ? 1 : tabs.length,
       child: Scaffold(
         appBar: AppBar(
+          toolbarHeight: searchBarHeight + titleVerticalPadding * 2,
           titleSpacing: 8.0,
           title: Padding(
-            padding: const EdgeInsets.fromLTRB(0.0, 8.0, 0.0, 8.0),
+            padding: const EdgeInsets.symmetric(vertical: titleVerticalPadding),
             child: AppSearchAnchor(
               initialQuery: widget.query,
               // 默认 SearchBar 最大宽度 800：1280 宽窗口里搜索框与右侧筛选
               // 图标之间会空出近 400px。这里放开上限让搜索框铺满标题区。
               barConstraints: const BoxConstraints(
-                minHeight: 56.0,
+                minHeight: searchBarHeight,
                 maxWidth: double.infinity,
               ),
               onSearch: (newQuery) {
@@ -295,30 +301,29 @@ class _SearchResultScreenState() extends State<SearchResultScreen> {
     BuildContext context,
     VideoModel videoInfoBase,
     int index,
+    double itemWidth,
   ) {
     final sourceId = _sourceId;
-    return LayoutBuilder(
-      builder: (context, constraints) => VideoCard(
-        compact: constraints.maxWidth < VideoCard.feedCompactWidth,
-        videoInfoBase: videoInfoBase,
-        onTap: () => widget.onVideo?.call(videoInfoBase.id),
-        onMorePressed: sourceId == null
-            ? null
-            : () {
-                final repository = context.read<LocalLibraryRepository>();
-                VideoActionsSheet.show(
-                  context,
+    return VideoCard(
+      compact: itemWidth < VideoCard.feedCompactWidth,
+      videoInfoBase: videoInfoBase,
+      onTap: () => widget.onVideo?.call(videoInfoBase.id),
+      onMorePressed: sourceId == null
+          ? null
+          : () {
+              final repository = context.read<LocalLibraryRepository>();
+              VideoActionsSheet.show(
+                context,
+                video: videoInfoBase,
+                watchSaved: () =>
+                    repository.watchInWatchLater(sourceId, videoInfoBase.id),
+                onSetSaved: (saved) => repository.setWatchLater(
+                  sourceId: sourceId,
                   video: videoInfoBase,
-                  watchSaved: () =>
-                      repository.watchInWatchLater(sourceId, videoInfoBase.id),
-                  onSetSaved: (saved) => repository.setWatchLater(
-                    sourceId: sourceId,
-                    video: videoInfoBase,
-                    saved: saved,
-                  ),
-                );
-              },
-      ),
+                  saved: saved,
+                ),
+              );
+            },
     );
   }
 
@@ -326,8 +331,10 @@ class _SearchResultScreenState() extends State<SearchResultScreen> {
     BuildContext context,
     CreatorProfile creatorProfile,
     int index,
+    double itemWidth,
   ) => CreatorProfileItem(
     creatorProfile: creatorProfile,
+    availableWidth: itemWidth,
     sourceId: _sourceId,
     onTap: () => widget.onSpace?.call(creatorProfile.id),
     isSubscribed: _subscriptionsLoaded
@@ -368,7 +375,7 @@ class _SearchResultScreenState() extends State<SearchResultScreen> {
           gridSpacing: 0,
           itemExtentBuilder: (context, itemWidth) =>
               videoCardExtent(context, itemWidth),
-          itemBuilder: _buildVideoItem,
+          itemBuilderWithWidth: _buildVideoItem,
         ),
       ),
     );
@@ -442,8 +449,8 @@ class _SearchResultScreenState() extends State<SearchResultScreen> {
     return SearchResult<CreatorProfile>(
       scope: _resultScope(SearchResultType.channel),
       maxCrossAxisExtent: 400.0,
-      itemAspectRatio: 3.5,
-      itemBuilder: _buildCreatorProfileItem,
+      itemExtentBuilder: CreatorProfileItem.extent,
+      itemBuilderWithWidth: _buildCreatorProfileItem,
     );
   }
 
