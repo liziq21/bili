@@ -463,6 +463,38 @@ class const _ChannelVideosGrid({
   }
 }
 
+/// 状态页正文：图标 + 居中说明 + 可选操作。
+///
+/// 只负责内容本身，滚动与内边距留在调用点：分页指示器由父级
+/// `SliverFillRemaining` 滚动，页面级状态用 [ScrollSafeCenter]。
+class const _StatusMessage({
+  required final IconData icon,
+  required final String message,
+  final Widget? action,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, color: $styles.colors.outline),
+        SizedBox(height: $styles.insets.xs),
+        Text(
+          message,
+          textAlign: TextAlign.center,
+          style: $styles.text.body.copyWith(
+            color: $styles.colors.onSurfaceVariant,
+          ),
+        ),
+        if (action case final action?) ...[
+          SizedBox(height: $styles.insets.xs),
+          action,
+        ],
+      ],
+    );
+  }
+}
+
 class const _ChannelSectionError({
   required final Object? error,
   required final VoidCallback onRetry,
@@ -477,28 +509,17 @@ class const _ChannelSectionError({
     return Center(
       child: Padding(
         padding: EdgeInsets.symmetric(horizontal: $styles.insets.sm),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(AppIcons.error, color: $styles.colors.outline),
-            SizedBox(height: $styles.insets.xs),
-            Text(
-              rateLimited
-                  ? l10n.rateLimitedRetryLater
-                  : l10n.loadFailedRetryLater,
-              textAlign: TextAlign.center,
-              style: $styles.text.body.copyWith(
-                color: $styles.colors.onSurfaceVariant,
-              ),
-            ),
-            SizedBox(height: $styles.insets.xs),
-            RetryCooldownButton(
-              rateLimited: rateLimited,
-              scope: scope,
-              failure: error,
-              onRetry: onRetry,
-            ),
-          ],
+        child: _StatusMessage(
+          icon: AppIcons.error,
+          message: rateLimited
+              ? l10n.rateLimitedRetryLater
+              : l10n.loadFailedRetryLater,
+          action: RetryCooldownButton(
+            rateLimited: rateLimited,
+            scope: scope,
+            failure: error,
+            onRetry: onRetry,
+          ),
         ),
       ),
     );
@@ -541,19 +562,9 @@ class const _ChannelVideosEmpty() extends StatelessWidget {
     return Center(
       child: Padding(
         padding: EdgeInsets.symmetric(horizontal: $styles.insets.sm),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(AppIcons.videoLibrary, color: $styles.colors.outline),
-            SizedBox(height: $styles.insets.xs),
-            Text(
-              l10n.channelVideosEmpty,
-              textAlign: TextAlign.center,
-              style: $styles.text.body.copyWith(
-                color: $styles.colors.onSurfaceVariant,
-              ),
-            ),
-          ],
+        child: _StatusMessage(
+          icon: AppIcons.videoLibrary,
+          message: l10n.channelVideosEmpty,
         ),
       ),
     );
@@ -566,19 +577,9 @@ class const _ChannelVideosUnsupported() extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     return ScrollSafeCenter(
       padding: EdgeInsets.all($styles.insets.lg),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(AppIcons.videoLibrary, color: $styles.colors.outline),
-          SizedBox(height: $styles.insets.xs),
-          Text(
-            l10n.channelVideosUnsupported,
-            textAlign: TextAlign.center,
-            style: $styles.text.body.copyWith(
-              color: $styles.colors.onSurfaceVariant,
-            ),
-          ),
-        ],
+      child: _StatusMessage(
+        icon: AppIcons.videoLibrary,
+        message: l10n.channelVideosUnsupported,
       ),
     );
   }
@@ -690,19 +691,9 @@ class const _ChannelPlaylistsEmpty() extends StatelessWidget {
     return Center(
       child: Padding(
         padding: EdgeInsets.symmetric(horizontal: $styles.insets.sm),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(AppIcons.videoLibrary, color: $styles.colors.outline),
-            SizedBox(height: $styles.insets.xs),
-            Text(
-              l10n.channelPlaylistsEmpty,
-              textAlign: TextAlign.center,
-              style: $styles.text.body.copyWith(
-                color: $styles.colors.onSurfaceVariant,
-              ),
-            ),
-          ],
+        child: _StatusMessage(
+          icon: AppIcons.videoLibrary,
+          message: l10n.channelPlaylistsEmpty,
         ),
       ),
     );
@@ -722,28 +713,17 @@ class const _ProfileLoadError({
     // 时需要它自己滚动。
     return ScrollSafeCenter(
       padding: EdgeInsets.all($styles.insets.lg),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(AppIcons.error, color: $styles.colors.outline),
-          SizedBox(height: $styles.insets.xs),
-          Text(
-            rateLimited
-                ? l10n.rateLimitedRetryLater
-                : l10n.loadFailedRetryLater,
-            textAlign: TextAlign.center,
-            style: $styles.text.body.copyWith(
-              color: $styles.colors.onSurfaceVariant,
-            ),
-          ),
-          SizedBox(height: $styles.insets.xs),
-          RetryCooldownButton(
-            rateLimited: rateLimited,
-            scope: scope,
-            failure: error,
-            onRetry: onRetry,
-          ),
-        ],
+      child: _StatusMessage(
+        icon: AppIcons.error,
+        message: rateLimited
+            ? l10n.rateLimitedRetryLater
+            : l10n.loadFailedRetryLater,
+        action: RetryCooldownButton(
+          rateLimited: rateLimited,
+          scope: scope,
+          failure: error,
+          onRetry: onRetry,
+        ),
       ),
     );
   }

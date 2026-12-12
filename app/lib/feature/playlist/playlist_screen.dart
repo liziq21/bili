@@ -354,8 +354,15 @@ class const _PlaylistHeader({
 
     return Card(
       clipBehavior: Clip.antiAlias,
+      // 水平内边距与 [VideoCard] 的 `_feedInset()` 相同，且去掉 Card 默认的
+      // 4px 外边距：头部卡片外框落在 xs，内容再内缩 xs，封面与网格封面同一条
+      // 左边线。
+      margin: EdgeInsets.zero,
       child: Padding(
-        padding: EdgeInsets.all($styles.insets.sm),
+        padding: EdgeInsets.symmetric(
+          horizontal: $styles.insets.xs,
+          vertical: $styles.insets.sm,
+        ),
         child: LayoutBuilder(
           builder: (context, constraints) {
             if (cover == null) return info;

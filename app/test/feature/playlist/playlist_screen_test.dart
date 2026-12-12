@@ -388,22 +388,39 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('lines the header up with the video grid', (tester) async {
+  testWidgets('lines the header cover up with the video grid covers', (
+    tester,
+  ) async {
     await _useTallSurface(tester);
     final repository = _FakePlaylistContentRepository(
-      pageResult: _successDetail(),
+      pageResult: Result.success(
+        data.Page<data.PlaylistDetail>(
+          number: 1,
+          totalPages: 2,
+          data: [_coverDetail],
+        ),
+      ),
     );
-    await tester.pumpWidget(_screenUnder(repository));
-    await tester.pumpAndSettle();
+    await mockNetworkImagesFor(() async {
+      await tester.pumpWidget(_screenUnder(repository));
+      await tester.pumpAndSettle();
+    });
 
-    final header = tester.getRect(
-      find
-          .ancestor(of: find.text('Flutter 入门列表'), matching: find.byType(Card))
-          .first,
+    final headerCard = find
+        .ancestor(of: find.text('Flutter 入门列表'), matching: find.byType(Card))
+        .first;
+    final firstCard = find.byType(VideoCard).first;
+    // 网格卡片自身还有一圈 `_feedInset()`，只看卡片外框会漏掉封面那 8px 的
+    // 偏差；封面槽位（16:9 的 `AspectRatio`）才是真正要对齐的基准。
+    final headerCover = tester.getRect(
+      find.descendant(of: headerCard, matching: find.byType(AspectRatio)),
     );
-    final firstCard = tester.getRect(find.byType(VideoCard).first);
+    final gridCover = tester.getRect(
+      find.descendant(of: firstCard, matching: find.byType(AspectRatio)),
+    );
 
-    expect(header.left, firstCard.left);
+    expect(tester.getRect(headerCard).left, tester.getRect(firstCard).left);
+    expect(headerCover.left, gridCover.left);
   });
 
   testWidgets('scrolls the load error into view in a short window', (
