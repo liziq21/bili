@@ -447,4 +447,122 @@ void main() {
     );
     semantics.dispose();
   });
+
+  Future<void> pumpAt(
+    WidgetTester tester, {
+    required Size size,
+    double textScale = 1,
+  }) async {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = textScale;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+    await preferences.set(PreferencesKey.homeConfig, _persistedJson);
+    await tester.pumpWidget(_buildScreen(preferences));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+
+  testWidgets('keeps the page as the only vertical scrollable', (tester) async {
+    await pumpAt(tester, size: const Size(800, 600));
+
+    expect(find.byType(ListView), findsOneWidget);
+    expect(
+      find.descendant(of: find.byType(Card), matching: find.byType(Scrollable)),
+      findsNothing,
+    );
+  });
+
+  testWidgets('aligns card content with the section header inset', (
+    tester,
+  ) async {
+    await pumpAt(tester, size: const Size(800, 600));
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(HomeConfigEditorScreen)),
+    )!;
+
+    expect(
+      tester.getTopLeft(find.text('Test source')).dx,
+      moreOrLessEquals(
+        tester.getTopLeft(find.text(l10n.homeConfigGridColumns)).dx,
+      ),
+    );
+  });
+
+  for (final size in const [Size(320, 568), Size(360, 800)]) {
+    testWidgets('keeps the tab label readable at ${size.width.toInt()}dp', (
+      tester,
+    ) async {
+      await pumpAt(tester, size: size, textScale: 1.3);
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Tab A'), findsOneWidget);
+      expect(
+        tester
+            .getSize(
+              find
+                  .ancestor(
+                    of: find.text('Tab A'),
+                    matching: find.byType(Expanded),
+                  )
+                  .first,
+            )
+            .width,
+        greaterThan(150),
+      );
+      // The actions moved under the switch instead of squeezing the label.
+      expect(
+        tester.getCenter(find.byIcon(AppIcons.moveUp).first).dy,
+        greaterThan(tester.getCenter(find.byType(Switch).first).dy + 20),
+      );
+      for (
+        var index = 0;
+        index < find.byType(IconButton).evaluate().length;
+        index++
+      ) {
+        final button = tester.getSize(find.byType(IconButton).at(index));
+        expect(button.width, greaterThanOrEqualTo(48), reason: 'width $index');
+        expect(
+          button.height,
+          greaterThanOrEqualTo(48),
+          reason: 'height $index',
+        );
+      }
+    });
+  }
+
+  testWidgets('keeps the tab actions inline on wide rows', (tester) async {
+    await pumpAt(tester, size: const Size(800, 600));
+
+    expect(
+      tester.getCenter(find.byIcon(AppIcons.moveUp).first).dy,
+      moreOrLessEquals(
+        tester.getCenter(find.byType(Switch).first).dy,
+        epsilon: 1,
+      ),
+    );
+  });
+
+  testWidgets('keeps tab actions usable when the row is narrower than them', (
+    tester,
+  ) async {
+    // 160dp leaves the card 128dp of content, below three 48dp targets.
+    await pumpAt(tester, size: const Size(160, 500), textScale: 1.3);
+
+    expect(tester.takeException(), isNull);
+    expect(find.byIcon(AppIcons.mainSection), findsOneWidget);
+    expect(find.byIcon(AppIcons.moveUp), findsNWidgets(2));
+    expect(find.byIcon(AppIcons.moveDown), findsNWidgets(2));
+    for (
+      var index = 0;
+      index < find.byType(IconButton).evaluate().length;
+      index++
+    ) {
+      final button = tester.getSize(find.byType(IconButton).at(index));
+      expect(button.width, greaterThanOrEqualTo(48), reason: 'width $index');
+      expect(button.height, greaterThanOrEqualTo(48), reason: 'height $index');
+    }
+  });
 }

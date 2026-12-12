@@ -167,49 +167,59 @@ class _HomeConfigEditorScreenState() extends State<HomeConfigEditorScreen> {
       ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
     return Card(
       margin: EdgeInsets.symmetric(vertical: $styles.insets.sm),
-      child: ListView(
-        shrinkWrap: true,
+      child: Padding(
+        // Matches `SettingSectionHeader` / `ListTile` above; the scaled `md`
+        // inset used here before drifted off their left edge on tablets.
         padding: EdgeInsets.symmetric(
-          horizontal: $styles.insets.md,
+          horizontal: settingSectionInset,
           vertical: $styles.insets.sm,
         ),
-        children: [
-          Padding(
-            padding: EdgeInsets.only(bottom: $styles.insets.sm),
-            child: Text(
-              (context.read<SourceNameResolver?>() ??
-                      fallbackSourceNameResolver)
-                  .sourceName(context, source.id, fallback: source.name),
-              style: $styles.text.bodySmallBold,
-            ),
-          ),
-          if (orderedTabs.isEmpty)
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
             Padding(
-              padding: EdgeInsets.only(top: $styles.insets.xs),
-              child: Text(l10n.homeConfigNoTabs, style: $styles.text.caption),
-            )
-          else ...[
-            Text(l10n.homeConfigTabs, style: $styles.text.caption),
-            for (var index = 0; index < orderedTabs.length; index++)
-              Padding(
-                // 稳定 key 让重排后的行保持同一个 Element，读屏焦点不会留在
-                // 原位置而改指向另一个标签。
-                key: ValueKey('${source.id}-${orderedTabs[index].id}'),
-                padding: EdgeInsets.symmetric(vertical: $styles.insets.xs),
-                child: _tabRow(
-                  l10n: l10n,
-                  tab: orderedTabs[index],
-                  isFirst: index == 0,
-                  isLast: index == orderedTabs.length - 1,
-                  isMain: orderedTabs[index].id == sourceConfig.mainTabId,
-                  sourceId: source.id,
-                ),
+              padding: EdgeInsets.only(bottom: $styles.insets.sm),
+              child: Text(
+                (context.read<SourceNameResolver?>() ??
+                        fallbackSourceNameResolver)
+                    .sourceName(context, source.id, fallback: source.name),
+                style: $styles.text.bodySmallBold,
               ),
+            ),
+            if (orderedTabs.isEmpty)
+              Padding(
+                padding: EdgeInsets.only(top: $styles.insets.xs),
+                child: Text(l10n.homeConfigNoTabs, style: $styles.text.caption),
+              )
+            else ...[
+              Text(l10n.homeConfigTabs, style: $styles.text.caption),
+              for (var index = 0; index < orderedTabs.length; index++)
+                Padding(
+                  // 稳定 key 让重排后的行保持同一个 Element，读屏焦点不会留在
+                  // 原位置而改指向另一个标签。
+                  key: ValueKey('${source.id}-${orderedTabs[index].id}'),
+                  padding: EdgeInsets.symmetric(vertical: $styles.insets.xs),
+                  child: _tabRow(
+                    l10n: l10n,
+                    tab: orderedTabs[index],
+                    isFirst: index == 0,
+                    isLast: index == orderedTabs.length - 1,
+                    isMain: orderedTabs[index].id == sourceConfig.mainTabId,
+                    sourceId: source.id,
+                  ),
+                ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
+
+  /// Width below which the tab actions move to their own row.
+  ///
+  /// Inline needs the switch, three 48dp touch targets and enough room for the
+  /// label; below this the label would wrap after one or two characters.
+  static const double _tabRowInlineActionsMinWidth = 360;
 
   Widget _tabRow({
     required AppLocalizations l10n,
@@ -228,77 +238,95 @@ class _HomeConfigEditorScreenState() extends State<HomeConfigEditorScreen> {
       feedId: tab.feedId,
       fallback: tab.label,
     );
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        Semantics(
-          label:
-              '$label ${tab.isVisible ? l10n.homeConfigVisible : l10n.homeConfigHidden}',
-          child: Switch(
-            value: tab.isVisible,
-            onChanged: (value) {
-              HapticFeedback.selectionClick();
-              _setTabVisible(sourceId, tab.id, value);
-            },
-          ),
+    final toggle = Semantics(
+      label:
+          '$label ${tab.isVisible ? l10n.homeConfigVisible : l10n.homeConfigHidden}',
+      child: Switch(
+        value: tab.isVisible,
+        onChanged: (value) {
+          HapticFeedback.selectionClick();
+          _setTabVisible(sourceId, tab.id, value);
+        },
+      ),
+    );
+    final labelBlock = Expanded(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: $styles.text.bodySmall),
+          if (isMain)
+            Text(
+              l10n.homeConfigMainTab,
+              style: $styles.text.caption.copyWith(
+                color: $styles.colors.accentText,
+              ),
+            ),
+        ],
+      ),
+    );
+    final actions = [
+      _semanticIconButton(
+        label: '$mainLabel: $label',
+        tooltip: mainLabel,
+        icon: Icon(
+          isMain ? AppIcons.mainSectionSelected : AppIcons.mainSection,
+          size: 18.0,
+          // Keep the selected pin in the accent colour even though the button
+          // is disabled: grey is what made the current main tab look off.
+          color: isMain
+              ? $styles.colors.accentFill
+              : $styles.colors.onSurfaceVariant,
         ),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(label, style: $styles.text.bodySmall),
-              if (isMain)
-                Text(
-                  l10n.homeConfigMainTab,
-                  style: $styles.text.caption.copyWith(
-                    color: $styles.colors.accentText,
-                  ),
-                ),
-            ],
-          ),
-        ),
-        _semanticIconButton(
-          label: '$mainLabel: $label',
-          tooltip: mainLabel,
-          icon: Icon(
-            isMain ? AppIcons.mainSectionSelected : AppIcons.mainSection,
-            size: 18.0,
-            // Keep the selected pin in the accent colour even though the button
-            // is disabled: grey is what made the current main tab look off.
-            color: isMain
-                ? $styles.colors.accentFill
-                : $styles.colors.onSurfaceVariant,
-          ),
-          onPressed: isMain
-              ? null
-              : () {
-                  HapticFeedback.lightImpact();
-                  _setMainTab(sourceId, tab.id);
-                },
-        ),
-        _semanticIconButton(
-          label: '${l10n.homeConfigMoveUp}: $label',
-          tooltip: l10n.homeConfigMoveUp,
-          icon: const Icon(AppIcons.moveUp, size: 18),
-          onPressed: isFirst
-              ? null
-              : () {
-                  HapticFeedback.selectionClick();
-                  _moveTab(sourceId, tab.id, true);
-                },
-        ),
-        _semanticIconButton(
-          label: '${l10n.homeConfigMoveDown}: $label',
-          tooltip: l10n.homeConfigMoveDown,
-          icon: const Icon(AppIcons.moveDown, size: 18),
-          onPressed: isLast
-              ? null
-              : () {
-                  HapticFeedback.selectionClick();
-                  _moveTab(sourceId, tab.id, false);
-                },
-        ),
-      ],
+        onPressed: isMain
+            ? null
+            : () {
+                HapticFeedback.lightImpact();
+                _setMainTab(sourceId, tab.id);
+              },
+      ),
+      _semanticIconButton(
+        label: '${l10n.homeConfigMoveUp}: $label',
+        tooltip: l10n.homeConfigMoveUp,
+        icon: const Icon(AppIcons.moveUp, size: 18),
+        onPressed: isFirst
+            ? null
+            : () {
+                HapticFeedback.selectionClick();
+                _moveTab(sourceId, tab.id, true);
+              },
+      ),
+      _semanticIconButton(
+        label: '${l10n.homeConfigMoveDown}: $label',
+        tooltip: l10n.homeConfigMoveDown,
+        icon: const Icon(AppIcons.moveDown, size: 18),
+        onPressed: isLast
+            ? null
+            : () {
+                HapticFeedback.selectionClick();
+                _moveTab(sourceId, tab.id, false);
+              },
+      ),
+    ];
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth >= _tabRowInlineActionsMinWidth) {
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [toggle, labelBlock, ...actions],
+          );
+        }
+        // Narrow rows give the label the full width by moving the actions
+        // under it instead of shrinking their 48dp touch targets. `Wrap` keeps
+        // them usable even when the window is narrower than three targets.
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(children: [toggle, labelBlock]),
+            Wrap(alignment: WrapAlignment.end, children: actions),
+          ],
+        );
+      },
     );
   }
 
