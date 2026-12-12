@@ -5,10 +5,11 @@ import 'package:app/data/repository/search_contents_repository.dart';
 import 'package:app/database/app_database.dart';
 import 'package:app/feature/search/app_search_anchor.dart';
 import 'package:app/feature/search/bloc/search_result_bloc.dart';
+import 'package:app/feature/search/search_result.dart';
 import 'package:app/feature/search/search_result_screen.dart';
 import 'package:app/providers/media_sources_provider.dart';
 import 'package:data/data.dart';
-import 'package:drift/drift.dart' hide isNotNull;
+import 'package:drift/drift.dart' hide isNotNull, isNull;
 import 'package:drift/native.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -19,6 +20,7 @@ import 'package:app/design/design.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:app/l10n/localization_file/app_localizations_en.dart';
 import 'package:app/ui/common/rate_limit_retry.dart';
+import 'package:app/ui/search/creator_profile_item.dart';
 import 'package:app/ui/video_card.dart';
 import 'package:bilibili/bilibili.dart';
 import 'package:flutter/semantics.dart';
@@ -1315,6 +1317,229 @@ void main() {
     expect(find.text(l10n.operationFailedRetry), findsOneWidget);
     // 让 SnackBar 的自动消失计时走完，避免测试结束时残留 Timer。
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('the result app bar reserves the search bar height at 1.3x', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+    for (final size in const [
+      Size(320, 568),
+      Size(390, 844),
+      Size(1280, 720),
+    ]) {
+      tester.view.physicalSize = size;
+      final videoBloc = SearchResultBloc<VideoModel>(
+        searchContentsRepository: const FakeVideoSearchRepository(),
+        query: 'keyword',
+      );
+      addTearDown(videoBloc.close);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: const [
+            ...AppLocalizations.localizationsDelegates,
+            ...GlobalMaterialLocalizations.delegates,
+            YoutubeLocalizations.delegate,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('en'),
+          home: BlocProvider<SearchResultBloc<VideoModel>>.value(
+            value: videoBloc,
+            child: const SearchResultScreen(query: 'keyword'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull, reason: 'size $size');
+      expect(
+        tester.widget<AppBar>(find.byType(AppBar)).toolbarHeight,
+        72,
+        reason: 'size $size',
+      );
+      expect(
+        tester.getSize(find.byType(SearchBar)).height,
+        closeTo(56, 0.01),
+        reason: 'size $size',
+      );
+    }
+  });
+
+  testWidgets('SearchResult passes the grid width to itemBuilderWithWidth', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final video = VideoModel(
+      id: 'video-0',
+      title: 'Video 0',
+      url: 'https://example.com/0',
+      viewCount: 1000,
+      creatorProfileName: 'creator',
+      uploadDate: DateTime.now(),
+    );
+    final videoBloc = SearchResultBloc<VideoModel>(
+      searchContentsRepository: FakeVideoSearchRepository(items: [video]),
+      query: 'keyword',
+    );
+    addTearDown(videoBloc.close);
+
+    double? extentWidth;
+    double? builderWidth;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: BlocProvider<SearchResultBloc<VideoModel>>.value(
+            value: videoBloc,
+            child: SearchResult<VideoModel>(
+              scope: 'width-budget',
+              maxCrossAxisExtent: 240,
+              maxColumns: 5,
+              gridSpacing: 0,
+              itemExtentBuilder: (context, width) {
+                extentWidth = width;
+                return 100;
+              },
+              itemBuilderWithWidth: (context, item, index, width) {
+                builderWidth = width;
+                return const SizedBox.shrink();
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+    await _pumpUntil(tester, () => builderWidth != null);
+
+    expect(extentWidth, 200);
+    expect(builderWidth, 200);
+  });
+
+  testWidgets('creator grid cells use the text-scaled extent at 320dp', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+    const creator = CreatorProfile(
+      id: 'creator-1',
+      name: 'A very long creator profile name that must ellipsize',
+      subscribers: 123456,
+      videos: 42,
+    );
+    final creatorBloc = SearchResultBloc<CreatorProfile>(
+      searchContentsRepository: const FakeCreatorProfileSearchRepository(
+        items: [creator],
+      ),
+      query: 'keyword',
+    );
+    addTearDown(creatorBloc.close);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: const [
+          ...AppLocalizations.localizationsDelegates,
+          ...GlobalMaterialLocalizations.delegates,
+          YoutubeLocalizations.delegate,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('en'),
+        home: BlocProvider<SearchResultBloc<CreatorProfile>>.value(
+          value: creatorBloc,
+          child: const SearchResultScreen(query: 'keyword'),
+        ),
+      ),
+    );
+    await _pumpUntil(
+      tester,
+      () => find.byType(CreatorProfileItem).evaluate().isNotEmpty,
+    );
+
+    expect(tester.takeException(), isNull);
+    final item = find.byType(CreatorProfileItem).first;
+    final size = tester.getSize(item);
+    final expected = CreatorProfileItem.extent(
+      tester.element(item),
+      size.width,
+    );
+    expect(size.height, closeTo(expected, 0.01));
+
+    final name = tester.widget<Text>(find.text(creator.name));
+    expect(name.maxLines, 1);
+    expect(name.overflow, TextOverflow.ellipsis);
+  });
+
+  testWidgets('video cards become compact from the grid width budget', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final video = VideoModel(
+      id: 'video-0',
+      title: 'Video 0',
+      url: 'https://example.com/0',
+      viewCount: 1000,
+      creatorProfileName: 'creator',
+      uploadDate: DateTime.now(),
+    );
+    final videoBloc = SearchResultBloc<VideoModel>(
+      searchContentsRepository: FakeVideoSearchRepository(items: [video]),
+      query: 'keyword',
+    );
+    addTearDown(videoBloc.close);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: const [
+          ...AppLocalizations.localizationsDelegates,
+          ...GlobalMaterialLocalizations.delegates,
+          YoutubeLocalizations.delegate,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('en'),
+        home: BlocProvider<SearchResultBloc<VideoModel>>.value(
+          value: videoBloc,
+          child: const SearchResultScreen(query: 'keyword'),
+        ),
+      ),
+    );
+    await _pumpUntil(
+      tester,
+      () => find.byType(VideoCard).evaluate().isNotEmpty,
+    );
+
+    final card = find.byType(VideoCard).first;
+    final width = tester.getSize(card).width;
+    expect(width, lessThan(VideoCard.feedCompactWidth));
+    expect(tester.widget<VideoCard>(card).compact, isTrue);
+  });
+
+  test('SearchResult requires exactly one item builder', () {
+    expect(
+      () => SearchResult<VideoModel>(
+        scope: 'both-builders',
+        itemBuilder: (context, item, index) => const SizedBox.shrink(),
+        itemBuilderWithWidth: (context, item, index, width) =>
+            const SizedBox.shrink(),
+      ),
+      throwsAssertionError,
+    );
+    expect(
+      () => SearchResult<VideoModel>(scope: 'no-builder'),
+      throwsAssertionError,
+    );
   });
 }
 

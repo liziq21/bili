@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:cached_network_image_ce/cached_network_image.dart';
 import 'package:data/data.dart';
 import 'package:flutter/services.dart';
@@ -17,7 +19,33 @@ class const CreatorProfileItem({
   final Function()? onTap,
   final bool? isSubscribed,
   final VoidCallback? onToggleSubscribe,
+
+  /// 网格分给这张卡片的宽度；用于给关注按钮留出上限，避免它把内容挤没。
+  ///
+  /// 直接使用时可以为 null，此时关注按钮按自然宽度排布。
+  final double? availableWidth,
 }) extends StatelessWidget {
+  static const double _avatarDiameter = 44.0;
+
+  /// 创作者网格的格子高度预算。
+  ///
+  /// 名称和统计行都固定单行（[MetadataLine] 放不下时丢字段而不是换行），
+  /// 所以高度只随文字缩放变化；`cardWidth` 保留在签名里以匹配
+  /// [SearchResult.itemExtentBuilder] 的契约。
+  static double extent(BuildContext context, double cardWidth) {
+    final textScaler = MediaQuery.textScalerOf(context);
+    final nameLineHeight =
+        textScaler.scale($styles.text.bodySmallBold.fontSize ?? 14) *
+        ($styles.text.bodySmallBold.height ?? 1.643);
+    final statsLineHeight =
+        textScaler.scale($styles.text.bodySmall.fontSize ?? 14) *
+        ($styles.text.bodySmall.height ?? 1.643);
+    final textColumnHeight =
+        nameLineHeight + $styles.insets.xxs + statsLineHeight;
+    final rowHeight = math.max(_avatarDiameter, textColumnHeight);
+    return (rowHeight + $styles.insets.xs * 2).ceilToDouble();
+  }
+
   static String formatCount(int? count, [AppLocalizations? l10n]) {
     if (count == null) return '';
     if (l10n == null) return count < 10000 ? '$count' : '';
@@ -106,7 +134,7 @@ class const CreatorProfileItem({
             child: Row(
               children: [
                 CircleAvatar(
-                  radius: 22, // 固定头像大小
+                  radius: _avatarDiameter / 2,
                   backgroundColor: colorScheme.primaryContainer,
                   // ⚡ Bolt Optimization: Wrap provider with ResizeImage.resizeIfNeeded.
                   // Avatar visual size is 44x44px. Capping decode resolution to 128x128px
@@ -146,15 +174,13 @@ class const CreatorProfileItem({
                         creatorProfile.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: $styles.text.bodySmallBold.copyWith(
-                          color: $styles.colors.onSurfaceStrong,
-                        ),
+                        style: $styles.text.bodySmallBold,
                       ),
-                      const SizedBox(height: 4),
+                      SizedBox(height: $styles.insets.xxs),
                       MetadataLine(
                         parts: statsParts,
                         separator: l10n?.spacedBullet ?? ' - ',
-                        style: $styles.text.metaDense.copyWith(
+                        style: $styles.text.bodySmall.copyWith(
                           color: $styles.colors.onSurfaceVariant,
                         ),
                       ),
@@ -179,10 +205,17 @@ class const CreatorProfileItem({
                 Expanded(child: content),
                 Padding(
                   padding: EdgeInsets.only(right: $styles.insets.xs),
-                  child: CreatorSubscribeButton(
-                    isSubscribed: isSubscribed!,
-                    onPressed: onToggleSubscribe!,
-                    compact: true,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: availableWidth == null
+                          ? double.infinity
+                          : availableWidth! * 0.45,
+                    ),
+                    child: CreatorSubscribeButton(
+                      isSubscribed: isSubscribed!,
+                      onPressed: onToggleSubscribe!,
+                      compact: true,
+                    ),
                   ),
                 ),
               ],
