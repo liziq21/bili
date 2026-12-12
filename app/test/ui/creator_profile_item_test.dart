@@ -3,6 +3,7 @@ import 'dart:ui' show SemanticsAction;
 import 'package:app/design/design.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:app/ui/metadata_line.dart';
+import 'package:app/ui/creator_subscribe_button.dart';
 import 'package:app/ui/search/creator_profile_item.dart';
 import 'package:data/data.dart';
 import 'package:material_ui/material_ui.dart';
@@ -384,4 +385,58 @@ void main() {
     semantics.dispose();
     await clearImageCacheDuringTest(tester);
   });
+
+  testWidgets(
+    'CreatorProfileItem keeps the subscribe button within its width budget at 1.3x',
+    (WidgetTester tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+      const creator = CreatorProfile(
+        id: '188339',
+        name: 'A very long creator profile name that must ellipsize',
+        subscribers: 123456,
+        videos: 42,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: goldenTestTheme(),
+          localizationsDelegates: const [
+            ...AppLocalizations.localizationsDelegates,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('en'),
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => SizedBox(
+                width: 320,
+                height: CreatorProfileItem.extent(context, 320),
+                child: CreatorProfileItem(
+                  creatorProfile: creator,
+                  availableWidth: 320,
+                  isSubscribed: false,
+                  onToggleSubscribe: () {},
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(tester.takeException(), isNull);
+      final item = find.byType(CreatorProfileItem);
+      expect(
+        tester.getSize(item).height,
+        closeTo(CreatorProfileItem.extent(tester.element(item), 320), 0.01),
+      );
+      expect(find.text('Follow'), findsOneWidget);
+      expect(
+        tester.getSize(find.byType(CreatorSubscribeButton)).width,
+        lessThanOrEqualTo(320 * 0.45 + 0.01),
+      );
+      await clearImageCacheDuringTest(tester);
+    },
+  );
 }

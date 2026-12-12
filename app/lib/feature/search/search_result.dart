@@ -8,9 +8,25 @@ import '../../main.dart';
 import '../../ui/common/rate_limit_retry.dart';
 import 'bloc/search_result_bloc.dart';
 
+/// 带格子宽度的 item 构建器。
+///
+/// 网格已经算出每格宽度，卡片不必再套一层 [LayoutBuilder] 量一次；这对
+/// 依赖固有尺寸的布局也更重要——`LayoutBuilder` 无法回答固有尺寸查询。
+typedef SearchResultItemBuilder<T> = Widget Function(
+  BuildContext context,
+  T item,
+  int index,
+  double itemWidth,
+);
+
 class const SearchResult<T>({
   super.key,
-  required final ItemWidgetBuilder<T> itemBuilder,
+
+  /// 不带格子宽度的 item 构建器；与 [itemBuilderWithWidth] 二选一。
+  final ItemWidgetBuilder<T>? itemBuilder,
+
+  /// 带格子宽度的 item 构建器；与 [itemBuilder] 二选一。
+  final SearchResultItemBuilder<T>? itemBuilderWithWidth,
 
   /// 冷却分组：同一来源的同一个结果端点共用一个 key。
   ///
@@ -43,6 +59,12 @@ class const SearchResult<T>({
   /// 窄的卡片里会被丢弃；限制列数后每张卡片更宽，关键信息才放得下。
   final int? maxColumns,
 }) extends StatefulWidget {
+  this
+    : assert(
+        itemBuilder != null || itemBuilderWithWidth != null,
+        'SearchResult needs itemBuilder or itemBuilderWithWidth.',
+      );
+
   @override
   State<SearchResult<T>> createState() => _SearchResultState<T>();
 }
@@ -106,9 +128,10 @@ class _SearchResultState<T>() extends State<SearchResult<T>> {
               return LayoutBuilder(
                 builder: (context, constraints) {
                   final maxExtent = _effectiveMaxExtent(constraints.maxWidth);
+                  final itemWidth = _itemWidth(constraints.maxWidth, maxExtent);
                   final mainAxisExtent = widget.itemExtentBuilder?.call(
                     context,
-                    _itemWidth(constraints.maxWidth, maxExtent),
+                    itemWidth,
                   );
                   return CustomScrollView(
                     slivers: [
@@ -118,7 +141,13 @@ class _SearchResultState<T>() extends State<SearchResult<T>> {
                             .read<SearchResultBloc<T>>()
                             .add(const FetchNextPage()),
                         builderDelegate: PagedChildBuilderDelegate(
-                          itemBuilder: widget.itemBuilder,
+                          itemBuilder: (context, item, index) {
+                            final withWidth = widget.itemBuilderWithWidth;
+                            if (withWidth != null) {
+                              return withWidth(context, item, index, itemWidth);
+                            }
+                            return widget.itemBuilder!(context, item, index);
+                          },
                           firstPageErrorIndicatorBuilder: (context, error) =>
                               _SearchErrorView<T>(
                                 error: error,
