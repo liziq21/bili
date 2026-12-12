@@ -10,6 +10,7 @@ import 'package:app/feature/media_library/media_library_screen.dart';
 import 'package:app/ui/metadata_line.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:app/l10n/localization_file/app_localizations_en.dart';
+import 'package:app/l10n/localization_file/app_localizations_zh.dart';
 import 'package:app/providers/media_sources_provider.dart';
 import 'package:data/data.dart';
 import 'package:drift/drift.dart' hide isNotNull, isNull;
@@ -110,7 +111,21 @@ void main() {
         .timeout(const Duration(seconds: 10));
   }
 
-  Future<void> pumpLibrary(WidgetTester tester, MediaHistoryCubit cubit) async {
+  Future<void> pumpLibrary(
+    WidgetTester tester,
+    MediaHistoryCubit cubit, {
+    Locale locale = const Locale('en'),
+    Size? size,
+    double textScale = 1,
+  }) async {
+    if (size != null) {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+    }
+    tester.platformDispatcher.textScaleFactorTestValue = textScale;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
     final tapped = <MediaHistoryItem>[];
     await tester.pumpWidget(
       Provider<MediaSourceCatalog>.value(
@@ -129,7 +144,7 @@ void main() {
               ...GlobalMaterialLocalizations.delegates,
             ],
             supportedLocales: AppLocalizations.supportedLocales,
-            locale: const Locale('en'),
+            locale: locale,
             home: MediaLibraryScreen(
               onVideoTap: (sourceId, videoId) => tapped.add((
                 video: VideoModel(
@@ -736,6 +751,194 @@ void main() {
     expect(node.getSemanticsData().hasAction(SemanticsAction.tap), isFalse);
     semantics.dispose();
   });
+
+  AppLocalizations stringsFor(Locale locale) =>
+      locale.languageCode == 'en' ? AppLocalizationsEn() : AppLocalizationsZh();
+
+  /// `find.byTooltip` only sees the tooltip semantics, and the toolbar label
+  /// deliberately opts out of them (the `Text` already carries the full
+  /// string), so match the widget's message instead.
+  Finder tooltipWithMessage(String message) => find.byWidgetPredicate(
+    (widget) => widget is Tooltip && widget.message == message,
+    description: 'tooltip "$message"',
+  );
+
+  /// Pumps the screen at the reported 320dp viewport and asserts the toolbar
+  /// itself did not overflow. The height matches the issue's repro.
+  Future<void> expectToolbarFits(
+    WidgetTester tester, {
+    required MediaHistoryCubit cubit,
+    required Locale locale,
+    required double textScale,
+  }) async {
+    await pumpLibrary(
+      tester,
+      cubit,
+      locale: locale,
+      size: const Size(320, 240),
+      textScale: textScale,
+    );
+    expect(
+      tester.takeException(),
+      isNull,
+      reason: 'toolbar overflowed at ${locale.languageCode} x$textScale',
+    );
+  }
+
+  testWidgets('the empty history toolbar fits 320dp at 2x and 3x', (
+    tester,
+  ) async {
+    for (final locale in const [Locale('en'), Locale('zh')]) {
+      final l10n = stringsFor(locale);
+      for (final textScale in const [2.0, 3.0]) {
+        final cubit = MediaHistoryCubit(
+          mediaHistoryDao: db.mediaHistoryDao,
+          pageSize: 10,
+        );
+        registerHistoryCleanup(tester, cubit);
+        await settle(cubit);
+        await expectToolbarFits(
+          tester,
+          cubit: cubit,
+          locale: locale,
+          textScale: textScale,
+        );
+
+        // The label keeps the full string for screen readers and shows it in a
+        // tooltip; only the paint is ellipsized.
+        final label = tester.widget<Text>(find.text(l10n.watchHistory));
+        expect(label.maxLines, 1);
+        expect(label.overflow, TextOverflow.ellipsis);
+        expect(tooltipWithMessage(l10n.watchHistory), findsOneWidget);
+        expect(
+          tester
+              .widget<IconButton>(
+                find.widgetWithIcon(IconButton, AppIcons.deleteSweep),
+              )
+              .onPressed,
+          isNull,
+        );
+        expect(find.byIcon(AppIcons.expandMore), findsNothing);
+      }
+    }
+  });
+
+  testWidgets('the loaded history toolbar fits 320dp at 2x and 3x', (
+    tester,
+  ) async {
+    await addVideo('v1', sourceId: 'bilibili', minutesAgo: 1);
+    await addVideo('v2', sourceId: 'bilibili', minutesAgo: 2);
+
+    for (final locale in const [Locale('en'), Locale('zh')]) {
+      final l10n = stringsFor(locale);
+      for (final textScale in const [2.0, 3.0]) {
+        final cubit = MediaHistoryCubit(
+          mediaHistoryDao: db.mediaHistoryDao,
+          pageSize: 1,
+        );
+        registerHistoryCleanup(tester, cubit);
+        await settle(cubit);
+        expect(cubit.state.items, hasLength(1));
+        expect(cubit.state.hasMore, isTrue);
+
+        await expectToolbarFits(
+          tester,
+          cubit: cubit,
+          locale: locale,
+          textScale: textScale,
+        );
+
+        final label = tester.widget<Text>(
+          find.text(l10n.watchHistoryLoadedCount(1)),
+        );
+        expect(label.maxLines, 1);
+        expect(label.overflow, TextOverflow.ellipsis);
+        expect(find.byTooltip(l10n.loadMoreHistory), findsOneWidget);
+        expect(
+          tester
+              .widget<IconButton>(
+                find.widgetWithIcon(IconButton, AppIcons.expandMore),
+              )
+              .onPressed,
+          isNotNull,
+        );
+        expect(
+          tester
+              .widget<IconButton>(
+                find.widgetWithIcon(IconButton, AppIcons.deleteSweep),
+              )
+              .onPressed,
+          isNotNull,
+        );
+      }
+    }
+  });
+
+  testWidgets('the error history toolbar fits 320dp at 2x and 3x', (
+    tester,
+  ) async {
+    for (final locale in const [Locale('en'), Locale('zh')]) {
+      final l10n = stringsFor(locale);
+      for (final textScale in const [2.0, 3.0]) {
+        final cubit = MediaHistoryCubit(
+          mediaHistoryDao: _FailingLoadHistoryDao(db),
+          pageSize: 10,
+        );
+        registerHistoryCleanup(tester, cubit);
+        await settle(cubit);
+        expect(cubit.state.error, isNotNull);
+        expect(cubit.state.items, isEmpty);
+
+        await expectToolbarFits(
+          tester,
+          cubit: cubit,
+          locale: locale,
+          textScale: textScale,
+        );
+
+        expect(find.text(l10n.watchHistory), findsOneWidget);
+        expect(find.text(l10n.historyLoadFailed), findsOneWidget);
+      }
+    }
+  });
+
+  testWidgets('the inline load-error toolbar fits 320dp at 2x and 3x', (
+    tester,
+  ) async {
+    await addVideo('v1', sourceId: 'bilibili', minutesAgo: 1);
+    await addVideo('v2', sourceId: 'bilibili', minutesAgo: 2);
+
+    for (final locale in const [Locale('en'), Locale('zh')]) {
+      final l10n = stringsFor(locale);
+      for (final textScale in const [2.0, 3.0]) {
+        final cubit = MediaHistoryCubit(
+          mediaHistoryDao: _FailAfterFirstLoadHistoryDao(db),
+          pageSize: 1,
+        );
+        registerHistoryCleanup(tester, cubit);
+        await settle(cubit);
+        expect(cubit.state.items, hasLength(1));
+
+        // The failing fetch ends in a microtask-only future; the fake-async
+        // test zone only drains it inside runAsync.
+        await tester.runAsync(cubit.loadMore);
+        expect(cubit.state.error, isNotNull);
+        expect(cubit.state.items, hasLength(1));
+
+        await expectToolbarFits(
+          tester,
+          cubit: cubit,
+          locale: locale,
+          textScale: textScale,
+        );
+
+        final banner = l10n.tabLoadFailed(l10n.watchHistoryLoadedCount(1));
+        expect(find.text(banner), findsOneWidget);
+        expect(tooltipWithMessage(banner), findsOneWidget);
+        expect(find.widgetWithText(TextButton, l10n.retry), findsOneWidget);
+      }
+    }
+  });
 }
 
 /// 删除必然失败的 DAO 包装：只覆盖删除路径，查询仍走真实数据库。
@@ -746,4 +949,27 @@ final class _FailingDeleteHistoryDao(super.db) extends MediaHistoryDao {
     required String originalId,
     String type = Media.typeVideo,
   }) async => throw StateError('delete failed');
+}
+
+/// 查询必然失败的 DAO 包装：验证整页错误态下工具条仍然可用。
+final class _FailingLoadHistoryDao(super.db) extends MediaHistoryDao {
+  @override
+  Future<List<MediaHistoryWithMedia>> getHistoryWithMedia({
+    int limit = 20,
+    int offset = 0,
+  }) async => throw StateError('load failed');
+}
+
+/// 首次查询走真实数据库，之后失败：验证「已有条目 + 加载失败」的内联错误条。
+final class _FailAfterFirstLoadHistoryDao(super.db) extends MediaHistoryDao {
+  var _calls = 0;
+
+  @override
+  Future<List<MediaHistoryWithMedia>> getHistoryWithMedia({
+    int limit = 20,
+    int offset = 0,
+  }) {
+    if (_calls++ > 0) throw StateError('load failed');
+    return super.getHistoryWithMedia(limit: limit, offset: offset);
+  }
 }
