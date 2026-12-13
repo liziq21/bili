@@ -15,6 +15,8 @@ import '../../routing/navigation_callbacks.dart';
 import '../../ui/common/sliver_width_builder.dart';
 import '../../ui/metadata_line.dart';
 import '../../ui/video_card.dart';
+import 'history_actions.dart';
+import 'history_toolbar.dart';
 import 'media_history_cubit.dart';
 
 /// 「我的」页（底部导航第三项）
@@ -79,7 +81,7 @@ class const MediaLibraryScreen({
               hasMore: state.hasMore,
             ),
             builder: (context, headerState) {
-              final buttonEnabled = _loadMoreButtonEnabled(
+              final buttonEnabled = loadMoreButtonEnabled(
                 hasMore: headerState.hasMore,
                 isLoading: headerState.isLoading,
               );
@@ -93,9 +95,9 @@ class const MediaLibraryScreen({
               // 出错且已经有条目时不整页替换：列表内容比错误更该被看见，
               // 但错误不能因此消失，所以在这里补一条。
               if (headerState.hasError && headerState.itemCount > 0) {
-                return _historyToolbar(
-                  label: _historyToolbarLabel(
-                    l10n?.tabLoadFailed(label) ?? label,
+                return HistoryToolbar(
+                  label: HistoryToolbarLabel(
+                    text: l10n?.tabLoadFailed(label) ?? label,
                     color: $styles.colors.errorText,
                     singleLine: false,
                   ),
@@ -113,9 +115,9 @@ class const MediaLibraryScreen({
 
               // 加载期间保留按钮、只把它禁用：换成进度圈会让翻页入口
               // 忽隐忽现（列表为空时页内还有一个），读者刚要按就找不到。
-              return _historyToolbar(
-                label: _historyToolbarLabel(
-                  label,
+              return HistoryToolbar(
+                label: HistoryToolbarLabel(
+                  text: label,
                   color: colorScheme.onSurfaceVariant,
                 ),
                 actions: (compact) => [
@@ -124,7 +126,7 @@ class const MediaLibraryScreen({
                   IconButton(
                     onPressed: headerState.itemCount == 0
                         ? null
-                        : () => unawaited(_confirmClearHistory(context)),
+                        : () => unawaited(confirmClearHistory(context)),
                     tooltip:
                         l10n?.clearAllWatchHistory ?? 'Clear all watch history',
                     icon: const Icon(AppIcons.deleteSweep),
@@ -170,168 +172,6 @@ class const MediaLibraryScreen({
       ),
     );
   }
-}
-
-/// Below this content width the history toolbar stacks its actions.
-///
-/// At 320dp with a 2x text scale the label, the clear button and the text
-/// "Load more" button cannot share one line, so the actions move under the
-/// label and "Load more" collapses to a tooltip icon.
-const double _historyToolbarInlineMinWidth = 480;
-
-/// One toolbar row that keeps its actions reachable at every width.
-///
-/// Wide rows keep the actions beside the label; narrow rows give the label its
-/// own line and wrap the actions underneath, so fixed-size buttons never push
-/// the row past its bounds.
-Widget _historyToolbar({
-  required Widget label,
-  required List<Widget> Function(bool compact) actions,
-}) => LayoutBuilder(
-  builder: (context, constraints) {
-    final compact = constraints.maxWidth < _historyToolbarInlineMinWidth;
-    final actionWidgets = actions(compact);
-    if (!compact) {
-      return Row(
-        children: [
-          Expanded(child: label),
-          ...actionWidgets,
-        ],
-      );
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        label,
-        Wrap(alignment: WrapAlignment.end, children: actionWidgets),
-      ],
-    );
-  },
-);
-
-/// Toolbar label; a truncated label carries the full text in a tooltip.
-///
-/// The inline failure message opts out of truncation: a reader must see that
-/// loading failed without discovering a tooltip.
-Widget _historyToolbarLabel(
-  String text, {
-  required Color color,
-  bool singleLine = true,
-}) {
-  final label = Text(
-    text,
-    maxLines: singleLine ? 1 : null,
-    overflow: singleLine ? TextOverflow.ellipsis : TextOverflow.clip,
-    style: $styles.text.bodySmall.copyWith(color: color),
-  );
-  if (!singleLine) return label;
-  return Tooltip(
-    message: text,
-    // The `Text` already exposes the full string to screen readers; adding the
-    // tooltip as well would announce it twice.
-    excludeFromSemantics: true,
-    child: label,
-  );
-}
-
-bool _loadMoreButtonEnabled({required bool hasMore, required bool isLoading}) =>
-    hasMore && !isLoading;
-
-/// 清空全部历史：先确认再删，删除后给出可感知的结果提示
-///
-/// 清空不可撤销，所以确认对话框是唯一入口，不提供「长按一次就清空」的快捷路径。
-Future<void> _confirmClearHistory(BuildContext context) async {
-  final l10n = AppLocalizations.of(context);
-  final cubit = context.read<MediaHistoryCubit>();
-  // 对话框与删除都会让发起调用的 context 退出树（列表清空后整段重建），
-  // messenger 必须先取好，否则提示发不出去。
-  final messenger = ScaffoldMessenger.of(context);
-  unawaited(HapticFeedback.mediumImpact());
-  final confirmed = await showDialog<bool>(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: Text(l10n?.clearWatchHistoryConfirm ?? 'Clear all watch history?'),
-      content: Text(
-        l10n?.clearWatchHistoryMessage ??
-            'This removes every entry from your watch history. '
-                'The action cannot be undone.',
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(false),
-          child: Text(l10n?.cancel ?? 'Cancel'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.of(context).pop(true),
-          child: Text(l10n?.delete ?? 'Delete'),
-        ),
-      ],
-    ),
-  );
-  if (confirmed != true) return;
-  final cleared = await cubit.clearAll();
-  if (!cleared) return;
-  messenger
-    ..hideCurrentSnackBar()
-    ..showSnackBar(
-      SnackBar(
-        content: Text(l10n?.watchHistoryCleared ?? 'Watch history cleared'),
-      ),
-    );
-}
-
-/// 删除单条历史：确认后删库并提示
-///
-/// 长按而不是常驻删除按钮：历史行是回看入口，误触删除的代价比多点一次长按高。
-Future<void> _confirmDeleteHistoryItem(
-  BuildContext context,
-  MediaHistoryItem item,
-) async {
-  final l10n = AppLocalizations.of(context);
-  final cubit = context.read<MediaHistoryCubit>();
-  // 删除后这一行本身就从树里消失，发起调用的 context 随即失效。
-  final messenger = ScaffoldMessenger.of(context);
-  unawaited(HapticFeedback.mediumImpact());
-  final confirmed = await showDialog<bool>(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: Text(
-        l10n?.deleteHistoryItemConfirm(item.video.title) ??
-            'Delete "${item.video.title}" from history?',
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(false),
-          child: Text(l10n?.cancel ?? 'Cancel'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.of(context).pop(true),
-          child: Text(l10n?.delete ?? 'Delete'),
-        ),
-      ],
-    ),
-  );
-  if (confirmed != true) return;
-  final removed = await cubit.removeItem(item);
-  if (!removed) return;
-  messenger
-    ..hideCurrentSnackBar()
-    ..showSnackBar(
-      SnackBar(
-        content: Text(l10n?.historyItemRemoved ?? 'Removed from history'),
-      ),
-    );
-}
-
-String tooltipMessage(
-  AppLocalizations? l10n, {
-  required ({int itemCount, bool hasError, bool isLoading, bool hasMore})
-  headerState,
-}) {
-  if (headerState.isLoading) {
-    return l10n?.loadingHistory ?? 'Loading history...';
-  }
-  return l10n?.loadMoreHistory ?? 'Load more history';
 }
 
 /// 历史列表：加载中 / 出错 / 空 / 有内容 四态
@@ -483,7 +323,7 @@ class const _HistoryRows({
                       ? null
                       : () => navigate(item.sourceId, item.video.id),
                   onLongPress: () =>
-                      unawaited(_confirmDeleteHistoryItem(context, item)),
+                      unawaited(confirmDeleteHistoryItem(context, item)),
                 );
               },
             );
