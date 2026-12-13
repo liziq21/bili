@@ -81,6 +81,7 @@ void main() {
     WidgetTester tester, {
     required Result<MediaStream, Exception> streamResult,
     required _RecordingPlaybackController controller,
+    AddVideoToQueue? addVideoToQueue,
   }) async {
     final mockBloc = _MockVideoBloc(
       VideoState(isLoading: false, videoDetail: detail),
@@ -111,16 +112,18 @@ void main() {
               Provider<MediaPlaybackController>.value(value: controller),
             ],
             child: QueueAddController(
-              addVideoToQueue: (videoId, repo, playback) async {
-                final result = await repo.getMediaStream(videoId);
-                switch (result) {
-                  case Success(:final success):
-                    await playback.addToQueue(success);
-                    return true;
-                  case Error():
-                    return false;
-                }
-              },
+              addVideoToQueue:
+                  addVideoToQueue ??
+                  (videoId, repo, playback) async {
+                    final result = await repo.getMediaStream(videoId);
+                    switch (result) {
+                      case Success(:final success):
+                        await playback.addToQueue(success);
+                        return true;
+                      case Error():
+                        return false;
+                    }
+                  },
               child: const VideoInfoView(),
             ),
           ),
@@ -260,6 +263,29 @@ void main() {
     expect(controller.added, isEmpty);
     expect(find.text('加入队列失败'), findsOneWidget);
   });
+
+  testWidgets(
+    'an unexpected queue failure clears loading and reports failure',
+    (tester) async {
+      final controller = _RecordingPlaybackController();
+
+      await pumpWithQueue(
+        tester,
+        streamResult: Result.success(queueStream),
+        controller: controller,
+        addVideoToQueue: (videoId, repository, playback) async {
+          throw Exception('unexpected queue failure');
+        },
+      );
+
+      await tester.tap(find.byIcon(AppIcons.playlistAdd));
+      await tester.pump(const Duration(milliseconds: 50));
+
+      expect(controller.added, isEmpty);
+      expect(find.text('加入队列失败'), findsOneWidget);
+      expect(find.byIcon(AppIcons.playlistAdd), findsOneWidget);
+    },
+  );
 
   testWidgets('the add button stays hidden without a QueueAddController', (
     tester,

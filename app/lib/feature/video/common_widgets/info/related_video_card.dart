@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:cached_network_image_ce/cached_network_image.dart';
 import 'package:data/data.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:gap/gap.dart';
+import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/repository/video_detail_repository.dart';
@@ -22,6 +25,7 @@ class const RelatedVideoCard({super.key, required final VideoModel video})
 
 class _RelatedVideoCardState() extends State<RelatedVideoCard> {
   bool _isAddingToQueue = false;
+  final _log = Logger('RelatedVideoCard');
 
   @override
   Widget build(BuildContext context) {
@@ -54,7 +58,8 @@ class _RelatedVideoCardState() extends State<RelatedVideoCard> {
                   if (queueAddController != null)
                     _RelatedVideoQueueButton(
                       isAdding: _isAddingToQueue,
-                      onPressed: () => _addToQueue(queueAddController, l10n),
+                      onPressed: () =>
+                          unawaited(_addToQueue(queueAddController, l10n)),
                     ),
                 ],
               ),
@@ -71,15 +76,23 @@ class _RelatedVideoCardState() extends State<RelatedVideoCard> {
     context.navigateToVideo(widget.video.id, source: source);
   }
 
-  void _addToQueue(QueueAddController controller, AppLocalizations l10n) {
-    HapticFeedback.lightImpact();
+  Future<void> _addToQueue(
+    QueueAddController controller,
+    AppLocalizations l10n,
+  ) async {
+    unawaited(HapticFeedback.lightImpact());
     setState(() => _isAddingToQueue = true);
     final video = widget.video;
     final repository = context.read<VideoDetailRepository>();
     final playback = context.read<MediaPlaybackController>();
     final messenger = ScaffoldMessenger.of(context);
-    controller.addVideoToQueue(video.id, repository, playback).then((success) {
-      if (!mounted) return;
+    var success = false;
+    try {
+      success = await controller.addVideoToQueue(
+        video.id,
+        repository,
+        playback,
+      );
       if (success) {
         playback.updateQueueItemMetadata(
           videoId: video.id,
@@ -88,16 +101,23 @@ class _RelatedVideoCardState() extends State<RelatedVideoCard> {
           thumbnailUrl: video.thumbnailUrl,
         );
       }
-      setState(() => _isAddingToQueue = false);
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            success ? l10n.addedToPlayQueue : l10n.addToQueueFailed,
+    } on Object catch (error, stackTrace) {
+      // The controller contract reports expected failures as false; this path
+      // covers an unexpected throw so the button cannot stay in loading state.
+      _log.warning('Failed to add related video to queue', error, stackTrace);
+    } finally {
+      if (mounted) {
+        setState(() => _isAddingToQueue = false);
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              success ? l10n.addedToPlayQueue : l10n.addToQueueFailed,
+            ),
+            duration: $styles.snackBarDuration,
           ),
-          duration: $styles.snackBarDuration,
-        ),
-      );
-    });
+        );
+      }
+    }
   }
 }
 

@@ -10,6 +10,10 @@ import '../../../../main.dart';
 import '../../../../routing/router.dart';
 import '../../bloc/video_bloc.dart';
 
+/// 合集入口：视频属于某个 UGC 合集时展示，点击进入远端播放列表页。
+///
+/// 合集是否存在完全由服务源决定：不支持合集的源（如 YouTube）返回 null，
+/// 此区块整体隐藏，不影响详情页其余内容。
 class const PlaylistSection({super.key}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
