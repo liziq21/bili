@@ -73,10 +73,12 @@ class VideoScreenState() extends State<VideoScreen> {
   /// 最后一次保存进度时的播放位置（秒），避免频繁写入。
   int _lastSavedPositionSeconds = -1;
 
-  /// 最后一次保存进度时的队列索引，用于检测队列切换。
-  /// 最近一次状态事件所属的队列索引与它的播放位置，两者成对使用。
+  /// 最近一次状态事件所属的队列索引与它上报过的播放位置，两者成对使用。
   int _observedQueueIndex = -1;
   int _observedPositionSeconds = 0;
+
+  /// 上一条状态事件里的原始位置：用来分辨「这条上报了位置」还是「残留的旧值」。
+  int _lastRawPositionSeconds = 0;
 
   /// 惰性初始化：原生库（libmpv）须先 [MediaKit.ensureInitialized]，
   /// 在 widget 测试环境起不来；仅在 build 被调用时才创建。
@@ -302,9 +304,17 @@ class VideoScreenState() extends State<VideoScreen> {
       // 新条目的位置未知，等它自己上报；周期保存的阈值也从零开始算。
       _observedPositionSeconds = 0;
       _lastSavedPositionSeconds = 0;
+      // 这次事件里的位置可能还是上一条残留的，不能当成本条已上报。
+      _lastRawPositionSeconds = state.position.inSeconds;
       return;
     }
-    _observedPositionSeconds = state.position.inSeconds;
+    // 时长、缓冲等事件也会带着 `copyWith` 留下的旧位置：只有位置真的变了，
+    // 才说明这条上报过自己的位置。
+    final position = state.position.inSeconds;
+    if (position != _lastRawPositionSeconds) {
+      _observedPositionSeconds = position;
+      _lastRawPositionSeconds = position;
+    }
   }
 
   /// 队列的起播项是否就是路由 id 那条（无队列时视为是）。

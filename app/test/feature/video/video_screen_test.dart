@@ -737,6 +737,9 @@ void main() {
         ], index: 1),
       );
       await tester.pump();
+      // 时长事件同样带着上一条残留的 42 秒：不能据此认定新条目已上报位置。
+      fake.emitDuration(const Duration(minutes: 5));
+      await tester.pump();
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
