@@ -367,7 +367,7 @@ SearchFilterPreferences（search_filter_preferences.dart:135-156）
 「Subscribe」按钮旁显示「followers」。这是一个**已知的、有理由的越界**，但与 ADR-0001 §4.1
 「不得将来源专属文案复制到 App ARB」冲突，也没有被任何文档登记为例外。调用点：
 `app/lib/ui/search/creator_profile_item.dart:51,69`、`app/lib/feature/space/space_screen.dart:747`、
-`app/lib/feature/video/common_widgets/video_info_view.dart:482`。
+`app/lib/feature/video/common_widgets/info/creator_profile_section.dart:176`。
 
 ## 8. 本地化调用者与渲染路径
 

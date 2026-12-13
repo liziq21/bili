@@ -1,0 +1,291 @@
+import 'dart:async';
+
+import 'package:cached_network_image_ce/cached_network_image.dart';
+import 'package:data/data.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:gap/gap.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../../design/design.dart';
+import '../../../../design/motion.dart';
+import '../../../../l10n/localization_file/app_localizations.dart';
+import '../../../../l10n/source_labels.dart';
+import '../../../../main.dart';
+import '../../../../routing/router.dart';
+import '../../bloc/video_bloc.dart';
+import 'video_info_formatters.dart';
+
+/// Below this content width the creator card moves its actions under the name.
+///
+/// At ~300dp (the narrowest two-pane column) the avatar, name, copy button and
+/// follow button cannot share a line without squeezing the name to a few
+/// glyphs.
+const double _creatorActionsInlineMinWidth = 380;
+
+class const CreatorProfileSection({super.key}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    // ⚡ Bolt Optimization: Scoped selector for creator profile and subscription state.
+    // Keeps creator profile widget isolated so like/favorite toggles do not rebuild it.
+    final creatorData = context
+        .select<VideoBloc, ({CreatorProfile? creator, bool isSubscribed})?>((
+          bloc,
+        ) {
+          final detail = bloc.state.videoDetail;
+          if (detail == null) return null;
+          return (creator: detail.creator, isSubscribed: detail.isSubscribed);
+        });
+
+    if (creatorData == null || creatorData.creator == null) {
+      return const SizedBox.shrink();
+    }
+
+    final creator = creatorData.creator!;
+    final isSubscribed = creatorData.isSubscribed;
+    final sourceId = context.read<MediaSource?>()?.id;
+
+    // 头像与昵称整块可点：进入 UP 主空间页。关注按钮留在 InkWell 外，
+    // 免得点关注时连带跳页。
+    final identity = InkWell(
+      onTap: () {
+        HapticFeedback.lightImpact();
+        context.navigateToSpace(creator.id);
+      },
+      borderRadius: BorderRadius.circular($styles.corners.sm),
+      child: Row(
+        children: [
+          _creatorAvatar(creator, isSubscribed),
+          Gap($styles.insets.xs),
+          Expanded(child: _creatorNames(creator, l10n, sourceId: sourceId)),
+        ],
+      ),
+    );
+    final copyLink = _copyCreatorLinkButton(context, l10n, creator);
+    final follow = _followButton(context, l10n, creator, isSubscribed);
+
+    return Container(
+      padding: EdgeInsets.all($styles.insets.xs),
+      decoration: BoxDecoration(
+        color: $styles.colors.surface,
+        borderRadius: BorderRadius.circular($styles.corners.md),
+        border: Border.all(
+          color: $styles.colors.outline.withValues(alpha: 0.2),
+        ),
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxWidth >= _creatorActionsInlineMinWidth) {
+            return Row(
+              children: [
+                Expanded(child: identity),
+                Gap($styles.insets.xs),
+                copyLink,
+                follow,
+              ],
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              identity,
+              Gap($styles.insets.xxs),
+              Wrap(
+                alignment: WrapAlignment.end,
+                spacing: $styles.insets.xs,
+                children: [copyLink, follow],
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _creatorAvatar(CreatorProfile creator, bool isSubscribed) {
+    return Stack(
+      children: [
+        CircleAvatar(
+          radius: 20,
+          backgroundImage:
+              creator.thumbnailUrl != null && creator.thumbnailUrl!.isNotEmpty
+              ? ResizeImage.resizeIfNeeded(
+                  96,
+                  96,
+                  CachedNetworkImageProvider(creator.thumbnailUrl!),
+                )
+              : null,
+          child: creator.thumbnailUrl == null || creator.thumbnailUrl!.isEmpty
+              ? const Icon(AppIcons.avatarFallback)
+              : null,
+        ),
+        // 订阅角标只在已关注时出现：未关注也画一个「✓」会和右侧「+ 关注」
+        // 按钮自相矛盾，点击关注/取消也看不出任何变化。
+        if (isSubscribed)
+          Positioned(
+            bottom: 0,
+            right: 0,
+            child: Container(
+              key: const Key('creatorSubscriptionBadge'),
+              padding: const EdgeInsets.all(2),
+              decoration: BoxDecoration(
+                color: $styles.colors.accentFill,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                AppIcons.check,
+                size: 10,
+                color: $styles.colors.onAccentFill,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _creatorNames(
+    CreatorProfile creator,
+    AppLocalizations l10n, {
+    required String? sourceId,
+  }) {
+    final subscribers = creator.subscribers;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Flexible(
+              child: Text(
+                creator.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: $styles.text.bodySmallBold.copyWith(
+                  color: $styles.colors.onSurfaceStrong,
+                ),
+              ),
+            ),
+            const Gap(4),
+            Icon(AppIcons.verified, size: 14, color: $styles.colors.secondary),
+          ],
+        ),
+        // 关注数只有接口给了才显示；详情端点不带这个字段时整行省略，
+        // 不用示例数字冒充。
+        if (subscribers != null)
+          Text(
+            subscribersCountLabel(
+              l10n,
+              formatVideoInfoCount(subscribers, l10n),
+              sourceId: sourceId,
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: $styles.text.metaDense.copyWith(
+              color: $styles.colors.onSurfaceVariant,
+            ),
+          ),
+      ],
+    );
+  }
+
+  /// 复制 UP 主空间页链接。
+  ///
+  /// 只读客户端不拉起外部浏览器（没有 url_launcher 依赖），复制的链接和简介里
+  /// 的站外链接走同一条路：写进剪贴板，由用户自己粘到浏览器。
+  Widget _copyCreatorLinkButton(
+    BuildContext context,
+    AppLocalizations l10n,
+    CreatorProfile creator,
+  ) {
+    return IconButton(
+      tooltip: l10n.copyCreatorLink,
+      iconSize: 18,
+      icon: Icon(AppIcons.copy, color: $styles.colors.onSurfaceVariant),
+      onPressed: () {
+        HapticFeedback.lightImpact();
+        final messenger = ScaffoldMessenger.maybeOf(context);
+        unawaited(
+          Clipboard.setData(
+            ClipboardData(text: 'https://space.bilibili.com/${creator.id}'),
+          ),
+        );
+        messenger?.showSnackBar(
+          SnackBar(
+            content: Text(l10n.trackCopiedToClipboard),
+            duration: $styles.snackBarDuration,
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _followButton(
+    BuildContext context,
+    AppLocalizations l10n,
+    CreatorProfile creator,
+    bool isSubscribed,
+  ) {
+    return Tooltip(
+      message: isSubscribed ? l10n.unfollowCreator : l10n.followCreator,
+      // label 已含动作与创作者名；视觉 Tooltip 不参与语义，避免读屏重复播报。
+      excludeFromSemantics: true,
+      child: Semantics(
+        button: true,
+        selected: isSubscribed,
+        excludeSemantics: true,
+        label: isSubscribed
+            ? l10n.followingCreatorNamed(creator.name)
+            : l10n.followCreatorNamed(creator.name),
+        onTap: () {
+          HapticFeedback.lightImpact();
+          context.read<VideoBloc>().add(const ToggleCreatorSubscribe());
+        },
+        child: AnimatedContainer(
+          duration: $styles.motion.standard,
+          curve: Motion.easingStandard,
+          child: ElevatedButton.icon(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: isSubscribed
+                  ? $styles.colors.outline.withValues(alpha: 0.3)
+                  : $styles.colors.accentFill,
+              // 未关注分支用 accentFill 的配对前景 onAccentFill：
+              // onScrim 是「压在 scrim 上的白」，深色主题下 accentFill 是
+              // 浅色 primary，白压浅蓝只有约 1.6:1。
+              foregroundColor: isSubscribed
+                  ? $styles.colors.onSurface
+                  : $styles.colors.onAccentFill,
+              elevation: 0,
+              padding: EdgeInsets.symmetric(
+                horizontal: $styles.insets.xs,
+                vertical: $styles.insets.xxs,
+              ),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular($styles.corners.lg),
+              ),
+            ),
+            onPressed: () {
+              HapticFeedback.lightImpact();
+              context.read<VideoBloc>().add(const ToggleCreatorSubscribe());
+            },
+            icon: AnimatedSwitcher(
+              duration: $styles.motion.standard,
+              switchInCurve: Motion.easingEmphasized,
+              switchOutCurve: Motion.easingDecelerate,
+              transitionBuilder: (child, animation) =>
+                  ScaleTransition(scale: animation, child: child),
+              child: Icon(
+                isSubscribed ? AppIcons.check : AppIcons.add,
+                key: ValueKey(isSubscribed),
+                size: 16,
+              ),
+            ),
+            label: Text(
+              isSubscribed ? l10n.following : l10n.follow,
+              style: $styles.text.buttonDense,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

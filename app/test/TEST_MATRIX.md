@@ -6,13 +6,13 @@
 
 | 分类 | 文件数 |
 |------|--------|
-| unit | 119 |
+| unit | 120 |
 | widget | 85 |
 | golden | 8 |
 | contract | 18 |
 | integration | 2 |
 | performance | 0 |
-| **合计** | **232** |
+| **合计** | **233** |
 
 ## 分类定义
 
@@ -24,7 +24,7 @@
 - **integration**：跨层组合（app 启动接线、全壳冒烟）
 - **performance**：帧率/耗时基准（当前无文件）
 
-## unit（119）
+## unit（120）
 
 - `app/test/data/local_library_repository_test.dart`
 - `app/test/data/repository/channel_videos_repository_test.dart`
@@ -64,6 +64,7 @@
 - `app/test/feature/video/danmaku_lane_test.dart`
 - `app/test/feature/video/danmaku_painter_test.dart`
 - `app/test/feature/video/media_stream_bloc_test.dart`
+- `app/test/feature/video/video_info_formatters_test.dart`
 - `app/test/feature/video/player/media_edl_test.dart`
 - `app/test/feature/video/player/media_playback_controller_test.dart`
 - `app/test/feature/video/player/playback_error_test.dart`

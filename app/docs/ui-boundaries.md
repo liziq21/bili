@@ -94,7 +94,7 @@ Feature 之间的横向依赖由 #962 单独跟踪，不在本工单重复修复
 | `feed/feed_screen.dart` → `home/widgets/feed_status_view.dart` | feed 依赖 home 的私有状态 Widget | 将 `feed_status_view.dart` 移到共享 UI，或由 feed 拥有自己的状态展示 |
 | `home/home_config_editor_screen.dart` → `setting/common_widgets/setting_tiles.dart` | home 复用 setting 的私有设置条目 | 将 `setting_tiles.dart` 移到共享 UI |
 | `space/space_screen.dart` → `setting/app_settings.dart` | space 直接读取 setting 的配置模型 | 将 `app_settings` 的中立配置模型移到 `data/model` 或领域契约 |
-| `video/common_widgets/video_info_view.dart` → `media_library/playlist_picker.dart` | video 直接打开 media_library 的私有选择器 | 将 playlist picker 提取为共享 Feature Widget，或由调用方注入回调 |
+| `video/common_widgets/info/action_buttons_section.dart` → `media_library/playlist_picker.dart` | video 直接打开 media_library 的私有选择器 | 将 playlist picker 提取为共享 Feature Widget，或由调用方注入回调 |
 | `video/common_widgets/sleep_timer_chip.dart`、`video_player.dart` → `notification/sleep_timer_notifier.dart` | video 直接依赖 notification 的睡眠定时器实现 | 将睡眠定时器契约移到领域/共享服务 |
 | `setting/notification_settings_screen.dart` → `notification/feed_update_notifier.dart` | setting 直接依赖 notification 的通知实现 | 将通知设置契约移到领域/共享服务 |
 

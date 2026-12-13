@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:app/data/repository/video_detail_repository.dart';
 import 'package:app/feature/video/bloc/video_bloc.dart';
 import 'package:app/feature/video/common_widgets/video_info_view.dart';
@@ -81,6 +83,7 @@ void main() {
     WidgetTester tester, {
     required Result<MediaStream, Exception> streamResult,
     required _RecordingPlaybackController controller,
+    AddVideoToQueue? addVideoToQueue,
   }) async {
     final mockBloc = _MockVideoBloc(
       VideoState(isLoading: false, videoDetail: detail),
@@ -111,16 +114,18 @@ void main() {
               Provider<MediaPlaybackController>.value(value: controller),
             ],
             child: QueueAddController(
-              addVideoToQueue: (videoId, repo, playback) async {
-                final result = await repo.getMediaStream(videoId);
-                switch (result) {
-                  case Success(:final success):
-                    await playback.addToQueue(success);
-                    return true;
-                  case Error():
-                    return false;
-                }
-              },
+              addVideoToQueue:
+                  addVideoToQueue ??
+                  (videoId, repo, playback) async {
+                    final result = await repo.getMediaStream(videoId);
+                    switch (result) {
+                      case Success(:final success):
+                        await playback.addToQueue(success);
+                        return true;
+                      case Error():
+                        return false;
+                    }
+                  },
               child: const VideoInfoView(),
             ),
           ),
@@ -261,6 +266,52 @@ void main() {
     expect(find.text('加入队列失败'), findsOneWidget);
   });
 
+  testWidgets('an unexpected queue failure clears loading and allows retry', (
+    tester,
+  ) async {
+    final controller = _RecordingPlaybackController();
+    final pending = Completer<bool>();
+    var attempts = 0;
+
+    await pumpWithQueue(
+      tester,
+      streamResult: Result.success(queueStream),
+      controller: controller,
+      addVideoToQueue: (videoId, repository, playback) {
+        attempts++;
+        return pending.future;
+      },
+    );
+
+    await tester.tap(find.byIcon(AppIcons.playlistAdd));
+    await tester.pump();
+
+    // Pending: the button shows progress and cannot start a second attempt.
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.byIcon(AppIcons.playlistAdd), findsNothing);
+    expect(
+      tester.widget<IconButton>(find.byType(IconButton)).onPressed,
+      isNull,
+    );
+    expect(attempts, 1);
+
+    pending.completeError(Exception('unexpected queue failure'));
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(controller.added, isEmpty);
+    expect(find.text('加入队列失败'), findsOneWidget);
+    expect(find.byIcon(AppIcons.playlistAdd), findsOneWidget);
+    expect(
+      tester.widget<IconButton>(find.byType(IconButton)).onPressed,
+      isNotNull,
+    );
+
+    // The failure must not leave the button permanently disabled.
+    await tester.tap(find.byIcon(AppIcons.playlistAdd));
+    await tester.pump();
+    expect(attempts, 2);
+  });
+
   testWidgets('the add button stays hidden without a QueueAddController', (
     tester,
   ) async {
@@ -290,6 +341,38 @@ void main() {
     // 关联卡片仍渲染，但没有可点的加入入口。
     expect(find.text('关联视频'), findsOneWidget);
     expect(find.byIcon(AppIcons.playlistAdd), findsNothing);
+  });
+
+  testWidgets('the playlist action is a no-op without a MediaSource', (
+    tester,
+  ) async {
+    final mockBloc = _MockVideoBloc(
+      VideoState(isLoading: false, videoDetail: detail),
+    );
+    addTearDown(mockBloc.close);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: const [
+          ...AppLocalizations.localizationsDelegates,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('zh'),
+        home: Scaffold(
+          body: BlocProvider<VideoBloc>.value(
+            value: mockBloc,
+            child: const VideoInfoView(),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    await tester.tap(find.byIcon(AppIcons.queue));
+    await tester.pump();
+
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('tapping related video card triggers navigation', (tester) async {

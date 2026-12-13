@@ -212,6 +212,7 @@ TEST_MATRIX = {
         'app/test/feature/video/danmaku_lane_test.dart',
         'app/test/feature/video/danmaku_painter_test.dart',
         'app/test/feature/video/media_stream_bloc_test.dart',
+        'app/test/feature/video/video_info_formatters_test.dart',
         'app/test/feature/video/player/media_edl_test.dart',
         'app/test/feature/video/player/media_playback_controller_test.dart',
         'app/test/feature/video/player/playback_error_test.dart',
