@@ -13,8 +13,8 @@ class CreatorProfile() extends Table {
   IntColumn get videos => integer().nullable()();
   // 平台对外账号名（YouTube `@NASA`）。没有该概念的来源留空，不能用内部 ID 顶替。
   TextColumn get handle => text().nullable()();
-  // 来源给出的主页链接；缓存再读出来时要原样带回去，否则详情页会丢掉
-  // 「复制主页链接」入口。
+  // 来源给出的主页链接。缓存是模型的往返存储：写进去什么就读回什么；
+  // v9 之前的旧行读回 null，语义等同「来源没有主页」。
   TextColumn get profileUrl => text().nullable()();
 
   @override

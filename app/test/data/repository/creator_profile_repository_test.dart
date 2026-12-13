@@ -108,8 +108,8 @@ void main() {
       expect(success.description, 'Cached description');
       expect(success.subscribers, 12000);
       expect(success.videos, 24);
-      // 缓存往返必须带上主页链接：丢了它，详情页的「复制 UP 主链接」入口
-      // 在缓存命中后会整块消失。
+      // 缓存往返必须带上主页链接：仓库把模型写进缓存再读出来，丢字段就是
+      // 静默的数据损失。
       expect(success.profileUrl, 'https://space.bilibili.com/creator-1');
     }
   });
