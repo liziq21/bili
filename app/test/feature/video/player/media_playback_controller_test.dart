@@ -720,9 +720,12 @@ void main() {
 
       // 删除前面的条目只会让当前条目下标前移，媒体本身没变；错误属于当前
       // 条目，重试入口不能因此消失。
+      final bId = controller.queueItems[1].id!;
       await controller.removeFromQueue(0);
       fake.emitPlaylist(
-        Playlist([Media('https://cdn.example.com/2.m4s')], index: 0),
+        Playlist([
+          Media('https://cdn.example.com/2.m4s', extras: {'itemId': bId}),
+        ], index: 0),
       );
       await pumpEventQueue();
 
