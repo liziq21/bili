@@ -9,14 +9,15 @@ import '../../database/app_database.dart';
 import '../../design/design.dart';
 import '../../l10n/localization_file/app_localizations.dart';
 import '../../l10n/source_name_resolver.dart';
-import '../../main.dart';
 import '../../providers/media_sources_provider.dart';
 import '../../routing/navigation_callbacks.dart';
 import 'widgets/bookmarks_tab.dart';
 import 'widgets/dialogs/bookmark_selection_dialog.dart';
 import 'widgets/dialogs/create_playlist_dialog.dart';
+import 'widgets/dialogs/delete_playlist_dialog.dart';
 import 'widgets/dialogs/group_dialog.dart';
 import 'widgets/dialogs/rename_playlist_dialog.dart';
+import 'widgets/library_scope_bar.dart';
 import 'widgets/playlists_tab.dart';
 import 'widgets/subscriptions_tab.dart';
 import 'widgets/watch_later_tab.dart';
@@ -89,7 +90,11 @@ class _LocalLibraryScreenState() extends State<LocalLibraryScreen> {
             ),
             // 来源筛选属于当前 tab 的内容，挂在 TabBar 之下；放在上面会让
             // TabBar 随 tab 切换上下跳动，层级也颠倒。
-            if (_tabIndex != 0) _scopeBar(catalog),
+            if (_tabIndex != 0)
+              LibraryScopeBar(
+                sourceName: _sourceName(_sourceId),
+                onFilter: catalog.definitions.isEmpty ? null : _chooseSource,
+              ),
             Expanded(
               child: IndexedStack(
                 index: _tabIndex,
@@ -185,41 +190,6 @@ class _LocalLibraryScreenState() extends State<LocalLibraryScreen> {
     );
   }
 
-  Widget _scopeBar(MediaSourceCatalog catalog) {
-    final l10n = AppLocalizations.of(context)!;
-    final sourceName = _sourceName(_sourceId);
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        $styles.insets.sm,
-        $styles.insets.xs,
-        $styles.insets.sm,
-        0,
-      ),
-      child: Row(
-        children: [
-          Icon(AppIcons.filter, color: $styles.colors.onSurfaceVariant),
-          SizedBox(width: $styles.insets.xs),
-          Expanded(
-            child: Text(
-              sourceName == null
-                  ? l10n.allSources
-                  : l10n.sourceLabel(sourceName),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: $styles.text.bodySmall.copyWith(
-                color: $styles.colors.onSurfaceVariant,
-              ),
-            ),
-          ),
-          TextButton(
-            onPressed: catalog.definitions.isEmpty ? null : _chooseSource,
-            child: Text(l10n.filter),
-          ),
-        ],
-      ),
-    );
-  }
-
   String? _sourceName(String? sourceId) {
     if (sourceId == null) return null;
     final definition = context.read<MediaSourceCatalog>().find(sourceId);
@@ -230,45 +200,7 @@ class _LocalLibraryScreenState() extends State<LocalLibraryScreen> {
   }
 
   Future<void> _chooseSource() async {
-    final catalog = context.read<MediaSourceCatalog>();
-    final selected = await showDialog<({String? sourceId})>(
-      context: context,
-      builder: (context) {
-        final l10n = AppLocalizations.of(context)!;
-        return AlertDialog(
-          title: Text(l10n.selectSource),
-          content: ConstrainedBox(
-            constraints: const BoxConstraints(maxHeight: 360),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  SimpleDialogOption(
-                    onPressed: () =>
-                        Navigator.of(context).pop((sourceId: null)),
-                    child: Text(l10n.allSources),
-                  ),
-                  for (final definition in catalog.definitions)
-                    SimpleDialogOption(
-                      onPressed: () =>
-                          Navigator.of(context).pop((sourceId: definition.id)),
-                      child: Text(
-                        (context.read<SourceNameResolver?>() ??
-                                fallbackSourceNameResolver)
-                            .sourceName(
-                              context,
-                              definition.id,
-                              fallback: definition.name,
-                            ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
-    );
+    final selected = await showSourcePickerDialog(context);
     if (!mounted || selected == null) return;
     setState(() {
       _sourceId = selected.sourceId;
@@ -295,29 +227,9 @@ class _LocalLibraryScreenState() extends State<LocalLibraryScreen> {
       });
 
   Future<void> _deletePlaylist(int playlistId) => _runOperation(() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) {
-        final l10n = AppLocalizations.of(context)!;
-        return AlertDialog(
-          title: Text(l10n.deletePlaylistConfirm),
-          content: Text(l10n.deletePlaylistNote),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: Text(l10n.cancel),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(context).pop(true),
-              child: Text(l10n.delete),
-            ),
-          ],
-        );
-      },
-    );
-    if (mounted && confirmed == true) {
-      await _repository.deletePlaylist(playlistId);
-    }
+    final confirmed = await confirmDeletePlaylist(context);
+    if (!mounted || !confirmed) return;
+    await _repository.deletePlaylist(playlistId);
   });
 
   Future<void> _addBookmarks(LocalPlaylistEntity playlist) =>
