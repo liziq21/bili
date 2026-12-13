@@ -8,7 +8,7 @@ import '../../l10n/localization_file/app_localizations.dart';
 import '../../l10n/source_name_resolver.dart';
 import '../../main.dart';
 import '../../providers/media_sources_provider.dart';
-import '../setting/common_widgets/setting_tiles.dart';
+import '../../ui/common/setting_tiles.dart';
 import 'feed_title_resolver.dart';
 import 'home_config.dart';
 

@@ -6,7 +6,7 @@ import '../../domain/sleep_timer_action.dart';
 import '../../l10n/localization_file/app_localizations.dart';
 import '../../ui/common/loading_list_scaffold.dart';
 import 'app_settings.dart';
-import 'common_widgets/setting_tiles.dart';
+import '../../ui/common/setting_tiles.dart';
 import 'sleep_timer_duration_dialog.dart';
 
 class const PlayerSettingsScreen({super.key}) extends StatefulWidget {

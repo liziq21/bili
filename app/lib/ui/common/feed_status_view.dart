@@ -1,10 +1,10 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../design/design.dart';
-import '../../../l10n/localization_file/app_localizations.dart';
-import '../../../main.dart';
-import '../../../ui/common/rate_limit_retry.dart';
+import '../../design/design.dart';
+import '../../l10n/localization_file/app_localizations.dart';
+import '../../main.dart';
+import 'rate_limit_retry.dart';
 
 /// Feed 加载失败 / 空结果 / 功能占位的统一提示视图
 class const FeedStatusView({

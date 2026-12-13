@@ -16,7 +16,7 @@ import '../../providers/media_sources_provider.dart';
 import '../../routing/navigation_callbacks.dart';
 import '../../ui/media_source_save_feedback.dart';
 import '../../ui/media_source_selector.dart';
-import '../home/widgets/feed_status_view.dart';
+import '../../ui/common/feed_status_view.dart';
 import 'feed_cubit.dart';
 import 'widgets/feed_channel_header.dart';
 import 'widgets/feed_entry_tile.dart';

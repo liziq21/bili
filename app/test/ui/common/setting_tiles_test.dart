@@ -1,6 +1,6 @@
 import 'package:app/app_scaffold.dart';
 import 'package:app/design/design.dart';
-import 'package:app/feature/setting/common_widgets/setting_tiles.dart';
+import 'package:app/ui/common/setting_tiles.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';

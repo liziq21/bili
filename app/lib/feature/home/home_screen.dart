@@ -15,7 +15,7 @@ import '../../ui/media_source_selector.dart';
 import '../../ui/video_actions_sheet.dart';
 import 'bloc/home_bloc.dart';
 import 'feed_title_resolver.dart';
-import 'widgets/feed_status_view.dart';
+import '../../ui/common/feed_status_view.dart';
 import 'widgets/home_filter_tabs.dart';
 import 'widgets/live_feed_section.dart';
 import 'widgets/video_feed_section.dart';

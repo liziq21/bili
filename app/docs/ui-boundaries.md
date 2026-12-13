@@ -80,6 +80,8 @@ Shared UI ──✕──► providers
 - `ui/common/scroll_safe_center.dart` 只接收 `Widget` 与内边距，提供「放得下居中、放不下可滚动」的布局原语，被 playlist / space / not_found 三个 Feature 复用（#1027）。
 - `ui/common/empty_state.dart` 只接收图标、文案、可选操作与加载标志，负责空态排版；滚动、触感反馈、加载时机等 Feature 交互保留在调用点的包装组件里（#972）。
 - `ui/common/name_input_dialog.dart` 只接收标题、标签、长度、空值语义与确认文案，负责命名输入对话框的共同骨架；带来源选择的 `_CreatePlaylistDialog` 仍留在 media_library，避免把业务字段下沉（#972）。
+- `ui/common/feed_status_view.dart` 是 home 与 feed 共用的加载失败 / 空结果 / 功能占位视图，只依赖 Design、l10n、`$styles` 与共享的限流重试组件（#962）。
+- `ui/common/setting_tiles.dart` 是 setting 与 home 配置编辑器共用的设置条目组件，只依赖 Design 与 `$styles`（#962）。
 - `AppNavigationShell`（原 `ui/common/app_navigation_shell.dart`）已移至 `app/lib/routing/app_navigation_shell.dart`；它接收 `StatefulNavigationShell` 并调用 `goBranch`，属于应用级导航协调，不是共享展示组件。护栏禁止 `lib/ui` 引入 `package:go_router`。
 
 ### 4.3 需要业务判断
@@ -93,8 +95,6 @@ Feature 之间的横向依赖由 #962 单独跟踪，不在本工单重复修复
 | 路径 | 影响 | 建议归属 |
 |---|---|---|
 | `live/live_screen.dart`、`live/live_danmaku_overlay.dart`、`live/live_playback_error_overlay.dart` → `video/player/*`、`video/danmaku/*` | live 复用 video 的播放控制、弹幕和错误展示，直接依赖 video 私有目录 | 把共享播放/弹幕能力上移到独立共享模块（领域/服务 + 共享 UI），live 与 video 都依赖该模块 |
-| `feed/feed_screen.dart` → `home/widgets/feed_status_view.dart` | feed 依赖 home 的私有状态 Widget | 将 `feed_status_view.dart` 移到共享 UI，或由 feed 拥有自己的状态展示 |
-| `home/home_config_editor_screen.dart` → `setting/common_widgets/setting_tiles.dart` | home 复用 setting 的私有设置条目 | 将 `setting_tiles.dart` 移到共享 UI |
 | `space/space_screen.dart` → `setting/app_settings.dart` | space 直接读取 setting 的配置模型 | 将 `app_settings` 的中立配置模型移到 `data/model` 或领域契约 |
 | `video/common_widgets/info/action_buttons_section.dart` → `media_library/playlist_picker.dart` | video 直接打开 media_library 的私有选择器 | 将 playlist picker 提取为共享 Feature Widget，或由调用方注入回调 |
 | `video/common_widgets/sleep_timer_chip.dart`、`video_player.dart` → `notification/sleep_timer_notifier.dart` | video 直接依赖 notification 的睡眠定时器实现 | 将睡眠定时器契约移到领域/共享服务 |
@@ -103,7 +103,7 @@ Feature 之间的横向依赖由 #962 单独跟踪，不在本工单重复修复
 ### 4.5 循环依赖与隐式边界
 
 - 循环依赖：`ui/` 不得 import Feature，因此 Shared UI 与 Feature 之间不存在反向环。Feature 之间检测到 `setting ↔ video` 双向依赖：`setting/advanced_settings_screen.dart` → `video/danmaku/danmaku_settings_screen.dart`，`video/common_widgets/*` → `setting/app_settings.dart` / `sleep_timer_duration_dialog.dart`。这是当前唯一的 Feature 级 2-cycle，由 #962 收敛；建议让 `setting` 只暴露中立配置模型，`video` 不再依赖 `setting` 页面。
-- 其他横向边（`live → video`、`video → media_library`、`video → notification`、`feed → home`、`home → setting`、`space → setting`、`setting → notification`）为单向，仍由 #962 统一评估。
+- 其他横向边（`live → video`、`video → media_library`、`video → notification`、`space → setting`、`setting → notification`）为单向，仍由 #962 统一评估。`feed → home` 与 `home → setting` 已通过把 `feed_status_view`、`setting_tiles` 移到 `ui/common/` 消除。
 - 隐式边界：`$styles` 经 `main.dart` / `app_scaffold.dart` 的入口约定；`package:data` / `data/model` 的中立模型；`AppNavigationShell` 已移到 `routing/`；`MediaSourceDefinition` 已移到 `data/model/`，共享 UI 不再从 `providers/` 导入。
 
 ## 5. 例外机制
