@@ -103,12 +103,12 @@ class const _HeaderToolbar({required final _HeaderStatus status})
         //
         // 没有下一页时这里不再放「没有更多了」：工具条在列表之前，
         // 读者会先读到结束标记再看到下面还有记录。结束标记改由列表
-        // 末尾的 [HistoryFooter] 承载。
+        // 末尾的结束标记承载。
         if (status.hasMore)
           _LoadMoreAction(
             compact: compact,
             enabled: buttonEnabled,
-            tooltip: tooltipMessage(l10n, headerState: status),
+            tooltip: tooltipMessage(l10n, isLoading: status.isLoading),
             l10n: l10n,
           ),
       ],

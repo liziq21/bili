@@ -12,7 +12,7 @@ import 'history_list.dart';
 /// 列表用行式而非网格：历史的语义是「按时间回看」，每条都要看清标题、来源与
 /// 观看时间，行式一屏能放下条数更多；网格把每条压成小方块，时间信息挤在一行里。
 ///
-/// [MediaHistoryCubit] 由路由提供：本页若自己再建一个，加载第一页会查询两次，
+/// `MediaHistoryCubit` 由路由提供：本页若自己再建一个，加载第一页会查询两次，
 /// 而列表与翻页状态在两处实例上会各走各的。
 class const MediaLibraryScreen({
   super.key,

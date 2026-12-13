@@ -26,7 +26,7 @@ class const HistoryList({
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     // ⚡ Bolt Optimization: Replace broad BlocBuilder with BlocSelector for non-content states (loading, error, empty).
-    // When items are present, history rows are rendered via context.select in HistoryRowsContent,
+    // When items are present, history rows are rendered via context.select in _HistoryRowsContent,
     // avoiding top-level list container rebuilds when unrelated state fields (e.g., error string changes) occur.
     return BlocSelector<
       MediaHistoryCubit,
@@ -68,15 +68,14 @@ class const HistoryList({
           );
         }
 
-        return HistoryRowsContent(onVideoTap: onVideoTap);
+        return _HistoryRowsContent(onVideoTap: onVideoTap);
       },
     );
   }
 }
 
 /// Content wrapper that selects list data to isolate list row rebuilding.
-class const HistoryRowsContent({
-  super.key,
+class const _HistoryRowsContent({
   final MediaLibraryVideoNavCallback? onVideoTap,
 }) extends StatelessWidget {
   @override
@@ -96,7 +95,7 @@ class const HistoryRowsContent({
             hasMore: cubit.state.hasMore,
           ),
         );
-    return HistoryRows(
+    return _HistoryRows(
       items: history.items,
       progressByMedia: history.progressByMedia,
       hasMore: history.hasMore,
@@ -109,8 +108,7 @@ class const HistoryRowsContent({
 ///
 /// 缩略图尺寸按可用宽度算并封顶：宽屏下固定尺寸会在行首留一大片空白，
 /// 而封顶后条目宽度仍跟着窗口走，分隔线与标题左边缘始终对齐。
-class const HistoryRows({
-  super.key,
+class const _HistoryRows({
   required final List<MediaHistoryItem> items,
   required final Map<MediaHistoryProgressKey, MediaHistoryProgress>
   progressByMedia,
@@ -120,7 +118,7 @@ class const HistoryRows({
   @override
   Widget build(BuildContext context) {
     // ⚡ Bolt Optimization: Pre-compute source name lookup map and divider style parameters.
-    // Reading the immutable catalog once at the top of HistoryRows avoids repeated
+    // Reading the immutable catalog once at the top of _HistoryRows avoids repeated
     // InheritedWidget lookups and list iterations per item built on scroll.
     final nameResolver =
         context.read<SourceNameResolver?>() ?? fallbackSourceNameResolver;
@@ -175,7 +173,7 @@ class const HistoryRows({
           },
         ),
         // 结束标记必须跟最后一条记录之后，而不是列表之前的工具条里。
-        if (!hasMore) const SliverToBoxAdapter(child: HistoryFooter()),
+        if (!hasMore) const SliverToBoxAdapter(child: _HistoryFooter()),
       ],
     );
   }
@@ -185,7 +183,7 @@ class const HistoryRows({
 ///
 /// 空态已有自己的空列表提示，再补一条「没有更多了」等于告诉读者列表底部
 /// 还有内容可以看。
-class const HistoryFooter({super.key}) extends StatelessWidget {
+class const _HistoryFooter() extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;

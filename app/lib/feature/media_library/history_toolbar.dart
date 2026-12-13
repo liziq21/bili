@@ -76,12 +76,8 @@ class const HistoryToolbarLabel({
 bool loadMoreButtonEnabled({required bool hasMore, required bool isLoading}) =>
     hasMore && !isLoading;
 
-String tooltipMessage(
-  AppLocalizations? l10n, {
-  required ({int itemCount, bool hasError, bool isLoading, bool hasMore})
-  headerState,
-}) {
-  if (headerState.isLoading) {
+String tooltipMessage(AppLocalizations? l10n, {required bool isLoading}) {
+  if (isLoading) {
     return l10n?.loadingHistory ?? 'Loading history...';
   }
   return l10n?.loadMoreHistory ?? 'Load more history';

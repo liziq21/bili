@@ -17,37 +17,18 @@ Future<void> confirmClearHistory(BuildContext context) async {
   // messenger 必须先取好，否则提示发不出去。
   final messenger = ScaffoldMessenger.of(context);
   unawaited(HapticFeedback.mediumImpact());
-  final confirmed = await showDialog<bool>(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: Text(l10n?.clearWatchHistoryConfirm ?? 'Clear all watch history?'),
-      content: Text(
+  final confirmed = await _confirmDestructive(
+    context,
+    title: l10n?.clearWatchHistoryConfirm ?? 'Clear all watch history?',
+    message:
         l10n?.clearWatchHistoryMessage ??
-            'This removes every entry from your watch history. '
-                'The action cannot be undone.',
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(false),
-          child: Text(l10n?.cancel ?? 'Cancel'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.of(context).pop(true),
-          child: Text(l10n?.delete ?? 'Delete'),
-        ),
-      ],
-    ),
+        'This removes every entry from your watch history. '
+            'The action cannot be undone.',
   );
-  if (confirmed != true) return;
+  if (!confirmed) return;
   final cleared = await cubit.clearAll();
   if (!cleared) return;
-  messenger
-    ..hideCurrentSnackBar()
-    ..showSnackBar(
-      SnackBar(
-        content: Text(l10n?.watchHistoryCleared ?? 'Watch history cleared'),
-      ),
-    );
+  _showResult(messenger, l10n?.watchHistoryCleared ?? 'Watch history cleared');
 }
 
 /// 删除单条历史：确认后删库并提示
@@ -62,13 +43,30 @@ Future<void> confirmDeleteHistoryItem(
   // 删除后这一行本身就从树里消失，发起调用的 context 随即失效。
   final messenger = ScaffoldMessenger.of(context);
   unawaited(HapticFeedback.mediumImpact());
+  final confirmed = await _confirmDestructive(
+    context,
+    title:
+        l10n?.deleteHistoryItemConfirm(item.video.title) ??
+        'Delete "${item.video.title}" from history?',
+  );
+  if (!confirmed) return;
+  final removed = await cubit.removeItem(item);
+  if (!removed) return;
+  _showResult(messenger, l10n?.historyItemRemoved ?? 'Removed from history');
+}
+
+/// 破坏性操作共用的确认框：取消 / 删除两个动作，正文按需给出。
+Future<bool> _confirmDestructive(
+  BuildContext context, {
+  required String title,
+  String? message,
+}) async {
+  final l10n = AppLocalizations.of(context);
   final confirmed = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
-      title: Text(
-        l10n?.deleteHistoryItemConfirm(item.video.title) ??
-            'Delete "${item.video.title}" from history?',
-      ),
+      title: Text(title),
+      content: message == null ? null : Text(message),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(false),
@@ -81,14 +79,11 @@ Future<void> confirmDeleteHistoryItem(
       ],
     ),
   );
-  if (confirmed != true) return;
-  final removed = await cubit.removeItem(item);
-  if (!removed) return;
+  return confirmed == true;
+}
+
+void _showResult(ScaffoldMessengerState messenger, String message) {
   messenger
     ..hideCurrentSnackBar()
-    ..showSnackBar(
-      SnackBar(
-        content: Text(l10n?.historyItemRemoved ?? 'Removed from history'),
-      ),
-    );
+    ..showSnackBar(SnackBar(content: Text(message)));
 }
