@@ -542,7 +542,9 @@ class MediaPlaybackController([
       await _player.remove(index);
       if (index >= 0 && index < _queueStreams.length) {
         _queueStreams.removeAt(index);
-        final nextItems = [..._queueItems]..removeAt(index);
+        final nextItems = [..._queueItems];
+        final removed = nextItems.removeAt(index);
+        if (removed.id != null) _staleQueueItemIds.remove(removed.id);
         _setQueueItems(nextItems);
       }
     });
