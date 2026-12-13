@@ -22,7 +22,7 @@ class const _StatusMessage({
       icon: icon,
       iconSize: 24,
       iconGap: $styles.insets.xs,
-      iconColor: $styles.colors.outline,
+      iconColor: Theme.of(context).colorScheme.outline,
       message: message,
       action: action,
     );

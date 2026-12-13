@@ -15,6 +15,7 @@ class const _GroupDialog({required final String initialValue})
       initialValue: initialValue,
       maxLength: 40,
       confirmLabel: l10n.save,
+      cancelLabel: l10n.cancel,
       allowEmpty: true,
     );
   }

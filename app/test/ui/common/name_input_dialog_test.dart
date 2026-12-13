@@ -33,6 +33,7 @@ Widget _dialogHost({
             label: 'Name',
             maxLength: 60,
             confirmLabel: 'Create',
+            cancelLabel: 'Cancel',
             requiredMessage: allowEmpty ? null : 'Name is required',
             allowEmpty: allowEmpty,
           ),
@@ -55,6 +56,7 @@ void main() {
           label: 'Name',
           maxLength: 60,
           confirmLabel: 'Create',
+          cancelLabel: 'Cancel',
           requiredMessage: 'Name is required',
         ),
       ),
@@ -81,6 +83,7 @@ void main() {
           label: 'Name',
           maxLength: 60,
           confirmLabel: 'Create',
+          cancelLabel: 'Cancel',
           requiredMessage: 'Name is required',
         ),
       ),
@@ -124,5 +127,33 @@ void main() {
 
     expect(result, '');
     expect(find.byType(AlertDialog), findsNothing);
+  });
+
+  testWidgets('renders leading content and delegates confirmation', (
+    tester,
+  ) async {
+    String? confirmed;
+    await tester.pumpWidget(
+      _host(
+        NameInputDialog(
+          title: 'New playlist',
+          label: 'Name',
+          maxLength: 60,
+          confirmLabel: 'Create',
+          cancelLabel: 'Cancel',
+          leading: const Text('Source dropdown'),
+          onConfirm: (name) => confirmed = name,
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('Source dropdown'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), '  My list  ');
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, 'Create'));
+
+    expect(confirmed, 'My list');
   });
 }

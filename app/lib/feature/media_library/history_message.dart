@@ -1,8 +1,8 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../main.dart';
-import '../../../ui/common/empty_state.dart';
+import '../../main.dart';
+import '../../ui/common/empty_state.dart';
 
 /// 空态 / 错误态的统一版式。
 ///

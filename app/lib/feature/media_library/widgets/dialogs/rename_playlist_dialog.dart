@@ -14,6 +14,7 @@ class const _RenamePlaylistDialog({required final String initialName})
       initialValue: initialName,
       maxLength: 60,
       confirmLabel: l10n.save,
+      cancelLabel: l10n.cancel,
     );
   }
 }

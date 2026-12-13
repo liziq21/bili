@@ -271,6 +271,7 @@ class const _PlaylistNameDialog() extends StatelessWidget {
       hintText: l10n.playlistNameRequired,
       maxLength: 60,
       confirmLabel: l10n.create,
+      cancelLabel: l10n.cancel,
       requiredMessage: l10n.playlistNameRequired,
       submitHaptic: true,
     );

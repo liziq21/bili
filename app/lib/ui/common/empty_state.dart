@@ -22,6 +22,7 @@ class const EmptyState({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     final content = Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -29,7 +30,7 @@ class const EmptyState({
           Icon(
             icon,
             size: iconSize,
-            color: iconColor ?? $styles.colors.onSurfaceVariant,
+            color: iconColor ?? colorScheme.onSurfaceVariant,
           ),
           SizedBox(height: iconGap ?? $styles.insets.sm),
         ],
@@ -37,7 +38,7 @@ class const EmptyState({
           message,
           textAlign: TextAlign.center,
           style: $styles.text.body.copyWith(
-            color: $styles.colors.onSurfaceVariant,
+            color: colorScheme.onSurfaceVariant,
           ),
         ),
         if (loading) ...[
