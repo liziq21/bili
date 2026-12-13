@@ -1,4 +1,4 @@
-import 'package:app/feature/home/widgets/feed_status_view.dart';
+import 'package:app/ui/common/feed_status_view.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:data/data.dart' show RateLimitedFailure;
 import 'package:flutter_test/flutter_test.dart';

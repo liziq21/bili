@@ -9,7 +9,7 @@ import '../../../ui/common/sliver_width_builder.dart';
 import '../../../ui/common/utils/layout_breakpoints.dart';
 import '../../../ui/live_room_card.dart';
 import '../bloc/home_bloc.dart';
-import 'feed_status_view.dart';
+import '../../../ui/common/feed_status_view.dart';
 
 /// 单个直播 Feed 区块。
 ///

@@ -7,7 +7,7 @@ import 'package:model/model.dart';
 import '../../datastore/preferences_data_source.dart';
 import '../../l10n/localization_file/app_localizations.dart';
 import '../../ui/common/loading_list_scaffold.dart';
-import 'common_widgets/setting_tiles.dart';
+import '../../ui/common/setting_tiles.dart';
 import '../notification/feed_update_notifier.dart';
 
 class const NotificationSettingsScreen({super.key}) extends StatefulWidget {

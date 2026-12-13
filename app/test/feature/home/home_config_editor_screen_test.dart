@@ -4,7 +4,7 @@ import 'package:app/app_scaffold.dart';
 import 'package:app/datastore/preferences_data_source.dart';
 import 'package:app/feature/home/home_config.dart';
 import 'package:app/feature/home/home_config_editor_screen.dart';
-import 'package:app/feature/setting/common_widgets/setting_tiles.dart';
+import 'package:app/ui/common/setting_tiles.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:app/providers/media_sources_provider.dart';
 import 'package:data/data.dart';

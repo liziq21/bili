@@ -3,8 +3,8 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../app_scaffold.dart' show $styles;
-import '../../../design/design.dart';
+import '../../app_scaffold.dart' show $styles;
+import '../../design/design.dart';
 
 /// Horizontal inset shared by setting section headers and the rows they group.
 ///

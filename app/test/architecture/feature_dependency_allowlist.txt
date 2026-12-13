@@ -5,8 +5,6 @@
 # internal implementation. Public API imports
 # (lib/feature/<name>/<name>.dart) do not need an entry. Entries expire and
 # must be removed when the import is fixed; stale entries fail the test.
-lib/feature/feed/feed_screen.dart | ../home/widgets/feed_status_view.dart | 2027-03-13 | Feed reuses Home feed status view; move it to shared UI. | #962
-lib/feature/home/home_config_editor_screen.dart | ../setting/common_widgets/setting_tiles.dart | 2027-03-13 | Home config editor reuses Setting tile widgets; move them to shared UI. | #962
 lib/feature/live/live_danmaku_overlay.dart | ../video/danmaku/danmaku_painter.dart | 2027-03-13 | Live reuses Video player and danmaku implementation; extract the shared playback surface. | #962
 lib/feature/live/live_danmaku_overlay.dart | ../video/danmaku/danmaku_settings.dart | 2027-03-13 | Live reuses Video player and danmaku implementation; extract the shared playback surface. | #962
 lib/feature/live/live_danmaku_overlay.dart | ../video/player/media_playback_controller.dart | 2027-03-13 | Live reuses Video player and danmaku implementation; extract the shared playback surface. | #962

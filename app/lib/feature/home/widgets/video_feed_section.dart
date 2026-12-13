@@ -10,7 +10,7 @@ import '../../../ui/video_card.dart';
 import '../bloc/home_bloc.dart';
 import '../../../ui/common/rate_limit_retry.dart';
 import '../home_config.dart';
-import 'feed_status_view.dart';
+import '../../../ui/common/feed_status_view.dart';
 
 /// 单个视频 Feed 区块（响应式网格 + 加载更多）
 class const VideoFeedSection({
