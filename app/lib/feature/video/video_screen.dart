@@ -76,6 +76,9 @@ class VideoScreenState() extends State<VideoScreen> {
   /// 最后一次保存进度时的队列索引，用于检测队列切换。
   int _lastSavedQueueIndex = -1;
 
+  /// 最近一次状态事件里的播放位置，队列切换时属于即将离开的那一条。
+  int _lastObservedPositionSeconds = 0;
+
   /// 惰性初始化：原生库（libmpv）须先 [MediaKit.ensureInitialized]，
   /// 在 widget 测试环境起不来；仅在 build 被调用时才创建。
   ///
@@ -284,10 +287,27 @@ class VideoScreenState() extends State<VideoScreen> {
     final currentIndex = state.currentIndex;
     // 队列索引变化且非初始值（-1 表示无队列或首次）。
     if (_lastSavedQueueIndex >= 0 && currentIndex != _lastSavedQueueIndex) {
-      // 队列切换前保存上一条目的进度。
-      _saveProgressForCurrentIndex(_lastSavedQueueIndex);
+      // 切换后 state.position 已经属于新条目，上一条只能用切换前观察到的位置。
+      unawaited(
+        _saveProgressForCurrentIndex(
+          _lastSavedQueueIndex,
+          positionSeconds: _lastObservedPositionSeconds,
+        ),
+      );
     }
     _lastSavedQueueIndex = currentIndex;
+    _lastObservedPositionSeconds = state.position.inSeconds;
+  }
+
+  /// 队列里某一条的 id；索引越界（单条播放）时回落到路由 id。
+  ///
+  /// 队列播放时 `widget.videoId` 只是起播那条，切到下一条后继续用它会把
+  /// 后一条的进度写进起播条目的历史行。
+  String _videoIdForQueueIndex(int index) {
+    final items =
+        _playbackController?.queueItems ?? const <PlaybackQueueItem>[];
+    if (index < 0 || index >= items.length) return widget.videoId;
+    return items[index].videoId ?? widget.videoId;
   }
 
   /// 周期性保存当前播放位置（每 10 秒）。
@@ -302,25 +322,26 @@ class VideoScreenState() extends State<VideoScreen> {
   }
 
   /// 为指定队列索引的媒体保存进度。
-  Future<void> _saveProgressForCurrentIndex(int queueIndex) async {
+  ///
+  /// [positionSeconds] 缺省取播放器当前位置；队列切换时新条目已归零，调用方
+  /// 需要传入切换前观察到的位置。
+  Future<void> _saveProgressForCurrentIndex(
+    int queueIndex, {
+    int? positionSeconds,
+  }) async {
     final controller = _playbackController;
     final repository = _mediaHistoryRepository;
     if (controller == null || repository == null || _sourceId == null) return;
     if (!_historySettings.shouldWriteHistory) return;
 
-    // 获取当前播放列表中对应索引的媒体。
-    // media_kit 的 Playlist 不直接暴露按索引取媒体的同步 API，
-    // 这里通过播放器状态的 currentIndex 对应的媒体 ID 需要另行获取。
-    // 简化实现：仅保存当前正在播放的视频（widget.videoId）进度。
-    // 队列内其它项的进度保留在内存，切换到该项时再由 _loadProgressAsync 恢复。
-    final positionSeconds = controller.state.position.inSeconds;
-    if (positionSeconds < 10) return;
+    final position = positionSeconds ?? controller.state.position.inSeconds;
+    if (position < 10) return;
 
     await _persistProgress(
       repository,
       _sourceId!,
-      widget.videoId,
-      positionSeconds,
+      _videoIdForQueueIndex(queueIndex),
+      position,
     );
   }
 
@@ -338,7 +359,7 @@ class VideoScreenState() extends State<VideoScreen> {
     await _persistProgress(
       repository,
       _sourceId!,
-      widget.videoId,
+      _videoIdForQueueIndex(controller.state.currentIndex),
       positionSeconds,
     );
   }

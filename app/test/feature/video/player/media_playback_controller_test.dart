@@ -120,6 +120,12 @@ class _FakePlatformPlayer() extends Fake implements PlatformPlayer {
   /// 记录收到的队列。
   final List<Playlist> openedPlaylists = [];
 
+  /// `restorePositionSeconds` 的落点：队列与单条都经这里 seek。
+  final List<Duration> seekCalls = [];
+
+  @override
+  Future<void> seek(Duration position) async => seekCalls.add(position);
+
   /// 记录收到的跳转、追加、移除、移动、模式设置调用。
   final List<int> nextCalls = [];
   final List<int> previousCalls = [];
@@ -671,6 +677,19 @@ void main() {
         expect(fake.openedHeaders[1], isEmpty);
       },
     );
+
+    test('seeks to the saved position after opening the queue', () async {
+      controller.restorePositionSeconds = 42;
+
+      await controller.openQueue([
+        MediaStream(videoUrl: 'https://cdn.example.com/1.m4s'),
+        MediaStream(videoUrl: 'https://cdn.example.com/2.m4s'),
+      ], index: 1);
+
+      // 「播放全部」也要续播：进度在 open 前写入，队列不能吞掉它。
+      expect(fake.seekCalls, [const Duration(seconds: 42)]);
+      expect(controller.restorePositionSeconds, 0);
+    });
 
     test('passes the requested starting index to the player', () async {
       await controller.openQueue([

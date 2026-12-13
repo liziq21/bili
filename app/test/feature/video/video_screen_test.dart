@@ -18,6 +18,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:media_kit/media_kit.dart' as media_kit;
 import 'package:model/model.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -594,6 +595,8 @@ void main() {
       WidgetTester tester, {
       required MediaHistoryRepository repository,
       required MediaPlaybackController controller,
+      VideoQueueRequest? queue,
+      VideoDetailRepository detailRepository = const _ReadyStreamRepository(),
     }) async {
       tester.view.physicalSize = const Size(800, 1200);
       tester.view.devicePixelRatio = 1.0;
@@ -603,7 +606,7 @@ void main() {
         Provider<MediaSource>.value(
           value: const _TestMediaSource(),
           child: RepositoryProvider<VideoDetailRepository>.value(
-            value: const _ReadyStreamRepository(),
+            value: detailRepository,
             child: RepositoryProvider<MediaHistoryRepository>.value(
               value: repository,
               child: RepositoryProvider<PreferencesDataSource>.value(
@@ -617,6 +620,7 @@ void main() {
                   locale: const Locale('zh'),
                   home: VideoScreen(
                     videoId: 'BV1repo',
+                    queue: queue,
                     playbackController: controller,
                     surfaceBuilder: (_) => const SizedBox.expand(),
                   ),
@@ -679,6 +683,59 @@ void main() {
       ]);
       // 详情没到达时不该额外写一条只有 id 的历史行。
       expect(repository.upsertCalls, isEmpty);
+    });
+
+    testWidgets('saves queue playback under the item that is playing', (
+      tester,
+    ) async {
+      final repository = _FakeMediaHistoryRepository();
+      final fake = FakePlatformPlayer();
+      final controller = MediaPlaybackController(fake);
+      addTearDown(controller.dispose);
+
+      await pumpPage(
+        tester,
+        repository: repository,
+        controller: controller,
+        queue: VideoQueueRequest(videoIds: const ['BV1repo', 'BV1next']),
+        detailRepository: const _ReadyQueueRepository(),
+      );
+
+      // 播放器把指针挪到第二条，位置只在第一条上出现过。
+      fake.emitPosition(const Duration(seconds: 12));
+      await tester.pump();
+      fake.emitPlaylist(
+        media_kit.Playlist([
+          media_kit.Media('https://cdn.example.com/BV1repo.m4s'),
+          media_kit.Media('https://cdn.example.com/BV1next.m4s'),
+        ], index: 1),
+      );
+      await tester.pump();
+      fake.emitPosition(const Duration(seconds: 42));
+      await tester.pump();
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+
+      // 每条进度各记各的：切换时用切换前的位置保存第一条，退出时保存第二条，
+      // 起播条目的历史行不会被后一条的进度覆盖。
+      expect(repository.saveProgressCalls, [
+        (
+          sourceId: 'test',
+          videoId: 'BV1repo',
+          progressSeconds: 12,
+          title: null,
+        ),
+        (
+          sourceId: 'test',
+          videoId: 'BV1next',
+          progressSeconds: 42,
+          title: null,
+        ),
+      ]);
     });
   });
 
@@ -931,6 +988,37 @@ class const _FailingVideoDetailRepository() implements VideoDetailRepository {
     int? preferHeight,
     int? preferStreamId,
   }) async => Result.error(Exception('unused'));
+}
+
+/// 队列里每条都能解出可播地址：用于验证队列播放时的进度归属。
+class const _ReadyQueueRepository() implements VideoDetailRepository {
+  @override
+  Future<Result<VideoDetail, Exception>> getVideoDetail(String id) async =>
+      Result.error(Exception('unused'));
+
+  @override
+  Future<Result<bool, Exception>> toggleLike(String id, bool isLiked) async =>
+      Result.error(Exception('unused'));
+
+  @override
+  Future<Result<bool, Exception>> toggleFavorite(
+    String id,
+    bool isFavorite,
+  ) async => Result.error(Exception('unused'));
+
+  @override
+  Future<Result<bool, Exception>> toggleSubscribe(
+    String creatorId,
+    bool isSubscribed,
+  ) async => Result.error(Exception('unused'));
+
+  @override
+  Future<Result<MediaStream, Exception>> getMediaStream(
+    String id, {
+    int? preferHeight,
+    int? preferStreamId,
+  }) async =>
+      Result.success(MediaStream(videoUrl: 'https://cdn.example.com/$id.m4s'));
 }
 
 /// 记录页面读写历史进度的调用；不触碰任何真实数据库。

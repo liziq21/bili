@@ -195,6 +195,14 @@ mixin $VideoRouteData on GoRouteData {
     commentRootId: state.uri.queryParameters['comment-root-id'],
     commentSecondaryId: state.uri.queryParameters['comment-secondary-id'],
     dmProgress: state.uri.queryParameters['dm-progress'],
+    queueVideoIds: state.uri.queryParametersAll['queue-video-ids']
+        ?.map((e) => e)
+        .toList(),
+    queueStartIndex: _$convertMapValue(
+      'queue-start-index',
+      state.uri.queryParameters,
+      int.tryParse,
+    ),
   );
 
   VideoRouteData get _self => this as VideoRouteData;
@@ -209,6 +217,10 @@ mixin $VideoRouteData on GoRouteData {
       if (_self.commentSecondaryId != null)
         'comment-secondary-id': _self.commentSecondaryId,
       if (_self.dmProgress != null) 'dm-progress': _self.dmProgress,
+      if (_self.queueVideoIds != null)
+        'queue-video-ids': _self.queueVideoIds?.map((e) => e).toList(),
+      if (_self.queueStartIndex != null)
+        'queue-start-index': _self.queueStartIndex!.toString(),
     },
   );
 
@@ -224,4 +236,13 @@ mixin $VideoRouteData on GoRouteData {
 
   @override
   void replace(BuildContext context) => context.replace(location);
+}
+
+T? _$convertMapValue<T>(
+  String key,
+  Map<String, String> map,
+  T? Function(String) converter,
+) {
+  final value = map[key];
+  return value == null ? null : converter(value);
 }
