@@ -1,0 +1,438 @@
+part of '../video_player.dart';
+
+/// 默认画面：关闭 media_kit 内置控制层。
+///
+/// media_kit 的控制层自带单击、双击、滑动与长按手势，会与外层
+/// [PlayerGestureLayer] 争抢手势竞技场，并多出一条进度条。应用只保留
+/// 自己的控制层与手势，这里显式传入 [NoVideoControls]。
+///
+/// 画面按 contain 铺满容器：容器比例已跟随视频尺寸，这里显式声明避免库的
+/// 默认行为与容器比例打架。
+Video buildMediaKitVideoSurface(VideoController controller) => Video(
+  controller: controller,
+  controls: NoVideoControls,
+  fit: BoxFit.contain,
+);
+
+/// 持有播放器并驱动单条媒体打开。
+///
+/// 独立为 [StatefulWidget] 是为了让 `open` 只在 [MediaStream] 变化时触发，
+/// 而不是随父级 [BlocSelector] 的每次重建重放。
+class const _VideoSurface({
+  super.key,
+  required final MediaPlaybackController controller,
+  required final MediaStream stream,
+  final String? videoId,
+  final String? title,
+  final String? creatorName,
+  final String? thumbnailUrl,
+  required final bool fullscreen,
+  required final bool controlsVisible,
+  required final Duration keyboardSeekStep,
+  required final Duration keyboardSeekStepWithShift,
+  required final VoidCallback? onToggleFullscreen,
+  required final VoidCallback? onMinimize,
+  final VoidCallback? onExit,
+  required final VoidCallback onTapSurface,
+
+  /// 竖屏 / 方形内嵌播放时的单击处理：控制栏收起时只唤出控制栏，已展开
+  /// 时才切换播放暂停。为 null 时退回内嵌默认的播放暂停（#932）。
+  final VoidCallback? onEmbeddedTap,
+
+  /// 重新解析播放地址。
+  ///
+  /// 授权类失败（签名过期、token 被拒）重开同一地址不可能成功，必须让
+  /// 源重新签发地址；其他类别才走重开当前地址。
+  final VoidCallback? onRetry,
+  required final Widget Function(MediaPlaybackController controller)?
+  surfaceBuilder,
+  final VideoQueueResult? queue,
+  // 画面在容器内 contain 后的宽高比；弹幕浮层据此收缩到画面矩形。
+  required final double aspectRatio,
+}) extends StatefulWidget {
+  @override
+  State<_VideoSurface> createState() => _VideoSurfaceState();
+}
+
+class _VideoSurfaceState() extends State<_VideoSurface> {
+  StreamSubscription<(MediaPlaybackException?, bool, int, int)>? _subscription;
+  PlaybackState? _playbackState;
+  GestureSettings _gestureSettings = const GestureSettings();
+  late final BoostRateController _boost;
+  late final BrightnessService _brightnessService;
+
+  /// 全屏左上角页面级返回按钮占用的横向空间（48dp 按钮 + 8dp 间距）。
+  static const double _fullscreenLeadingReserve = 56;
+
+  /// 已经自动重新解析过地址的那条流。
+  ///
+  /// 授权失败后重开同一地址必然再失败，只能让源重新签发；每条流最多自动
+  /// 解析一次，避免源持续返回被拒地址时无限重试。
+  MediaStream? _autoReResolvedFor;
+
+  @override
+  void initState() {
+    super.initState();
+    _boost = BoostRateController(widget.controller);
+    _brightnessService = BrightnessService();
+    _playbackState = widget.controller.state;
+    // 只消费错误态与队列位置；位置 tick 等无关字段变化不应重建整个画面 Stack。
+    _subscription = widget.controller.states
+        .select(
+          (state) => (
+            state.error,
+            state.isRetrying,
+            state.queueLength,
+            state.currentIndex,
+          ),
+        )
+        .listen((_) {
+          if (!mounted) return;
+          setState(() => _playbackState = widget.controller.state);
+          _maybeReResolveExpiredStream();
+        });
+    // 有队列时只开队列：先按单条 open 再被队列覆盖会让画面白闪一次，也会
+    // 让首条进历史/进队列两次。
+    if (!_openQueueIfNeeded()) {
+      widget.controller.open(
+        widget.stream,
+        videoId: widget.videoId,
+        title: widget.title,
+        creatorName: widget.creatorName,
+        thumbnailUrl: widget.thumbnailUrl,
+      );
+    }
+    _restoreSavedRate();
+    _applyPreferredQuality();
+    _loadGestureSettings();
+  }
+
+  /// 授权失败（签名过期、token 被拒）自动让源重新解析一次播放地址。
+  ///
+  /// 重开同一地址只会拿到同一个拒绝结果，所以这里不复用播放器的自动重试；
+  /// 新地址到达后 [didUpdateWidget] 会打开它。每条流最多一次，源持续返回
+  /// 被拒地址时停下来交给用户。
+  void _maybeReResolveExpiredStream() {
+    // 队列模式的地址来自队列解析，`onRetry` 刷新的单条 stream 不会被打开，
+    // 自动解析只会白发一次请求；留给用户手动 Retry。
+    if (widget.queue != null) return;
+    final error = widget.controller.state.error;
+    final onRetry = widget.onRetry;
+    if (error == null || onRetry == null) return;
+    if (!widget.controller.playbackRetryPolicy.shouldReResolve(error)) return;
+    if (identical(_autoReResolvedFor, widget.stream)) return;
+    _autoReResolvedFor = widget.stream;
+    onRetry();
+  }
+
+  /// 播放器错误页的 Retry：授权类失败重新解析地址，其余重开当前地址。
+  void _retryPlayback() {
+    final error = widget.controller.state.error;
+    final onRetry = widget.onRetry;
+    if (error != null &&
+        onRetry != null &&
+        widget.controller.playbackRetryPolicy.shouldReResolve(error)) {
+      onRetry();
+      return;
+    }
+    widget.controller.retry(widget.controller.currentStream ?? widget.stream);
+  }
+
+  /// 把已解析的播放队列交给播放层，返回是否真的打开了队列。
+  ///
+  /// 队列只开一次：后续 [didUpdateWidget] 里标题/封面等元数据变化走
+  /// `updateCurrentQueueItemMetadata`，不重新打开，否则每帧都会重建播放列表。
+  bool _openQueueIfNeeded() {
+    final queue = widget.queue;
+    if (queue == null || queue.items.isEmpty) return false;
+    final items = [
+      for (final item in queue.items)
+        PlaybackQueueItem(stream: item.stream, videoId: item.videoId),
+    ];
+    final start = queue.startIndex.clamp(0, items.length - 1).toInt();
+    unawaited(widget.controller.openQueueItems(items, index: start));
+    return true;
+  }
+
+  Future<void> _loadGestureSettings() async {
+    try {
+      final settings = await GestureSettings.load(
+        context.read<PreferencesDataSource>(),
+      );
+      if (!mounted) return;
+      setState(() => _gestureSettings = settings);
+    } on Object catch (_) {}
+  }
+
+  /// 套用上次记住的默认倍速。
+  ///
+  /// PreferencesDataSource 由页面级注入；单独使用本组件的 widget 测试
+  /// 没有该注入，此时跳过（只影响默认倍速记忆，不影响当次播放）。
+  Future<void> _restoreSavedRate() async {
+    try {
+      final result = await context.read<PreferencesDataSource>().get(
+        PreferencesKey.playbackRate,
+      );
+      if (!mounted) return;
+      switch (result) {
+        case Success(:final success):
+          if (success != 1.0) {
+            unawaited(widget.controller.setRate(success));
+          }
+        case Error():
+          break;
+      }
+    } catch (_) {}
+  }
+
+  /// 套用上次记住的默认画质。
+  ///
+  /// 整档记忆：先读源侧清晰度 id 精确匹配，id 缺失或源里已不存在该档时退回
+  /// 记住的高度。当前流已是目标档时什么也不做，不重复解析。
+  /// 无 PreferencesDataSource / VideoDetailRepository 注入时跳过。
+  Future<void> _applyPreferredQuality() async {
+    try {
+      final preferences = context.read<PreferencesDataSource>();
+      int? preferredHeight;
+      int? preferredStreamId;
+      final heightResult = await preferences.get(
+        PreferencesKey.preferredQualityHeight,
+      );
+      if (!mounted) return;
+      switch (heightResult) {
+        case Success(:final success):
+          preferredHeight = success;
+        case Error():
+          break;
+      }
+      final streamIdResult = await preferences.get(
+        PreferencesKey.preferredQualityStreamId,
+      );
+      if (!mounted) return;
+      switch (streamIdResult) {
+        case Success(:final success):
+          preferredStreamId = success;
+        case Error():
+          break;
+      }
+      if (preferredHeight == null && preferredStreamId == null) return;
+      // 当前已在目标档：id 相同即同一档，缺 id 时退回按高度比。
+      if (preferredStreamId != null &&
+          widget.stream.streamId == preferredStreamId) {
+        return;
+      }
+      if (preferredStreamId == null &&
+          preferredHeight == widget.stream.height) {
+        return;
+      }
+      final videoId = context.read<VideoBloc>().state.videoDetail?.video.id;
+      if (videoId == null) return;
+      final repository = context.read<VideoDetailRepository>();
+      unawaited(
+        repository
+            .getMediaStream(
+              videoId,
+              preferHeight: preferredHeight,
+              preferStreamId: preferredStreamId,
+            )
+            .then((result) {
+              if (!mounted) return;
+              switch (result) {
+                case Success(:final success):
+                  widget.controller.restorePositionSeconds =
+                      widget.controller.state.position.inSeconds;
+                  unawaited(
+                    widget.controller.open(
+                      success,
+                      videoId: widget.videoId,
+                      title: widget.title,
+                      creatorName: widget.creatorName,
+                      thumbnailUrl: widget.thumbnailUrl,
+                    ),
+                  );
+                  context.read<VideoBloc>().add(MediaStreamChanged(success));
+                case Error():
+                  break;
+              }
+            }),
+      );
+    } catch (_) {}
+  }
+
+  @override
+  void didUpdateWidget(covariant _VideoSurface oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // 队列后带到（页面异步解析完成后才传下来）：补开一次并结束，不先按单条
+    // open。已是同一队列则不重开：openQueueItems 会清空进度与当前索引。
+    if (widget.queue != null && !identical(widget.queue, oldWidget.queue)) {
+      if (_openQueueIfNeeded()) return;
+    }
+    if (widget.stream != oldWidget.stream && widget.queue == null) {
+      widget.controller.open(
+        widget.stream,
+        videoId: widget.videoId,
+        title: widget.title,
+        creatorName: widget.creatorName,
+        thumbnailUrl: widget.thumbnailUrl,
+      );
+      return;
+    }
+    if (widget.videoId != oldWidget.videoId ||
+        widget.title != oldWidget.title ||
+        widget.creatorName != oldWidget.creatorName ||
+        widget.thumbnailUrl != oldWidget.thumbnailUrl) {
+      widget.controller.updateCurrentQueueItemMetadata(
+        videoId: widget.videoId,
+        title: widget.title,
+        creatorName: widget.creatorName,
+        thumbnailUrl: widget.thumbnailUrl,
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _boost.dispose();
+    _subscription?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = _playbackState;
+    final hasError = state != null && state.error != null;
+    final mediaPadding = MediaQuery.paddingOf(context);
+    final videoId = context.select<VideoBloc, String?>(
+      (bloc) => bloc.state.videoDetail?.video.id,
+    );
+    return Stack(
+      alignment: Alignment.center,
+      children: [
+        Positioned.fill(
+          child: PlayerGestureLayer(
+            controller: widget.controller,
+            brightnessService: _brightnessService,
+            boost: _boost,
+            seekEnabled: _gestureSettings.seekEnabled,
+            volumeEnabled: _gestureSettings.volumeEnabled,
+            brightnessEnabled: _gestureSettings.brightnessEnabled,
+            boostEnabled: _gestureSettings.boostEnabled,
+            // 全屏单击唤出 / 收起控制层；内嵌单击切换播放暂停，触屏与
+            // 只用鼠标的用户不必依赖键盘空格（#888）。竖屏 / 方形内嵌的
+            // 浮层收起时，第一次单击只唤出控制栏（#932）。
+            onTap: widget.fullscreen
+                ? widget.onTapSurface
+                : widget.onEmbeddedTap ??
+                      () => unawaited(widget.controller.playOrPause()),
+            onDoubleTapScreen: widget.onToggleFullscreen,
+            child: PlayerKeyboardShortcuts(
+              controller: widget.controller,
+              fullscreen: widget.fullscreen,
+              seekStep: widget.keyboardSeekStep,
+              seekStepWithShift: widget.keyboardSeekStepWithShift,
+              onToggleFullscreen: widget.onToggleFullscreen,
+              child:
+                  widget.surfaceBuilder?.call(widget.controller) ??
+                  buildMediaKitVideoSurface(widget.controller.videoController),
+            ),
+          ),
+        ),
+        if (videoId != null)
+          DanmakuOverlay(
+            controller: widget.controller,
+            videoId: videoId,
+            aspectRatio: widget.aspectRatio,
+          ),
+        if (widget.fullscreen)
+          Positioned(
+            top: mediaPadding.top + $styles.insets.xs,
+            right: mediaPadding.right + $styles.insets.xs,
+            // 自动隐藏只把控制栏收起，不卸载：卸载会重建整条控制栏，
+            // 里面的倒计时状态随之丢失。
+            child: Visibility(
+              visible: widget.controlsVisible,
+              maintainState: true,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  // 左上角的返回按钮不在本组件里；给页面级返回入口留出
+                  // 按钮宽度和间距，窄屏下控制栏才不会压到它上面。
+                  maxWidth: math.max(
+                    0.0,
+                    MediaQuery.sizeOf(context).width -
+                        mediaPadding.horizontal -
+                        $styles.insets.xs * 2 -
+                        _fullscreenLeadingReserve,
+                  ),
+                ),
+                child: _PlayerControlBar(
+                  controller: widget.controller,
+                  stream: widget.stream,
+                  fullscreen: true,
+                  onToggleFullscreen: widget.onToggleFullscreen,
+                  onMinimize: widget.onMinimize,
+                  onExit: widget.onExit,
+                ),
+              ),
+            ),
+          ),
+        // 全屏底部进度条：位置 / 可拖动进度 / 总时长。之前全屏只有右上角
+        // 四个 chip，看不到播放位置也无法拖动（#890）。
+        if (widget.fullscreen)
+          Positioned(
+            left: mediaPadding.left,
+            right: mediaPadding.right,
+            bottom: mediaPadding.bottom,
+            child: Visibility(
+              visible: widget.controlsVisible,
+              maintainState: true,
+              child: Container(
+                color: $styles.colors.surface,
+                padding: EdgeInsets.symmetric(
+                  horizontal: $styles.insets.sm,
+                  vertical: $styles.insets.xs,
+                ),
+                child: _PlaybackProgressBar(controller: widget.controller),
+              ),
+            ),
+          ),
+        ListenableBuilder(
+          listenable: _boost,
+          builder: (context, _) => _boost.boosted
+              ? const Positioned(bottom: 16, child: _BoostBadge())
+              : const SizedBox.shrink(),
+        ),
+        if (hasError)
+          Positioned.fill(
+            child: _ErrorView(
+              error: state.error!,
+              isRetrying: state.isRetrying,
+              retryAttempt: state.retryAttempt,
+              maxRetries: widget.controller.playbackRetryPolicy.maxRetries,
+              guidance: _playbackGuidance(
+                AppLocalizations.of(context),
+                state.error!,
+              ),
+              onRetry: _retryPlayback,
+              onSkip: _canSkip(state)
+                  ? () => unawaited(widget.controller.next())
+                  : null,
+            ),
+          ),
+      ],
+    );
+  }
+
+  /// 解码/DRM 失败重开同一地址不会成功，给用户可操作的下一步而不是「再试一次」。
+  String? _playbackGuidance(
+    AppLocalizations? l10n,
+    MediaPlaybackException error,
+  ) => switch (error.category) {
+    PlaybackErrorCategory.decoder || PlaybackErrorCategory.drm =>
+      l10n?.playbackErrorUnrecoverable ??
+          "This video can't be played here. Try another one.",
+    _ => null,
+  };
+
+  bool _canSkip(PlaybackState state) =>
+      state.queueLength > 0 && state.currentIndex < state.queueLength - 1;
+}
