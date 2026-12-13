@@ -20,9 +20,10 @@ rule into a CI check.
 ## Exceptions
 
 Both allowlists use the same expiry and tracking rules. Import entries are
-`source_path | import_uri`; cycle entries are `source -> target`. An entry that
-no longer matches an import or cycle fails the test, so fixing a dependency also
-requires removing its exception. Current exceptions are tracked by #962.
+`source_path | import_uri | expires | reason | tracking`; cycle entries are
+`source -> target | expires | reason | tracking`. An entry that no longer
+matches an import or cycle fails the test, so fixing a dependency also requires
+removing its exception. Current exceptions are tracked by #962.
 
 ## Running
 

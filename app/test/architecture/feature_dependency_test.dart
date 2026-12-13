@@ -143,6 +143,19 @@ void main() {
       expect(path.length, 3);
     });
 
+    test('reports a cycle that contains the current edge', () {
+      final graph = <String, Set<String>>{
+        'a': {'b'},
+        'b': {'a', 'c'},
+        'c': {'b'},
+      };
+
+      final components = _stronglyConnectedComponents(graph);
+      final path = _cyclePathThroughEdge(graph, components.single, 'b', 'c');
+
+      expect(path, ['b', 'c', 'b']);
+    });
+
     test('parses a valid import exception', () {
       final expires = DateTime.now().add(const Duration(days: 30));
       final parsed = _parseImportAllowlistLine(
@@ -280,7 +293,12 @@ void main() {
           final location = edge == null
               ? ''
               : ' (${edge.sourcePath}:${edge.line} -> ${edge.uri})';
-          final path = _cyclePath(graph, component).join(' -> ');
+          final path = _cyclePathThroughEdge(
+            graph,
+            component,
+            source,
+            target,
+          ).join(' -> ');
 
           if (exception == null) {
             errors.add(
@@ -565,6 +583,32 @@ List<String> _cyclePath(
   }
 
   return [...component, component.first];
+}
+
+List<String> _cyclePathThroughEdge(
+  Map<String, Set<String>> graph,
+  List<String> component,
+  String source,
+  String target,
+) {
+  final allowed = component.toSet();
+  final path = <String>[target];
+  final visited = <String>{target};
+
+  bool visit(String node) {
+    if (node == source) return true;
+    for (final next in (graph[node] ?? const <String>{}).toList()..sort()) {
+      if (!allowed.contains(next) || !visited.add(next)) continue;
+      path.add(next);
+      if (visit(next)) return true;
+      path.removeLast();
+      visited.remove(next);
+    }
+    return false;
+  }
+
+  if (!visit(target)) return _cyclePath(graph, component);
+  return [source, ...path];
 }
 
 Map<String, _Exception> _readImportAllowlist() =>
