@@ -86,6 +86,7 @@ void main() {
       description: 'Cached description',
       subscribers: 12000,
       videos: 24,
+      profileUrl: 'https://space.bilibili.com/creator-1',
     );
     await database.creatorProfileDao.cacheCreatorProfile('bilibili', profile);
     final search = _FakeCreatorProfileSearchRepository(
@@ -107,6 +108,9 @@ void main() {
       expect(success.description, 'Cached description');
       expect(success.subscribers, 12000);
       expect(success.videos, 24);
+      // 缓存往返必须带上主页链接：丢了它，详情页的「复制 UP 主链接」入口
+      // 在缓存命中后会整块消失。
+      expect(success.profileUrl, 'https://space.bilibili.com/creator-1');
     }
   });
 
@@ -117,6 +121,7 @@ void main() {
       description: 'Remote description',
       subscribers: 3456,
       videos: 12,
+      profileUrl: 'https://space.bilibili.com/creator-2',
     );
     final search = _FakeCreatorProfileSearchRepository(
       Result.success(
@@ -142,6 +147,7 @@ void main() {
     expect(cached?.description, 'Remote description');
     expect(cached?.subscribers, 3456);
     expect(cached?.videos, 12);
+    expect(cached?.profileUrl, 'https://space.bilibili.com/creator-2');
   });
 
   test('prefers the profile source over the search endpoint', () async {

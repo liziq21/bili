@@ -11,8 +11,8 @@ void main() {
       final db = AppDatabase(NativeDatabase.memory());
       addTearDown(db.close);
 
-      expect(db.schemaVersion, 8);
-      expect(await _pragmaInt(db, 'user_version'), 8);
+      expect(db.schemaVersion, 9);
+      expect(await _pragmaInt(db, 'user_version'), 9);
       expect(await _pragmaInt(db, 'foreign_keys'), 1);
       await _expectPlaylistItemOrderIndex(db);
       await _expectFeedEntryIndex(db);
@@ -27,7 +27,7 @@ void main() {
     );
     addTearDown(db.close);
 
-    expect(await _pragmaInt(db, 'user_version'), 8);
+    expect(await _pragmaInt(db, 'user_version'), 9);
     expect(await _pragmaInt(db, 'foreign_keys'), 1);
     await _expectPlaylistItemOrderIndex(db);
     await _expectFeedEntryIndex(db);
@@ -48,14 +48,14 @@ void main() {
       isTrue,
     );
 
-    // v8 给 creator_profile 补的句柄列也要在升级时就存在，否则创作者页
-    // 读这一列会撞上缺列。
+    // v8 的句柄列与 v9 的主页链接列也要在升级时就存在，否则创作者页
+    // 读这两列会撞上缺列。
     final creatorColumns = await db
         .customSelect('PRAGMA table_info(creator_profile)')
         .get();
     expect(
       creatorColumns.map((row) => row.read<String>('name')),
-      contains('handle'),
+      containsAll(<String>['handle', 'profile_url']),
     );
 
     final playlist = (await db.playlistsDao.getPlaylists()).single;
@@ -223,7 +223,7 @@ void main() {
 
       final first = _open(raw);
       try {
-        expect(await _pragmaInt(first, 'user_version'), 8);
+        expect(await _pragmaInt(first, 'user_version'), 9);
         await _expectPlaylistItemOrderIndex(first);
         await _expectFeedEntryIndex(first);
         expect(await first.bookmarksDao.getBookmarks(), hasLength(1));
@@ -233,7 +233,7 @@ void main() {
 
       final reopened = _open(raw);
       try {
-        expect(await _pragmaInt(reopened, 'user_version'), 8);
+        expect(await _pragmaInt(reopened, 'user_version'), 9);
         await _expectPlaylistItemOrderIndex(reopened);
         await _expectFeedEntryIndex(reopened);
         expect(await reopened.playlistsDao.getPlaylists(), hasLength(1));
@@ -276,7 +276,7 @@ void main() {
     );
     addTearDown(db.close);
 
-    expect(await _pragmaInt(db, 'user_version'), 8);
+    expect(await _pragmaInt(db, 'user_version'), 9);
     await _expectPlaylistItemOrderIndex(db);
     await _expectFeedEntryIndex(db);
     expect((await db.playlistsDao.getPlaylists()).single.name, 'v3 queue');
@@ -320,11 +320,11 @@ void main() {
     expect(history, hasLength(1));
     expect(history.single.media.originalId, 'legacy-video');
     expect(history.single.history.progressSeconds, BigInt.from(42));
-    expect(migrated.schemaVersion, 8);
+    expect(migrated.schemaVersion, 9);
     expect(
       (await migrated.customSelect('PRAGMA user_version').getSingle())
           .read<int>('user_version'),
-      8,
+      9,
     );
 
     final playlistId = await migrated.playlistsDao.createPlaylist(

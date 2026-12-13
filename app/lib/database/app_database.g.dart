@@ -1607,6 +1607,17 @@ class $CreatorProfileTable extends CreatorProfile
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _profileUrlMeta = const VerificationMeta(
+    'profileUrl',
+  );
+  @override
+  late final GeneratedColumn<String> profileUrl = GeneratedColumn<String>(
+    'profile_url',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     internalId,
@@ -1619,6 +1630,7 @@ class $CreatorProfileTable extends CreatorProfile
     subscribers,
     videos,
     handle,
+    profileUrl,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1706,6 +1718,12 @@ class $CreatorProfileTable extends CreatorProfile
         handle.isAcceptableOrUnknown(data['handle']!, _handleMeta),
       );
     }
+    if (data.containsKey('profile_url')) {
+      context.handle(
+        _profileUrlMeta,
+        profileUrl.isAcceptableOrUnknown(data['profile_url']!, _profileUrlMeta),
+      );
+    }
     return context;
   }
 
@@ -1759,6 +1777,10 @@ class $CreatorProfileTable extends CreatorProfile
         DriftSqlType.string,
         data['${effectivePrefix}handle'],
       ),
+      profileUrl: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}profile_url'],
+      ),
     );
   }
 
@@ -1780,6 +1802,7 @@ class CreatorProfileEntity extends DataClass
   final int? subscribers;
   final int? videos;
   final String? handle;
+  final String? profileUrl;
   const CreatorProfileEntity({
     required this.internalId,
     required this.serviceId,
@@ -1791,6 +1814,7 @@ class CreatorProfileEntity extends DataClass
     this.subscribers,
     this.videos,
     this.handle,
+    this.profileUrl,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1814,6 +1838,9 @@ class CreatorProfileEntity extends DataClass
     }
     if (!nullToAbsent || handle != null) {
       map['handle'] = Variable<String>(handle);
+    }
+    if (!nullToAbsent || profileUrl != null) {
+      map['profile_url'] = Variable<String>(profileUrl);
     }
     return map;
   }
@@ -1840,6 +1867,9 @@ class CreatorProfileEntity extends DataClass
       handle: handle == null && nullToAbsent
           ? const Value.absent()
           : Value(handle),
+      profileUrl: profileUrl == null && nullToAbsent
+          ? const Value.absent()
+          : Value(profileUrl),
     );
   }
 
@@ -1859,6 +1889,7 @@ class CreatorProfileEntity extends DataClass
       subscribers: serializer.fromJson<int?>(json['subscribers']),
       videos: serializer.fromJson<int?>(json['videos']),
       handle: serializer.fromJson<String?>(json['handle']),
+      profileUrl: serializer.fromJson<String?>(json['profileUrl']),
     );
   }
   @override
@@ -1875,6 +1906,7 @@ class CreatorProfileEntity extends DataClass
       'subscribers': serializer.toJson<int?>(subscribers),
       'videos': serializer.toJson<int?>(videos),
       'handle': serializer.toJson<String?>(handle),
+      'profileUrl': serializer.toJson<String?>(profileUrl),
     };
   }
 
@@ -1889,6 +1921,7 @@ class CreatorProfileEntity extends DataClass
     Value<int?> subscribers = const Value.absent(),
     Value<int?> videos = const Value.absent(),
     Value<String?> handle = const Value.absent(),
+    Value<String?> profileUrl = const Value.absent(),
   }) => CreatorProfileEntity(
     internalId: internalId ?? this.internalId,
     serviceId: serviceId ?? this.serviceId,
@@ -1900,6 +1933,7 @@ class CreatorProfileEntity extends DataClass
     subscribers: subscribers.present ? subscribers.value : this.subscribers,
     videos: videos.present ? videos.value : this.videos,
     handle: handle.present ? handle.value : this.handle,
+    profileUrl: profileUrl.present ? profileUrl.value : this.profileUrl,
   );
   CreatorProfileEntity copyWithCompanion(CreatorProfileCompanion data) {
     return CreatorProfileEntity(
@@ -1921,6 +1955,9 @@ class CreatorProfileEntity extends DataClass
           : this.subscribers,
       videos: data.videos.present ? data.videos.value : this.videos,
       handle: data.handle.present ? data.handle.value : this.handle,
+      profileUrl: data.profileUrl.present
+          ? data.profileUrl.value
+          : this.profileUrl,
     );
   }
 
@@ -1936,7 +1973,8 @@ class CreatorProfileEntity extends DataClass
           ..write('description: $description, ')
           ..write('subscribers: $subscribers, ')
           ..write('videos: $videos, ')
-          ..write('handle: $handle')
+          ..write('handle: $handle, ')
+          ..write('profileUrl: $profileUrl')
           ..write(')'))
         .toString();
   }
@@ -1953,6 +1991,7 @@ class CreatorProfileEntity extends DataClass
     subscribers,
     videos,
     handle,
+    profileUrl,
   );
   @override
   bool operator ==(Object other) =>
@@ -1967,7 +2006,8 @@ class CreatorProfileEntity extends DataClass
           other.description == this.description &&
           other.subscribers == this.subscribers &&
           other.videos == this.videos &&
-          other.handle == this.handle);
+          other.handle == this.handle &&
+          other.profileUrl == this.profileUrl);
 }
 
 class CreatorProfileCompanion extends UpdateCompanion<CreatorProfileEntity> {
@@ -1981,6 +2021,7 @@ class CreatorProfileCompanion extends UpdateCompanion<CreatorProfileEntity> {
   final Value<int?> subscribers;
   final Value<int?> videos;
   final Value<String?> handle;
+  final Value<String?> profileUrl;
   const CreatorProfileCompanion({
     this.internalId = const Value.absent(),
     this.serviceId = const Value.absent(),
@@ -1992,6 +2033,7 @@ class CreatorProfileCompanion extends UpdateCompanion<CreatorProfileEntity> {
     this.subscribers = const Value.absent(),
     this.videos = const Value.absent(),
     this.handle = const Value.absent(),
+    this.profileUrl = const Value.absent(),
   });
   CreatorProfileCompanion.insert({
     this.internalId = const Value.absent(),
@@ -2004,6 +2046,7 @@ class CreatorProfileCompanion extends UpdateCompanion<CreatorProfileEntity> {
     this.subscribers = const Value.absent(),
     this.videos = const Value.absent(),
     this.handle = const Value.absent(),
+    this.profileUrl = const Value.absent(),
   }) : serviceId = Value(serviceId),
        id = Value(id),
        url = Value(url),
@@ -2019,6 +2062,7 @@ class CreatorProfileCompanion extends UpdateCompanion<CreatorProfileEntity> {
     Expression<int>? subscribers,
     Expression<int>? videos,
     Expression<String>? handle,
+    Expression<String>? profileUrl,
   }) {
     return RawValuesInsertable({
       if (internalId != null) 'internal_id': internalId,
@@ -2031,6 +2075,7 @@ class CreatorProfileCompanion extends UpdateCompanion<CreatorProfileEntity> {
       if (subscribers != null) 'subscribers': subscribers,
       if (videos != null) 'videos': videos,
       if (handle != null) 'handle': handle,
+      if (profileUrl != null) 'profile_url': profileUrl,
     });
   }
 
@@ -2045,6 +2090,7 @@ class CreatorProfileCompanion extends UpdateCompanion<CreatorProfileEntity> {
     Value<int?>? subscribers,
     Value<int?>? videos,
     Value<String?>? handle,
+    Value<String?>? profileUrl,
   }) {
     return CreatorProfileCompanion(
       internalId: internalId ?? this.internalId,
@@ -2057,6 +2103,7 @@ class CreatorProfileCompanion extends UpdateCompanion<CreatorProfileEntity> {
       subscribers: subscribers ?? this.subscribers,
       videos: videos ?? this.videos,
       handle: handle ?? this.handle,
+      profileUrl: profileUrl ?? this.profileUrl,
     );
   }
 
@@ -2093,6 +2140,9 @@ class CreatorProfileCompanion extends UpdateCompanion<CreatorProfileEntity> {
     if (handle.present) {
       map['handle'] = Variable<String>(handle.value);
     }
+    if (profileUrl.present) {
+      map['profile_url'] = Variable<String>(profileUrl.value);
+    }
     return map;
   }
 
@@ -2108,7 +2158,8 @@ class CreatorProfileCompanion extends UpdateCompanion<CreatorProfileEntity> {
           ..write('description: $description, ')
           ..write('subscribers: $subscribers, ')
           ..write('videos: $videos, ')
-          ..write('handle: $handle')
+          ..write('handle: $handle, ')
+          ..write('profileUrl: $profileUrl')
           ..write(')'))
         .toString();
   }
@@ -7578,6 +7629,7 @@ typedef $$CreatorProfileTableCreateCompanionBuilder =
       Value<int?> subscribers,
       Value<int?> videos,
       Value<String?> handle,
+      Value<String?> profileUrl,
     });
 typedef $$CreatorProfileTableUpdateCompanionBuilder =
     CreatorProfileCompanion Function({
@@ -7591,6 +7643,7 @@ typedef $$CreatorProfileTableUpdateCompanionBuilder =
       Value<int?> subscribers,
       Value<int?> videos,
       Value<String?> handle,
+      Value<String?> profileUrl,
     });
 
 class $$CreatorProfileTableFilterComposer
@@ -7649,6 +7702,11 @@ class $$CreatorProfileTableFilterComposer
 
   ColumnFilters<String> get handle => $composableBuilder(
     column: $table.handle,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get profileUrl => $composableBuilder(
+    column: $table.profileUrl,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -7711,6 +7769,11 @@ class $$CreatorProfileTableOrderingComposer
     column: $table.handle,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get profileUrl => $composableBuilder(
+    column: $table.profileUrl,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$CreatorProfileTableAnnotationComposer
@@ -7759,6 +7822,11 @@ class $$CreatorProfileTableAnnotationComposer
 
   GeneratedColumn<String> get handle =>
       $composableBuilder(column: $table.handle, builder: (column) => column);
+
+  GeneratedColumn<String> get profileUrl => $composableBuilder(
+    column: $table.profileUrl,
+    builder: (column) => column,
+  );
 }
 
 class $$CreatorProfileTableTableManager
@@ -7808,6 +7876,7 @@ class $$CreatorProfileTableTableManager
                 Value<int?> subscribers = const Value.absent(),
                 Value<int?> videos = const Value.absent(),
                 Value<String?> handle = const Value.absent(),
+                Value<String?> profileUrl = const Value.absent(),
               }) => CreatorProfileCompanion(
                 internalId: internalId,
                 serviceId: serviceId,
@@ -7819,6 +7888,7 @@ class $$CreatorProfileTableTableManager
                 subscribers: subscribers,
                 videos: videos,
                 handle: handle,
+                profileUrl: profileUrl,
               ),
           createCompanionCallback:
               ({
@@ -7832,6 +7902,7 @@ class $$CreatorProfileTableTableManager
                 Value<int?> subscribers = const Value.absent(),
                 Value<int?> videos = const Value.absent(),
                 Value<String?> handle = const Value.absent(),
+                Value<String?> profileUrl = const Value.absent(),
               }) => CreatorProfileCompanion.insert(
                 internalId: internalId,
                 serviceId: serviceId,
@@ -7843,6 +7914,7 @@ class $$CreatorProfileTableTableManager
                 subscribers: subscribers,
                 videos: videos,
                 handle: handle,
+                profileUrl: profileUrl,
               ),
           withReferenceMapper: (p0) => p0
               .map(
