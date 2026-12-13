@@ -961,6 +961,36 @@ void main() {
       addTearDown(controller.dispose);
     });
 
+    testWidgets('starting in the middle keeps tail-then-head order', (
+      tester,
+    ) async {
+      final fake = FakePlatformPlayer();
+      final controller = MediaPlaybackController(fake);
+
+      await pumpPage(
+        tester,
+        controller: controller,
+        queue: VideoQueueRequest(
+          videoIds: const ['one', 'two', 'three'],
+          startIndex: 1,
+        ),
+        repository: _ReadyQueueRepository(),
+      );
+
+      // 播放层与展示层用同一套下标：起播条目在前，先队尾、再回头补前面的
+      // 条目；否则面板第 N 行和播放器第 N 条会指向不同的视频。
+      expect(controller.queueItems.map((item) => item.videoId).toList(), [
+        'two',
+        'three',
+        'one',
+      ]);
+      expect(controller.state.currentIndex, 0);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      addTearDown(controller.dispose);
+    });
+
     testWidgets('remembered quality replaces the current queue item in place', (
       tester,
     ) async {

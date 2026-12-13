@@ -61,6 +61,12 @@ class VideoScreenState() extends State<VideoScreen> {
   /// 已经解析出地址的队列条目：原请求下标 → 可播流。
   final Map<int, MediaStream> _resolvedQueueStreams = {};
 
+  /// 实际打开播放队列时使用的起播条目（原请求下标）。
+  ///
+  /// 请求的起播项解流失败时会顺延到后面第一个可播条目；预取可能随后把原起播项
+  /// 补回来，但播放器已经按顺延项打开了，发布结果必须沿用这个下标。
+  int? _queueActualStart;
+
   /// 渐进式预取的代际：页面退出或换视频时自增，让在途预取停止发新请求。
   int _queuePrefetchGeneration = 0;
 
@@ -153,7 +159,10 @@ class VideoScreenState() extends State<VideoScreen> {
       return;
     }
     _resolvedQueueStreams.clear();
-    final generation = _queuePrefetchGeneration;
+    _queueActualStart = null;
+    // 新一次解析作废所有在途结果：换视频或重新进队时，旧解析的续延不能把
+    // 旧队列的地址写进新会话。与预取共用同一个代际。
+    final generation = ++_queuePrefetchGeneration;
     final ids = queue.videoIds;
     if (ids.isEmpty) {
       _setQueueResult(
@@ -188,6 +197,7 @@ class VideoScreenState() extends State<VideoScreen> {
       if (startPos != null) break;
     }
     if (!mounted || generation != _queuePrefetchGeneration) return;
+    _queueActualStart = startPos;
     final items = startPos == null
         ? const <VideoQueueItem>[]
         : [
@@ -226,18 +236,7 @@ class VideoScreenState() extends State<VideoScreen> {
     }
     final generation = _queuePrefetchGeneration;
     final ids = queue.videoIds;
-    final start = queue.startIndex.clamp(0, ids.length - 1).toInt();
-    final order = <int>[
-      for (var index = start; index < ids.length; index++) index,
-      for (var index = 0; index < start; index++) index,
-    ];
-    int? actualStart;
-    for (final index in order) {
-      if (_resolvedQueueStreams.containsKey(index)) {
-        actualStart = index;
-        break;
-      }
-    }
+    final actualStart = _queueActualStart;
     if (actualStart == null) return;
     final prefetchOrder = <int>[
       for (var index = actualStart + 1; index < ids.length; index++) index,
@@ -269,18 +268,7 @@ class VideoScreenState() extends State<VideoScreen> {
   /// 归属的进度与拖拽都会改错对象。
   void _publishResolvedQueue(VideoQueueRequest queue) {
     final ids = queue.videoIds;
-    final start = queue.startIndex.clamp(0, ids.length - 1).toInt();
-    final order = <int>[
-      for (var index = start; index < ids.length; index++) index,
-      for (var index = 0; index < start; index++) index,
-    ];
-    int? actualStart;
-    for (final index in order) {
-      if (_resolvedQueueStreams.containsKey(index)) {
-        actualStart = index;
-        break;
-      }
-    }
+    final actualStart = _queueActualStart;
     if (actualStart == null) return;
     final items = <VideoQueueItem>[
       VideoQueueItem(

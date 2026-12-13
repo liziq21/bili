@@ -94,6 +94,9 @@ class _VideoSurfaceState() extends State<_VideoSurface> {
     return items[index];
   }
 
+  /// 队列条目的稳定键：优先用控制器分配的 id，兼容没有 id 的旧条目。
+  String _queueItemKey(PlaybackQueueItem item) => item.id ?? item.videoId ?? '';
+
   /// 授权失败（签名过期、token 被拒）自动让源重新解析一次播放地址。
   ///
   /// 重开同一地址只会拿到同一个拒绝结果，所以这里不复用播放器的自动重试；
@@ -107,7 +110,7 @@ class _VideoSurfaceState() extends State<_VideoSurface> {
     if (widget.queue != null) {
       final item = _currentQueueItem();
       if (item == null || item.videoId == null) return;
-      if (!_autoReResolvedQueueItems.add(item.videoId!)) return;
+      if (!_autoReResolvedQueueItems.add(_queueItemKey(item))) return;
       unawaited(_reResolveQueueItem(item));
       return;
     }
@@ -120,8 +123,8 @@ class _VideoSurfaceState() extends State<_VideoSurface> {
 
   /// 队列模式下按当前条目重新解析地址并原地替换。
   ///
-  /// 解析期间队列可能已经切走，所以按条目对象（而不是视频 id）找回条目：
-  /// 同一条视频可能在队列里出现多次，按 id 会改到第一次出现的那条。
+  /// 解析期间队列可能已经切走，所以按控制器分配的稳定条目 id 找回目标：
+  /// 同一条视频可能在队列里出现多次，按 videoId 会改到第一次出现的那条。
   Future<void> _reResolveQueueItem(PlaybackQueueItem item) async {
     final videoId = item.videoId;
     if (videoId == null) return;
@@ -136,9 +139,17 @@ class _VideoSurfaceState() extends State<_VideoSurface> {
     if (result case Success(:final success)) {
       final controller = widget.controller;
       final index = controller.queueItems.indexWhere(
-        (candidate) => identical(candidate, item),
+        (candidate) => candidate.id != null
+            ? candidate.id == item.id
+            : identical(candidate, item),
       );
-      if (index >= 0) await controller.replaceQueueItemStream(index, success);
+      if (index >= 0) {
+        await controller.replaceQueueItemStream(
+          index,
+          success,
+          itemId: item.id,
+        );
+      }
     }
   }
 
@@ -151,7 +162,7 @@ class _VideoSurfaceState() extends State<_VideoSurface> {
           controller.playbackRetryPolicy.shouldReResolve(error)) {
         final item = _currentQueueItem();
         if (item != null && item.videoId != null) {
-          _autoReResolvedQueueItems.add(item.videoId!);
+          _autoReResolvedQueueItems.add(_queueItemKey(item));
           unawaited(_reResolveQueueItem(item));
           return;
         }
@@ -371,10 +382,16 @@ class _VideoSurfaceState() extends State<_VideoSurface> {
         final controller = widget.controller;
         if (queueItem != null) {
           final index = controller.queueItems.indexWhere(
-            (candidate) => identical(candidate, queueItem),
+            (candidate) => candidate.id != null
+                ? candidate.id == queueItem.id
+                : identical(candidate, queueItem),
           );
           if (index >= 0) {
-            await controller.replaceQueueItemStream(index, success);
+            await controller.replaceQueueItemStream(
+              index,
+              success,
+              itemId: queueItem.id,
+            );
           }
           return;
         }

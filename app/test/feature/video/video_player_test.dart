@@ -1503,6 +1503,32 @@ void main() {
       expect(tester.element(find.byType(AspectRatio)), same(before));
     });
 
+    testWidgets('entering the portrait layout keeps the playback session', (
+      tester,
+    ) async {
+      final fake = FakePlatformPlayer();
+      final controller = MediaPlaybackController(fake);
+      final bloc = VideoBloc(repository: _ReadyStreamRepository());
+      addTearDown(controller.dispose);
+      addTearDown(bloc.close);
+
+      await pumpSized(
+        tester,
+        bloc: bloc,
+        controller: controller,
+        size: const Size(980, 720),
+        boundedHeight: false,
+      );
+      final opensBefore = fake.openCalls.length;
+
+      // 竖屏会切到浮层控制栏布局，外层结构可以换；播放会话不能因此重开。
+      fake.emitVideoParams(const VideoParams(dw: 1080, dh: 1920));
+      await tester.pump();
+
+      expect(surfaceAspectRatio(tester), closeTo(1080 / 1920, 0.01));
+      expect(fake.openCalls, hasLength(opensBefore));
+    });
+
     testWidgets('explicit aspectRatio wins over the video size', (
       tester,
     ) async {
