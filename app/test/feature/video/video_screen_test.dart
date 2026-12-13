@@ -685,6 +685,76 @@ void main() {
       expect(repository.upsertCalls, isEmpty);
     });
 
+    testWidgets('does not apply the route progress to a fallback start item', (
+      tester,
+    ) async {
+      final repository = _FakeMediaHistoryRepository(savedProgress: 42);
+      final fake = FakePlatformPlayer();
+      final controller = MediaPlaybackController(fake);
+      addTearDown(controller.dispose);
+
+      await pumpPage(
+        tester,
+        repository: repository,
+        controller: controller,
+        queue: VideoQueueRequest(videoIds: const ['BV1repo', 'BV1next']),
+        detailRepository: const _PartiallyReadyQueueRepository('BV1repo'),
+      );
+
+      expect(repository.findProgressCalls, [
+        (sourceId: 'test', videoId: 'BV1repo'),
+      ]);
+      // 起播项退到 BV1next：42 秒属于 BV1repo，不能套到别的视频上。
+      expect(fake.seekCalls, isEmpty);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    });
+
+    testWidgets('does not save the previous position under the next item', (
+      tester,
+    ) async {
+      final repository = _FakeMediaHistoryRepository();
+      final fake = FakePlatformPlayer();
+      final controller = MediaPlaybackController(fake);
+      addTearDown(controller.dispose);
+
+      await pumpPage(
+        tester,
+        repository: repository,
+        controller: controller,
+        queue: VideoQueueRequest(videoIds: const ['BV1repo', 'BV1next']),
+        detailRepository: const _ReadyQueueRepository(),
+      );
+
+      fake.emitPosition(const Duration(seconds: 42));
+      await tester.pump();
+      // 播放器上报切歌，但新条目还没上报过自己的位置。
+      fake.emitPlaylist(
+        media_kit.Playlist([
+          media_kit.Media('https://cdn.example.com/BV1repo.m4s'),
+          media_kit.Media('https://cdn.example.com/BV1next.m4s'),
+        ], index: 1),
+      );
+      await tester.pump();
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+
+      // 上一条按 42 秒结算；新条目位置未知，不能把 42 秒记到它名下。
+      expect(repository.saveProgressCalls, [
+        (
+          sourceId: 'test',
+          videoId: 'BV1repo',
+          progressSeconds: 42,
+          title: null,
+        ),
+      ]);
+    });
+
     testWidgets('saves queue playback under the item that is playing', (
       tester,
     ) async {
@@ -1019,6 +1089,41 @@ class const _ReadyQueueRepository() implements VideoDetailRepository {
     int? preferStreamId,
   }) async =>
       Result.success(MediaStream(videoUrl: 'https://cdn.example.com/$id.m4s'));
+}
+
+/// 指定条目取流失败，其余可播：用于验证起播项退到别的条目时的续播归属。
+class const _PartiallyReadyQueueRepository(final String failingId)
+    implements VideoDetailRepository {
+  @override
+  Future<Result<VideoDetail, Exception>> getVideoDetail(String id) async =>
+      Result.error(Exception('unused'));
+
+  @override
+  Future<Result<bool, Exception>> toggleLike(String id, bool isLiked) async =>
+      Result.error(Exception('unused'));
+
+  @override
+  Future<Result<bool, Exception>> toggleFavorite(
+    String id,
+    bool isFavorite,
+  ) async => Result.error(Exception('unused'));
+
+  @override
+  Future<Result<bool, Exception>> toggleSubscribe(
+    String creatorId,
+    bool isSubscribed,
+  ) async => Result.error(Exception('unused'));
+
+  @override
+  Future<Result<MediaStream, Exception>> getMediaStream(
+    String id, {
+    int? preferHeight,
+    int? preferStreamId,
+  }) async => id == failingId
+      ? Result.error(Exception('unavailable'))
+      : Result.success(
+          MediaStream(videoUrl: 'https://cdn.example.com/$id.m4s'),
+        );
 }
 
 /// 记录页面读写历史进度的调用；不触碰任何真实数据库。

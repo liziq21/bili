@@ -66,6 +66,24 @@ class const VideoRouteData({
   final List<String>? queueVideoIds,
   final int? queueStartIndex,
 }) extends GoRouteData with $VideoRouteData {
+  /// 从地址还原队列请求；参数不自洽时返回 null（按单条打开）。
+  ///
+  /// 队列起播项必须就是路径里的视频：深链可以写成
+  /// `/video/A?queue-video-ids=B`，那样播放的是 B，而详情、评论与续播进度
+  /// 都来自 A，界面会自相矛盾。
+  @visibleForTesting
+  static VideoQueueRequest? queueRequestFor(
+    List<String>? ids, {
+    required int? queueStartIndex,
+    required String routeId,
+  }) {
+    if (ids == null || ids.isEmpty) return null;
+    final start = queueStartIndex ?? 0;
+    if (start < 0 || start >= ids.length) return null;
+    if (ids[start] != routeId) return null;
+    return VideoQueueRequest(videoIds: ids, startIndex: start);
+  }
+
   @override
   Widget build(BuildContext context, GoRouterState state) {
     final effectiveSource = _resolveSource(context, explicitSource: source);
@@ -75,13 +93,11 @@ class const VideoRouteData({
       );
     }
 
-    final queuedIds = queueVideoIds;
-    final queue = queuedIds == null || queuedIds.isEmpty
-        ? null
-        : VideoQueueRequest(
-            videoIds: queuedIds,
-            startIndex: queueStartIndex ?? 0,
-          );
+    final queue = queueRequestFor(
+      queueVideoIds,
+      queueStartIndex: queueStartIndex,
+      routeId: id,
+    );
 
     return ServiceSourceProviders(
       key: ValueKey('video:${effectiveSource.id}'),

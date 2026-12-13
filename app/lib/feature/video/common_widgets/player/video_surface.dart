@@ -138,6 +138,16 @@ class _VideoSurfaceState() extends State<_VideoSurface> {
     widget.controller.retry(widget.controller.currentStream ?? widget.stream);
   }
 
+  /// 当前播放的队列条目是否就是路由起播的那条（没有条目时视为是）。
+  bool _currentQueueItemIsRouteVideo() {
+    final items = widget.controller.queueItems;
+    if (items.isEmpty) return true;
+    final index = widget.controller.state.currentIndex;
+    if (index < 0 || index >= items.length) return true;
+    final id = items[index].videoId;
+    return id == null || id == widget.videoId;
+  }
+
   /// 把已解析的播放队列交给播放层，返回是否真的打开了队列。
   ///
   /// 队列只开一次：后续 [didUpdateWidget] 里标题/封面等元数据变化走
@@ -281,12 +291,16 @@ class _VideoSurfaceState() extends State<_VideoSurface> {
         widget.title != oldWidget.title ||
         widget.creatorName != oldWidget.creatorName ||
         widget.thumbnailUrl != oldWidget.thumbnailUrl) {
-      widget.controller.updateCurrentQueueItemMetadata(
-        videoId: widget.videoId,
-        title: widget.title,
-        creatorName: widget.creatorName,
-        thumbnailUrl: widget.thumbnailUrl,
-      );
+      // 这份元数据属于路由起播的那条视频。队列已经切到下一条时套上去会把
+      // 当前条目的 id 改成起播视频，之后保存的进度就记到别人名下。
+      if (_currentQueueItemIsRouteVideo()) {
+        widget.controller.updateCurrentQueueItemMetadata(
+          videoId: widget.videoId,
+          title: widget.title,
+          creatorName: widget.creatorName,
+          thumbnailUrl: widget.thumbnailUrl,
+        );
+      }
     }
   }
 

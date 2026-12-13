@@ -43,6 +43,38 @@ void main() {
       expect(uri.queryParameters['queue-start-index'], '2');
     });
 
+    test('a queue whose start item is not the path video is dropped', () {
+      // 深链可以写成 /video/a?queue-video-ids=b：播放 b 而详情来自 a，按单条处理。
+      expect(
+        VideoRouteData.queueRequestFor(
+          const ['b'],
+          queueStartIndex: 0,
+          routeId: 'a',
+        ),
+        isNull,
+      );
+      expect(
+        VideoRouteData.queueRequestFor(
+          const ['a', 'b'],
+          queueStartIndex: 5,
+          routeId: 'a',
+        ),
+        isNull,
+      );
+      expect(
+        VideoRouteData.queueRequestFor(null, queueStartIndex: 0, routeId: 'a'),
+        isNull,
+      );
+
+      final queue = VideoRouteData.queueRequestFor(
+        const ['a', 'b'],
+        queueStartIndex: 1,
+        routeId: 'b',
+      );
+      expect(queue?.videoIds, ['a', 'b']);
+      expect(queue?.startIndex, 1);
+    });
+
     test('a single video location carries no queue parameters', () {
       final uri = Uri.parse(VideoRouteData(id: 'only').location);
 
