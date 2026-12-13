@@ -93,7 +93,7 @@ class _LocalLibraryScreenState() extends State<LocalLibraryScreen> {
             // TabBar 随 tab 切换上下跳动，层级也颠倒。
             if (_tabIndex != 0)
               LibraryScopeBar(
-                sourceId: _sourceId,
+                sourceName: _sourceName(_sourceId),
                 onSourceChanged: (sourceId) {
                   if (!mounted) return;
                   setState(() => _sourceId = sourceId);

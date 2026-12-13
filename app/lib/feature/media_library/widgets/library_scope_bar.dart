@@ -13,13 +13,13 @@ import '../../../providers/media_sources_provider.dart';
 /// 选择动作由本组件发起，页面只负责保存 `sourceId`。
 class const LibraryScopeBar({
   super.key,
-  required final String? sourceId,
+  required final String? sourceName,
   required final ValueChanged<String?> onSourceChanged,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final label = _sourceLabel(context, sourceId);
+    final label = sourceName;
     final catalog = context.read<MediaSourceCatalog>();
     return Padding(
       padding: EdgeInsets.fromLTRB(
@@ -53,17 +53,8 @@ class const LibraryScopeBar({
     );
   }
 
-  static String? _sourceLabel(BuildContext context, String? sourceId) {
-    if (sourceId == null) return null;
-    final definition = context.read<MediaSourceCatalog>().find(sourceId);
-    final fallback =
-        definition?.name ?? AppLocalizations.of(context)!.unknownSource;
-    return (context.read<SourceNameResolver?>() ?? fallbackSourceNameResolver)
-        .sourceName(context, sourceId, fallback: fallback);
-  }
-
   Future<void> _pickSource(BuildContext context) async {
-    final selected = await showSourcePickerDialog(context);
+    final selected = await _showSourcePickerDialog(context);
     if (selected == null) return;
     onSourceChanged(selected.sourceId);
   }
@@ -73,7 +64,7 @@ class const LibraryScopeBar({
 ///
 /// 返回 `null` 表示用户取消；`(sourceId: null)` 表示用户选了「全部来源」——
 /// 两者必须区分，取消不能把筛选重置成全量。
-Future<({String? sourceId})?> showSourcePickerDialog(BuildContext context) {
+Future<({String? sourceId})?> _showSourcePickerDialog(BuildContext context) {
   final catalog = context.read<MediaSourceCatalog>();
   return showDialog<({String? sourceId})>(
     context: context,
