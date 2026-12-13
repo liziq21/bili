@@ -18,11 +18,9 @@ class const VideoPlayerPlaceholder({
 }
 
 class _VideoPlayerPlaceholderState() extends State<VideoPlayerPlaceholder> {
-  static const List<String> _qualityIds = ['4K 60FPS', '1080P', '720P', '480P'];
-
   bool _isPlaying = false;
   double _progress = 0.25;
-  String _selectedQuality = _qualityIds.first;
+  String _selectedQuality = '4K 60FPS';
 
   void _togglePlay() {
     HapticFeedback.lightImpact();
@@ -67,7 +65,6 @@ class _VideoPlayerPlaceholderState() extends State<VideoPlayerPlaceholder> {
               isPlaying: _isPlaying,
               progress: _progress,
               selectedQuality: _selectedQuality,
-              qualityIds: _qualityIds,
               qualityLabels: qualityLabels,
               l10n: l10n,
               onTogglePlay: _togglePlay,
@@ -188,7 +185,6 @@ class const _PlaceholderBottomBar({
   required final bool isPlaying,
   required final double progress,
   required final String selectedQuality,
-  required final List<String> qualityIds,
   required final Map<String, String> qualityLabels,
   required final AppLocalizations? l10n,
   required final VoidCallback onTogglePlay,
@@ -238,7 +234,6 @@ class const _PlaceholderBottomBar({
             ),
             _PlaceholderQualityMenu(
               selectedQuality: selectedQuality,
-              qualityIds: qualityIds,
               qualityLabels: qualityLabels,
               l10n: l10n,
               onSelected: onQualitySelected,
@@ -302,7 +297,6 @@ class const _PlaceholderProgressSlider({
 
 class const _PlaceholderQualityMenu({
   required final String selectedQuality,
-  required final List<String> qualityIds,
   required final Map<String, String> qualityLabels,
   required final AppLocalizations? l10n,
   required final ValueChanged<String> onSelected,
@@ -313,21 +307,20 @@ class const _PlaceholderQualityMenu({
       initialValue: selectedQuality,
       tooltip: l10n?.switchAction ?? 'Switch source',
       onSelected: onSelected,
-      itemBuilder: (context) => qualityIds
-          .map(
-            (quality) => PopupMenuItem(
-              value: quality,
-              child: Text(
-                qualityLabels[quality]!,
-                style: $styles.text.bodySmall.copyWith(
-                  color: quality == selectedQuality
-                      ? $styles.colors.accentText
-                      : $styles.colors.onSurface,
-                ),
+      itemBuilder: (context) => [
+        for (final entry in qualityLabels.entries)
+          PopupMenuItem(
+            value: entry.key,
+            child: Text(
+              entry.value,
+              style: $styles.text.bodySmall.copyWith(
+                color: entry.key == selectedQuality
+                    ? $styles.colors.accentText
+                    : $styles.colors.onSurface,
               ),
             ),
-          )
-          .toList(),
+          ),
+      ],
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
         decoration: BoxDecoration(

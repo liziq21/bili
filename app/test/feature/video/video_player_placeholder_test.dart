@@ -53,4 +53,24 @@ void main() {
       expect(slider.semanticFormatterCallback!(0.75), '75%');
     },
   );
+
+  testWidgets('quality menu switches the displayed quality label', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(body: VideoPlayerPlaceholder(title: '测试视频')),
+      ),
+    );
+
+    expect(find.text('4K 60FPS'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Switch source'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('720P').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('720P'), findsOneWidget);
+    expect(find.text('4K 60FPS'), findsNothing);
+  });
 }
