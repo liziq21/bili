@@ -138,7 +138,7 @@ PR 上的 `c:` 标签优先于标题前缀分桶。agent 派单时须在 brief �
 - 不得降级 Dart SDK 版本。
 - 不得对全库跑 `dart format`，只格式化本次改动触及的文件。
 - 不得手写 golden 基线。
-- 不得手动编辑 `CHANGELOG.md`，也不得绕过 `ci-changelog.yml` 直接推送 changelog；该 workflow 在 push 到 `main` 时从生成器重建文件，并通过 `ci/changelog` 分支开 PR。
+- 不得手动编辑 `CHANGELOG.md`，也不得绕过 `ci-changelog.yml` 直接推送 changelog。推送到 `main` 时，该 workflow 会重新生成文件，仅在内容有变化时通过 `ci/changelog` 分支开 PR。
 
 ### SDK 版本
 
