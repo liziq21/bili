@@ -20,7 +20,7 @@ class const VideoPlayerPlaceholder({
 class _VideoPlayerPlaceholderState() extends State<VideoPlayerPlaceholder> {
   bool _isPlaying = false;
   double _progress = 0.25;
-  String _selectedQuality = '4K 60FPS';
+  String? _selectedQuality;
 
   void _togglePlay() {
     HapticFeedback.lightImpact();
@@ -45,6 +45,7 @@ class _VideoPlayerPlaceholderState() extends State<VideoPlayerPlaceholder> {
       '720P': '720P',
       '480P': '480P',
     };
+    final selectedQuality = _selectedQuality ?? qualityLabels.keys.first;
     return AspectRatio(
       aspectRatio: widget.aspectRatio,
       child: Container(
@@ -64,7 +65,7 @@ class _VideoPlayerPlaceholderState() extends State<VideoPlayerPlaceholder> {
             _PlaceholderBottomBar(
               isPlaying: _isPlaying,
               progress: _progress,
-              selectedQuality: _selectedQuality,
+              selectedQuality: selectedQuality,
               qualityLabels: qualityLabels,
               l10n: l10n,
               onTogglePlay: _togglePlay,
