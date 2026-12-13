@@ -343,6 +343,38 @@ void main() {
     expect(find.byIcon(AppIcons.playlistAdd), findsNothing);
   });
 
+  testWidgets('the playlist action is a no-op without a MediaSource', (
+    tester,
+  ) async {
+    final mockBloc = _MockVideoBloc(
+      VideoState(isLoading: false, videoDetail: detail),
+    );
+    addTearDown(mockBloc.close);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: const [
+          ...AppLocalizations.localizationsDelegates,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('zh'),
+        home: Scaffold(
+          body: BlocProvider<VideoBloc>.value(
+            value: mockBloc,
+            child: const VideoInfoView(),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    await tester.tap(find.byIcon(AppIcons.queue));
+    await tester.pump();
+
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('tapping related video card triggers navigation', (tester) async {
     final mockBloc = _MockVideoBloc(
       VideoState(isLoading: false, videoDetail: detail),

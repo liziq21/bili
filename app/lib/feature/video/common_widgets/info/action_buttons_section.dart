@@ -204,12 +204,10 @@ class const _ActionButtonsRow({
     isActive: false,
     color: $styles.colors.secondary,
     onTap: () {
+      final sourceId = context.read<MediaSource?>()?.id;
+      if (sourceId == null) return;
       unawaited(
-        showLocalPlaylistPicker(
-          context,
-          sourceId: context.read<MediaSource>().id,
-          video: video,
-        ),
+        showLocalPlaylistPicker(context, sourceId: sourceId, video: video),
       );
     },
   );
