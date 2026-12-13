@@ -12,7 +12,7 @@
 | contract | 19 |
 | integration | 2 |
 | performance | 0 |
-| **合计** | **236** |
+| **合计** | **237** |
 
 ## 分类定义
 
