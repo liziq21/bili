@@ -7,8 +7,8 @@ import '../../../design/design.dart';
 import '../../../domain/sleep_timer_action.dart';
 import '../../../l10n/localization_file/app_localizations.dart';
 import '../../../main.dart';
-import '../../setting/app_settings.dart' as settings;
-import '../../setting/sleep_timer_duration_dialog.dart';
+import '../../../domain/app_settings.dart' as settings;
+import '../../../ui/common/sleep_timer_duration_dialog.dart';
 import 'sleep_timer_controller.dart';
 
 /// 睡眠定时选择弹层：先选到点行为，再选时长；计时中额外提供「取消定时」。

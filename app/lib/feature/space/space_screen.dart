@@ -15,7 +15,7 @@ import '../../l10n/localization_file/app_localizations.dart';
 import '../../main.dart';
 import '../../routing/navigation_callbacks.dart';
 import '../../ui/common/rate_limit_retry.dart';
-import '../setting/app_settings.dart';
+import '../../domain/app_settings.dart';
 import 'widgets/channel_states.dart';
 import 'widgets/space_content.dart';
 

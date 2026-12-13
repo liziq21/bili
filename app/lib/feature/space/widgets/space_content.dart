@@ -7,7 +7,7 @@ import '../../../l10n/localization_file/app_localizations.dart';
 import '../../../data/repository/channel_playlists_repository.dart';
 import '../../../data/repository/channel_videos_repository.dart';
 import '../../../routing/navigation_callbacks.dart';
-import '../../setting/app_settings.dart';
+import '../../../domain/app_settings.dart';
 import '../bloc/channel_playlists_cubit.dart';
 import '../bloc/channel_videos_cubit.dart';
 import 'channel_playlists_list.dart';

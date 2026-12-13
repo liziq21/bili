@@ -17,7 +17,7 @@ import '../../../data/repository/video_detail_repository.dart';
 import '../../../design/design.dart';
 import '../../../domain/sleep_timer_action.dart';
 import '../../notification/sleep_timer_notifier.dart';
-import '../../setting/app_settings.dart';
+import '../../../domain/app_settings.dart';
 import 'playback_speed_chip.dart';
 import 'player_gesture_layer.dart';
 import 'player_keyboard_shortcuts.dart';

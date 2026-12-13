@@ -3,8 +3,8 @@ import 'dart:convert';
 import 'package:meta/meta.dart';
 import 'package:model/model.dart';
 
-import '../../datastore/preferences_data_source.dart';
-import '../../domain/sleep_timer_action.dart';
+import '../datastore/preferences_data_source.dart';
+import 'sleep_timer_action.dart';
 
 /// 睡眠定时器常用档位（分钟）。
 ///

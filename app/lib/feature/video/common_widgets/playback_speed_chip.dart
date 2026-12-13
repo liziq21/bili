@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import '../../../datastore/preferences_data_source.dart';
-import '../../setting/app_settings.dart' as settings;
+import '../../../domain/app_settings.dart' as settings;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';

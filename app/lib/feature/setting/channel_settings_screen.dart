@@ -7,7 +7,7 @@ import 'package:provider/provider.dart';
 import '../../datastore/preferences_data_source.dart';
 import '../../l10n/localization_file/app_localizations.dart';
 import '../../ui/common/loading_list_scaffold.dart';
-import 'app_settings.dart';
+import '../../domain/app_settings.dart';
 import '../../ui/common/setting_tiles.dart';
 
 /// Channel-page tab visibility settings.
