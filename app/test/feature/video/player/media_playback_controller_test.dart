@@ -636,6 +636,50 @@ void main() {
       expect(queueFake.openedUris.last, contains('second.m4s'));
       expect(queueFake.openedPlaylists.last.index, 1);
     });
+
+    test(
+      'an index-only playlist event keeps the current stream for retry',
+      () async {
+        final queueFake = _FakePlatformPlayer();
+        final queueController = MediaPlaybackController(
+          queueFake,
+          const PlaybackRetryPolicy(
+            maxRetries: 2,
+            initialDelay: Duration(milliseconds: 10),
+          ),
+        );
+        final first = MediaStream(videoUrl: 'https://example.com/first.m4s');
+        final second = MediaStream(videoUrl: 'https://example.com/second.m4s');
+        addTearDown(queueController.dispose);
+
+        await queueController.openQueueItems([
+          PlaybackQueueItem(stream: first, videoId: 'first'),
+          PlaybackQueueItem(stream: second, videoId: 'second'),
+        ], index: 1);
+        final secondId = queueController.queueItems[1].id!;
+        final opensBefore = queueFake.openedUris.length;
+
+        queueFake.emitError('network timeout');
+        await pumpEventQueue();
+        expect(queueController.state.isRetrying, isTrue);
+
+        // 原生播放器先发出「second 现在在下标 0」的事件，本地列表还没删掉
+        // 前一条；此时不能按新下标从旧列表读到 first 的流。
+        queueFake.emitPlaylist(
+          Playlist([
+            Media(
+              'https://example.com/second.m4s',
+              extras: {'itemId': secondId},
+            ),
+          ], index: 0),
+        );
+        await pumpEventQueue();
+        await Future<void>.delayed(const Duration(milliseconds: 30));
+
+        expect(queueFake.openedUris.length, opensBefore + 2);
+        expect(queueFake.openedUris.last, contains('second.m4s'));
+      },
+    );
   });
 
   group('MediaPlaybackController.setVolume', () {
@@ -1051,6 +1095,34 @@ void main() {
       );
       expect(controller.queueItems.single.stream.videoUrl, contains('a-480'));
       expect(controller.queueItems.single.title, 'A title');
+    });
+
+    test('a stale resolution cannot overwrite a newer stream', () async {
+      await controller.openQueueItems([
+        PlaybackQueueItem(
+          stream: MediaStream(videoUrl: 'https://example.com/old.m4s'),
+          videoId: 'a',
+        ),
+      ]);
+      final id = controller.queueItems.single.id!;
+
+      await controller.replaceQueueItemStream(
+        0,
+        MediaStream(videoUrl: 'https://example.com/new-480.m4s', height: 480),
+        itemId: id,
+        expectedStreamUrl: 'https://example.com/old.m4s',
+      );
+      expect(controller.queueItems.single.stream.videoUrl, contains('new-480'));
+
+      // 换画质与签名恢复可能同时在途；后返回的旧结果（发起时看到的仍是
+      // old）不能把已经生效的 480p 覆盖回默认档。
+      await controller.replaceQueueItemStream(
+        0,
+        MediaStream(videoUrl: 'https://example.com/new-default.m4s'),
+        itemId: id,
+        expectedStreamUrl: 'https://example.com/old.m4s',
+      );
+      expect(controller.queueItems.single.stream.videoUrl, contains('new-480'));
     });
   });
 

@@ -148,6 +148,7 @@ class _VideoSurfaceState() extends State<_VideoSurface> {
           index,
           success,
           itemId: item.id,
+          expectedStreamUrl: item.stream.videoUrl,
         );
       }
     }
@@ -391,6 +392,7 @@ class _VideoSurfaceState() extends State<_VideoSurface> {
               index,
               success,
               itemId: queueItem.id,
+              expectedStreamUrl: queueItem.stream.videoUrl,
             );
           }
           return;

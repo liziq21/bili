@@ -579,10 +579,15 @@ class MediaPlaybackController([
   /// 条目身份、队列顺序、当前下标与播放位置都保持不变：只有地址变了（换画质、
   /// 重新签发签名）。替换的是正在播的那条时，按新地址重开整个播放列表并 seek
   /// 回原位置；其余条目等用户切过去时再重开，避免打断当前播放。
+  ///
+  /// [expectedStreamUrl] 是发起解析时该条目的地址。同一条目可能同时有换画质
+  /// 与签名恢复两次解析，先返回的结果一旦生效，后返回的旧结果就不能再覆盖它；
+  /// 地址已变时丢弃本次结果。
   Future<void> replaceQueueItemStream(
     int index,
     MediaStream stream, {
     String? itemId,
+    String? expectedStreamUrl,
   }) {
     return _runQueueMutation(() async {
       // 排队期间队列可能已被拖拽/删除，调用时的下标会指向别的条目。有稳定 id
@@ -591,6 +596,11 @@ class MediaPlaybackController([
           ? index
           : _queueItems.indexWhere((item) => item.id == itemId);
       if (target < 0 || target >= _queueStreams.length) return;
+      if (expectedStreamUrl != null &&
+          target < _queueItems.length &&
+          _queueItems[target].stream.videoUrl != expectedStreamUrl) {
+        return;
+      }
       final targetId = target < _queueItems.length
           ? _queueItems[target].id
           : null;
@@ -902,7 +912,6 @@ class MediaPlaybackController([
         _emit(_state.copyWith(duration: duration));
       }),
       _player.stream.playlist.listen((playlist) {
-        final indexChanged = playlist.index != _state.currentIndex;
         final current =
             playlist.index >= 0 && playlist.index < playlist.medias.length
             ? playlist.medias[playlist.index]
@@ -919,11 +928,6 @@ class MediaPlaybackController([
         final staleId = _queueModeActive && _staleQueueItemIds.remove(currentId)
             ? currentId
             : null;
-        if (_queueModeActive && indexChanged) {
-          _currentStream = playlist.index < _queueStreams.length
-              ? _queueStreams[playlist.index]
-              : null;
-        }
         if (itemChanged) {
           _cancelAutomaticRetry();
           _retryAttempt = 0;
@@ -932,6 +936,16 @@ class MediaPlaybackController([
           // 它一律丢弃；必须用新 generation 重新订阅，否则切条后播放错误
           // 既不上屏也没有恢复入口。
           _subscribeToPlayerErrors(generation);
+          // 按播放器上报的条目 id 取本地流：删除/拖拽期间播放器下标可能先于
+          // 本地列表变化，按旧下标取会把上一条的流写进新条目。
+          final itemIndex = currentId.isEmpty
+              ? -1
+              : _queueItems.indexWhere((item) => item.id == currentId);
+          _currentStream = itemIndex >= 0 && itemIndex < _queueStreams.length
+              ? _queueStreams[itemIndex]
+              : (playlist.index >= 0 && playlist.index < _queueStreams.length
+                    ? _queueStreams[playlist.index]
+                    : null);
         }
         // 错误属于上一条：切条后保留它会让自动恢复把新条目当成报错条目，
         // 无谓地重新解流并重开队列，也会把上一条的残留位置 seek 到新条目。
