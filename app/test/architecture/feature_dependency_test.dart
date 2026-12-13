@@ -22,7 +22,13 @@ const _importAllowlistPath =
     'test/architecture/feature_dependency_allowlist.txt';
 const _cycleAllowlistPath = 'test/architecture/feature_cycle_allowlist.txt';
 
+late List<_CrossFeatureImport> _repositoryImports;
+
 void main() {
+  setUpAll(() {
+    _repositoryImports = _scanFeatureImports();
+  });
+
   group('feature dependency rules', () {
     test('ignores same-feature imports', () {
       final imports = _crossFeatureImports(
@@ -64,6 +70,49 @@ void main() {
       expect(imports.map((item) => item.uri).toList(), [
         '../video/internal.dart',
       ]);
+    });
+
+    test('checks export directives', () {
+      final imports = _crossFeatureImports(
+        "export '../video/internal.dart';",
+        'lib/feature/live/live_screen.dart',
+      );
+
+      expect(imports, hasLength(1));
+      expect(imports.single.uri, '../video/internal.dart');
+    });
+
+    test('flags a cross-feature part directive', () {
+      final imports = _crossFeatureImports(
+        "part '../video/player/internal.dart';",
+        'lib/feature/live/live_screen.dart',
+      );
+
+      expect(imports, hasLength(1));
+      expect(imports.single.uri, '../video/player/internal.dart');
+    });
+
+    test('ignores a same-feature part directive', () {
+      final imports = _crossFeatureImports(
+        "part 'player/internal.dart';",
+        'lib/feature/video/video_screen.dart',
+      );
+
+      expect(imports, isEmpty);
+    });
+
+    test('decodes percent-encoded path segments', () {
+      final imports = _crossFeatureImports(
+        "import 'package:app/%66eature/video/player/internal.dart';",
+        'lib/feature/live/live_screen.dart',
+      );
+
+      expect(imports, hasLength(1));
+      expect(
+        imports.single.targetPath,
+        'lib/feature/video/player/internal.dart',
+      );
+      expect(_isPublicApi(imports.single), isFalse);
     });
 
     test('normalizes package:app dot segments', () {
@@ -137,14 +186,35 @@ void main() {
       );
     });
 
+    test('parses a valid cycle edge exception', () {
+      final expires = DateTime.now().add(const Duration(days: 30));
+      final parsed = _parseCycleAllowlistLine(
+        'setting -> video | ${_date(expires)} | reason | #1',
+        0,
+      );
+
+      expect(parsed.key, 'setting->video');
+    });
+
     test('cycle allowlist requires two distinct features', () {
       expect(
         () => _parseCycleAllowlistLine(
-          'video,video | 2027-03-13 | reason | #1',
+          'video -> video | 2027-03-13 | reason | #1',
           0,
         ),
         throwsFormatException,
       );
+    });
+
+    test('reports stale allowlist entries', () {
+      final allowlist = <String, _Exception>{
+        'a->b': _Exception(DateTime.now(), 'reason', '#1'),
+      };
+
+      expect(_staleEntries(allowlist, <String>{}, 'cycle allowlist'), [
+        'stale cycle allowlist entry a->b; '
+            'remove it or fix the dependency',
+      ]);
     });
   });
 
@@ -153,40 +223,30 @@ void main() {
     final errors = <String>[];
     final used = <String>{};
 
-    for (final file in _featureFiles()) {
-      final sourcePath = file.path.replaceAll(r'\', '/');
-      for (final import in _crossFeatureImports(
-        file.readAsStringSync(),
-        sourcePath,
-      )) {
-        if (_isPublicApi(import)) continue;
+    for (final import in _repositoryImports) {
+      if (_isPublicApi(import)) continue;
 
-        final key = '${import.sourcePath}|${import.uri}';
-        final exception = allowlist[key];
-        if (exception == null) {
-          errors.add(
-            '${import.sourcePath}:${import.line} -> ${import.uri} '
-            '(${import.sourceFeature} imports ${import.targetFeature} '
-            'internals)',
-          );
-          continue;
-        }
+      final key = '${import.sourcePath}|${import.uri}';
+      final exception = allowlist[key];
+      if (exception == null) {
+        errors.add(
+          '${import.sourcePath}:${import.line} -> ${import.uri} '
+          '(${import.sourceFeature} imports ${import.targetFeature} '
+          'internals)',
+        );
+        continue;
+      }
 
-        used.add(key);
-        if (_isExpired(exception.expires)) {
-          errors.add(
-            '${import.sourcePath}:${import.line} -> ${import.uri} '
-            '(${_expiredMessage('dependency', exception)})',
-          );
-        }
+      used.add(key);
+      if (_isExpired(exception.expires)) {
+        errors.add(
+          '${import.sourcePath}:${import.line} -> ${import.uri} '
+          '(${_expiredMessage('dependency', exception)})',
+        );
       }
     }
 
-    for (final key in allowlist.keys) {
-      if (!used.contains(key)) {
-        errors.add('stale allowlist entry $key; remove it or fix the import');
-      }
-    }
+    errors.addAll(_staleEntries(allowlist, used, 'allowlist'));
 
     expect(
       errors,
@@ -202,46 +262,54 @@ void main() {
 
   test('feature cycles are only the dated known exceptions', () {
     final allowlist = _readCycleAllowlist();
-    final graph = _buildFeatureGraph();
+    final graph = _buildFeatureGraph(_repositoryImports);
+    final edges = _edgeByPair(_repositoryImports);
     final errors = <String>[];
     final used = <String>{};
 
     for (final component in _stronglyConnectedComponents(graph)) {
-      final key = component.join(',');
-      final exception = allowlist[key];
-      if (exception == null) {
-        final path = _cyclePath(graph, component);
-        errors.add(
-          'cycle: ${path.join(' -> ')} '
-          '(features: ${component.join(', ')})',
-        );
-        continue;
-      }
+      final members = component.toSet();
+      for (final source in component) {
+        for (final target
+            in (graph[source] ?? const <String>{}).toList()..sort()) {
+          if (!members.contains(target)) continue;
 
-      used.add(key);
-      if (_isExpired(exception.expires)) {
-        errors.add(
-          '${_expiredMessage('cycle', exception)}: '
-          '${component.join(' -> ')}',
-        );
+          final key = '$source->$target';
+          final exception = allowlist[key];
+          final edge = edges[key];
+          final location = edge == null
+              ? ''
+              : ' (${edge.sourcePath}:${edge.line} -> ${edge.uri})';
+          final path = _cyclePath(graph, component).join(' -> ');
+
+          if (exception == null) {
+            errors.add(
+              'unapproved cycle edge $source -> $target$location in '
+              '$path (features: ${component.join(', ')})',
+            );
+            continue;
+          }
+
+          used.add(key);
+          if (_isExpired(exception.expires)) {
+            errors.add(
+              '${_expiredMessage('cycle edge $source -> $target', exception)}'
+              '$location; cycle: $path',
+            );
+          }
+        }
       }
     }
 
-    for (final key in allowlist.keys) {
-      if (!used.contains(key)) {
-        errors.add(
-          'stale cycle allowlist entry $key; remove it or fix the dependency',
-        );
-      }
-    }
+    errors.addAll(_staleEntries(allowlist, used, 'cycle allowlist'));
 
     expect(
       errors,
       isEmpty,
       reason:
-          'Feature-level cycles must be registered in '
-          'test/architecture/feature_cycle_allowlist.txt with a reason and a '
-          'tracking issue.\n${errors.join('\n')}',
+          'Every directed edge inside a feature-level cycle must be '
+          'registered in test/architecture/feature_cycle_allowlist.txt with '
+          'a reason and a tracking issue.\n${errors.join('\n')}',
     );
   });
 }
@@ -273,6 +341,15 @@ Iterable<File> _featureFiles() sync* {
   }
 }
 
+List<_CrossFeatureImport> _scanFeatureImports() {
+  final imports = <_CrossFeatureImport>[];
+  for (final file in _featureFiles()) {
+    final sourcePath = file.path.replaceAll(r'\', '/');
+    imports.addAll(_crossFeatureImports(file.readAsStringSync(), sourcePath));
+  }
+  return imports;
+}
+
 List<_CrossFeatureImport> _crossFeatureImports(
   String source,
   String sourcePath,
@@ -292,10 +369,19 @@ List<_CrossFeatureImport> _crossFeatureImports(
   if (sourceFeature == null) return const [];
 
   final imports = <_CrossFeatureImport>[];
-  for (final directive
-      in result.unit.directives.whereType<NamespaceDirective>()) {
+  for (final directive in result.unit.directives) {
+    final uris = <String>[];
+    if (directive is NamespaceDirective) {
+      uris.addAll(_directiveUris(directive));
+    } else if (directive is PartDirective) {
+      final uri = directive.uri.stringValue;
+      if (uri != null) uris.add(uri);
+    } else {
+      continue;
+    }
+
     final line = result.lineInfo.getLocation(directive.offset).lineNumber;
-    for (final uri in _directiveUris(directive)) {
+    for (final uri in uris) {
       final targetPath = _normalizeImport(sourcePath, uri);
       final targetFeature = _featureOf(targetPath);
       if (targetFeature == null || targetFeature == sourceFeature) continue;
@@ -314,23 +400,28 @@ List<_CrossFeatureImport> _crossFeatureImports(
   return imports;
 }
 
-Map<String, Set<String>> _buildFeatureGraph() {
+Map<String, Set<String>> _buildFeatureGraph(List<_CrossFeatureImport> imports) {
   final graph = <String, Set<String>>{};
-  for (final file in _featureFiles()) {
-    final sourcePath = file.path.replaceAll(r'\', '/');
-    final sourceFeature = _featureOf(sourcePath);
-    if (sourceFeature == null) continue;
-    for (final import in _crossFeatureImports(
-      file.readAsStringSync(),
-      sourcePath,
-    )) {
-      graph
-          .putIfAbsent(sourceFeature, () => <String>{})
-          .add(import.targetFeature);
-      graph.putIfAbsent(import.targetFeature, () => <String>{});
-    }
+  for (final import in imports) {
+    graph
+        .putIfAbsent(import.sourceFeature, () => <String>{})
+        .add(import.targetFeature);
+    graph.putIfAbsent(import.targetFeature, () => <String>{});
   }
   return graph;
+}
+
+Map<String, _CrossFeatureImport> _edgeByPair(
+  List<_CrossFeatureImport> imports,
+) {
+  final edges = <String, _CrossFeatureImport>{};
+  for (final import in imports) {
+    edges.putIfAbsent(
+      '${import.sourceFeature}->${import.targetFeature}',
+      () => import,
+    );
+  }
+  return edges;
 }
 
 bool _isPublicApi(_CrossFeatureImport import) =>
@@ -347,14 +438,30 @@ String? _featureOf(String path) {
 }
 
 String _normalizeImport(String sourcePath, String uri) {
+  final decoded = _decodePath(uri);
   const packagePrefix = 'package:app/';
-  if (uri.startsWith(packagePrefix)) {
-    return _normalizeSegments(['lib'], uri.substring(packagePrefix.length));
+  if (decoded.startsWith(packagePrefix)) {
+    return _normalizeSegments(['lib'], decoded.substring(packagePrefix.length));
   }
-  if (uri.startsWith('/') || uri.contains(':')) return uri;
+  if (decoded.startsWith('/') || decoded.contains(':')) return decoded;
 
   final base = sourcePath.split('/')..removeLast();
-  return _normalizeSegments(base, uri);
+  return _normalizeSegments(base, decoded);
+}
+
+String _decodePath(String path) {
+  return path
+      .split('/')
+      .map((segment) {
+        try {
+          return Uri.decodeComponent(segment);
+        } on ArgumentError {
+          return segment;
+        } on FormatException {
+          return segment;
+        }
+      })
+      .join('/');
 }
 
 String _normalizeSegments(List<String> base, String relative) {
@@ -516,20 +623,17 @@ Map<String, _Exception> _readAllowlist(
   if (fields.length != 4) {
     throw FormatException('Invalid cycle allowlist line ${index + 1}: $raw');
   }
-  final [featuresRaw, expires, reason, tracking] = fields;
-  final features = featuresRaw
-      .split(',')
-      .map((feature) => feature.trim())
-      .where((feature) => feature.isNotEmpty)
-      .toList();
-  if (features.length < 2 || features.toSet().length != features.length) {
+  final [edge, expires, reason, tracking] = fields;
+  final parts = edge.split('->').map((part) => part.trim()).toList();
+  if (parts.length != 2 ||
+      parts.any((part) => part.isEmpty) ||
+      parts[0] == parts[1]) {
     throw FormatException(
-      'Cycle allowlist line ${index + 1} needs at least two distinct features',
+      'Cycle allowlist line ${index + 1} needs source -> target',
     );
   }
-  features.sort();
   return (
-    key: features.join(','),
+    key: '${parts[0]}->${parts[1]}',
     exception: _parseExceptionFields(expires, reason, tracking, index),
   );
 }
@@ -564,6 +668,16 @@ _Exception _parseExceptionFields(
   }
   return _Exception(date, reason, tracking);
 }
+
+List<String> _staleEntries(
+  Map<String, _Exception> allowlist,
+  Set<String> used,
+  String label,
+) => [
+  for (final key in allowlist.keys)
+    if (!used.contains(key))
+      'stale $label entry $key; remove it or fix the dependency',
+];
 
 bool _isExpired(DateTime expires) =>
     DateTime.now().isAfter(expires.add(const Duration(days: 1)));
