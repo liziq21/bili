@@ -82,7 +82,6 @@ Shared UI ──✕──► providers
 - `ui/common/name_input_dialog.dart` 只接收标题、标签、长度、空值语义与确认文案，负责命名输入对话框的共同骨架；带来源选择的 `_CreatePlaylistDialog` 仍留在 media_library，避免把业务字段下沉（#972）。
 - `ui/common/feed_status_view.dart` 是 home 与 feed 共用的加载失败 / 空结果 / 功能占位视图，只依赖 Design、l10n、`$styles` 与共享的限流重试组件（#962）。
 - `ui/common/setting_tiles.dart` 是 setting 与 home 配置编辑器共用的设置条目组件，只依赖 Design 与 `$styles`（#962）。
-- `domain/app_settings.dart` 是应用级设置模型与读写协调逻辑，只依赖 `PreferencesDataSource` 与 `SleepTimerAction`；setting、video、space 都依赖该中立模块，而不是互相依赖（#962）。
 - `ui/common/sleep_timer_duration_dialog.dart` 是 video 与 setting 共用的纯输入对话框，只依赖 Flutter / `material_ui`（#962）。
 - `AppNavigationShell`（原 `ui/common/app_navigation_shell.dart`）已移至 `app/lib/routing/app_navigation_shell.dart`；它接收 `StatefulNavigationShell` 并调用 `goBranch`，属于应用级导航协调，不是共享展示组件。护栏禁止 `lib/ui` 引入 `package:go_router`。
 
@@ -106,6 +105,7 @@ Feature 之间的横向依赖由 #962 单独跟踪，不在本工单重复修复
 - 循环依赖：`ui/` 不得 import Feature，因此 Shared UI 与 Feature 之间不存在反向环。`setting ↔ video` 2-cycle 已通过把 `app_settings` 下沉到 `domain/`、把 `sleep_timer_duration_dialog` 上移到 `ui/common/` 消除；目前只剩 `setting → video` 单向依赖（弹幕设置入口），仍由 #962 跟踪。
 - 其他横向边（`live → video`、`video → media_library`、`video → notification`、`setting → video`、`setting → notification`）为单向，仍由 #962 统一评估。`feed → home`、`home → setting`、`space → setting` 与 `video → setting` 已分别通过共享 UI 和 `domain/app_settings.dart` 消除。
 - 隐式边界：`$styles` 经 `main.dart` / `app_scaffold.dart` 的入口约定；`package:data` / `data/model` 的中立模型；`AppNavigationShell` 已移到 `routing/`；`MediaSourceDefinition` 已移到 `data/model/`，共享 UI 不再从 `providers/` 导入。
+- `domain/app_settings.dart` 是应用级设置模型与读写协调逻辑，被 setting / video / space 等 Feature 依赖；它不属于 `ui/` 的允许依赖，共享 UI 不得导入。
 
 ## 5. 例外机制
 
