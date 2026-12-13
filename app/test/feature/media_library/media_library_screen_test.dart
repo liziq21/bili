@@ -2,6 +2,7 @@
 
 import 'dart:ui' show SemanticsAction;
 
+import 'package:app/app_scaffold.dart';
 import 'package:app/database/app_database.dart';
 import 'package:app/database/dao/media_history_dao.dart';
 import 'package:app/database/table/media.dart';
@@ -939,6 +940,77 @@ void main() {
       expect(bannerLabel.overflow, TextOverflow.clip);
       expect(find.widgetWithText(TextButton, l10n.retry), findsOneWidget);
     }
+  });
+
+  testWidgets('the inline failure colour follows a brightness change', (
+    tester,
+  ) async {
+    await addVideo('v1', sourceId: 'bilibili', minutesAgo: 1);
+    await addVideo('v2', sourceId: 'bilibili', minutesAgo: 2);
+
+    final cubit = MediaHistoryCubit(
+      mediaHistoryDao: _FailAfterFirstLoadHistoryDao(db),
+      pageSize: 1,
+    );
+    registerHistoryCleanup(tester, cubit);
+    await settle(cubit);
+    expect(cubit.state.items, hasLength(1));
+
+    await tester.runAsync(cubit.loadMore);
+    expect(cubit.state.error, isNotNull);
+
+    final themeMode = ValueNotifier(ThemeMode.light);
+    addTearDown(themeMode.dispose);
+
+    await tester.pumpWidget(
+      Provider<MediaSourceCatalog>.value(
+        value: MediaSourceCatalog([
+          MediaSourceDefinition(
+            id: 'bilibili',
+            name: 'Bilibili',
+            create: () => _FakeMediaSource(id: 'bilibili', name: 'Bilibili'),
+          ),
+        ]),
+        child: BlocProvider<MediaHistoryCubit>.value(
+          value: cubit,
+          child: ValueListenableBuilder<ThemeMode>(
+            valueListenable: themeMode,
+            builder: (context, mode, _) => MaterialApp(
+              localizationsDelegates: const [
+                ...AppLocalizations.localizationsDelegates,
+                ...GlobalMaterialLocalizations.delegates,
+              ],
+              supportedLocales: AppLocalizations.supportedLocales,
+              locale: const Locale('en'),
+              theme: ThemeData(brightness: Brightness.light),
+              darkTheme: ThemeData(brightness: Brightness.dark),
+              themeMode: mode,
+              home: const AppScaffold(child: MediaLibraryScreen()),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final l10n = stringsFor(const Locale('en'));
+    final banner = l10n.tabLoadFailed(l10n.watchHistoryLoadedCount(1));
+    Color bannerColour() =>
+        tester.widget<Text>(find.text(banner)).style!.color!;
+
+    final lightColour = bannerColour();
+    expect(lightColour, $styles.colors.errorText);
+
+    // Only the theme changes here: the cubit state stays on the inline failure,
+    // so a repaint proves the header registered a Theme dependency.
+    themeMode.value = ThemeMode.dark;
+    // MaterialApp animates between themes, so the first frame still renders the
+    // old brightness and the tokens update on the frames after it.
+    await tester.pump();
+    await tester.pumpAndSettle();
+
+    expect(bannerColour(), $styles.colors.errorText);
+    expect(bannerColour(), isNot(lightColour));
   });
 }
 

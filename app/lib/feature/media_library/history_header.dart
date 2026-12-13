@@ -57,6 +57,9 @@ class const _HeaderToolbar({required final _HeaderStatus status})
     extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
+    // 无条件读一次主题：内联失败提示的颜色来自全局 `$styles`，只有注册了
+    // Theme 依赖，切换明暗主题时这一支才会重建并取到新的 error 颜色。
+    final colorScheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context);
     final buttonEnabled = loadMoreButtonEnabled(
       hasMore: status.hasMore,
@@ -86,7 +89,7 @@ class const _HeaderToolbar({required final _HeaderStatus status})
     return HistoryToolbar(
       label: HistoryToolbarLabel(
         text: label,
-        color: Theme.of(context).colorScheme.onSurfaceVariant,
+        color: colorScheme.onSurfaceVariant,
       ),
       actions: (compact) => [
         // 清空入口同样常驻、只按状态禁用：出现/消失会让整行文字在
