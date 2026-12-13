@@ -110,17 +110,18 @@ class _PlaylistItemsViewState()
         );
       },
     );
-    if (mounted && confirmed == true) {
-      await widget.repository.deletePlaylistItems(
-        playlistId: widget.playlistId,
-        itemIds: _selectedItems.toList(),
-      );
-      setState(() {
-        _selectedItems.clear();
-        _isEditing = false;
-      });
-      updateKeepAlive();
-    }
+    if (!mounted || confirmed != true) return;
+    await widget.repository.deletePlaylistItems(
+      playlistId: widget.playlistId,
+      itemIds: _selectedItems.toList(),
+    );
+    // The delete can outlive the row that started it; setState after dispose throws.
+    if (!mounted) return;
+    setState(() {
+      _selectedItems.clear();
+      _isEditing = false;
+    });
+    updateKeepAlive();
   }
 
   /// 搜索过滤后的顺序不是用户的播放列表顺序，批量编辑时点击用于勾选，

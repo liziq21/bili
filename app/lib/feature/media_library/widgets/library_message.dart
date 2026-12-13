@@ -6,8 +6,7 @@ class const LibraryMessage({
   super.key,
   required final IconData icon,
   required final String message,
-  final String? actionLabel,
-  final VoidCallback? onAction,
+  final ({String label, VoidCallback onPressed})? action,
   final bool loading = false,
 }) extends StatelessWidget {
   @override
@@ -30,9 +29,12 @@ class const LibraryMessage({
               SizedBox(height: $styles.insets.xs),
               const CircularProgressIndicator(),
             ],
-            if (onAction != null) ...[
+            if (action case final action?) ...[
               SizedBox(height: $styles.insets.xs),
-              TextButton(onPressed: onAction, child: Text(actionLabel!)),
+              TextButton(
+                onPressed: action.onPressed,
+                child: Text(action.label),
+              ),
             ],
           ],
         ),

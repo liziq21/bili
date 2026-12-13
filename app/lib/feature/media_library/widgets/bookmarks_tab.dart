@@ -144,8 +144,7 @@ class _BookmarksTabState() extends State<BookmarksTab> {
           return LibraryMessage(
             icon: AppIcons.error,
             message: l10n.favoritesLoadFailed,
-            actionLabel: l10n.retry,
-            onAction: widget.onRetry,
+            action: (label: l10n.retry, onPressed: widget.onRetry),
           );
         }
         final allBookmarks = (snapshot.data ?? const <LocalBookmarkEntity>[])

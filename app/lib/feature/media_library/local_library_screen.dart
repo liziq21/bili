@@ -6,7 +6,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../data/repository/local_library_repository.dart';
 import '../../database/app_database.dart';
-import '../../design/design.dart';
 import '../../l10n/localization_file/app_localizations.dart';
 import '../../l10n/source_name_resolver.dart';
 import '../../providers/media_sources_provider.dart';
@@ -17,6 +16,8 @@ import 'widgets/dialogs/create_playlist_dialog.dart';
 import 'widgets/dialogs/delete_playlist_dialog.dart';
 import 'widgets/dialogs/group_dialog.dart';
 import 'widgets/dialogs/rename_playlist_dialog.dart';
+import 'local_library_video_adapter.dart';
+import 'widgets/library_operation_error.dart';
 import 'widgets/library_scope_bar.dart';
 import 'widgets/playlists_tab.dart';
 import 'widgets/subscriptions_tab.dart';
@@ -62,14 +63,14 @@ class _LocalLibraryScreenState() extends State<LocalLibraryScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final catalog = context.read<MediaSourceCatalog>();
     return DefaultTabController(
       length: 5,
       child: Scaffold(
         appBar: AppBar(title: Text(l10n.mine)),
         body: Column(
           children: [
-            if (_operationError case final error?) _OperationError(error),
+            if (_operationError case final error?)
+              LibraryOperationError(message: error),
             if (_busy) const LinearProgressIndicator(),
             TabBar(
               // 五个 tab 在窄屏上摊不开，「播放列表」这种四字标签会被挤成两行，
@@ -92,8 +93,11 @@ class _LocalLibraryScreenState() extends State<LocalLibraryScreen> {
             // TabBar 随 tab 切换上下跳动，层级也颠倒。
             if (_tabIndex != 0)
               LibraryScopeBar(
-                sourceName: _sourceName(_sourceId),
-                onFilter: catalog.definitions.isEmpty ? null : _chooseSource,
+                sourceId: _sourceId,
+                onSourceChanged: (sourceId) {
+                  if (!mounted) return;
+                  setState(() => _sourceId = sourceId);
+                },
               ),
             Expanded(
               child: IndexedStack(
@@ -112,7 +116,7 @@ class _LocalLibraryScreenState() extends State<LocalLibraryScreen> {
                     onRemove: (bookmark) => _runOperation(
                       () => _repository.setBookmark(
                         sourceId: bookmark.sourceId,
-                        video: _videoFromBookmark(bookmark),
+                        video: videoFromBookmark(bookmark),
                         bookmarked: false,
                       ),
                     ),
@@ -135,7 +139,7 @@ class _LocalLibraryScreenState() extends State<LocalLibraryScreen> {
                     onRemove: (entry) => _runOperation(
                       () => _repository.setWatchLater(
                         sourceId: entry.sourceId,
-                        video: _videoFromWatchLater(entry),
+                        video: videoFromWatchLater(entry),
                         saved: false,
                       ),
                     ),
@@ -199,14 +203,6 @@ class _LocalLibraryScreenState() extends State<LocalLibraryScreen> {
         .sourceName(context, sourceId, fallback: fallback);
   }
 
-  Future<void> _chooseSource() async {
-    final selected = await showSourcePickerDialog(context);
-    if (!mounted || selected == null) return;
-    setState(() {
-      _sourceId = selected.sourceId;
-    });
-  }
-
   Future<void> _createPlaylist() => _runOperation(() async {
     final request = await showCreatePlaylistDialog(
       context,
@@ -251,7 +247,7 @@ class _LocalLibraryScreenState() extends State<LocalLibraryScreen> {
         await _repository.addVideosToPlaylist(
           playlistId: playlist.internalId,
           sourceId: playlist.sourceId,
-          videos: selected.map(_videoFromBookmark).toList(growable: false),
+          videos: selected.map(videoFromBookmark).toList(growable: false),
         );
       });
 
@@ -323,32 +319,3 @@ class _LocalLibraryScreenState() extends State<LocalLibraryScreen> {
     _watchLater = _repository.watchWatchLater();
   }
 }
-
-class const _OperationError(final String message) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return MaterialBanner(
-      content: Text(message),
-      leading: Icon(AppIcons.error, color: Theme.of(context).colorScheme.error),
-      actions: const [SizedBox.shrink()],
-    );
-  }
-}
-
-VideoModel _videoFromWatchLater(LocalWatchLaterEntity entry) => VideoModel(
-  id: entry.originalId,
-  title: entry.title,
-  url: entry.url,
-  thumbnailUrl: entry.thumbnailUrl,
-  creatorProfileId: entry.creatorProfileId,
-  creatorProfileName: entry.creatorProfileName,
-);
-
-VideoModel _videoFromBookmark(LocalBookmarkEntity bookmark) => VideoModel(
-  id: bookmark.originalId,
-  title: bookmark.title,
-  url: bookmark.url,
-  thumbnailUrl: bookmark.thumbnailUrl,
-  creatorProfileId: bookmark.creatorProfileId,
-  creatorProfileName: bookmark.creatorProfileName,
-);

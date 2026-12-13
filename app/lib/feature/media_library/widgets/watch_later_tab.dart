@@ -37,8 +37,7 @@ class const WatchLaterTab({
           return LibraryMessage(
             icon: AppIcons.error,
             message: l10n.watchLaterLoadFailed,
-            actionLabel: l10n.retry,
-            onAction: onRetry,
+            action: (label: l10n.retry, onPressed: onRetry),
           );
         }
         final entries = (snapshot.data ?? const <LocalWatchLaterEntity>[])

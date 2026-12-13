@@ -40,8 +40,7 @@ class const SubscriptionsTab({
           return LibraryMessage(
             icon: AppIcons.error,
             message: l10n.subscriptionsLoadFailed,
-            actionLabel: l10n.retry,
-            onAction: onRetry,
+            action: (label: l10n.retry, onPressed: onRetry),
           );
         }
         final subscriptions =

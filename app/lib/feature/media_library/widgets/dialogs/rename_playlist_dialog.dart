@@ -2,13 +2,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../l10n/localization_file/app_localizations.dart';
 
-class const RenamePlaylistDialog({super.key, required final String initialName})
+class const _RenamePlaylistDialog({required final String initialName})
     extends StatefulWidget {
   @override
-  State<RenamePlaylistDialog> createState() => _RenamePlaylistDialogState();
+  State<_RenamePlaylistDialog> createState() => _RenamePlaylistDialogState();
 }
 
-class _RenamePlaylistDialogState() extends State<RenamePlaylistDialog> {
+class _RenamePlaylistDialogState() extends State<_RenamePlaylistDialog> {
   late final TextEditingController _controller;
 
   @override
@@ -57,5 +57,5 @@ Future<String?> showRenamePlaylistDialog(
   required String initialName,
 }) => showDialog<String>(
   context: context,
-  builder: (_) => RenamePlaylistDialog(initialName: initialName),
+  builder: (_) => _RenamePlaylistDialog(initialName: initialName),
 );

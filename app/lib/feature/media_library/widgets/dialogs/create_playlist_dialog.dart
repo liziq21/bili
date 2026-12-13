@@ -8,16 +8,15 @@ import '../../../../providers/media_sources_provider.dart';
 
 typedef PlaylistRequest = ({String sourceId, String name});
 
-class const CreatePlaylistDialog({
-  super.key,
+class const _CreatePlaylistDialog({
   required final List<MediaSourceDefinition> definitions,
   required final String? initialSourceId,
 }) extends StatefulWidget {
   @override
-  State<CreatePlaylistDialog> createState() => _CreatePlaylistDialogState();
+  State<_CreatePlaylistDialog> createState() => _CreatePlaylistDialogState();
 }
 
-class _CreatePlaylistDialogState() extends State<CreatePlaylistDialog> {
+class _CreatePlaylistDialogState() extends State<_CreatePlaylistDialog> {
   late final TextEditingController _nameController;
   String? _sourceId;
   String? _error;
@@ -126,7 +125,7 @@ Future<PlaylistRequest?> showCreatePlaylistDialog(
   if (definitions.isEmpty) return Future.value();
   return showDialog<PlaylistRequest>(
     context: context,
-    builder: (_) => CreatePlaylistDialog(
+    builder: (_) => _CreatePlaylistDialog(
       definitions: definitions,
       initialSourceId: initialSourceId,
     ),

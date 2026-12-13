@@ -2,13 +2,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../l10n/localization_file/app_localizations.dart';
 
-class const GroupDialog({super.key, required final String initialValue})
+class const _GroupDialog({required final String initialValue})
     extends StatefulWidget {
   @override
-  State<GroupDialog> createState() => _GroupDialogState();
+  State<_GroupDialog> createState() => _GroupDialogState();
 }
 
-class _GroupDialogState() extends State<GroupDialog> {
+class _GroupDialogState() extends State<_GroupDialog> {
   late final TextEditingController _controller;
 
   @override
@@ -56,5 +56,5 @@ Future<String?> showGroupDialog(
   required String initialValue,
 }) => showDialog<String>(
   context: context,
-  builder: (_) => GroupDialog(initialValue: initialValue),
+  builder: (_) => _GroupDialog(initialValue: initialValue),
 );

@@ -51,8 +51,7 @@ class const PlaylistsTab({
           return LibraryMessage(
             icon: AppIcons.error,
             message: l10n.playlistLoadFailed,
-            actionLabel: l10n.retry,
-            onAction: onRetry,
+            action: (label: l10n.retry, onPressed: onRetry),
           );
         }
         final playlists = (snapshot.data ?? const <LocalPlaylistEntity>[])
@@ -64,8 +63,7 @@ class const PlaylistsTab({
           return LibraryMessage(
             icon: AppIcons.queue,
             message: l10n.noPlaylistsYet,
-            actionLabel: l10n.newPlaylist,
-            onAction: onCreate,
+            action: (label: l10n.newPlaylist, onPressed: onCreate),
           );
         }
         // 卡片本身也懒挂载：播放列表很多时，视口外的卡片不会创建
