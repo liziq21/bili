@@ -58,6 +58,21 @@ class VideoScreenState() extends State<VideoScreen> {
   /// 播放队列解析结果。仅在进入页面时带 [VideoScreen.queue] 时有值。
   VideoQueueResult? _queueResult;
 
+  /// 已经解析出地址的队列条目：原请求下标 → 可播流。
+  final Map<int, MediaStream> _resolvedQueueStreams = {};
+
+  /// 渐进式预取的代际：页面退出或换视频时自增，让在途预取停止发新请求。
+  int _queuePrefetchGeneration = 0;
+
+  /// 是否已经启动过预取（队列打开后触发一次）。
+  bool _queuePrefetchStarted = false;
+
+  /// 续播位置是否已经写入播放层。
+  ///
+  /// 预取完成后会再次 setState 重建页面；不设此标记会把同一续播位置重新写回
+  /// 播放层，下一次重开（换画质、重试）就会莫名多跳一次。
+  bool _restorePositionApplied = false;
+
   /// 详情到达后的视频元数据，用于给历史记录补上标题与封面。
   ///
   /// 进度读取先于详情，建历史行时只有 id；没有这一步，历史列表会一直显示
@@ -107,10 +122,11 @@ class VideoScreenState() extends State<VideoScreen> {
     }
   }
 
-  /// 进度初始化：有播放队列时先解析整队，否则只等这一条的进度。
+  /// 进度初始化：有播放队列时先解析起播条目，其余条目留给打开后预取。
   ///
-  /// 队列解析结果是 [VideoPlayer] 实际起播的数据来源。它必须早于播放器拿到
-  /// 单条 stream，否则播放器会先按单条打开、再被队列覆盖，白闪一次。
+  /// 整队解析曾是首帧的串行前置：50 条要等 100 次来源调用才开始播。这里只
+  /// 等起播条目（失效时顺延到下一个可播条目），拿到就放行画面，其余条目在
+  /// 队列打开后由 [_prefetchQueueAsync] 逐条补入。
   Future<void> _initializeProgressAsync() async {
     final preferences = _preferences;
     if (preferences != null) {
@@ -119,14 +135,15 @@ class VideoScreenState() extends State<VideoScreen> {
     if (_historySettings.shouldReadProgress) await _loadProgressAsync();
     final queue = widget.queue;
     if (queue == null) return;
-    await _resolveQueueAsync(queue);
+    await _resolveQueueStartAsync(queue);
   }
 
-  /// 把播放队列里的每个 id 解析为可播地址。
+  /// 解析出第一个可播的起播条目，先把播放器放出来。
   ///
-  /// 逐条解析、逐条跳过：某个条目失效（源侧删除、历史脏数据）不该让整队
-  /// 打不开。全部失败时把 [VideoQueueResult] 的错误交给页面提示。
-  Future<void> _resolveQueueAsync(VideoQueueRequest queue) async {
+  /// 从请求的起播位置向后找，找不到再回头找前面的条目（与原整队解析「起播项
+  /// 失效时退到第一个可播条目」的行为一致）。只解析到第一个成功为止，其余
+  /// 条目留给预取。
+  Future<void> _resolveQueueStartAsync(VideoQueueRequest queue) async {
     final sourceId = _sourceId;
     if (sourceId == null) return;
     final VideoDetailRepository repository;
@@ -135,23 +152,132 @@ class VideoScreenState() extends State<VideoScreen> {
     } on Object {
       return;
     }
-    final items = <VideoQueueItem>[];
-    var startIndex = 0;
-    var resolved = 0;
-    for (var index = 0; index < queue.videoIds.length; index++) {
-      final id = queue.videoIds[index];
-      final result = await repository.getMediaStream(id);
+    _resolvedQueueStreams.clear();
+    final ids = queue.videoIds;
+    final start = queue.startIndex.clamp(0, ids.length - 1).toInt();
+    final order = <int>[
+      for (var index = start; index < ids.length; index++) index,
+      for (var index = 0; index < start; index++) index,
+    ];
+    int? startPos;
+    var attempted = 0;
+    for (final index in order) {
+      attempted++;
+      final result = await repository.getMediaStream(ids[index]);
+      if (!mounted) return;
       switch (result) {
         case Success(:final success):
-          if (index == queue.startIndex) startIndex = resolved;
-          items.add(VideoQueueItem(videoId: id, stream: success));
-          resolved++;
+          _resolvedQueueStreams[index] = success;
+          startPos = index;
         case Error():
-          // 跳过失效条目；起播位置按「实际进入队列的条目数」折算。
+          // 跳过失效条目；起播位置按实际进入队列的条目重新折算。
           break;
       }
+      if (startPos != null) break;
     }
     if (!mounted) return;
+    final items = startPos == null
+        ? const <VideoQueueItem>[]
+        : [
+            VideoQueueItem(
+              videoId: ids[startPos],
+              stream: _resolvedQueueStreams[startPos]!,
+            ),
+          ];
+    final error = items.isEmpty
+        ? AppLocalizations.of(context)!.playlistPlaybackFailed
+        : null;
+    _setQueueResult(
+      VideoQueueResult(
+        items: items,
+        // 部分结果只有一条，起播下标恒为 0。
+        startIndex: 0,
+        requestedCount: attempted,
+        error: error,
+      ),
+    );
+  }
+
+  /// 队列打开后逐条解析其余条目，按播放顺序追加到播放层。
+  ///
+  /// 从起播条目的下一条开始、到队尾后再回到前面，保证连续播放顺序不变。
+  /// 页面退出或换视频后 [_queuePrefetchGeneration] 变化，循环在每次 await
+  /// 之后检查并停止，不再发起新请求。
+  Future<void> _prefetchQueueAsync(VideoQueueRequest queue) async {
+    final sourceId = _sourceId;
+    if (sourceId == null) return;
+    final VideoDetailRepository repository;
+    try {
+      repository = context.read<VideoDetailRepository>();
+    } on Object {
+      return;
+    }
+    final generation = _queuePrefetchGeneration;
+    final ids = queue.videoIds;
+    final start = queue.startIndex.clamp(0, ids.length - 1).toInt();
+    final order = <int>[
+      for (var index = start; index < ids.length; index++) index,
+      for (var index = 0; index < start; index++) index,
+    ];
+    int? actualStart;
+    for (final index in order) {
+      if (_resolvedQueueStreams.containsKey(index)) {
+        actualStart = index;
+        break;
+      }
+    }
+    if (actualStart == null) return;
+    final prefetchOrder = <int>[
+      for (var index = actualStart + 1; index < ids.length; index++) index,
+      for (var index = 0; index < actualStart; index++) index,
+    ];
+    for (final index in prefetchOrder) {
+      if (!mounted || generation != _queuePrefetchGeneration) return;
+      if (_resolvedQueueStreams.containsKey(index)) continue;
+      final result = await repository.getMediaStream(ids[index]);
+      if (!mounted || generation != _queuePrefetchGeneration) return;
+      if (result case Success(:final success)) {
+        _resolvedQueueStreams[index] = success;
+        await _ensurePlaybackController().appendQueueItems([
+          PlaybackQueueItem(stream: success, videoId: ids[index]),
+        ]);
+      }
+    }
+    if (!mounted || generation != _queuePrefetchGeneration) return;
+    _publishResolvedQueue(queue);
+  }
+
+  /// 预取结束后把完整结果交回页面，用于队列面板的总数与不可播条目数。
+  ///
+  /// 播放层已经在队列打开时拿到起播条目，这里只更新展示用的结果；`_VideoSurface`
+  /// 已经打开过队列，不会因结果变化重开。
+  void _publishResolvedQueue(VideoQueueRequest queue) {
+    final ids = queue.videoIds;
+    final items = <VideoQueueItem>[
+      for (var index = 0; index < ids.length; index++)
+        if (_resolvedQueueStreams.containsKey(index))
+          VideoQueueItem(
+            videoId: ids[index],
+            stream: _resolvedQueueStreams[index]!,
+          ),
+    ];
+    final start = queue.startIndex.clamp(0, ids.length - 1).toInt();
+    final order = <int>[
+      for (var index = start; index < ids.length; index++) index,
+      for (var index = 0; index < start; index++) index,
+    ];
+    int? actualStart;
+    for (final index in order) {
+      if (_resolvedQueueStreams.containsKey(index)) {
+        actualStart = index;
+        break;
+      }
+    }
+    final startIndex = actualStart == null
+        ? 0
+        : _resolvedQueueStreams.keys
+              .where((index) => index < actualStart!)
+              .length;
     final error = items.isEmpty
         ? AppLocalizations.of(context)!.playlistPlaybackFailed
         : null;
@@ -159,10 +285,24 @@ class VideoScreenState() extends State<VideoScreen> {
       VideoQueueResult(
         items: items,
         startIndex: startIndex,
-        requestedCount: queue.videoIds.length,
+        requestedCount: ids.length,
         error: error,
       ),
     );
+  }
+
+  /// 队列已经交给播放层打开，启动一次渐进式预取。
+  void _startQueuePrefetch() {
+    if (_queuePrefetchStarted) return;
+    final queue = widget.queue;
+    if (queue == null) return;
+    _queuePrefetchStarted = true;
+    final generation = _queuePrefetchGeneration;
+    // 回调发生在 build / initState 期间，延到帧末再发起异步预取。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || generation != _queuePrefetchGeneration) return;
+      unawaited(_prefetchQueueAsync(queue));
+    });
   }
 
   void _setQueueResult(VideoQueueResult result) {
@@ -252,6 +392,11 @@ class VideoScreenState() extends State<VideoScreen> {
     _restorePositionSeconds = 0;
     _playbackController?.restorePositionSeconds = 0;
     ++_progressGeneration;
+    // 停掉旧视频的预取，别把旧队列的条目补进新视频的播放层。
+    ++_queuePrefetchGeneration;
+    _queuePrefetchStarted = false;
+    _resolvedQueueStreams.clear();
+    _restorePositionApplied = false;
     _progressLoadFuture = _historySettings.shouldReadProgress
         ? _loadProgressAsync(videoId: widget.videoId)
         : Future<void>.value();
@@ -395,6 +540,8 @@ class VideoScreenState() extends State<VideoScreen> {
 
   @override
   void dispose() {
+    // 让在途预取在下一个 await 之后停止发起新请求。
+    ++_queuePrefetchGeneration;
     _stopProgressTracking();
     unawaited(_saveProgress());
     // 注入的会话归调用方所有：与 LiveScreen 一致，页面只释放自建的那个。
@@ -449,6 +596,7 @@ class VideoScreenState() extends State<VideoScreen> {
             videoId: widget.videoId,
             playbackController: controller,
             queue: _queueResult,
+            onQueueOpened: _startQueuePrefetch,
             onBackClick: widget.onBackClick,
             onVideoDetail: _onVideoDetail,
             surfaceBuilder: widget.surfaceBuilder,
@@ -473,9 +621,14 @@ class VideoScreenState() extends State<VideoScreen> {
         }
         // 起播项可能不是路由 id 那条（它解析失败时队列从下一条起播）：
         // 路由 id 的续播位置只能给它自己，套到别的条目会跳过别人的开头。
-        controller.restorePositionSeconds = _queueStartsAtRouteVideo()
-            ? _restorePositionSeconds
-            : 0;
+        // 预取结束会再次 setState 走到这里，续播位置只写一次，否则下一次
+        // 重开（换画质、重试）会多跳一次。
+        if (!_restorePositionApplied) {
+          _restorePositionApplied = true;
+          controller.restorePositionSeconds = _queueStartsAtRouteVideo()
+              ? _restorePositionSeconds
+              : 0;
+        }
         _startProgressTracking();
         return content;
       },
@@ -487,6 +640,7 @@ class const _VideoContent({
   required final String videoId,
   required final MediaPlaybackController playbackController,
   final VideoQueueResult? queue,
+  final VoidCallback? onQueueOpened,
   final VoidCallback? onBackClick,
   final ValueChanged<VideoModel?>? onVideoDetail,
   final Widget Function(MediaPlaybackController controller)? surfaceBuilder,
@@ -619,6 +773,7 @@ class _VideoContentState() extends State<_VideoContent> {
       onMinimize: _minimize,
       onExit: _exitOnTimerEnd,
       queue: widget.queue,
+      onQueueOpened: widget.onQueueOpened,
       surfaceBuilder: widget.surfaceBuilder,
     );
 

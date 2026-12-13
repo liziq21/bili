@@ -651,6 +651,31 @@ void main() {
 
   group('MediaPlaybackController.openQueue', () {
     test(
+      'a queue item error surfaces after the player switches items',
+      () async {
+        await controller.openQueue([
+          MediaStream(videoUrl: 'https://cdn.example.com/1.m4s'),
+          MediaStream(videoUrl: 'https://cdn.example.com/2.m4s'),
+        ]);
+        // 切到第二条会推进 _openGeneration；旧错误订阅若仍按旧 generation
+        // 过滤，新条目的错误就被静默丢弃。
+        fake.emitPlaylist(
+          Playlist([
+            Media('https://cdn.example.com/1.m4s'),
+            Media('https://cdn.example.com/2.m4s'),
+          ], index: 1),
+        );
+        await pumpEventQueue();
+        fake.emitError('HTTP error 403 Forbidden');
+        await pumpEventQueue();
+
+        expect(
+          recorder.last.error?.category,
+          PlaybackErrorCategory.authorization,
+        );
+      },
+    );
+    test(
       'builds an EDL media per queue item and keeps the given order',
       () async {
         await controller.openQueue([
@@ -770,38 +795,43 @@ void main() {
       },
     );
 
-    test('moveQueueItem keeps the local order aligned with the player', () async {
-      await controller.openQueueItems([
-        PlaybackQueueItem(
-          stream: MediaStream(videoUrl: 'https://example.com/a.m4s'),
-          videoId: 'a',
-        ),
-        PlaybackQueueItem(
-          stream: MediaStream(videoUrl: 'https://example.com/b.m4s'),
-          videoId: 'b',
-        ),
-        PlaybackQueueItem(
-          stream: MediaStream(videoUrl: 'https://example.com/c.m4s'),
-          videoId: 'c',
-        ),
-      ]);
+    test(
+      'moveQueueItem keeps the local order aligned with the player',
+      () async {
+        await controller.openQueueItems([
+          PlaybackQueueItem(
+            stream: MediaStream(videoUrl: 'https://example.com/a.m4s'),
+            videoId: 'a',
+          ),
+          PlaybackQueueItem(
+            stream: MediaStream(videoUrl: 'https://example.com/b.m4s'),
+            videoId: 'b',
+          ),
+          PlaybackQueueItem(
+            stream: MediaStream(videoUrl: 'https://example.com/c.m4s'),
+            videoId: 'c',
+          ),
+        ]);
 
-      // 把 a 拖到末尾：最终下标 2，本地列表 [b, c, a]，播放器收到移除前下标 3。
-      await controller.moveQueueItem(0, 2);
-      expect(
-        controller.queueItems.map((item) => item.videoId).toList(),
-        ['b', 'c', 'a'],
-      );
-      expect(fake.movedItems.last, (from: 0, to: 3));
+        // 把 a 拖到末尾：最终下标 2，本地列表 [b, c, a]，播放器收到移除前下标 3。
+        await controller.moveQueueItem(0, 2);
+        expect(controller.queueItems.map((item) => item.videoId).toList(), [
+          'b',
+          'c',
+          'a',
+        ]);
+        expect(fake.movedItems.last, (from: 0, to: 3));
 
-      // 再拖回开头：最终下标 0，本地列表 [a, b, c]，播放器收到 0。
-      await controller.moveQueueItem(2, 0);
-      expect(
-        controller.queueItems.map((item) => item.videoId).toList(),
-        ['a', 'b', 'c'],
-      );
-      expect(fake.movedItems.last, (from: 2, to: 0));
-    });
+        // 再拖回开头：最终下标 0，本地列表 [a, b, c]，播放器收到 0。
+        await controller.moveQueueItem(2, 0);
+        expect(controller.queueItems.map((item) => item.videoId).toList(), [
+          'a',
+          'b',
+          'c',
+        ]);
+        expect(fake.movedItems.last, (from: 2, to: 0));
+      },
+    );
 
     test('appendQueueItems grows the queue without reopening it', () async {
       await controller.openQueueItems([
@@ -819,10 +849,10 @@ void main() {
         ),
       ]);
 
-      expect(
-        controller.queueItems.map((item) => item.videoId).toList(),
-        ['a', 'b'],
-      );
+      expect(controller.queueItems.map((item) => item.videoId).toList(), [
+        'a',
+        'b',
+      ]);
       expect(fake.addedMedias, hasLength(1));
       // 预取只追加，不重开播放列表，正在播的条目与位置不受影响。
       expect(fake.openedPlaylists, hasLength(opensBefore));
@@ -853,10 +883,10 @@ void main() {
         await controller.replaceQueueItemStream(1, replacement);
 
         // 条目身份、顺序与当前下标都不变，只有地址换成了新档。
-        expect(
-          controller.queueItems.map((item) => item.videoId).toList(),
-          ['a', 'b'],
-        );
+        expect(controller.queueItems.map((item) => item.videoId).toList(), [
+          'a',
+          'b',
+        ]);
         expect(controller.queueItems[1].stream.videoUrl, contains('b-480'));
         expect(controller.state.currentIndex, 1);
         expect(controller.state.currentItemId, isNotEmpty);

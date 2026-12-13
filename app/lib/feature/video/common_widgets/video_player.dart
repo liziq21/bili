@@ -106,6 +106,11 @@ class const VideoPlayer({
   ///
   /// 解析在页面层完成（需要 repository 与失败跳过），播放层只接收结果。
   final VideoQueueResult? queue,
+
+  /// 队列已经交给播放层打开时回调一次。
+  ///
+  /// 页面据此启动渐进式预取：起播条目先播，其余条目在队列打开后再逐条补入。
+  final VoidCallback? onQueueOpened,
 }) extends StatefulWidget {
   @override
   State<VideoPlayer> createState() => _VideoPlayerState();
@@ -322,30 +327,26 @@ class _VideoPlayerState() extends State<VideoPlayer> {
           late final Widget body;
           late final List<Widget> Function(bool showProgressBar) buildRows;
 
-          if (data.streamError != null) {
-            // 播放地址解析失败也要区分风控/限流：把 `BiliRateLimitedException`
-            // 当成普通 mpv 报文再分类，只会落到 unknown，界面就显示
-            // 「未知播放错误」，重试还会立刻重打同一个被拒请求。
-            final rateLimited = isRateLimited(data.streamFailure);
-            body = _ErrorView(
-              error: MediaPlaybackException.fromMessage(data.streamError!),
-              rateLimited: rateLimited,
-              failure: data.streamFailure,
-              scope: 'video.stream',
-              onRetry: widget.onRetry,
-            );
-            buildRows = (_) => _transportRows();
-          } else if (data.stream == null) {
-            body = const _LoadingView();
-            buildRows = (_) => _transportRows();
-          } else {
+          final queue = widget.queue;
+          final queueHasItems = queue != null && queue.items.isNotEmpty;
+          final queueStart = queueHasItems
+              ? queue.startIndex.clamp(0, queue.items.length - 1).toInt()
+              : null;
+          final queueItem = queueStart == null
+              ? null
+              : queue!.items[queueStart];
+          // 队列已解析出可播条目时，以队列起播项构建画面；路由 id 的单条流
+          // 只在没有队列时兜底。起播项失效（单条流报错）不该盖住仍能播的队列。
+          final surfaceStream = queueItem?.stream ?? data.stream;
+
+          if (surfaceStream != null) {
             _ensurePlaybackCreated();
-            final stream = data.stream!;
+            final stream = surfaceStream;
             body = _VideoSurface(
               key: _surfaceKey,
               controller: _playback!,
               stream: stream,
-              videoId: data.videoId,
+              videoId: queueItem?.videoId ?? data.videoId,
               title: data.title,
               creatorName: data.creatorName,
               thumbnailUrl: data.thumbnailUrl,
@@ -361,6 +362,7 @@ class _VideoPlayerState() extends State<VideoPlayer> {
               onRetry: widget.onRetry,
               surfaceBuilder: widget.surfaceBuilder,
               queue: widget.queue,
+              onQueueOpened: widget.onQueueOpened,
               aspectRatio: _aspectRatio,
             );
             // 三行控制（进度、传输、次要）放进同一列，由
@@ -384,6 +386,22 @@ class _VideoPlayerState() extends State<VideoPlayer> {
                   onExit: widget.onExit,
                 ),
             ];
+          } else if (data.streamError != null) {
+            // 播放地址解析失败也要区分风控/限流：把 `BiliRateLimitedException`
+            // 当成普通 mpv 报文再分类，只会落到 unknown，界面就显示
+            // 「未知播放错误」，重试还会立刻重打同一个被拒请求。
+            final rateLimited = isRateLimited(data.streamFailure);
+            body = _ErrorView(
+              error: MediaPlaybackException.fromMessage(data.streamError!),
+              rateLimited: rateLimited,
+              failure: data.streamFailure,
+              scope: 'video.stream',
+              onRetry: widget.onRetry,
+            );
+            buildRows = (_) => _transportRows();
+          } else {
+            body = const _LoadingView();
+            buildRows = (_) => _transportRows();
           }
 
           if (widget.fullscreen) return body;

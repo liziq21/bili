@@ -804,7 +804,11 @@ class MediaPlaybackController([
         if (_queueModeActive && indexChanged) {
           _cancelAutomaticRetry();
           _retryAttempt = 0;
-          _openGeneration++;
+          final generation = ++_openGeneration;
+          // 换条后旧错误订阅里捕获的 generation 已过期，新条目的错误会被
+          // 它一律丢弃；必须用新 generation 重新订阅，否则切条后播放错误
+          // 既不上屏也没有恢复入口。
+          _subscribeToPlayerErrors(generation);
           _currentStream = playlist.index < _queueStreams.length
               ? _queueStreams[playlist.index]
               : null;
