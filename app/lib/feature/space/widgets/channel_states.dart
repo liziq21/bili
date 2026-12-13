@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../design/design.dart';
 import '../../../l10n/localization_file/app_localizations.dart';
 import '../../../main.dart';
+import '../../../ui/common/empty_state.dart';
 import '../../../ui/common/rate_limit_retry.dart';
 import '../../../ui/common/scroll_safe_center.dart';
 
@@ -17,23 +18,13 @@ class const _StatusMessage({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, color: $styles.colors.outline),
-        SizedBox(height: $styles.insets.xs),
-        Text(
-          message,
-          textAlign: TextAlign.center,
-          style: $styles.text.body.copyWith(
-            color: $styles.colors.onSurfaceVariant,
-          ),
-        ),
-        if (action case final action?) ...[
-          SizedBox(height: $styles.insets.xs),
-          action,
-        ],
-      ],
+    return EmptyState(
+      icon: icon,
+      iconSize: 24,
+      iconGap: $styles.insets.xs,
+      iconColor: Theme.of(context).colorScheme.outline,
+      message: message,
+      action: action,
     );
   }
 }

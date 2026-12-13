@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../design/design.dart';
 import '../../l10n/localization_file/app_localizations.dart';
 import '../../main.dart';
+import '../../ui/common/empty_state.dart';
 import '../../ui/common/rate_limit_retry.dart';
 import 'bloc/search_result_bloc.dart';
 
@@ -275,23 +276,14 @@ class const _EmptySearchIndicator() extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final colorScheme = Theme.of(context).colorScheme;
+    final message = l10n?.nothingFound ?? 'Nothing found';
     return Center(
-      child: Semantics(
-        label: l10n?.nothingFound ?? 'Nothing found',
-        excludeSemantics: true,
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(AppIcons.searchOff, size: 48, color: colorScheme.outline),
-            SizedBox(height: $styles.insets.xs),
-            Text(
-              l10n?.nothingFound ?? 'Nothing found',
-              style: $styles.text.body.copyWith(
-                color: colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ],
-        ),
+      child: EmptyState(
+        icon: AppIcons.searchOff,
+        iconGap: $styles.insets.xs,
+        iconColor: colorScheme.outline,
+        message: message,
+        semanticLabel: message,
       ),
     );
   }

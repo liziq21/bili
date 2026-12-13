@@ -78,6 +78,8 @@ Shared UI ──✕──► providers
 - `data/model/` 是应用内中立展示模型的允许位置；该目录不得 import `database/`、`datastore/`、`data/repository/`、`feature/` 或 `providers/`，护栏会扫描 `lib/data/model`。
 - `ui/common/utils/duration_utils.dart`、`ui/creator_subscribe_button.dart`、`ui/live_room_card.dart`、`ui/video_card.dart`、`ui/media_source_selector.dart` 等为 `$styles` 读取 `main.dart`；这是现有全局样式入口约定，不属于 Feature 反向依赖。
 - `ui/common/scroll_safe_center.dart` 只接收 `Widget` 与内边距，提供「放得下居中、放不下可滚动」的布局原语，被 playlist / space / not_found 三个 Feature 复用（#1027）。
+- `ui/common/empty_state.dart` 只接收图标、文案、可选操作与加载标志，负责空态排版；滚动、触感反馈、加载时机等 Feature 交互保留在调用点的包装组件里（#972）。
+- `ui/common/name_input_dialog.dart` 只接收标题、标签、长度、空值语义与确认文案，负责命名输入对话框的共同骨架；带来源选择的 `_CreatePlaylistDialog` 仍留在 media_library，避免把业务字段下沉（#972）。
 - `AppNavigationShell`（原 `ui/common/app_navigation_shell.dart`）已移至 `app/lib/routing/app_navigation_shell.dart`；它接收 `StatefulNavigationShell` 并调用 `goBranch`，属于应用级导航协调，不是共享展示组件。护栏禁止 `lib/ui` 引入 `package:go_router`。
 
 ### 4.3 需要业务判断
