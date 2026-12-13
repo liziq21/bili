@@ -82,6 +82,7 @@ Shared UI ──✕──► providers
 - `ui/common/name_input_dialog.dart` 只接收标题、标签、长度、空值语义与确认文案，负责命名输入对话框的共同骨架；带来源选择的 `_CreatePlaylistDialog` 仍留在 media_library，避免把业务字段下沉（#972）。
 - `ui/common/feed_status_view.dart` 是 home 与 feed 共用的加载失败 / 空结果 / 功能占位视图，只依赖 Design、l10n、`$styles` 与共享的限流重试组件（#962）。
 - `ui/common/setting_tiles.dart` 是 setting 与 home 配置编辑器共用的设置条目组件，只依赖 Design 与 `$styles`（#962）。
+- `ui/common/sleep_timer_duration_dialog.dart` 是 video 与 setting 共用的纯输入对话框，只依赖 Flutter / `material_ui`（#962）。
 - `AppNavigationShell`（原 `ui/common/app_navigation_shell.dart`）已移至 `app/lib/routing/app_navigation_shell.dart`；它接收 `StatefulNavigationShell` 并调用 `goBranch`，属于应用级导航协调，不是共享展示组件。护栏禁止 `lib/ui` 引入 `package:go_router`。
 
 ### 4.3 需要业务判断
@@ -95,16 +96,16 @@ Feature 之间的横向依赖由 #962 单独跟踪，不在本工单重复修复
 | 路径 | 影响 | 建议归属 |
 |---|---|---|
 | `live/live_screen.dart`、`live/live_danmaku_overlay.dart`、`live/live_playback_error_overlay.dart` → `video/player/*`、`video/danmaku/*` | live 复用 video 的播放控制、弹幕和错误展示，直接依赖 video 私有目录 | 把共享播放/弹幕能力上移到独立共享模块（领域/服务 + 共享 UI），live 与 video 都依赖该模块 |
-| `space/space_screen.dart` → `setting/app_settings.dart` | space 直接读取 setting 的配置模型 | 将 `app_settings` 的中立配置模型移到 `data/model` 或领域契约 |
 | `video/common_widgets/info/action_buttons_section.dart` → `media_library/playlist_picker.dart` | video 直接打开 media_library 的私有选择器 | 将 playlist picker 提取为共享 Feature Widget，或由调用方注入回调 |
 | `video/common_widgets/sleep_timer_chip.dart`、`video_player.dart` → `notification/sleep_timer_notifier.dart` | video 直接依赖 notification 的睡眠定时器实现 | 将睡眠定时器契约移到领域/共享服务 |
 | `setting/notification_settings_screen.dart` → `notification/feed_update_notifier.dart` | setting 直接依赖 notification 的通知实现 | 将通知设置契约移到领域/共享服务 |
 
 ### 4.5 循环依赖与隐式边界
 
-- 循环依赖：`ui/` 不得 import Feature，因此 Shared UI 与 Feature 之间不存在反向环。Feature 之间检测到 `setting ↔ video` 双向依赖：`setting/advanced_settings_screen.dart` → `video/danmaku/danmaku_settings_screen.dart`，`video/common_widgets/*` → `setting/app_settings.dart` / `sleep_timer_duration_dialog.dart`。这是当前唯一的 Feature 级 2-cycle，由 #962 收敛；建议让 `setting` 只暴露中立配置模型，`video` 不再依赖 `setting` 页面。
-- 其他横向边（`live → video`、`video → media_library`、`video → notification`、`space → setting`、`setting → notification`）为单向，仍由 #962 统一评估。`feed → home` 与 `home → setting` 已通过把 `feed_status_view`、`setting_tiles` 移到 `ui/common/` 消除。
+- 循环依赖：`ui/` 不得 import Feature，因此 Shared UI 与 Feature 之间不存在反向环。`setting ↔ video` 2-cycle 已通过把 `app_settings` 下沉到 `domain/`、把 `sleep_timer_duration_dialog` 上移到 `ui/common/` 消除；目前只剩 `setting → video` 单向依赖（弹幕设置入口），仍由 #962 跟踪。
+- 其他横向边（`live → video`、`video → media_library`、`video → notification`、`setting → video`、`setting → notification`）为单向，仍由 #962 统一评估。`feed → home`、`home → setting`、`space → setting` 与 `video → setting` 已分别通过共享 UI 和 `domain/app_settings.dart` 消除。
 - 隐式边界：`$styles` 经 `main.dart` / `app_scaffold.dart` 的入口约定；`package:data` / `data/model` 的中立模型；`AppNavigationShell` 已移到 `routing/`；`MediaSourceDefinition` 已移到 `data/model/`，共享 UI 不再从 `providers/` 导入。
+- `domain/app_settings.dart` 是应用级设置模型与读写协调逻辑，被 setting / video / space 等 Feature 依赖；它不属于 `ui/` 的允许依赖，共享 UI 不得导入。
 
 ## 5. 例外机制
 
@@ -154,4 +155,4 @@ flutter test test/ui/ui_layer_imports_test.dart
 按影响和风险排序：
 
 1. **#992（已完成）**：共享 UI 不再直接依赖 Repository/DAO/Provider；`video_actions_sheet.dart` 改为回调驱动，`MediaSourceDefinition` 移到 `data/model/`。
-2. **P3 — #962**：处理 Feature 之间的横向依赖、私有 Widget 引用和 `setting ↔ video` 2-cycle；结构性问题，不涉及共享 UI 直接数据访问。
+2. **P3 — #962**：处理 Feature 之间剩余的横向依赖和私有 Widget 引用；`setting ↔ video` 2-cycle 已消除，剩余 `setting → video` 等单向边。结构性问题，不涉及共享 UI 直接数据访问。

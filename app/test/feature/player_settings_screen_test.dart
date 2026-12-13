@@ -1,9 +1,9 @@
 import 'package:app/app_scaffold.dart';
 import 'package:app/datastore/preferences_data_source.dart';
 import 'package:app/domain/sleep_timer_action.dart';
-import 'package:app/feature/setting/app_settings.dart';
+import 'package:app/domain/app_settings.dart';
 import 'package:app/feature/setting/player_settings_screen.dart';
-import 'package:app/feature/setting/sleep_timer_duration_dialog.dart';
+import 'package:app/ui/common/sleep_timer_duration_dialog.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:app/l10n/localization_file/app_localizations_en.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
