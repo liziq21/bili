@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../design/design.dart';
 import '../../../l10n/localization_file/app_localizations.dart';
 import '../../../main.dart';
+import '../../../ui/common/empty_state.dart';
 import '../player/media_playback_controller.dart';
 
 /// Opens the queue as a bottom sheet without making the player page own sheet
@@ -448,22 +449,12 @@ class const _EmptyQueue({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    return Padding(
+    return EmptyState(
+      icon: icon,
+      iconSize: 40,
+      iconGap: $styles.insets.xs,
+      message: message,
       padding: EdgeInsets.all($styles.insets.xl),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 40, color: $styles.colors.onSurfaceVariant),
-          SizedBox(height: $styles.insets.xs),
-          Text(
-            message,
-            textAlign: TextAlign.center,
-            style: $styles.text.body.copyWith(
-              color: $styles.colors.onSurfaceVariant,
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

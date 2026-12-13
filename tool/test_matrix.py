@@ -166,6 +166,8 @@ TEST_MATRIX = {
         'app/test/ui/loading_list_scaffold_test.dart',
         'app/test/ui/metadata_line_test.dart',
         'app/test/ui/rate_limit_retry_test.dart',
+        'app/test/ui/common/empty_state_test.dart',
+        'app/test/ui/common/name_input_dialog_test.dart',
         'app/test/ui/common/quality_chip_test.dart',
         'app/test/ui/common/scroll_safe_center_test.dart',
         'app/test/ui/common/sliver_width_builder_test.dart',

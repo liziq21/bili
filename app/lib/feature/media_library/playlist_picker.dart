@@ -9,6 +9,8 @@ import '../../database/app_database.dart';
 import '../../design/design.dart';
 import '../../l10n/localization_file/app_localizations.dart';
 import '../../main.dart';
+import '../../ui/common/empty_state.dart';
+import '../../ui/common/name_input_dialog.dart';
 
 /// Shows the local playlists that belong to [sourceId] and appends [video] to
 /// the selected playlist. A new playlist can be created from the same dialog.
@@ -241,24 +243,13 @@ class const _PickerMessage({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    return Padding(
+    final action = onAction;
+    return EmptyState(
+      message: message,
       padding: EdgeInsets.symmetric(vertical: $styles.insets.md),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            message,
-            textAlign: TextAlign.center,
-            style: $styles.text.body.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-          ),
-          if (onAction != null) ...[
-            SizedBox(height: $styles.insets.xs),
-            TextButton(onPressed: onAction, child: Text(actionLabel!)),
-          ],
-        ],
-      ),
+      action: action == null
+          ? null
+          : TextButton(onPressed: action, child: Text(actionLabel!)),
     );
   }
 }
@@ -270,84 +261,18 @@ Future<String?> _showPlaylistNameDialog(BuildContext context) {
   );
 }
 
-class const _PlaylistNameDialog() extends StatefulWidget {
-  @override
-  State<_PlaylistNameDialog> createState() => _PlaylistNameDialogState();
-}
-
-class _PlaylistNameDialogState() extends State<_PlaylistNameDialog> {
-  late final TextEditingController _controller;
-  String? _error;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = TextEditingController();
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
+class const _PlaylistNameDialog() extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    // `$styles` 是全局静态，不订阅主题；下面 StreamBuilder 里的错误文字要在
-    // 切主题后换色，这里显式建立依赖，否则它会留着旧色板。
-    Theme.of(context);
     final l10n = AppLocalizations.of(context)!;
-    return AlertDialog(
-      title: Text(l10n.newPlaylist),
-      content: TextField(
-        controller: _controller,
-        autofocus: true,
-        maxLength: 60,
-        decoration: InputDecoration(
-          labelText: l10n.name,
-          // 失焦提示与校验错误是同一句，有错误时只留一处。
-          hintText: _error == null ? l10n.playlistNameRequired : null,
-          errorText: _error,
-        ),
-        onChanged: (_) {
-          if (_error != null) setState(() => _error = null);
-        },
-        onSubmitted: (_) {
-          HapticFeedback.lightImpact();
-          _submit();
-        },
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(l10n.cancel),
-        ),
-        // 名称必填：空名称时按钮禁用，而不是点下去静默无反应。
-        ValueListenableBuilder<TextEditingValue>(
-          valueListenable: _controller,
-          builder: (context, value, _) => FilledButton(
-            onPressed: value.text.trim().isEmpty
-                ? null
-                : () {
-                    HapticFeedback.lightImpact();
-                    _submit();
-                  },
-            child: Text(l10n.create),
-          ),
-        ),
-      ],
+    return NameInputDialog(
+      title: l10n.newPlaylist,
+      label: l10n.name,
+      hintText: l10n.playlistNameRequired,
+      maxLength: 60,
+      confirmLabel: l10n.create,
+      requiredMessage: l10n.playlistNameRequired,
+      submitHaptic: true,
     );
-  }
-
-  void _submit() {
-    final name = _controller.text.trim();
-    if (name.isEmpty) {
-      // 键盘提交绕得过禁用按钮，用同一条校验文案回应，不再静默返回。
-      setState(
-        () => _error = AppLocalizations.of(context)!.playlistNameRequired,
-      );
-      return;
-    }
-    Navigator.of(context).pop(name);
   }
 }

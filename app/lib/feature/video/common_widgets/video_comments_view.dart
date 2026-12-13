@@ -3,12 +3,12 @@ import 'dart:math' as math;
 import 'package:data/data.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:gap/gap.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../design/design.dart';
 import '../../../l10n/localization_file/app_localizations.dart';
 import '../../../main.dart';
+import '../../../ui/common/empty_state.dart';
 import '../../../ui/common/rate_limit_retry.dart';
 import '../bloc/video_comment_bloc.dart';
 import 'comment_list.dart';
@@ -156,22 +156,11 @@ class const _CommentEmptyState({
   @override
   Widget build(BuildContext context) {
     final padding = $styles.insets.lg;
-    final iconData = icon;
-    final content = Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (iconData != null) ...[
-          Icon(iconData, size: padding, color: $styles.colors.onSurfaceVariant),
-          Gap($styles.insets.xs),
-        ],
-        Text(
-          message,
-          textAlign: TextAlign.center,
-          style: $styles.text.body.copyWith(
-            color: $styles.colors.onSurfaceVariant,
-          ),
-        ),
-      ],
+    final content = EmptyState(
+      icon: icon,
+      iconSize: padding,
+      iconGap: $styles.insets.xs,
+      message: message,
     );
 
     return LayoutBuilder(

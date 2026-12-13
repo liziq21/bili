@@ -12,6 +12,7 @@ class const EmptyState({
   super.key,
   final IconData? icon,
   final double iconSize = 48,
+  final double? iconGap,
   final Color? iconColor,
   required final String message,
   final Widget? action,
@@ -30,7 +31,7 @@ class const EmptyState({
             size: iconSize,
             color: iconColor ?? $styles.colors.onSurfaceVariant,
           ),
-          SizedBox(height: $styles.insets.sm),
+          SizedBox(height: iconGap ?? $styles.insets.sm),
         ],
         Text(
           message,
