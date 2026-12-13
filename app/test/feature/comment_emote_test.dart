@@ -34,18 +34,19 @@ void main() {
     });
 
     test('matches the longest token when one token prefixes another', () {
+      // ':smile' is a real prefix of ':smile2', so an unsorted alternation
+      // would stop at the shorter token and this assertion would fail.
       final matcher = CommentEmoteMatcher.from(const [
-        VideoCommentEmote(token: '[ab]', url: 'https://example.test/ab.png'),
-        VideoCommentEmote(token: '[abc]', url: 'https://example.test/abc.png'),
+        VideoCommentEmote(token: ':smile', url: 'https://example.test/smile'),
+        VideoCommentEmote(token: ':smile2', url: 'https://example.test/smile2'),
       ]);
 
-      final parts = matcher.split('[abc]');
-
-      expect(parts, hasLength(1));
-      expect(
-        (parts.single as CommentEmotePart).url,
-        'https://example.test/abc.png',
-      );
+      expect(matcher.split(':smile2'), [
+        const CommentEmotePart(':smile2', 'https://example.test/smile2'),
+      ]);
+      expect(matcher.split(':smile'), [
+        const CommentEmotePart(':smile', 'https://example.test/smile'),
+      ]);
     });
 
     test('returns the whole content as text when no emote is mapped', () {

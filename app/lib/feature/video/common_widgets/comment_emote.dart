@@ -1,18 +1,27 @@
 import 'package:data/data.dart';
+import 'package:equatable/equatable.dart';
+import 'package:meta/meta.dart';
 
 /// One piece of comment text: plain characters or a mapped emote token.
-sealed class CommentSpanPart();
+@immutable
+sealed class const CommentSpanPart() extends Equatable;
 
-final class CommentTextPart(final String text) extends CommentSpanPart;
+final class const CommentTextPart(final String text) extends CommentSpanPart {
+  @override
+  List<Object?> get props => [text];
+}
 
-final class CommentEmotePart(final String token, final String url)
-    extends CommentSpanPart;
+final class const CommentEmotePart(final String token, final String url)
+    extends CommentSpanPart {
+  @override
+  List<Object?> get props => [token, url];
+}
 
 /// Compiled token matcher for one comment's emote map.
 ///
 /// The token map and pattern are built once per comment instead of on every
 /// rebuild: a scrolling list rebuilds its visible items each frame.
-class const CommentEmoteMatcher(
+class const CommentEmoteMatcher._(
   final Map<String, String> _urlByToken,
   final RegExp? _pattern,
 ) {
@@ -23,11 +32,11 @@ class const CommentEmoteMatcher(
           emote.token: emote.url,
     };
     if (urlByToken.isEmpty) {
-      return const CommentEmoteMatcher(<String, String>{}, null);
+      return const CommentEmoteMatcher._(<String, String>{}, null);
     }
     final tokens = urlByToken.keys.toList()
       ..sort((a, b) => b.length.compareTo(a.length));
-    return CommentEmoteMatcher(
+    return CommentEmoteMatcher._(
       urlByToken,
       RegExp(tokens.map(RegExp.escape).join('|')),
     );
