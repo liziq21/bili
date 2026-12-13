@@ -761,10 +761,110 @@ void main() {
         await controller.previous();
 
         expect(fake.removedIndexes, [2]);
-        expect(fake.movedItems, [(from: 0, to: 1)]);
+        // moveQueueItem 的 `to` 是移除后的最终下标；播放器的 playlist-move
+        // 取移除前下标，向下移动要 +1。
+        expect(fake.movedItems, [(from: 0, to: 2)]);
         expect(fake.jumpCalls, [3]);
         expect(fake.nextCalls, hasLength(1));
         expect(fake.previousCalls, hasLength(1));
+      },
+    );
+
+    test('moveQueueItem keeps the local order aligned with the player', () async {
+      await controller.openQueueItems([
+        PlaybackQueueItem(
+          stream: MediaStream(videoUrl: 'https://example.com/a.m4s'),
+          videoId: 'a',
+        ),
+        PlaybackQueueItem(
+          stream: MediaStream(videoUrl: 'https://example.com/b.m4s'),
+          videoId: 'b',
+        ),
+        PlaybackQueueItem(
+          stream: MediaStream(videoUrl: 'https://example.com/c.m4s'),
+          videoId: 'c',
+        ),
+      ]);
+
+      // 把 a 拖到末尾：最终下标 2，本地列表 [b, c, a]，播放器收到移除前下标 3。
+      await controller.moveQueueItem(0, 2);
+      expect(
+        controller.queueItems.map((item) => item.videoId).toList(),
+        ['b', 'c', 'a'],
+      );
+      expect(fake.movedItems.last, (from: 0, to: 3));
+
+      // 再拖回开头：最终下标 0，本地列表 [a, b, c]，播放器收到 0。
+      await controller.moveQueueItem(2, 0);
+      expect(
+        controller.queueItems.map((item) => item.videoId).toList(),
+        ['a', 'b', 'c'],
+      );
+      expect(fake.movedItems.last, (from: 2, to: 0));
+    });
+
+    test('appendQueueItems grows the queue without reopening it', () async {
+      await controller.openQueueItems([
+        PlaybackQueueItem(
+          stream: MediaStream(videoUrl: 'https://example.com/a.m4s'),
+          videoId: 'a',
+        ),
+      ]);
+      final opensBefore = fake.openedPlaylists.length;
+
+      await controller.appendQueueItems([
+        PlaybackQueueItem(
+          stream: MediaStream(videoUrl: 'https://example.com/b.m4s'),
+          videoId: 'b',
+        ),
+      ]);
+
+      expect(
+        controller.queueItems.map((item) => item.videoId).toList(),
+        ['a', 'b'],
+      );
+      expect(fake.addedMedias, hasLength(1));
+      // 预取只追加，不重开播放列表，正在播的条目与位置不受影响。
+      expect(fake.openedPlaylists, hasLength(opensBefore));
+    });
+  });
+
+  group('MediaPlaybackController.replaceQueueItemStream', () {
+    test(
+      'replaces the current item in place and keeps order, index and position',
+      () async {
+        await controller.openQueueItems([
+          PlaybackQueueItem(
+            stream: MediaStream(videoUrl: 'https://example.com/a.m4s'),
+            videoId: 'a',
+          ),
+          PlaybackQueueItem(
+            stream: MediaStream(videoUrl: 'https://example.com/b.m4s'),
+            videoId: 'b',
+          ),
+        ], index: 1);
+        fake.emitPosition(const Duration(seconds: 30));
+        await pumpEventQueue();
+
+        final replacement = MediaStream(
+          videoUrl: 'https://example.com/b-480.m4s',
+          height: 480,
+        );
+        await controller.replaceQueueItemStream(1, replacement);
+
+        // 条目身份、顺序与当前下标都不变，只有地址换成了新档。
+        expect(
+          controller.queueItems.map((item) => item.videoId).toList(),
+          ['a', 'b'],
+        );
+        expect(controller.queueItems[1].stream.videoUrl, contains('b-480'));
+        expect(controller.state.currentIndex, 1);
+        expect(controller.state.currentItemId, isNotEmpty);
+        // 按新地址重开整个播放列表，仍停在当前条目，并 seek 回原位置。
+        expect(fake.openedPlaylists, hasLength(2));
+        expect(fake.openedPlaylists.last.index, 1);
+        expect(fake.openedUris.last, contains('b-480'));
+        expect(fake.seekCalls, contains(const Duration(seconds: 30)));
       },
     );
   });

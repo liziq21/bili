@@ -139,13 +139,14 @@ class const PlaybackQueueItem({
   ];
 
   PlaybackQueueItem copyWith({
+    MediaStream? stream,
     String? videoId,
     String? title,
     String? creatorName,
     String? thumbnailUrl,
   }) {
     return PlaybackQueueItem(
-      stream: stream,
+      stream: stream ?? this.stream,
       videoId: videoId ?? this.videoId,
       title: title ?? this.title,
       creatorName: creatorName ?? this.creatorName,
@@ -504,9 +505,13 @@ class MediaPlaybackController([
     }
   }
 
-  /// 移动队列条目：把 [from] 挪到 [to] 的位置。
+  /// 移动队列条目：把 [from] 挪到移除后的最终下标 [to]。
+  ///
+  /// [to] 的语义与 `ReorderableListView.onReorderItem` 一致：先移除再插入的
+  /// 最终位置。播放器的 `playlist-move` 取的是移除前的下标，向下移动要加一；
+  /// 本地列表保留最终下标，两边才不会从这次移动起各自错位。
   Future<void> moveQueueItem(int from, int to) async {
-    await _player.move(from, to);
+    await _player.move(from, to > from ? to + 1 : to);
     if (from >= 0 &&
         from < _queueStreams.length &&
         to >= 0 &&
@@ -520,6 +525,41 @@ class MediaPlaybackController([
       nextItems.insert(to, item);
       _setQueueItems(nextItems);
     }
+  }
+
+  /// 原地替换队列第 [index] 条的播放地址。
+  ///
+  /// 条目身份、队列顺序、当前下标与播放位置都保持不变：只有地址变了（换画质、
+  /// 重新签发签名）。替换的是正在播的那条时，按新地址重开整个播放列表并 seek
+  /// 回原位置，其余条目不受影响。
+  Future<void> replaceQueueItemStream(int index, MediaStream stream) async {
+    if (index < 0 || index >= _queueStreams.length) return;
+    _queueStreams[index] = stream;
+    if (index < _queueItems.length) {
+      final nextItems = [..._queueItems];
+      nextItems[index] = nextItems[index].copyWith(stream: stream);
+      _setQueueItems(nextItems);
+    }
+    if (!_queueModeActive || index != _state.currentIndex) return;
+    _currentStream = stream;
+    _cancelAutomaticRetry();
+    _retryAttempt = 0;
+    final generation = ++_openGeneration;
+    restorePositionSeconds = _state.position.inSeconds;
+    await _openStream(stream, generation: generation, preserveQueue: true);
+  }
+
+  /// 把已经解析好的条目追加到活动队列末尾。
+  ///
+  /// 供页面渐进式预取使用：起播条目先播，其余条目解析出地址后逐条补入。当前
+  /// 条目与播放位置不受影响；队列未打开时忽略。
+  Future<void> appendQueueItems(List<PlaybackQueueItem> items) async {
+    if (items.isEmpty || !_queueModeActive) return;
+    for (final item in items) {
+      await _player.add(_mediaOf(item.stream));
+      _queueStreams.add(item.stream);
+    }
+    _setQueueItems([..._queueItems, ...items]);
   }
 
   /// Fills in metadata after a queue item has been resolved from a video id.
