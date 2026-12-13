@@ -1,6 +1,7 @@
 import 'dart:ui' show SemanticsAction;
 
 import 'package:app/feature/video/common_widgets/video_player_placeholder.dart';
+import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -53,4 +54,31 @@ void main() {
       expect(slider.semanticFormatterCallback!(0.75), '75%');
     },
   );
+
+  testWidgets('quality menu switches the displayed quality label', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: const [
+          ...AppLocalizations.localizationsDelegates,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('en'),
+        home: const Scaffold(body: VideoPlayerPlaceholder(title: '测试视频')),
+      ),
+    );
+
+    expect(find.text('4K 60FPS'), findsOneWidget);
+
+    await tester.tap(find.byType(PopupMenuButton<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('1080P high bitrate').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('1080P high bitrate'), findsOneWidget);
+    expect(find.text('1080P'), findsNothing);
+    expect(find.text('4K 60FPS'), findsNothing);
+  });
 }
