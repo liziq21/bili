@@ -12,4 +12,10 @@ class const CreatorProfile({
   final int? subscribers,
   final int? videos,
   final String? handle,
+
+  /// 创作者主页的公开链接，由来源包按自己的域名构造。
+  ///
+  /// 模型层不做平台判断：没有主页概念的来源留空，调用方应隐藏「复制主页
+  /// 链接」入口，而不是按平台名拼一个可能无效的地址。
+  final String? profileUrl,
 });

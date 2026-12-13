@@ -50,6 +50,7 @@ final class const YouTubeVideoDetailRemoteDataSource(
                     : owner.avatar!.thumbnails.last.url,
               ),
               subscribers: parseYoutubeCount(owner.subscriberCountText),
+              profileUrl: buildYoutubeChannelUrl(owner.channelId),
             );
 
       return Result.success(VideoDetail(video: video, creator: creator));

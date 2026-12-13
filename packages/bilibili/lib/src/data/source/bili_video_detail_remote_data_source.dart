@@ -59,6 +59,7 @@ final class BiliVideoDetailRemoteDataSource({
               id: detailData.owner!.mid.toString(),
               name: detailData.owner!.name,
               thumbnailUrl: normalizeBiliUrl(detailData.owner!.face),
+              profileUrl: buildBiliSpaceUrl(detailData.owner!.mid.toString()),
             )
           : null;
 

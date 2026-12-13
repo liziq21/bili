@@ -47,6 +47,15 @@ String buildBiliWatchUrl(String bvid) {
   return 'https://www.bilibili.com/video/$sanitizedBvid';
 }
 
+/// Constructs the public creator space URL from a numeric [mid].
+///
+/// Strips non-printable ASCII control characters and whitespace so the id stays
+/// one path segment of `space.bilibili.com`.
+String buildBiliSpaceUrl(String mid) {
+  final sanitized = mid.replaceAll(_controlChars, '').trim();
+  return 'https://space.bilibili.com/$sanitized';
+}
+
 class BiliUtils() {
   /// 从 URI 中提取并构建路由路径
   ///

@@ -1739,6 +1739,119 @@ void main() {
       );
     });
   });
+
+  group('VideoInfoView creator link copy', () {
+    Future<void> pumpCreator(
+      WidgetTester tester, {
+      required CreatorProfile creator,
+    }) async {
+      final bloc = MockVideoBloc(
+        VideoState(
+          isLoading: false,
+          videoDetail: VideoDetail(
+            video: const VideoModel(
+              id: 'BV1link',
+              url: 'https://example.com/link',
+              title: '创作者链接测试',
+            ),
+            creator: creator,
+          ),
+        ),
+      );
+      addTearDown(bloc.close);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: const [
+            ...AppLocalizations.localizationsDelegates,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('zh'),
+          home: Scaffold(
+            body: BlocProvider<VideoBloc>.value(
+              value: bloc,
+              child: const VideoInfoView(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    List<MethodCall> captureClipboard() {
+      final calls = <MethodCall>[];
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') calls.add(call);
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      return calls;
+    }
+
+    testWidgets('copies the space URL the Bilibili source supplied', (
+      tester,
+    ) async {
+      final clipboard = captureClipboard();
+      await pumpCreator(
+        tester,
+        creator: const CreatorProfile(
+          id: '123456',
+          name: '测试UP主',
+          profileUrl: 'https://space.bilibili.com/123456',
+        ),
+      );
+
+      await tester.tap(find.byIcon(AppIcons.copy));
+      await tester.pump();
+
+      expect(clipboard, hasLength(1));
+      expect(
+        (clipboard.single.arguments as Map<Object?, Object?>)['text'],
+        'https://space.bilibili.com/123456',
+      );
+    });
+
+    testWidgets('copies a non-Bilibili profile URL verbatim', (tester) async {
+      // 回归守卫：这里曾把 B 站空间页域名写死，YouTube 频道复制出
+      // `space.bilibili.com/UC...` 这样的无效链接。
+      final clipboard = captureClipboard();
+      await pumpCreator(
+        tester,
+        creator: const CreatorProfile(
+          id: 'UCuAXFkgsw1L7xaCfnd5JJOw',
+          name: 'Rick Astley',
+          profileUrl:
+              'https://www.youtube.com/channel/UCuAXFkgsw1L7xaCfnd5JJOw',
+        ),
+      );
+
+      await tester.tap(find.byIcon(AppIcons.copy));
+      await tester.pump();
+
+      expect(clipboard, hasLength(1));
+      expect(
+        (clipboard.single.arguments as Map<Object?, Object?>)['text'],
+        'https://www.youtube.com/channel/UCuAXFkgsw1L7xaCfnd5JJOw',
+      );
+    });
+
+    testWidgets('hides the copy action when the source has no profile URL', (
+      tester,
+    ) async {
+      await pumpCreator(
+        tester,
+        creator: const CreatorProfile(id: 'test_creator', name: '测试UP主'),
+      );
+
+      // 没有主页链接时不能按平台名拼一个地址：入口整个不渲染。
+      expect(find.byIcon(AppIcons.copy), findsNothing);
+    });
+  });
 }
 
 class const _NoDanmakuMediaSource() extends MediaSource {

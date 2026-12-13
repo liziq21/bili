@@ -192,11 +192,16 @@ class const CreatorProfileSection({super.key}) extends StatelessWidget {
   ///
   /// 只读客户端不拉起外部浏览器（没有 url_launcher 依赖），复制的链接和简介里
   /// 的站外链接走同一条路：写进剪贴板，由用户自己粘到浏览器。
+  ///
+  /// 链接由来源包随 [CreatorProfile.profileUrl] 给出；来源没有主页概念时整个
+  /// 按钮不渲染，而不是按某个平台的域名拼一个可能无效的地址。
   Widget _copyCreatorLinkButton(
     BuildContext context,
     AppLocalizations l10n,
     CreatorProfile creator,
   ) {
+    final profileUrl = creator.profileUrl;
+    if (profileUrl == null) return const SizedBox.shrink();
     return IconButton(
       tooltip: l10n.copyCreatorLink,
       iconSize: 18,
@@ -204,11 +209,7 @@ class const CreatorProfileSection({super.key}) extends StatelessWidget {
       onPressed: () {
         HapticFeedback.lightImpact();
         final messenger = ScaffoldMessenger.maybeOf(context);
-        unawaited(
-          Clipboard.setData(
-            ClipboardData(text: 'https://space.bilibili.com/${creator.id}'),
-          ),
-        );
+        unawaited(Clipboard.setData(ClipboardData(text: profileUrl)));
         messenger?.showSnackBar(
           SnackBar(
             content: Text(l10n.trackCopiedToClipboard),

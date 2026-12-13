@@ -59,7 +59,7 @@ class AppDatabase([QueryExecutor? queryExecutor]) extends _$AppDatabase {
   this : super(queryExecutor ?? _openConnection());
 
   @override
-  int get schemaVersion => 8;
+  int get schemaVersion => 9;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -109,6 +109,9 @@ class AppDatabase([QueryExecutor? queryExecutor]) extends _$AppDatabase {
       }
       if (from < 8) {
         await m.addColumn(creatorProfile, creatorProfile.handle);
+      }
+      if (from < 9) {
+        await m.addColumn(creatorProfile, creatorProfile.profileUrl);
       }
     },
   );

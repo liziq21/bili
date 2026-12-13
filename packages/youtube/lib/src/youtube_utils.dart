@@ -29,6 +29,17 @@ String buildYoutubeWatchUrl(String? videoId) {
   return 'https://www.youtube.com/watch?v=$sanitized';
 }
 
+/// Builds the public channel URL from a [channelId] (e.g. `UC...`).
+///
+/// Returns null when the id is missing or nothing survives sanitization, so a
+/// caller can leave the profile link out instead of copying an empty channel.
+String? buildYoutubeChannelUrl(String? channelId) {
+  if (channelId == null) return null;
+  final sanitized = channelId.replaceAll(_controlChars, '').trim();
+  if (sanitized.isEmpty) return null;
+  return 'https://www.youtube.com/channel/$sanitized';
+}
+
 final RegExp _videoIdPattern = RegExp(r'^[A-Za-z0-9_-]+$');
 
 /// A comma followed by exactly three digits and no further digit, e.g. the
