@@ -186,9 +186,9 @@ RepositoryProvider<GetRecentSearchQueriesUseCase>(...);
 
 `app/lib/routing/` 下 `routes.dart` 是路径常量，`router.dart` 组装路由表，`route_data/` 每屏一个 RouteData 类，`.g.dart` 由 `go_router_builder` 生成。
 
-用了 `ShellRoute` 包住底部导航与子路由。
+底部导航使用 `StatefulShellRoute.indexedStack`：发现 / 订阅 / 搜索 / 我的四个分支各自保留导航栈，切换分支不丢状态。根级推入的次级页面（视频详情、直播、空间、搜索结果、404 等）由外层 `ShellRoute` 组织，覆盖在导航骨架之上；设置页及其子路由也挂在这个外层 `ShellRoute` 下。
 
-**官方**：`ShellRoute` 是「在匹配的子路由外面显示一个 UI 外壳」的路由，会**新建一个 Navigator** 来显示子路由（[API 文档](https://pub.dev/documentation/go_router/latest/go_router/ShellRoute-class.html)）。需要「每个标签页各自保活、切换不丢状态」时官方指向 `StatefulShellRoute`（[Configuration](https://pub.dev/documentation/go_router/latest/topics/Configuration-topic.html)）。
+**官方**：`ShellRoute` 是「在匹配的子路由外面显示一个 UI 外壳」的路由，会**新建一个 Navigator** 来显示子路由（[API 文档](https://pub.dev/documentation/go_router/latest/go_router/ShellRoute-class.html)）。需要「每个标签页各自保活、切换不丢状态」时官方指向 `StatefulShellRoute`（[Configuration](https://pub.dev/documentation/go_router/latest/topics/Configuration-topic.html)）。当前实现同时使用两者：`StatefulShellRoute.indexedStack` 负责底栏分支保活，外层 `ShellRoute` 只负责根级次级页面的外壳与 Navigator，不参与底栏分支。
 
 **官方关于代码生成**：`go_router_builder` 的定位是「消除手写一堆 go、push、location 样板代码」，并且「两条路由解析到同一个 URL 时，go_router 匹配第一条、第二条不可达——builder 会在构建期警告」，以及「错误在编译期被发现，这正是类型化路由的意义」（[包页](https://pub.dev/packages/go_router_builder)）。
 
