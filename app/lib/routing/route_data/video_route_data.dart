@@ -41,7 +41,6 @@ extension BuildContextVideo on BuildContext {
     VideoRouteData(
       id: videoIds[start],
       source: source,
-      queueSource: source,
       queueVideoIds: videoIds,
       queueStartIndex: start,
     ).push(this);
@@ -59,12 +58,32 @@ class const VideoRouteData({
   final String? dmProgress,
 
   /// 非空时以队列方式打开：[queueVideoIds] 是完整队列，[id] 必须等于其中
-  /// [queueStartIndex] 位置上的条目。页面自身不参与 URL，队列随本次 push
-  /// 传入，刷新后回到单条播放。
-  final String? queueSource,
+  /// [queueStartIndex] 位置上的条目。
+  ///
+  /// 队列走查询参数而不是 `extra`：push 之后目的页是路由按 location 重新
+  /// 构造的实例，只有写进 location 的字段才能到达页面，而 `extra` 也进不了
+  /// 深链与 web 前进后退。
   final List<String>? queueVideoIds,
   final int? queueStartIndex,
 }) extends GoRouteData with $VideoRouteData {
+  /// 从地址还原队列请求；参数不自洽时返回 null（按单条打开）。
+  ///
+  /// 队列起播项必须就是路径里的视频：深链可以写成
+  /// `/video/A?queue-video-ids=B`，那样播放的是 B，而详情、评论与续播进度
+  /// 都来自 A，界面会自相矛盾。
+  @visibleForTesting
+  static VideoQueueRequest? queueRequestFor(
+    List<String>? ids, {
+    required int? queueStartIndex,
+    required String routeId,
+  }) {
+    if (ids == null || ids.isEmpty) return null;
+    final start = queueStartIndex ?? 0;
+    if (start < 0 || start >= ids.length) return null;
+    if (ids[start] != routeId) return null;
+    return VideoQueueRequest(videoIds: ids, startIndex: start);
+  }
+
   @override
   Widget build(BuildContext context, GoRouterState state) {
     final effectiveSource = _resolveSource(context, explicitSource: source);
@@ -74,13 +93,11 @@ class const VideoRouteData({
       );
     }
 
-    final queuedIds = queueVideoIds;
-    final queue = queuedIds == null || queuedIds.isEmpty
-        ? null
-        : VideoQueueRequest(
-            videoIds: queuedIds,
-            startIndex: queueStartIndex ?? 0,
-          );
+    final queue = queueRequestFor(
+      queueVideoIds,
+      queueStartIndex: queueStartIndex,
+      routeId: id,
+    );
 
     return ServiceSourceProviders(
       key: ValueKey('video:${effectiveSource.id}'),

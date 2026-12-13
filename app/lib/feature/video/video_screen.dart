@@ -73,8 +73,12 @@ class VideoScreenState() extends State<VideoScreen> {
   /// 最后一次保存进度时的播放位置（秒），避免频繁写入。
   int _lastSavedPositionSeconds = -1;
 
-  /// 最后一次保存进度时的队列索引，用于检测队列切换。
-  int _lastSavedQueueIndex = -1;
+  /// 最近一次状态事件所属的队列索引与它上报过的播放位置，两者成对使用。
+  int _observedQueueIndex = -1;
+  int _observedPositionSeconds = 0;
+
+  /// 上一条状态事件里的原始位置：用来分辨「这条上报了位置」还是「残留的旧值」。
+  int _lastRawPositionSeconds = 0;
 
   /// 惰性初始化：原生库（libmpv）须先 [MediaKit.ensureInitialized]，
   /// 在 widget 测试环境起不来；仅在 build 被调用时才创建。
@@ -279,48 +283,94 @@ class VideoScreenState() extends State<VideoScreen> {
     _playbackStateSubscription = null;
   }
 
-  /// 播放器状态变化回调：检测队列切换（currentIndex 变化）。
+  /// 播放器状态变化回调：跟踪队列切换（currentIndex 变化）。
+  ///
+  /// 索引与位置必须成对使用：切换事件里的 `position` 可能还是上一条的，只有
+  /// 同一索引下上报的位置才属于该条目。否则切换后立刻退出会把上一条的位置
+  /// 写进新条目的历史。
   void _onPlaybackStateChanged(PlaybackState state) {
     final currentIndex = state.currentIndex;
-    // 队列索引变化且非初始值（-1 表示无队列或首次）。
-    if (_lastSavedQueueIndex >= 0 && currentIndex != _lastSavedQueueIndex) {
-      // 队列切换前保存上一条目的进度。
-      _saveProgressForCurrentIndex(_lastSavedQueueIndex);
+    if (currentIndex != _observedQueueIndex) {
+      if (_observedQueueIndex >= 0) {
+        // 离开上一条：用它自己上报过的最后一个位置结算。
+        unawaited(
+          _saveProgressForCurrentIndex(
+            _observedQueueIndex,
+            positionSeconds: _observedPositionSeconds,
+          ),
+        );
+      }
+      _observedQueueIndex = currentIndex;
+      // 新条目的位置未知，等它自己上报；周期保存的阈值也从零开始算。
+      _observedPositionSeconds = 0;
+      _lastSavedPositionSeconds = 0;
+      // 这次事件里的位置可能还是上一条残留的，不能当成本条已上报。
+      _lastRawPositionSeconds = state.position.inSeconds;
+      return;
     }
-    _lastSavedQueueIndex = currentIndex;
+    // 时长、缓冲等事件也会带着 `copyWith` 留下的旧位置：只有位置真的变了，
+    // 才说明这条上报过自己的位置。
+    final position = state.position.inSeconds;
+    if (position != _lastRawPositionSeconds) {
+      _observedPositionSeconds = position;
+      _lastRawPositionSeconds = position;
+    }
+  }
+
+  /// 队列的起播项是否就是路由 id 那条（无队列时视为是）。
+  bool _queueStartsAtRouteVideo() {
+    final queue = _queueResult;
+    if (queue == null || queue.items.isEmpty) return true;
+    final start = queue.startIndex.clamp(0, queue.items.length - 1).toInt();
+    return queue.items[start].videoId == widget.videoId;
+  }
+
+  /// 队列里某一条的 id；索引越界（单条播放）时回落到路由 id。
+  ///
+  /// 队列播放时 `widget.videoId` 只是起播那条，切到下一条后继续用它会把
+  /// 后一条的进度写进起播条目的历史行。
+  String _videoIdForQueueIndex(int index) {
+    final items =
+        _playbackController?.queueItems ?? const <PlaybackQueueItem>[];
+    if (index < 0 || index >= items.length) return widget.videoId;
+    return items[index].videoId ?? widget.videoId;
   }
 
   /// 周期性保存当前播放位置（每 10 秒）。
   Future<void> _saveProgressPeriodic() async {
     final controller = _playbackController;
     if (controller == null) return;
-    final positionSeconds = controller.state.position.inSeconds;
+    final positionSeconds = _observedPositionSeconds;
     // 位置变化不足 5 秒不写，避免频繁写入。
     if (positionSeconds - _lastSavedPositionSeconds < 5) return;
-    await _saveProgressForCurrentIndex(controller.state.currentIndex);
+    await _saveProgressForCurrentIndex(
+      _observedQueueIndex,
+      positionSeconds: positionSeconds,
+    );
     _lastSavedPositionSeconds = positionSeconds;
   }
 
   /// 为指定队列索引的媒体保存进度。
-  Future<void> _saveProgressForCurrentIndex(int queueIndex) async {
+  ///
+  /// [positionSeconds] 缺省取播放器当前位置；队列切换时新条目已归零，调用方
+  /// 需要传入切换前观察到的位置。
+  Future<void> _saveProgressForCurrentIndex(
+    int queueIndex, {
+    int? positionSeconds,
+  }) async {
     final controller = _playbackController;
     final repository = _mediaHistoryRepository;
     if (controller == null || repository == null || _sourceId == null) return;
     if (!_historySettings.shouldWriteHistory) return;
 
-    // 获取当前播放列表中对应索引的媒体。
-    // media_kit 的 Playlist 不直接暴露按索引取媒体的同步 API，
-    // 这里通过播放器状态的 currentIndex 对应的媒体 ID 需要另行获取。
-    // 简化实现：仅保存当前正在播放的视频（widget.videoId）进度。
-    // 队列内其它项的进度保留在内存，切换到该项时再由 _loadProgressAsync 恢复。
-    final positionSeconds = controller.state.position.inSeconds;
-    if (positionSeconds < 10) return;
+    final position = positionSeconds ?? controller.state.position.inSeconds;
+    if (position < 10) return;
 
     await _persistProgress(
       repository,
       _sourceId!,
-      widget.videoId,
-      positionSeconds,
+      _videoIdForQueueIndex(queueIndex),
+      position,
     );
   }
 
@@ -333,12 +383,12 @@ class VideoScreenState() extends State<VideoScreen> {
     final controller = _playbackController;
     final repository = _mediaHistoryRepository;
     if (controller == null || repository == null || _sourceId == null) return;
-    final positionSeconds = controller.state.position.inSeconds;
+    final positionSeconds = _observedPositionSeconds;
     if (positionSeconds < 10) return;
     await _persistProgress(
       repository,
       _sourceId!,
-      widget.videoId,
+      _videoIdForQueueIndex(_observedQueueIndex),
       positionSeconds,
     );
   }
@@ -421,7 +471,11 @@ class VideoScreenState() extends State<VideoScreen> {
             child: CircularProgressIndicator(color: $styles.colors.accentFill),
           );
         }
-        controller.restorePositionSeconds = _restorePositionSeconds;
+        // 起播项可能不是路由 id 那条（它解析失败时队列从下一条起播）：
+        // 路由 id 的续播位置只能给它自己，套到别的条目会跳过别人的开头。
+        controller.restorePositionSeconds = _queueStartsAtRouteVideo()
+            ? _restorePositionSeconds
+            : 0;
         _startProgressTracking();
         return content;
       },

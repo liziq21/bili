@@ -187,6 +187,9 @@ class FakePlatformPlayer() extends Fake implements PlatformPlayer {
   /// 投喂一次速率事件，驱动 [MediaPlaybackController.states] 的 rate 字段。
   void emitRate(double rate) => _rate.add(rate);
 
+  /// 投喂一次播放列表事件，驱动队列长度与当前序号（模拟播放器切歌）。
+  void emitPlaylist(Playlist playlist) => _playlist.add(playlist);
+
   /// 投喂一次播放位置事件，驱动 [MediaPlaybackController.states] 的 position。
   void emitPosition(Duration position) => _position.add(position);
 

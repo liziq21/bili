@@ -462,7 +462,14 @@ class MediaPlaybackController([
     );
     await _applyAudioFallback();
     await _player.open(Playlist(medias, index: index));
-    if (generation == _openGeneration) _subscribeToPlayerErrors(generation);
+    if (generation != _openGeneration) return;
+    _subscribeToPlayerErrors(generation);
+    // 队列同样要续播：进入页面时读到的历史进度在 open 前写入，不能因为
+    // 「播放全部」走队列就从头开始。
+    if (restorePositionSeconds > 0) {
+      await _player.seek(Duration(seconds: restorePositionSeconds));
+      restorePositionSeconds = 0;
+    }
   }
 
   /// 追加一条媒体到队列末尾。
