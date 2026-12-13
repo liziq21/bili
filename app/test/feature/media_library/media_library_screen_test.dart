@@ -112,12 +112,17 @@ void main() {
         .timeout(const Duration(seconds: 10));
   }
 
+  /// Mounts the page with its source catalog, cubit and localizations.
+  ///
+  /// Pass [themeMode] to drive light/dark switching: the page then sits under
+  /// [AppScaffold], which is what republishes `$styles` from the live theme.
   Future<void> pumpLibrary(
     WidgetTester tester,
     MediaHistoryCubit cubit, {
     Locale locale = const Locale('en'),
     Size? size,
     double textScale = 1,
+    ValueNotifier<ThemeMode>? themeMode,
   }) async {
     if (size != null) {
       tester.view.physicalSize = size;
@@ -128,6 +133,31 @@ void main() {
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
 
     final tapped = <MediaHistoryItem>[];
+    final page = MediaLibraryScreen(
+      onVideoTap: (sourceId, videoId) => tapped.add((
+        video: VideoModel(
+          id: videoId,
+          title: 'Video $videoId',
+          url: 'https://example.com/$videoId',
+        ),
+        sourceId: sourceId,
+        viewedAt: DateTime.now(),
+      )),
+    );
+
+    Widget app(ThemeMode? mode) => MaterialApp(
+      localizationsDelegates: const [
+        ...AppLocalizations.localizationsDelegates,
+        ...GlobalMaterialLocalizations.delegates,
+      ],
+      supportedLocales: AppLocalizations.supportedLocales,
+      locale: locale,
+      theme: mode == null ? null : ThemeData(brightness: Brightness.light),
+      darkTheme: mode == null ? null : ThemeData(brightness: Brightness.dark),
+      themeMode: mode,
+      home: mode == null ? page : AppScaffold(child: page),
+    );
+
     await tester.pumpWidget(
       Provider<MediaSourceCatalog>.value(
         value: MediaSourceCatalog([
@@ -139,25 +169,12 @@ void main() {
         ]),
         child: BlocProvider<MediaHistoryCubit>.value(
           value: cubit,
-          child: MaterialApp(
-            localizationsDelegates: const [
-              ...AppLocalizations.localizationsDelegates,
-              ...GlobalMaterialLocalizations.delegates,
-            ],
-            supportedLocales: AppLocalizations.supportedLocales,
-            locale: locale,
-            home: MediaLibraryScreen(
-              onVideoTap: (sourceId, videoId) => tapped.add((
-                video: VideoModel(
-                  id: videoId,
-                  title: 'Video $videoId',
-                  url: 'https://example.com/$videoId',
+          child: themeMode == null
+              ? app(null)
+              : ValueListenableBuilder<ThemeMode>(
+                  valueListenable: themeMode,
+                  builder: (context, mode, _) => app(mode),
                 ),
-                sourceId: sourceId,
-                viewedAt: DateTime.now(),
-              )),
-            ),
-          ),
         ),
       ),
     );
@@ -961,37 +978,7 @@ void main() {
 
     final themeMode = ValueNotifier(ThemeMode.light);
     addTearDown(themeMode.dispose);
-
-    await tester.pumpWidget(
-      Provider<MediaSourceCatalog>.value(
-        value: MediaSourceCatalog([
-          MediaSourceDefinition(
-            id: 'bilibili',
-            name: 'Bilibili',
-            create: () => _FakeMediaSource(id: 'bilibili', name: 'Bilibili'),
-          ),
-        ]),
-        child: BlocProvider<MediaHistoryCubit>.value(
-          value: cubit,
-          child: ValueListenableBuilder<ThemeMode>(
-            valueListenable: themeMode,
-            builder: (context, mode, _) => MaterialApp(
-              localizationsDelegates: const [
-                ...AppLocalizations.localizationsDelegates,
-                ...GlobalMaterialLocalizations.delegates,
-              ],
-              supportedLocales: AppLocalizations.supportedLocales,
-              locale: const Locale('en'),
-              theme: ThemeData(brightness: Brightness.light),
-              darkTheme: ThemeData(brightness: Brightness.dark),
-              themeMode: mode,
-              home: const AppScaffold(child: MediaLibraryScreen()),
-            ),
-          ),
-        ),
-      ),
-    );
-    await tester.pump();
+    await pumpLibrary(tester, cubit, themeMode: themeMode);
 
     final l10n = stringsFor(const Locale('en'));
     final banner = l10n.tabLoadFailed(l10n.watchHistoryLoadedCount(1));
