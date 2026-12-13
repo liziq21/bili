@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:app/data/repository/video_detail_repository.dart';
 import 'package:app/feature/video/bloc/video_bloc.dart';
 import 'package:app/feature/video/common_widgets/video_info_view.dart';
@@ -264,28 +266,51 @@ void main() {
     expect(find.text('加入队列失败'), findsOneWidget);
   });
 
-  testWidgets(
-    'an unexpected queue failure clears loading and reports failure',
-    (tester) async {
-      final controller = _RecordingPlaybackController();
+  testWidgets('an unexpected queue failure clears loading and allows retry', (
+    tester,
+  ) async {
+    final controller = _RecordingPlaybackController();
+    final pending = Completer<bool>();
+    var attempts = 0;
 
-      await pumpWithQueue(
-        tester,
-        streamResult: Result.success(queueStream),
-        controller: controller,
-        addVideoToQueue: (videoId, repository, playback) async {
-          throw Exception('unexpected queue failure');
-        },
-      );
+    await pumpWithQueue(
+      tester,
+      streamResult: Result.success(queueStream),
+      controller: controller,
+      addVideoToQueue: (videoId, repository, playback) {
+        attempts++;
+        return pending.future;
+      },
+    );
 
-      await tester.tap(find.byIcon(AppIcons.playlistAdd));
-      await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(find.byIcon(AppIcons.playlistAdd));
+    await tester.pump();
 
-      expect(controller.added, isEmpty);
-      expect(find.text('加入队列失败'), findsOneWidget);
-      expect(find.byIcon(AppIcons.playlistAdd), findsOneWidget);
-    },
-  );
+    // Pending: the button shows progress and cannot start a second attempt.
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.byIcon(AppIcons.playlistAdd), findsNothing);
+    expect(
+      tester.widget<IconButton>(find.byType(IconButton)).onPressed,
+      isNull,
+    );
+    expect(attempts, 1);
+
+    pending.completeError(Exception('unexpected queue failure'));
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(controller.added, isEmpty);
+    expect(find.text('加入队列失败'), findsOneWidget);
+    expect(find.byIcon(AppIcons.playlistAdd), findsOneWidget);
+    expect(
+      tester.widget<IconButton>(find.byType(IconButton)).onPressed,
+      isNotNull,
+    );
+
+    // The failure must not leave the button permanently disabled.
+    await tester.tap(find.byIcon(AppIcons.playlistAdd));
+    await tester.pump();
+    expect(attempts, 2);
+  });
 
   testWidgets('the add button stays hidden without a QueueAddController', (
     tester,
