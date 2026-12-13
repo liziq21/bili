@@ -1,0 +1,7 @@
+# Known feature dependency cycles.
+# features (sorted, comma-separated) | expires | reason | tracking
+#
+# The key is the sorted set of features in one strongly connected component.
+# Adding a feature to a known cycle changes the key and fails the test until
+# the new cycle is reviewed and registered.
+setting,video | 2027-03-13 | Setting and Video depend on each other through app settings and the danmaku settings screen; split both contracts before expiry. | #962
