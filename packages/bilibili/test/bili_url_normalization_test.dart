@@ -196,6 +196,7 @@ void main() {
       expect(model.thumbnailUrl, isNotNull);
       expect(model.thumbnailUrl, startsWith('https://'));
       expect(model.thumbnailUrl, isNot(startsWith('https:https://')));
+      expect(model.profileUrl, 'https://space.bilibili.com/${model.id}');
     });
 
     test('NetworkVideoSearchResultX.asModel normalizes video url to https', () {

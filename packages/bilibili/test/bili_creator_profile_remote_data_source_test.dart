@@ -82,6 +82,7 @@ void main() {
     expect(profile.description, contains('kami.im'));
     expect(profile.subscribers, 1430413);
     expect(profile.videos, 8);
+    expect(profile.profileUrl, 'https://space.bilibili.com/2');
   });
 
   test('rejects a non-numeric id before any request', () async {

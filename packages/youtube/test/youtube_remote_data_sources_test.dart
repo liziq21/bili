@@ -50,6 +50,10 @@ void main() {
       expect(detail.video.desc, isNotEmpty);
       expect(detail.creator?.id, 'UCuAXFkgsw1L7xaCfnd5JJOw');
       expect(detail.creator?.subscribers, 4550000);
+      expect(
+        detail.creator?.profileUrl,
+        'https://www.youtube.com/channel/UCuAXFkgsw1L7xaCfnd5JJOw',
+      );
 
       await youtube.close();
     });
@@ -96,6 +100,10 @@ void main() {
       // The handle comes from `vanityChannelUrl`; the channel ID is not a name
       // users can search for.
       expect(profile.handle, '@RickAstleyYT');
+      expect(
+        profile.profileUrl,
+        'https://www.youtube.com/channel/UCuAXFkgsw1L7xaCfnd5JJOw',
+      );
 
       await youtube.close();
     });
@@ -126,6 +134,10 @@ void main() {
         expect(profile.subscribers, 85600);
         expect(profile.videos, isNull);
         expect(profile.handle, '@FlutterClubw');
+        expect(
+          profile.profileUrl,
+          startsWith('https://www.youtube.com/channel/UC'),
+        );
 
         await youtube.close();
       },

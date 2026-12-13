@@ -60,6 +60,7 @@ final VideoDetail _detail = VideoDetail(
     name: '技术宅小陈',
     thumbnailUrl: 'https://example.com/avatar.jpg',
     subscribers: 128000,
+    profileUrl: 'https://space.bilibili.com/123456',
   ),
   // 发布时间保持 null：相对时间依赖 DateTime.now()，写进 golden 会让基线
   // 随日历漂移。时间段的渲染由 video_info_view_test.dart 的 widget 测试覆盖。

@@ -272,6 +272,10 @@ void main() {
         expect(detail.video.title, isNotEmpty);
         expect(detail.creator, isNotNull);
         expect(detail.creator?.name, isNotEmpty);
+        expect(
+          detail.creator?.profileUrl,
+          'https://space.bilibili.com/${detail.creator?.id}',
+        );
         expect(detail.relatedVideos, isNotEmpty);
       },
     );

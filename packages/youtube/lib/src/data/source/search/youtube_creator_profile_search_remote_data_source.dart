@@ -67,6 +67,9 @@ final class const YouTubeCreatorProfileSearchRemoteDataSource(
                     header?.subscriberCountText?.value,
                   ),
                   handle: _handleFromVanityUrl(metadata?.vanityUrl),
+                  profileUrl: buildYoutubeChannelUrl(
+                    metadata?.channelId ?? header!.channelId,
+                  ),
                 ),
               ],
             ),
@@ -128,6 +131,7 @@ final class const YouTubeCreatorProfileSearchRemoteDataSource(
         hasSubscriberCount ? subscriberText : videoText,
       ),
       videos: hasSubscriberCount ? parseYoutubeCount(videoText) : null,
+      profileUrl: buildYoutubeChannelUrl(channel.channelId),
       handle: hasSubscriberCount ? null : _handleFrom(subscriberText),
     );
   }
