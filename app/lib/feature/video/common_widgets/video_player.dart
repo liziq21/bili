@@ -337,16 +337,18 @@ class _VideoPlayerState() extends State<VideoPlayer> {
               : queue!.items[queueStart];
           // 队列已解析出可播条目时，以队列起播项构建画面；路由 id 的单条流
           // 只在没有队列时兜底。起播项失效（单条流报错）不该盖住仍能播的队列。
-          final surfaceStream = queueItem?.stream ?? data.stream;
+          // 单条模式仍要先看取流错误：旧流还在时不能用它盖住限流等来源错误。
+          final surfaceStream = queueHasItems ? queueItem?.stream : data.stream;
 
-          if (surfaceStream != null) {
+          if (surfaceStream != null &&
+              (queueHasItems || data.streamError == null)) {
             _ensurePlaybackCreated();
             final stream = surfaceStream;
             body = _VideoSurface(
               key: _surfaceKey,
               controller: _playback!,
               stream: stream,
-              videoId: queueItem?.videoId ?? data.videoId,
+              videoId: data.videoId,
               title: data.title,
               creatorName: data.creatorName,
               thumbnailUrl: data.thumbnailUrl,

@@ -153,7 +153,19 @@ class VideoScreenState() extends State<VideoScreen> {
       return;
     }
     _resolvedQueueStreams.clear();
+    final generation = _queuePrefetchGeneration;
     final ids = queue.videoIds;
+    if (ids.isEmpty) {
+      _setQueueResult(
+        VideoQueueResult(
+          items: const [],
+          startIndex: 0,
+          requestedCount: 0,
+          error: AppLocalizations.of(context)!.playlistPlaybackFailed,
+        ),
+      );
+      return;
+    }
     final start = queue.startIndex.clamp(0, ids.length - 1).toInt();
     final order = <int>[
       for (var index = start; index < ids.length; index++) index,
@@ -164,7 +176,7 @@ class VideoScreenState() extends State<VideoScreen> {
     for (final index in order) {
       attempted++;
       final result = await repository.getMediaStream(ids[index]);
-      if (!mounted) return;
+      if (!mounted || generation != _queuePrefetchGeneration) return;
       switch (result) {
         case Success(:final success):
           _resolvedQueueStreams[index] = success;
@@ -175,7 +187,7 @@ class VideoScreenState() extends State<VideoScreen> {
       }
       if (startPos != null) break;
     }
-    if (!mounted) return;
+    if (!mounted || generation != _queuePrefetchGeneration) return;
     final items = startPos == null
         ? const <VideoQueueItem>[]
         : [
@@ -251,16 +263,12 @@ class VideoScreenState() extends State<VideoScreen> {
   ///
   /// 播放层已经在队列打开时拿到起播条目，这里只更新展示用的结果；`_VideoSurface`
   /// 已经打开过队列，不会因结果变化重开。
+  ///
+  /// 顺序必须与播放层的队列一致：起播条目在前，其余按播放顺序（先队尾、
+  /// 再回头补起播项之前的条目）排列。否则面板下标与播放器下标错位，按条目
+  /// 归属的进度与拖拽都会改错对象。
   void _publishResolvedQueue(VideoQueueRequest queue) {
     final ids = queue.videoIds;
-    final items = <VideoQueueItem>[
-      for (var index = 0; index < ids.length; index++)
-        if (_resolvedQueueStreams.containsKey(index))
-          VideoQueueItem(
-            videoId: ids[index],
-            stream: _resolvedQueueStreams[index]!,
-          ),
-    ];
     final start = queue.startIndex.clamp(0, ids.length - 1).toInt();
     final order = <int>[
       for (var index = start; index < ids.length; index++) index,
@@ -273,20 +281,31 @@ class VideoScreenState() extends State<VideoScreen> {
         break;
       }
     }
-    final startIndex = actualStart == null
-        ? 0
-        : _resolvedQueueStreams.keys
-              .where((index) => index < actualStart!)
-              .length;
-    final error = items.isEmpty
-        ? AppLocalizations.of(context)!.playlistPlaybackFailed
-        : null;
+    if (actualStart == null) return;
+    final items = <VideoQueueItem>[
+      VideoQueueItem(
+        videoId: ids[actualStart],
+        stream: _resolvedQueueStreams[actualStart]!,
+      ),
+      for (var index = actualStart + 1; index < ids.length; index++)
+        if (_resolvedQueueStreams.containsKey(index))
+          VideoQueueItem(
+            videoId: ids[index],
+            stream: _resolvedQueueStreams[index]!,
+          ),
+      for (var index = 0; index < actualStart; index++)
+        if (_resolvedQueueStreams.containsKey(index))
+          VideoQueueItem(
+            videoId: ids[index],
+            stream: _resolvedQueueStreams[index]!,
+          ),
+    ];
     _setQueueResult(
       VideoQueueResult(
         items: items,
-        startIndex: startIndex,
+        startIndex: 0,
         requestedCount: ids.length,
-        error: error,
+        error: null,
       ),
     );
   }

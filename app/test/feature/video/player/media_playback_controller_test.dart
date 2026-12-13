@@ -675,6 +675,31 @@ void main() {
         );
       },
     );
+    test('switching queue items clears the previous item error', () async {
+      await controller.openQueue([
+        MediaStream(videoUrl: 'https://cdn.example.com/1.m4s'),
+        MediaStream(videoUrl: 'https://cdn.example.com/2.m4s'),
+      ]);
+      fake.emitError('HTTP error 403 Forbidden');
+      await pumpEventQueue();
+      expect(
+        controller.state.error?.category,
+        PlaybackErrorCategory.authorization,
+      );
+
+      // 错误属于上一条；切到新条目后不能把旧错误当成新条目的错误去重解流。
+      fake.emitPlaylist(
+        Playlist([
+          Media('https://cdn.example.com/1.m4s'),
+          Media('https://cdn.example.com/2.m4s'),
+        ], index: 1),
+      );
+      await pumpEventQueue();
+
+      expect(controller.state.error, isNull);
+      expect(controller.state.isRetrying, isFalse);
+      expect(controller.state.retryAttempt, 0);
+    });
     test(
       'builds an EDL media per queue item and keeps the given order',
       () async {
@@ -895,6 +920,45 @@ void main() {
         expect(fake.openedPlaylists.last.index, 1);
         expect(fake.openedUris.last, contains('b-480'));
         expect(fake.seekCalls, contains(const Duration(seconds: 30)));
+      },
+    );
+
+    test(
+      'a replaced non-current item reopens with the new address when selected',
+      () async {
+        await controller.openQueueItems([
+          PlaybackQueueItem(
+            stream: MediaStream(videoUrl: 'https://example.com/a.m4s'),
+            videoId: 'a',
+          ),
+          PlaybackQueueItem(
+            stream: MediaStream(videoUrl: 'https://example.com/b.m4s'),
+            videoId: 'b',
+          ),
+        ], index: 0);
+
+        final replacement = MediaStream(
+          videoUrl: 'https://example.com/b-480.m4s',
+          height: 480,
+        );
+        await controller.replaceQueueItemStream(1, replacement);
+
+        // 非当前条目换地址不打断正在播放的条目：只更新本地队列，不重开。
+        expect(fake.openedPlaylists, hasLength(1));
+        expect(controller.queueItems[1].stream.videoUrl, contains('b-480'));
+
+        // 切到该条目时用新地址重开，底层播放列表不能继续用旧地址。
+        fake.emitPlaylist(
+          Playlist([
+            Media('https://example.com/a.m4s'),
+            Media('https://example.com/b.m4s'),
+          ], index: 1),
+        );
+        await pumpEventQueue();
+
+        expect(fake.openedPlaylists, hasLength(2));
+        expect(fake.openedPlaylists.last.index, 1);
+        expect(fake.openedUris.last, contains('b-480'));
       },
     );
   });

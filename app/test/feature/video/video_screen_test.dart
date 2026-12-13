@@ -876,7 +876,10 @@ void main() {
       // 队列解析是异步的：让页面把每条 id 都解析完再断言。
       await tester.pump();
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 50));
+      // 渐进式预取、记住的画质都在队列打开后才发起，串行队列需要多几帧。
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
     }
 
     testWidgets('queue pane keeps entries whose stream could not be resolved', (

@@ -1494,10 +1494,12 @@ void main() {
       );
       final before = tester.element(find.byType(AspectRatio));
 
-      fake.emitVideoParams(const VideoParams(dw: 1080, dh: 1920));
+      // 用仍是横屏的比例：竖屏会切到浮层控制栏布局，那是另一条结构分支。
+      fake.emitVideoParams(const VideoParams(dw: 1440, dh: 1080));
       await tester.pump();
 
       // 尺寸到达时只改尺寸，不换布局结构：换结构会重建画面并重新打开媒体。
+      expect(surfaceAspectRatio(tester), closeTo(1440 / 1080, 0.01));
       expect(tester.element(find.byType(AspectRatio)), same(before));
     });
 

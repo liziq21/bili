@@ -105,10 +105,10 @@ class _VideoSurfaceState() extends State<_VideoSurface> {
     if (error == null) return;
     if (!controller.playbackRetryPolicy.shouldReResolve(error)) return;
     if (widget.queue != null) {
-      final videoId = _currentQueueItem()?.videoId;
-      if (videoId == null) return;
-      if (!_autoReResolvedQueueItems.add(videoId)) return;
-      unawaited(_reResolveQueueItem(videoId));
+      final item = _currentQueueItem();
+      if (item == null || item.videoId == null) return;
+      if (!_autoReResolvedQueueItems.add(item.videoId!)) return;
+      unawaited(_reResolveQueueItem(item));
       return;
     }
     final onRetry = widget.onRetry;
@@ -118,10 +118,13 @@ class _VideoSurfaceState() extends State<_VideoSurface> {
     onRetry();
   }
 
-  /// 队列模式下按当前条目的 id 重新解析地址并原地替换。
+  /// 队列模式下按当前条目重新解析地址并原地替换。
   ///
-  /// 解析期间队列可能已经切走，所以按 id 找回条目再替换，而不是复用旧下标。
-  Future<void> _reResolveQueueItem(String videoId) async {
+  /// 解析期间队列可能已经切走，所以按条目对象（而不是视频 id）找回条目：
+  /// 同一条视频可能在队列里出现多次，按 id 会改到第一次出现的那条。
+  Future<void> _reResolveQueueItem(PlaybackQueueItem item) async {
+    final videoId = item.videoId;
+    if (videoId == null) return;
     final VideoDetailRepository repository;
     try {
       repository = context.read<VideoDetailRepository>();
@@ -133,7 +136,7 @@ class _VideoSurfaceState() extends State<_VideoSurface> {
     if (result case Success(:final success)) {
       final controller = widget.controller;
       final index = controller.queueItems.indexWhere(
-        (item) => item.videoId == videoId,
+        (candidate) => identical(candidate, item),
       );
       if (index >= 0) await controller.replaceQueueItemStream(index, success);
     }
@@ -146,10 +149,10 @@ class _VideoSurfaceState() extends State<_VideoSurface> {
     if (widget.queue != null) {
       if (error != null &&
           controller.playbackRetryPolicy.shouldReResolve(error)) {
-        final videoId = _currentQueueItem()?.videoId;
-        if (videoId != null) {
-          _autoReResolvedQueueItems.add(videoId);
-          unawaited(_reResolveQueueItem(videoId));
+        final item = _currentQueueItem();
+        if (item != null && item.videoId != null) {
+          _autoReResolvedQueueItems.add(item.videoId!);
+          unawaited(_reResolveQueueItem(item));
           return;
         }
       }
@@ -189,21 +192,32 @@ class _VideoSurfaceState() extends State<_VideoSurface> {
         });
     // 有队列时只开队列：先按单条 open 再被队列覆盖会让画面白闪一次，也会
     // 让首条进历史/进队列两次。
-    if (_openQueueIfNeeded()) {
+    unawaited(_startPlayback());
+    _loadGestureSettings();
+  }
+
+  /// 打开起播来源，并在队列真正提交后再启动预取。
+  ///
+  /// 预取必须等 [MediaPlaybackController.openQueueItems] 完成：初次打开还没
+  /// 提交时追加的条目会被这次打开覆盖，面板里留下无法播放的条目。
+  Future<void> _startPlayback() async {
+    final opened = await _openQueueIfNeeded();
+    if (!mounted) return;
+    if (opened) {
       _queueOpened = true;
       widget.onQueueOpened?.call();
     } else {
-      widget.controller.open(
+      await widget.controller.open(
         widget.stream,
         videoId: widget.videoId,
         title: widget.title,
         creatorName: widget.creatorName,
         thumbnailUrl: widget.thumbnailUrl,
       );
+      if (!mounted) return;
     }
-    _restoreSavedRate();
-    _applyPreferredQuality();
-    _loadGestureSettings();
+    unawaited(_restoreSavedRate());
+    unawaited(_applyPreferredQuality());
   }
 
   /// 当前播放的队列条目是否就是路由起播的那条（没有条目时视为是）。
@@ -220,7 +234,7 @@ class _VideoSurfaceState() extends State<_VideoSurface> {
   ///
   /// 队列只开一次：后续 [didUpdateWidget] 里标题/封面等元数据变化走
   /// `updateCurrentQueueItemMetadata`，不重新打开，否则每帧都会重建播放列表。
-  bool _openQueueIfNeeded() {
+  Future<bool> _openQueueIfNeeded() async {
     final queue = widget.queue;
     if (queue == null || queue.items.isEmpty) return false;
     final items = [
@@ -228,7 +242,7 @@ class _VideoSurfaceState() extends State<_VideoSurface> {
         PlaybackQueueItem(stream: item.stream, videoId: item.videoId),
     ];
     final start = queue.startIndex.clamp(0, items.length - 1).toInt();
-    unawaited(widget.controller.openQueueItems(items, index: start));
+    await widget.controller.openQueueItems(items, index: start);
     return true;
   }
 
@@ -357,7 +371,7 @@ class _VideoSurfaceState() extends State<_VideoSurface> {
         final controller = widget.controller;
         if (queueItem != null) {
           final index = controller.queueItems.indexWhere(
-            (item) => item.videoId == videoId,
+            (candidate) => identical(candidate, queueItem),
           );
           if (index >= 0) {
             await controller.replaceQueueItemStream(index, success);
@@ -387,9 +401,14 @@ class _VideoSurfaceState() extends State<_VideoSurface> {
     if (widget.queue != null &&
         !identical(widget.queue, oldWidget.queue) &&
         !_queueOpened) {
-      if (_openQueueIfNeeded()) {
-        _queueOpened = true;
-        widget.onQueueOpened?.call();
+      if (widget.queue!.items.isNotEmpty) {
+        unawaited(
+          _openQueueIfNeeded().then((opened) {
+            if (!mounted || !opened) return;
+            _queueOpened = true;
+            widget.onQueueOpened?.call();
+          }),
+        );
         return;
       }
     }
