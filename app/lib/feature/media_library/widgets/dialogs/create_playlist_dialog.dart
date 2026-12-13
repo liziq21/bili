@@ -50,26 +50,30 @@ class _CreatePlaylistDialogState() extends State<_CreatePlaylistDialog> {
       requiredMessage: l10n.playlistNameRequired,
       leading: ValueListenableBuilder<String?>(
         valueListenable: _sourceId,
-        builder: (context, value, _) => DropdownButtonFormField<String>(
-          key: ValueKey(value),
-          initialValue: value,
+        builder: (context, value, _) => InputDecorator(
           decoration: InputDecoration(labelText: l10n.source),
-          items: [
-            for (final definition in widget.definitions)
-              DropdownMenuItem(
-                value: definition.id,
-                child: Text(
-                  (context.read<SourceNameResolver?>() ??
-                          fallbackSourceNameResolver)
-                      .sourceName(
-                        context,
-                        definition.id,
-                        fallback: definition.name,
-                      ),
-                ),
-              ),
-          ],
-          onChanged: (value) => _sourceId.value = value,
+          child: DropdownButtonHideUnderline(
+            child: DropdownButton<String>(
+              value: value,
+              isExpanded: true,
+              items: [
+                for (final definition in widget.definitions)
+                  DropdownMenuItem(
+                    value: definition.id,
+                    child: Text(
+                      (context.read<SourceNameResolver?>() ??
+                              fallbackSourceNameResolver)
+                          .sourceName(
+                            context,
+                            definition.id,
+                            fallback: definition.name,
+                          ),
+                    ),
+                  ),
+              ],
+              onChanged: (value) => _sourceId.value = value,
+            ),
+          ),
         ),
       ),
       onConfirm: (name) {
