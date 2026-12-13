@@ -1,0 +1,7 @@
+# Known feature dependency cycle edges.
+# source -> target | expires | reason | tracking
+#
+# Every directed edge inside a strongly connected component must be listed.
+# Adding an edge to a known cycle fails until it is reviewed and registered.
+setting -> video | 2027-03-13 | Setting opens the Video danmaku settings screen; split the shared danmaku settings contract before expiry. | #962
+video -> setting | 2027-03-13 | Video reads Setting app settings and sleep timer contracts; split them before expiry. | #962
