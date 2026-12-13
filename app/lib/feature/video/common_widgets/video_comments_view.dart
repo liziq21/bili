@@ -14,6 +14,15 @@ import '../bloc/video_comment_bloc.dart';
 import 'comment_list.dart';
 import 'video_failure_panel.dart';
 
+typedef _CommentsStatus = ({
+  bool isLoading,
+  Object? error,
+  Object? failure,
+  int commentCount,
+  bool hasMore,
+  String videoId,
+});
+
 class const VideoCommentsView({super.key}) extends StatelessWidget {
   /// 评论重试的冷却分组。限流是按客户端计的，跨视频共用一个分组：既能跨视频
   /// 累积连击，也避免每个视频在进程级冷却表里各留一份记录。
@@ -44,62 +53,56 @@ class const VideoCommentsView({super.key}) extends StatelessWidget {
         return recovered || ordinaryFailure;
       },
       listener: (context, state) => resetRateLimitCooldown(_rateLimitScope),
-      child:
-          BlocSelector<
-            VideoCommentBloc,
-            VideoCommentState,
-            ({
-              bool isLoading,
-              Object? error,
-              Object? failure,
-              int commentCount,
-              bool hasMore,
-              String videoId,
-            })
-          >(
-            selector: (state) => (
-              isLoading: state.isLoading,
-              error: state.error,
-              failure: state.failure,
-              commentCount: state.comments.length,
-              hasMore: state.hasMore,
-              videoId: state.videoId,
-            ),
-            builder: (context, status) {
-              if (status.isLoading) {
-                return const _CommentsLoading();
-              }
+      child: BlocSelector<VideoCommentBloc, VideoCommentState, _CommentsStatus>(
+        selector: (state) => (
+          isLoading: state.isLoading,
+          error: state.error,
+          failure: state.failure,
+          commentCount: state.comments.length,
+          hasMore: state.hasMore,
+          videoId: state.videoId,
+        ),
+        builder: (context, status) => _CommentsBody(status: status),
+      ),
+    );
+  }
+}
 
-              if (status.error != null) {
-                final copy = AppLocalizations.of(context)!;
-                // 平台明确关闭了评论区是永久状态，重试不可能成功，显示空态
-                // 而不是「加载失败 + 重试」。
-                if (status.failure is CommentsClosedFailure) {
-                  return _CommentEmptyState(
-                    icon: AppIcons.comment,
-                    message: copy.commentsClosed,
-                  );
-                }
-                return _CommentsFailure(
-                  failure: status.failure,
-                  videoId: status.videoId,
-                  rateLimited: isRateLimited(status.failure),
-                  copy: copy,
-                );
-              }
+/// What the comment panel shows for the current bloc state.
+class const _CommentsBody({required final _CommentsStatus status})
+    extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    if (status.isLoading) {
+      return const _CommentsLoading();
+    }
 
-              if (status.commentCount == 0) {
-                return _CommentEmptyState(
-                  message: l10n?.noComments ?? 'No comments yet',
-                );
-              }
+    if (status.error != null) {
+      final copy = l10n!;
+      // 平台明确关闭了评论区是永久状态，重试不可能成功，显示空态而不是
+      // 「加载失败 + 重试」。
+      if (status.failure is CommentsClosedFailure) {
+        return _CommentEmptyState(
+          icon: AppIcons.comment,
+          message: copy.commentsClosed,
+        );
+      }
+      return _CommentsFailure(
+        failure: status.failure,
+        videoId: status.videoId,
+        rateLimited: isRateLimited(status.failure),
+        copy: copy,
+      );
+    }
 
-              return CommentList(
-                commentCount: status.commentCount,
-                hasMore: status.hasMore,
-              );
-            },
-          ),
+    if (status.commentCount == 0) {
+      return _CommentEmptyState(message: l10n?.noComments ?? 'No comments yet');
+    }
+
+    return CommentList(
+      commentCount: status.commentCount,
+      hasMore: status.hasMore,
     );
   }
 }
