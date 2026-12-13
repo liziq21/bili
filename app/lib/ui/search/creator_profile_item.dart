@@ -133,58 +133,16 @@ class const CreatorProfileItem({
             padding: EdgeInsets.all($styles.insets.xs),
             child: Row(
               children: [
-                CircleAvatar(
-                  radius: _avatarDiameter / 2,
-                  backgroundColor: colorScheme.primaryContainer,
-                  // ⚡ Bolt Optimization: Wrap provider with ResizeImage.resizeIfNeeded.
-                  // Avatar visual size is 44x44px. Capping decode resolution to 128x128px
-                  // avoids decoding high-res 1080p/4K network avatar images into full GPU RAM,
-                  // saving ~2MB-8MB RAM per item and reducing UI/Raster thread decode jank on scroll.
-                  backgroundImage:
-                      creatorProfile.thumbnailUrl != null &&
-                          creatorProfile.thumbnailUrl!.isNotEmpty
-                      ? ResizeImage.resizeIfNeeded(
-                          128,
-                          128,
-                          CachedNetworkImageProvider(
-                            creatorProfile.thumbnailUrl!,
-                          ),
-                        )
-                      : null,
-                  child:
-                      (creatorProfile.thumbnailUrl == null ||
-                          creatorProfile.thumbnailUrl!.isEmpty)
-                      ? Text(
-                          creatorProfile.name.isNotEmpty
-                              ? creatorProfile.name[0].toUpperCase()
-                              : '?',
-                          style: $styles.text.bodySmallBold.copyWith(
-                            color: colorScheme.onPrimaryContainer,
-                          ),
-                        )
-                      : null,
+                _CreatorAvatar(
+                  creatorProfile: creatorProfile,
+                  colorScheme: colorScheme,
                 ),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center, // 垂直完美居中
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        creatorProfile.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: $styles.text.bodySmallBold,
-                      ),
-                      SizedBox(height: $styles.insets.xxs),
-                      MetadataLine(
-                        parts: statsParts,
-                        separator: l10n?.spacedBullet ?? ' - ',
-                        style: $styles.text.bodySmall.copyWith(
-                          color: $styles.colors.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
+                  child: _CreatorInfo(
+                    name: creatorProfile.name,
+                    statsParts: statsParts,
+                    separator: l10n?.spacedBullet ?? ' - ',
                   ),
                 ),
               ],
@@ -203,24 +161,108 @@ class const CreatorProfileItem({
           ? Row(
               children: [
                 Expanded(child: content),
-                Padding(
-                  padding: EdgeInsets.only(right: $styles.insets.xs),
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxWidth: availableWidth == null
-                          ? double.infinity
-                          : availableWidth! * 0.45,
-                    ),
-                    child: CreatorSubscribeButton(
-                      isSubscribed: isSubscribed!,
-                      onPressed: onToggleSubscribe!,
-                      compact: true,
-                    ),
-                  ),
+                _CreatorSubscribeAction(
+                  isSubscribed: isSubscribed!,
+                  onToggleSubscribe: onToggleSubscribe!,
+                  availableWidth: availableWidth,
                 ),
               ],
             )
           : content,
+    );
+  }
+}
+
+/// 创作者头像：有缩略图时解码后显示，否则用名字首字母占位。
+class const _CreatorAvatar({
+  required final CreatorProfile creatorProfile,
+  required final ColorScheme colorScheme,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final thumbnailUrl = creatorProfile.thumbnailUrl;
+    final hasThumbnail = thumbnailUrl != null && thumbnailUrl.isNotEmpty;
+    return CircleAvatar(
+      radius: CreatorProfileItem._avatarDiameter / 2,
+      backgroundColor: colorScheme.primaryContainer,
+      // ⚡ Bolt Optimization: Wrap provider with ResizeImage.resizeIfNeeded.
+      // Avatar visual size is 44x44px. Capping decode resolution to 128x128px
+      // avoids decoding high-res 1080p/4K network avatar images into full GPU RAM,
+      // saving ~2MB-8MB RAM per item and reducing UI/Raster thread decode jank on scroll.
+      backgroundImage: hasThumbnail
+          ? ResizeImage.resizeIfNeeded(
+              128,
+              128,
+              CachedNetworkImageProvider(thumbnailUrl),
+            )
+          : null,
+      child: hasThumbnail
+          ? null
+          : Text(
+              creatorProfile.name.isNotEmpty
+                  ? creatorProfile.name[0].toUpperCase()
+                  : '?',
+              style: $styles.text.bodySmallBold.copyWith(
+                color: colorScheme.onPrimaryContainer,
+              ),
+            ),
+    );
+  }
+}
+
+/// 头像右侧的名称与统计信息列。
+class const _CreatorInfo({
+  required final String name,
+  required final List<MetadataPart> statsParts,
+  required final String separator,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center, // 垂直完美居中
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          name,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: $styles.text.bodySmallBold,
+        ),
+        SizedBox(height: $styles.insets.xxs),
+        MetadataLine(
+          parts: statsParts,
+          separator: separator,
+          style: $styles.text.bodySmall.copyWith(
+            color: $styles.colors.onSurfaceVariant,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// 行尾的关注按钮，宽度受卡片可用宽度限制，避免把内容挤没。
+class const _CreatorSubscribeAction({
+  required final bool isSubscribed,
+  required final VoidCallback onToggleSubscribe,
+  final double? availableWidth,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(right: $styles.insets.xs),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: availableWidth == null
+              ? double.infinity
+              : availableWidth! * 0.45,
+        ),
+        child: CreatorSubscribeButton(
+          isSubscribed: isSubscribed,
+          onPressed: onToggleSubscribe,
+          compact: true,
+        ),
+      ),
     );
   }
 }

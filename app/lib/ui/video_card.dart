@@ -213,166 +213,26 @@ class const VideoCard({
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // 封面图及覆盖 Badge 区域
-                Stack(
-                  children: [
-                    ExcludeSemantics(
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular($styles.corners.md),
-                        child: Stack(
-                          children: [
-                            AspectRatio(
-                              aspectRatio: 16 / 9,
-                              child: _thumbnail(colorScheme),
-                            ),
-                            // 顶部来源/平台 Badge
-                            if (sourceBadge != null && sourceBadge!.isNotEmpty)
-                              Positioned(
-                                top: $styles.insets.xs,
-                                left: $styles.insets.xs,
-                                child: Container(
-                                  padding: EdgeInsets.symmetric(
-                                    horizontal: $styles.insets.xs,
-                                    vertical: 2,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: colorScheme.primaryContainer
-                                        .withValues(alpha: 0.9),
-                                    borderRadius: BorderRadius.circular(
-                                      $styles.corners.sm,
-                                    ),
-                                  ),
-                                  child: Text(
-                                    sourceBadge!,
-                                    style: $styles.text.badgeDense.copyWith(
-                                      color: colorScheme.onPrimaryContainer,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            // 右下角时长 Badge
-                            if (durationStr.isNotEmpty)
-                              Positioned(
-                                bottom: $styles.insets.xs,
-                                right: $styles.insets.xs,
-                                child: Container(
-                                  padding: EdgeInsets.symmetric(
-                                    horizontal: $styles.insets.xxs,
-                                    vertical: 2,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: $styles.colors.scrim.withValues(
-                                      alpha: 0.75,
-                                    ),
-                                    borderRadius: BorderRadius.circular(
-                                      $styles.corners.sm,
-                                    ),
-                                  ),
-                                  child: Text(
-                                    durationStr,
-                                    style: $styles.text.labelDenseSmall
-                                        .copyWith(
-                                          color: $styles.colors.onScrim,
-                                        ),
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    if (overlayMore)
-                      Positioned(
-                        top: _feedInset(),
-                        right: _feedInset(),
-                        child: _scrimMoreButton(l10n),
-                      ),
-                  ],
+                _Cover(
+                  thumbnail: _thumbnail(colorScheme),
+                  colorScheme: colorScheme,
+                  sourceBadge: sourceBadge,
+                  durationLabel: durationStr,
+                  overlayMore: overlayMore ? _scrimMoreButton(l10n) : null,
                 ),
                 SizedBox(height: _feedInset()),
-
-                // 信息与 Creator 元数据区域
-                //
-                // `Expanded` 让这段只拿到封面之外的剩余高度：封面按 16:9 先
-                // 吃掉它需要的那部分，文字块再在剩余空间里排版。没有这层，
+                // `Expanded` 让信息区只拿到封面之外的剩余高度：封面按 16:9
+                // 先吃掉它需要的那部分，文字块再在剩余空间里排版。没有这层，
                 // 文字块按自身高度参与主轴分配，任何字体度量或取整差异都会
                 // 变成卡片底部的 RenderFlex overflow（#678）。
                 Expanded(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: ExcludeSemantics(
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              // Creator 头像：只有真拿到地址才显示。
-                              //
-                              // 热门 Feed 不返回头像地址，早先在这里画一个统一的
-                              // 人像占位（#685），整屏卡片左侧就多出一列永远一样
-                              // 的灰圆，既占掉标题宽度又不像真实内容。没有头像时
-                              // 干脆不画，标题直接铺满整行；排行榜卡片仍由名次徽标
-                              // 占位。
-                              //
-                              // ⚡ Bolt Optimization: Wrap provider with ResizeImage.resizeIfNeeded.
-                              // Visual size is 40x40px (radius 20). Capping decode resolution to 128x128px
-                              // prevents decoding uncompressed high-res avatar images into full GPU RAM,
-                              // saving ~2MB-8MB RAM per video item and eliminating raster thread decode jank during feed scroll.
-                              if (rank != null)
-                                _feedRankBadge(colorScheme, rank!)
-                              else if (creatorAvatarUrl case final url?
-                                  when url.isNotEmpty)
-                                CircleAvatar(
-                                  radius: _feedAvatarDiameter / 2,
-                                  backgroundColor: colorScheme.primaryContainer,
-                                  backgroundImage: ResizeImage.resizeIfNeeded(
-                                    128,
-                                    128,
-                                    CachedNetworkImageProvider(url),
-                                  ),
-                                ),
-                              if (rank != null ||
-                                  (creatorAvatarUrl?.isNotEmpty ?? false))
-                                SizedBox(width: $styles.insets.xs),
-
-                              // 标题与次要信息
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    // `Flexible` 让标题在高度不足时先让出行高，
-                                    // 而不是把整列顶出格子（#678）。
-                                    Flexible(
-                                      child: Tooltip(
-                                        message: videoInfoBase.title,
-                                        child: Text(
-                                          videoInfoBase.title,
-                                          maxLines: titleMaxLines,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: _cardTitleStyle().copyWith(
-                                            color: colorScheme.onSurface,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                    SizedBox(height: $styles.insets.xxs),
-                                    MetadataLine(
-                                      parts: metadataParts,
-                                      separator: _metadataGap,
-                                      style: _cardMetadataStyle().copyWith(
-                                        color: colorScheme.onSurfaceVariant,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      // 宽卡片上「更多」贴在标题行右侧，不再压在封面上。
-                      if (inlineMore) _feedMoreButton(l10n),
-                    ],
+                  child: _InfoRow(
+                    colorScheme: colorScheme,
+                    leading: _infoLeading(colorScheme),
+                    title: videoInfoBase.title,
+                    titleMaxLines: titleMaxLines,
+                    metadataParts: metadataParts,
+                    trailing: inlineMore ? _feedMoreButton(l10n) : null,
                   ),
                 ),
               ],
@@ -381,6 +241,31 @@ class const VideoCard({
         ),
       ),
     );
+  }
+
+  /// 信息区左侧的创作者头像或排行榜名次徽标；两者都没有时不占位。
+  ///
+  /// 热门 Feed 不返回头像地址，早先在这里画一个统一的人像占位（#685），
+  /// 整屏卡片左侧就多出一列永远一样的灰圆，既占掉标题宽度又不像真实内容。
+  /// 没有头像时干脆不画，标题直接铺满整行；排行榜卡片仍由名次徽标占位。
+  Widget? _infoLeading(ColorScheme colorScheme) {
+    if (rank != null) return _feedRankBadge(colorScheme, rank!);
+    if (creatorAvatarUrl case final url? when url.isNotEmpty) {
+      // ⚡ Bolt Optimization: Wrap provider with ResizeImage.resizeIfNeeded.
+      // Visual size is 40x40px (radius 20). Capping decode resolution to 128x128px
+      // prevents decoding uncompressed high-res avatar images into full GPU RAM,
+      // saving ~2MB-8MB RAM per video item and eliminating raster thread decode jank during feed scroll.
+      return CircleAvatar(
+        radius: _feedAvatarDiameter / 2,
+        backgroundColor: colorScheme.primaryContainer,
+        backgroundImage: ResizeImage.resizeIfNeeded(
+          128,
+          128,
+          CachedNetworkImageProvider(url),
+        ),
+      );
+    }
+    return null;
   }
 
   /// 排行榜卡片左侧的名次徽标，取代没有作者信息的头像占位。
@@ -556,4 +441,160 @@ double _lineHeight(TextStyle style, TextScaler textScaler) {
   final height = painter.height;
   painter.dispose();
   return height;
+}
+
+/// 卡片封面：缩略图 + 来源/时长角标，窄卡片上还承载压角「更多」按钮。
+///
+/// 抽成独立 widget 让 [VideoCard] 的 build 只负责拼装，而封面这一层的
+/// 堆叠、角标定位和语义排除集中在一处。
+class const _Cover({
+  required final Widget thumbnail,
+  required final ColorScheme colorScheme,
+  final String? sourceBadge,
+  final String durationLabel = '',
+  final Widget? overlayMore,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final badge = sourceBadge;
+    return Stack(
+      children: [
+        ExcludeSemantics(
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular($styles.corners.md),
+            child: Stack(
+              children: [
+                AspectRatio(aspectRatio: 16 / 9, child: thumbnail),
+                // 顶部来源/平台 Badge
+                if (badge != null && badge.isNotEmpty)
+                  Positioned(
+                    top: $styles.insets.xs,
+                    left: $styles.insets.xs,
+                    child: _SourceBadge(label: badge, colorScheme: colorScheme),
+                  ),
+                // 右下角时长 Badge
+                if (durationLabel.isNotEmpty)
+                  Positioned(
+                    bottom: $styles.insets.xs,
+                    right: $styles.insets.xs,
+                    child: _DurationBadge(durationLabel),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        if (overlayMore case final overlay?)
+          Positioned(top: _feedInset(), right: _feedInset(), child: overlay),
+      ],
+    );
+  }
+}
+
+/// 封面左上角的来源/平台角标。
+class const _SourceBadge({
+  required final String label,
+  required final ColorScheme colorScheme,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: $styles.insets.xs, vertical: 2),
+      decoration: BoxDecoration(
+        color: colorScheme.primaryContainer.withValues(alpha: 0.9),
+        borderRadius: BorderRadius.circular($styles.corners.sm),
+      ),
+      child: Text(
+        label,
+        style: $styles.text.badgeDense.copyWith(
+          color: colorScheme.onPrimaryContainer,
+        ),
+      ),
+    );
+  }
+}
+
+/// 封面右下角的时长角标。
+class const _DurationBadge(final String label) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: $styles.insets.xxs,
+        vertical: 2,
+      ),
+      decoration: BoxDecoration(
+        color: $styles.colors.scrim.withValues(alpha: 0.75),
+        borderRadius: BorderRadius.circular($styles.corners.sm),
+      ),
+      child: Text(
+        label,
+        style: $styles.text.labelDenseSmall.copyWith(
+          color: $styles.colors.onScrim,
+        ),
+      ),
+    );
+  }
+}
+
+/// 封面下方的信息行：左侧头像/名次，右侧标题与元信息，宽卡片尾部带「更多」。
+class const _InfoRow({
+  required final ColorScheme colorScheme,
+  required final String title,
+  required final int titleMaxLines,
+  required final List<MetadataPart> metadataParts,
+  final Widget? leading,
+  final Widget? trailing,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: ExcludeSemantics(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ?leading,
+                if (leading != null) SizedBox(width: $styles.insets.xs),
+                // 标题与次要信息
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // `Flexible` 让标题在高度不足时先让出行高，
+                      // 而不是把整列顶出格子（#678）。
+                      Flexible(
+                        child: Tooltip(
+                          message: title,
+                          child: Text(
+                            title,
+                            maxLines: titleMaxLines,
+                            overflow: TextOverflow.ellipsis,
+                            style: _cardTitleStyle().copyWith(
+                              color: colorScheme.onSurface,
+                            ),
+                          ),
+                        ),
+                      ),
+                      SizedBox(height: $styles.insets.xxs),
+                      MetadataLine(
+                        parts: metadataParts,
+                        separator: _metadataGap,
+                        style: _cardMetadataStyle().copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        // 宽卡片上「更多」贴在标题行右侧，不再压在封面上。
+        ?trailing,
+      ],
+    );
+  }
 }
