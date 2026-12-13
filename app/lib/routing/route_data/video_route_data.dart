@@ -38,13 +38,10 @@ extension BuildContextVideo on BuildContext {
       return;
     }
     final start = startIndex.clamp(0, videoIds.length - 1).toInt();
-    VideoRouteData(
-      id: videoIds[start],
-      source: source,
-      queueSource: source,
-      queueVideoIds: videoIds,
-      queueStartIndex: start,
-    ).push(this);
+    push(
+      VideoRouteData(id: videoIds[start], source: source).location,
+      extra: VideoQueueRequest(videoIds: videoIds, startIndex: start),
+    );
   }
 }
 
@@ -57,14 +54,19 @@ class const VideoRouteData({
   final String? commentRootId,
   final String? commentSecondaryId,
   final String? dmProgress,
-
-  /// 非空时以队列方式打开：[queueVideoIds] 是完整队列，[id] 必须等于其中
-  /// [queueStartIndex] 位置上的条目。页面自身不参与 URL，队列随本次 push
-  /// 传入，刷新后回到单条播放。
-  final String? queueSource,
-  final List<String>? queueVideoIds,
-  final int? queueStartIndex,
 }) extends GoRouteData with $VideoRouteData {
+  /// 播放队列只随本次 push 的 `extra` 传入，不进 URL。
+  ///
+  /// 写进 URL 会让刷新把整队重新解流一遍：几十条的播放列表就是几十次取流
+  /// 请求。代价是刷新或直接打开链接只播当前这一条，队列从 `navigateToPlaylistQueue`
+  /// 重新进入。条目解析失败由视频页逐条跳过并汇报。
+  @visibleForTesting
+  static VideoQueueRequest? queueOf(GoRouterState state) =>
+      switch (state.extra) {
+        final VideoQueueRequest request => request,
+        _ => null,
+      };
+
   @override
   Widget build(BuildContext context, GoRouterState state) {
     final effectiveSource = _resolveSource(context, explicitSource: source);
@@ -74,13 +76,7 @@ class const VideoRouteData({
       );
     }
 
-    final queuedIds = queueVideoIds;
-    final queue = queuedIds == null || queuedIds.isEmpty
-        ? null
-        : VideoQueueRequest(
-            videoIds: queuedIds,
-            startIndex: queueStartIndex ?? 0,
-          );
+    final queue = queueOf(state);
 
     return ServiceSourceProviders(
       key: ValueKey('video:${effectiveSource.id}'),

@@ -30,6 +30,10 @@ class CreatorProfileDao(super.db)
             ..where((t) => t.serviceId.equals(serviceId) & t.id.equals(id)))
           .getSingleOrNull();
 
+  /// 只持久化稳定的资料字段。
+  ///
+  /// `isLive` / `liveRoomId` 是有时效的直播状态，写进缓存会让「直播中」标记
+  /// 在主播下播后继续显示，所以不进缓存；需要实时状态的界面应自己向来源查询。
   Future<void> cacheCreatorProfile(
     String serviceId,
     data.CreatorProfile profile,

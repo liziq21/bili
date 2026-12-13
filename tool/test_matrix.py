@@ -158,6 +158,7 @@ TEST_MATRIX = {
         'app/test/routing/router_search_focus_test.dart',
         'app/test/routing/router_settings_test.dart',
         'app/test/routing/router_test.dart',
+        'app/test/routing/video_queue_route_test.dart',
         'app/test/ui/app_scroll_behavior_test.dart',
         'app/test/ui/app_text_scale_test.dart',
         'app/test/ui/creator_profile_item_test.dart',
