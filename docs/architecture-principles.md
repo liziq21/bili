@@ -4,11 +4,11 @@
 
 本文件是「数据源模块边界、依赖方向、文案所有权、稳定标识、注册与 fallback」的**唯一长期事实源**。根目录 [`AGENTS.md`](../AGENTS.md)、[`packages/AGENTS.md`](../packages/AGENTS.md)、[`app/AGENTS.md`](../app/AGENTS.md)、[`app/lib/AGENTS.md`](../app/lib/AGENTS.md) 和 [`app/docs/source-injection.md`](../app/docs/source-injection.md) 只保留各自适用范围内的短规则，并链接到本文件；它们不重复定义这里的架构事实。
 
-本文件落实 [ADR-0001](adr/0001-source-module-localization.md) 与 [ADR-0002](adr/0002-source-architecture.md)。分工固定：
+本文件落实 [ADR-0001](adr/0001-source-module-localization.md)；[ADR-0002](adr/0002-source-architecture.md) 当前为 Proposed，其目标模型在获批并由 #1067 落地后生效，在此之前不改变现有运行契约。分工固定：
 
 - **本文件**：模块依赖方向、能力优先、模块所有权、本地化边界、稳定标识、Locale 动态性、注册方式、fallback 原则、文档事实源。
 - **ADR-0001**：本地化决策的背景、方案对比，以及来源注册、delegate/Locale 回退和 fallback 顺序的完整规则（§4.1–§4.6）。本文件不重述这些实现规则，需要逐条判定时以 ADR-0001 为准。
-- **ADR-0002**：数据源能力组合的目标形态（业务域强类型 bundle）、来源身份与生命周期、实例级依赖注入、隔离与错误语义、契约测试和 AI-first 可开发性的完整决策。本文件只固定能力优先与依赖方向，目标模型以 ADR-0002 为准。
+- **ADR-0002**（Proposed）：数据源能力组合的目标形态（业务域强类型 bundle）、来源身份与生命周期、实例级依赖注入、隔离与错误语义、契约测试和 AI-first 可开发性的完整决策。本文件只固定能力优先与依赖方向；ADR-0002 获批前，现有实现仍以当前规范和 `app/docs/source-injection.md` 为准。
 - **`docs/product-boundary.md`**：产品范围（只读客户端，不登录、不写平台）。
 - **`packages/AGENTS.md`**：package 分类、命令、中立 Data 契约和 API 子包通用规范。
 - **`app/lib/AGENTS.md`**：`app/lib` 内部模块职责与依赖边界。
@@ -67,7 +67,7 @@ App Repository 与 Feature 依赖 `packages/data` 的 **capability interface**�
 - 缺少可选能力时，页面呈现明确的不可用状态或隐藏对应 UI，不用一个隐藏「不支持」行为的通用 Repository 伪装成已注入能力。
 - 若 App 需要的请求参数无法由中立接口表达，先扩展 `packages/data` 的接口，不在 App 中对具体平台类型做 downcast。
 
-来源聚合、能力组合与来源生命周期的目标形态以 [ADR-0002](adr/0002-source-architecture.md) §5 为准；本文件只固定能力优先与依赖方向。数据源生命周期、作用域和注入细节以 [`app/docs/source-injection.md`](../app/docs/source-injection.md) 为准。
+来源聚合、能力组合与来源生命周期的目标形态以 [ADR-0002](adr/0002-source-architecture.md)（Proposed）§5 为准；获批前仍按当前实现。本文件只固定能力优先与依赖方向。数据源生命周期、作用域和注入细节以 [`app/docs/source-injection.md`](../app/docs/source-injection.md) 为准。
 
 ## 3. 模块所有权
 
@@ -126,7 +126,7 @@ App Repository 与 Feature 依赖 `packages/data` 的 **capability interface**�
 - 注册键使用规范化 `sourceId`；`filter`/`group`/`sort`/`feed` 的查找限定在当前来源命名空间内，不得跨来源复用翻译。
 - 目标是新增来源只新增该来源的翻译资源、适配声明和组合根注册，不修改既有来源 Adapter 的内部逻辑；新增来源只需在 `defaultSourceLocalizationRegistrations` 中登记一条 Adapter 与其 `LocalizationsDelegate`，解析器本身不再按来源增加分支。能力可按小型接口拆分，避免空实现泛滥。
 
-注册唯一性、命名空间与 delegate 配套的细节见 [ADR-0001 §4.4](adr/0001-source-module-localization.md)。来源定义、能力 bundle 与工厂注册的目标模型见 [ADR-0002 §5.3](adr/0002-source-architecture.md)。
+注册唯一性、命名空间与 delegate 配套的细节见 [ADR-0001 §4.4](adr/0001-source-module-localization.md)。来源定义、能力 bundle 与工厂注册的目标模型见 [ADR-0002 §5.3](adr/0002-source-architecture.md)（Proposed，获批后生效）。
 
 ## 8. Fallback
 

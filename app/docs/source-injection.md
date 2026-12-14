@@ -5,8 +5,8 @@
 服务包仍遵守 `packages/AGENTS.md` 及各自的包规范。
 
 能力组合、来源身份与生命周期、实例级依赖注入的目标模型以
-[ADR-0002](../../docs/adr/0002-source-architecture.md) 为准；本文描述当前注入边界，
-迁移由 #1067 实施。
+[ADR-0002](../../docs/adr/0002-source-architecture.md)（Proposed）为准；该 ADR 获批并
+由 #1067 落地前，本文描述的当前注入边界仍是实现依据。迁移由 #1067 实施。
 
 ## 1. 术语
 

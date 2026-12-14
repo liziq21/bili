@@ -1,6 +1,7 @@
 # ADR-0002: 面向数十个数据源的能力契约、注册与生命周期架构
 
 - **状态**：Proposed（待 Review 批准；批准后由 #1067 实施）
+- **规范地位**：Proposed 阶段不改变当前运行契约；当前实现仍以 `app/docs/source-injection.md` 和 `docs/architecture-principles.md` 为准。获批并由 #1067 落地后，本文的目标模型才成为后续来源的强制约束。
 - **日期**：2026-12-14
 - **决策范围**：内置数据源的能力契约与聚合方式、来源定义与静态注册、内容身份、来源隔离与生命周期、契约测试、AI-first 可开发性
 - **相关规范**：`AGENTS.md`、`docs/architecture-principles.md`、`packages/AGENTS.md`、`app/AGENTS.md`、`app/lib/AGENTS.md`、`app/docs/source-injection.md`
@@ -75,7 +76,7 @@ youtube  ──► data, model
 | 搜索 | `LiveRoomSearchRemoteDataSource` | 直播间搜索分页 |
 | 搜索 | `VideoSearchRemoteDataSource` | 视频搜索分页 |
 | 搜索 | `SearchSuggestRemoteDataSource` | 搜索联想 |
-| 视频 | `VideoDetailRemoteDataSource` | 视频详情与点赞/收藏/关注切换 |
+| 视频 | `VideoDetailRemoteDataSource` | 视频详情；点赞/收藏/关注方法为历史只读接缝，平台写操作被产品边界禁止 |
 | 视频 | `VideoCommentRemoteDataSource` | 顶层评论分页 |
 | 视频 | `VideoCommentRepliesRemoteDataSource` | 二级回复分页 |
 | 视频 | `DanmakuRemoteDataSource` | 视频弹幕一次性加载 |
@@ -163,6 +164,8 @@ abstract class const MediaSource() {
 | 5 | 来源实例只校验自身 ID，未校验能力对象携带的 `sourceId` 与所属来源一致 | `app/lib/providers/service_source_providers.dart` |
 | 6 | 契约测试尚未按能力组合组织；PR CI 只跑 App 测试，来源包完整矩阵仅在 push 到 `main` 时运行 | `.github/workflows/ci-test.yml`、`packages/AGENTS.md` |
 | 7 | 新增来源需要同时修改 workspace、App 依赖、源目录、本地化注册、测试与文档 | `pubspec.yaml`、`app/lib/providers/media_sources_provider.dart`、`app/docs/source-injection.md` |
+| 8 | 中立直播接口使用 `int roomId`，页面把路由字符串 `int.tryParse(...) ?? 0`，非数字房间 ID 会变成 `0` | `packages/data/lib/src/remote_data_source.dart`、`app/lib/feature/live/live_screen.dart` |
+| 9 | YouTube 搜索能力把 continuation token 存在 `static final Map`，跨来源实例/测试共享可变状态 | `packages/youtube/lib/src/data/source/search/youtube_video_search_remote_data_source.dart`、`packages/youtube/lib/src/data/source/search/youtube_creator_profile_search_remote_data_source.dart` |
 
 ## 4. 方案比较
 
@@ -250,6 +253,7 @@ class const FeedCapabilities({
 ```
 
 - 能力缺失继续表现为“该字段为 `null`”或“列表为空”，不生成空实现、不伪造默认值。
+- `SourceCapabilities` 与各 bundle 在构造时复制 Feed 列表并包装为 `List.unmodifiable`，避免调用方或来源实现通过共享列表修改能力集合；契约测试覆盖输入列表和暴露引用的可变性。
 - 不按 endpoint 继续切碎接口；一个接口对应一个业务能力。
 - bundle 与 capability interfaces 都位于 `packages/data`，保持纯 Dart，不依赖 Flutter、`BuildContext`、`Localizations` 或 App。
 
@@ -304,6 +308,7 @@ final class Bili({required final http.Client client}) implements MediaSource {
 - 清除或封装静态可变 client 入口；现有 `configureMediaSourceClients` 迁移为构造注入。调试日志客户端、直播探测客户端等差异通过显式依赖保留。
 - App 组合根集中维护一次“能力字段 → Repository”的映射；新增来源只提供能力，不新增按 `sourceId` / 平台名的分支。只有新增一种业务能力时，才扩展中立契约和 Repository 装配。
 - 来源工厂返回的 `MediaSource.id` 必须与定义 ID 一致；能力对象携带的 `sourceId` 必须与所属来源一致，由作用域构建过程校验。
+- 跨来源只读元数据（例如首页配置编辑器需要读取所有来源的默认 Feed）不得由 UI 直接调用来源工厂。由组合根提供只读的 Feed 描述服务；若该服务必须创建临时来源实例，它负责读取 `capabilities.feeds` 并关闭实例，不得留下无人负责的 live source。
 
 ### 5.4 内容身份与模型边界
 
@@ -314,6 +319,7 @@ final class Bili({required final http.Client client}) implements MediaSource {
 - 共享领域模型保持中立；来源特有字段放在来源包 DTO/适配层，或放在以稳定 `sourceId` 为命名空间的来源扩展中，不污染公共模型。来源特有数据需要跨页面或持久化保留时，使用有类型的来源扩展或命名空间字段，不使用无约束的 `Map<String, dynamic>` 作为常规通道。
 - 模型演进以增量字段和显式迁移为主：共享模型不保存平台原始 JSON；破坏性字段变更必须提供迁移或版本处理；不得为兼容旧结构保留两套长期并行模型。
 - 无效或被移除的 source ID 不得静默回退到另一来源；绑定在媒体记录上的 source 应显示“数据源不可用”状态。
+- 中立能力接口的 ID 参数必须能承载平台的真实 ID，不得在 App 层强制转换或回退到默认值。直播房间 ID 等当前为 `int` 的参数应在 #1067 迁移为来源作用域内的字符串或类型化 ID，由来源适配器解析；路由、页面和 Repository 原样传递，禁止 `int.tryParse(...) ?? 0` 这类静默替换。
 
 #### 元数据、静态选项、用户内容与配置键的边界
 
@@ -334,23 +340,30 @@ final class Bili({required final http.Client client}) implements MediaSource {
 - 允许复用底层连接池；禁止复用可变认证对象。
 - 并发、限流、退避和地区限制由来源适配层决定；App 不假设所有来源共享同一并发模型。地区限制或权限限制必须表现为明确失败或明确空态，不得静默伪装成“没有数据”。
 - 超时、取消、重试和错误映射由来源适配层负责，向 App 暴露中立 `Result<T, Exception>`；平台异常不得泄漏到 App。
-- 中立错误契约继续使用 `RateLimitedFailure`、`CommentsClosedFailure` 等接口；可重试与永久失败必须可区分。
+- 中立错误契约使用 `RateLimitedFailure`、`CommentsClosedFailure`，并补充可重试分类接口；可重试与永久失败必须可区分。
 - 直播弹幕等流式能力的取消必须释放底层连接；来源 `close()` 必须释放长生命周期资源，并保证只关闭一次。
 - 能力实例生命周期按下表执行（#1067 落地并测试）：
 
 | 能力 | 是否持有跨请求状态 | 所有权与稳定性 |
 |---|---|---|
-| 搜索、详情、媒体流、频道分页、播放列表 | 否 | 来源作用域；Repository 持有其使用的实例 |
-| 视频评论 / 二级回复 | 可能是 continuation（YouTube） | 来源作用域必须返回稳定实例 |
+| 搜索（综合/视频/直播/创作者/联想） | 可能（continuation/cursor；YouTube 搜索当前用 `static Map`，必须迁移为实例状态） | 来源作用域必须返回稳定实例 |
+| 视频详情、媒体流 | 否 | 来源作用域 |
+| 视频评论 / 二级回复 | 可能（continuation） | 来源作用域稳定实例 |
+| 频道分页（投稿/专栏/合集） | 可能（continuation） | 来源作用域稳定实例 |
+| 播放列表内容 | 可能（continuation） | 来源作用域稳定实例 |
 | 视频弹幕 | 否 | 来源作用域 |
 | 直播弹幕 | 是（流 / WebSocket） | 来源作用域稳定实例；取消时断开 |
 | Feed | 是（continuation） | 来源作用域稳定列表；顺序、ID、去重稳定 |
 
+- 任何使用 continuation、cursor 或令牌的分页能力，不论当前实现是否已持有状态，都必须在 source scope 内返回稳定实例；禁止 `static`/全局令牌表。契约测试覆盖连续翻页和两个独立 scope 之间的令牌隔离。
+
 ### 5.6 错误语义
 
-- 能力接口继续返回 `Result<T, Exception>`，不抛平台异常。
-- 平台限流/风控适配为 `RateLimitedFailure`；评论区关闭适配为 `CommentsClosedFailure`；其余失败使用来源包内明确异常，并由 App 映射为用户可见状态。
-- 不支持的可选操作（例如点赞/收藏/关注）必须返回失败，而不是伪造成功的返回值。
+- 单次请求能力返回 `Result<T, Exception>`，不抛平台异常；流式能力见下。
+- 平台限流/风控适配为 `RateLimitedFailure`（可重试）；评论区关闭适配为 `CommentsClosedFailure`（永久失败）；鉴权失效或权限不足映射为明确的中立失败类型（永久，直到凭据或权限变化）。
+- 在 `packages/data` 提供中立可重试分类（例如 `RetryableFailure` / `PermanentFailure` 标记接口），来源异常实现这些接口；App 只读取分类，不解析平台异常，也不根据来源包类型分支。
+- 流式能力（直播弹幕）的失败通过 Stream error 事件传递，正常结束与取消必须可区分，不得把建流失败吞掉或伪装成空流。
+- **产品边界优先**：bili 是只读客户端（`docs/product-boundary.md`）。`VideoDetailRemoteDataSource` 的点赞/收藏/关注方法保留为历史接缝，所有来源必须返回失败；新增来源不得声明或实现任何平台写操作。App 的收藏、订阅、历史只写本地库。
 - 错误信息不得包含 Cookie、Token、签名或用户敏感数据。
 
 ### 5.7 本地化边界
@@ -371,8 +384,12 @@ final class Bili({required final http.Client client}) implements MediaSource {
   - 错误映射、鉴权失效、可重试分类；
   - 请求取消、超时和资源释放；
   - 模型映射、必需字段和来源特有数据保留；
-  - 认证、缓存和状态隔离。
-- CI 只使用 fake、mock 和固定 fixture，不访问真实网络、不依赖个人账号或 Cookie；真实 API 测试为可选且凭据不入库。需要真实响应的 fixture 通过 `tool/capture/` 下的手动脚本获取，脚本不进入 CI；不可自动化验证的事项必须在来源规格和交付报告中明确标注。
+  - 认证、缓存和状态隔离；
+  - Feed 列表的防御性复制与不可变性；
+  - 连续翻页、两个独立 scope 之间的令牌隔离，且不存在 `static` 令牌表；
+  - 流式能力的建流失败、订阅后错误、正常结束与取消；
+  - 跨来源 Feed 元数据服务在读取后关闭临时来源实例。
+- 测试与 CI 一律不访问真实网络、不依赖个人账号或 Cookie；只使用 fake、固定 fixture 和本地响应样本。真实响应只能通过 `tool/capture/` 下的手动脚本获取并固化为 fixture，该脚本不属于测试套件，也不进入 CI；不可自动化验证的事项必须在来源规格和交付报告中明确标注。
 - 架构测试至少覆盖：
   - 来源包不依赖 App Feature 或其他来源包；
   - 共享契约不反向依赖来源包；
@@ -515,7 +532,7 @@ List<SingleChildWidget> buildProviders(MediaSource source) {
 2. **产出 Source Specification**：来源稳定 ID、显示名、包名、平台文档链接、能力矩阵（支持/部分/不支持/未知）、分页方式、平台 ID 规则、来源特有数据和 Mock 策略。
 3. **确认能力边界**：未知信息明确标记为未知，不虚构支持能力。
 4. **生成模块**（DSDK，#1068）：创建 workspace package、标准目录、导出入口、测试入口和文档模板；不生成猜测的平台实现。
-5. **实现能力**：只实现规格声明的能力；DTO/API、认证、映射、错误、分页和来源特有数据在来源包内完成。
+5. **实现能力**：只实现规格声明的只读能力，不得实现平台写操作；DTO/API、认证、映射、错误、分页和来源特有数据在来源包内完成。ID 参数按平台真实规则处理，不在 App 层强制转换。
 6. **注册来源**：
    - 在 App 依赖中引入来源包；
    - 在 `defaultMediaSourceCatalog` 登记定义与工厂；
@@ -544,9 +561,9 @@ List<SingleChildWidget> buildProviders(MediaSource source) {
 | 阶段 | 内容 | 退出条件 |
 |---|---|---|
 | 1 | 引入 `SourceCapabilities` bundle 与来源身份/生命周期模型；写能力契约测试骨架 | 类型与契约测试先落地，不改变 App 行为 |
-| 2 | 迁移 Bilibili / YouTube 到 bundle 与实例级 client 注入 | 两个来源通过现有测试与新增契约测试；静态可变 client 入口被移除或封装 |
+| 2 | 迁移 Bilibili / YouTube 到 bundle 与实例级 client 注入；把搜索/分页的 `static` 令牌表迁移为实例状态 | 两个来源通过现有测试与新增契约测试；静态可变 client 入口被移除或封装；无跨实例令牌状态 |
 | 3 | 迁移 App Catalog、`ServiceSourceProviders`、Repository 装配和 Feature 读取方式 | 新增来源不需要修改共享 Feature；能力探测不再读聚合对象 |
-| 4 | 审查 `sourceId` 在数据库、缓存、路由、序列化中的全部路径；补架构测试与文档 | 身份隔离有测试；PR CI 覆盖来源契约测试 |
+| 4 | 审查 `sourceId` 与平台 ID 在数据库、缓存、路由、序列化、中立接口参数中的全部路径；补架构测试与文档 | 身份隔离有测试；直播房间 ID 等参数不再被 App 强制转换；PR CI 覆盖来源契约测试 |
 
 - 不长期保留新旧两套 API；阶段拆分只为降低 PR 风险。
 - 删除被新结构取代的旧接口、重复注册入口和失效抽象。
@@ -558,7 +575,8 @@ List<SingleChildWidget> buildProviders(MediaSource source) {
 
 - **Feature 触点较多**：`MediaSource` 当前被首页、视频、播放列表、路由等读取；迁移必须分 PR，保持行为不变。证据见 §3.6。
 - **客户端注入改造**：静态 client 承载了调试日志与直播探测差异，迁移时必须保留 `HttpLogClient`、`probeClientFactory` 等行为。
-- **能力实例稳定性**：把 YouTube 评论续页和 Feed 缓存改为契约要求，可能暴露既有调用点对“每次新实例”的隐式依赖；需要测试锁定。
+- **能力实例稳定性**：把 YouTube 评论/搜索续页和 Feed 缓存改为契约要求，可能暴露既有调用点对“每次新实例”的隐式依赖；搜索的 `static` 令牌表迁移为实例状态时需要测试锁定 scope 隔离。
+- **ID 参数迁移**：直播房间 ID 从 `int` 改为来源作用域字符串会触及路由、页面、Bloc 和 Repository；必须保持现有数字 ID 行为，并覆盖非数字 ID。
 - **CI 范围**：来源包契约测试进入 PR 会增加耗时；应按改动包选择，而不是每次跑全仓库矩阵。
 - **数据库兼容**：当前唯一键已含 `sourceId`；若迁移中发现遗漏路径，必须提供明确迁移，不得静默破坏用户数据。
 - **bundle 增长**：如果单个业务域的能力持续增长，bundle 可能变成新的“域内万能类”；达到重新评估条件时再拆分。
@@ -580,10 +598,12 @@ List<SingleChildWidget> buildProviders(MediaSource source) {
 | D3 | 静态注册 + 构造注入；清除静态可变 client 默认模式；能力到 Repository 的映射集中一处 |
 | D4 | `sourceId` 是 canonical 来源身份；内容身份按 `(sourceId, type, originalId)` 命名空间隔离 |
 | D5 | 来源级认证、Cookie、header、限流、缓存隔离；允许共享连接池，禁止共享可变认证状态 |
-| D6 | 能力失败用中立 `Result` 与明确错误契约表达，不伪造成功 |
+| D6 | 能力失败用中立 `Result` / Stream error 与可重试分类表达，不伪造成功 |
 | D7 | 本地化继续遵循 ADR-0001，不重复建立注册体系 |
-| D8 | 按能力组合运行契约测试；PR CI 必须覆盖受影响的来源包测试 |
+| D8 | 按能力组合运行契约测试；PR CI 必须覆盖受影响的来源包测试；测试全程离线 |
 | D9 | 不引入独立 manifest；Dart 类型与注册是事实源；DSDK 以 Markdown 规格 + 确定性 CLI 落地 |
+| D10 | 产品边界只读：不得声明或实现平台写操作；互动方法保持失败，本地收藏/订阅/历史不受影响 |
+| D11 | 平台 ID 原样传递；中立接口不得在 App 层强制转换或回退默认值 |
 
 ## 附录 A：证据索引
 
@@ -597,6 +617,8 @@ List<SingleChildWidget> buildProviders(MediaSource source) {
 | 作用域与注入 | `app/lib/providers/service_source_providers.dart`、`app/docs/source-injection.md` |
 | 内容身份 | `app/lib/database/table/media.dart`、`app/lib/database/table/local_library.dart` |
 | 中立错误 | `packages/data/lib/src/rate_limited_failure.dart`、`packages/data/lib/src/comments_closed_failure.dart` |
+| 产品边界 | `docs/product-boundary.md` |
+| 平台 ID 传递 | `app/lib/feature/live/live_screen.dart`、`packages/data/lib/src/remote_data_source.dart` |
 | 本地化 | `docs/adr/0001-source-module-localization.md`、`app/lib/providers/media_sources_provider.dart` |
 | 架构测试 | `app/test/architecture/feature_dependency_test.dart`、`app/test/ui/ui_layer_imports_test.dart`、`app/test/providers/media_sources_provider_test.dart` |
 | CI 测试范围 | `.github/workflows/ci-test.yml`、`packages/AGENTS.md` |
