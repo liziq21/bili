@@ -6,8 +6,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:model/model.dart';
 import 'package:provider/provider.dart';
 
+import '../../domain/feed_update_notifier.dart';
 import '../../routing/routes.dart';
-import 'feed_update_notifier.dart';
 
 /// 把「用户点了订阅更新通知」变成一次页面跳转。
 ///

@@ -26,7 +26,7 @@
 | `data/model/` | App 内部数据模型 | 不等同于跨包 canonical model |
 | `database/` | Drift schema、DAO 和迁移 | 本地关系型持久化 |
 | `datastore/` | SharedPreferences 等键值持久化 | 本地设置存储 |
-| `domain/` | 有明确业务语义的应用级 Use Case / 协调逻辑 | 不作为默认代码收容目录 |
+| `domain/` | 有明确业务语义的应用级 Use Case / 协调逻辑与跨 Feature 中立契约 | 不作为默认代码收容目录 |
 | `l10n/` | 应用 ARB、格式化辅助和生成的本地化访问 | 生成目录不可手改 |
 | `utils/` | 无明确 Feature 归属的通用辅助 | 避免堆积业务逻辑 |
 
@@ -100,6 +100,8 @@
 ### Domain
 
 `domain/` 只放有明确业务语义、独立职责或跨 Feature 协调价值的 Use Case / Manager。简单转发或单纯数据映射不必机械包装成 Use Case。
+
+跨 Feature 的中立契约也放在这里，例如 `domain/feed_update_notifier.dart` 与 `domain/sleep_timer_notifier.dart`；平台实现留在 `feature/notification/`，依赖方只依赖契约。
 
 ### Database / Datastore
 

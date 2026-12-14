@@ -8,7 +8,7 @@ import 'package:app/data/repository/recent_search_query/recent_search_query_repo
 import 'package:app/data/repository/user_data/user_data_repository.dart';
 import 'package:app/domain/get_recent_search_queries_use_case.dart';
 import 'package:app/feature/home/home_screen.dart';
-import 'package:app/feature/notification/feed_update_notifier.dart';
+import 'package:app/domain/feed_update_notifier.dart';
 import 'package:app/feature/setting/advanced_settings_screen.dart';
 import 'package:app/feature/setting/appearance_settings_screen.dart';
 import 'package:app/feature/setting/history_settings_screen.dart';

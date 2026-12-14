@@ -26,7 +26,7 @@ import '../database/dao/creator_profile_dao.dart';
 import '../database/dao/feed_dao.dart';
 import '../database/dao/subscriptions_dao.dart';
 import '../domain/feed_load_manager.dart';
-import '../feature/notification/feed_update_notifier.dart';
+import '../domain/feed_update_notifier.dart';
 import '../datastore/preferences_data_source.dart';
 
 /// Injects one route-scoped [MediaSource] and the repositories for its

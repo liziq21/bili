@@ -5,7 +5,7 @@ import 'package:model/model.dart';
 
 import '../data/repository/feed_repository.dart';
 import '../datastore/preferences_data_source.dart';
-import '../feature/notification/feed_update_notifier.dart';
+import 'feed_update_notifier.dart';
 
 /// 跨 [FeedLoadManager] 实例协调同一数据源的进行中加载。
 ///

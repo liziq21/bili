@@ -5,11 +5,11 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../datastore/preferences_data_source.dart';
+import '../../../domain/app_settings.dart' as settings;
 import '../../../domain/sleep_timer_action.dart';
+import '../../../domain/sleep_timer_notifier.dart';
 import '../../../l10n/localization_file/app_localizations.dart';
 import '../../../main.dart';
-import '../../notification/sleep_timer_notifier.dart';
-import '../../../domain/app_settings.dart' as settings;
 import '../../../player/media_playback_controller.dart';
 import 'sleep_timer_controller.dart';
 import 'sleep_timer_picker.dart';

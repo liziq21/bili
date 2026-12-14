@@ -1,6 +1,6 @@
 import 'dart:ui' show Locale;
 
-import 'package:app/feature/notification/feed_update_notifier.dart';
+import 'package:app/domain/feed_update_notifier.dart';
 import 'package:app/feature/notification/local_feed_update_notifier.dart';
 import 'package:app/feature/notification/notification_presenter.dart';
 import 'package:app/datastore/preferences_data_source.dart';
