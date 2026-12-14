@@ -54,6 +54,7 @@ REPORT_REL = 'app/test/TEST_MATRIX.md'
 TEST_MATRIX = {
     'contract': [
         'app/test/architecture/feature_dependency_test.dart',
+        'app/test/architecture/shared_module_dependency_test.dart',
         'app/test/golden/golden_font_contract_test.dart',
         'app/test/golden/hardcoded_copy_test.dart',
         'app/test/l10n/localization_contract_test.dart',

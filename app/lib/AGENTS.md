@@ -60,7 +60,7 @@
 6. Design 不得依赖业务模块。
 7. 不得通过互相 import 形成循环依赖。
 8. 不得为了调用方便而让低层共享模块反向依赖 Feature。
-9. `player/` 是跨 Feature 的播放与弹幕能力模块，可以依赖 Design、l10n、`datastore/`、`ui/`、`main.dart` 和中立模型，但不得 import `feature/`、`routing/`、`providers/` 或具体平台来源包。
+9. `player/` 是跨 Feature 的播放与弹幕能力模块，可以依赖 Design、l10n、`datastore/`、`ui/`、`main.dart` 和中立模型，但不得 import `feature/`、`routing/`、`providers/` 或具体平台来源包。该规则由 `test/architecture/shared_module_dependency_test.dart` 强制执行。
 
 已存在的历史违规不代表规则失效。普通功能 PR 不应顺手进行大规模迁移；若违规影响当前修改正确性，修复必要范围，否则单独记录架构任务。
 
