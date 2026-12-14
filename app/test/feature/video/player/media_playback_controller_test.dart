@@ -612,6 +612,35 @@ void main() {
       expect(retryFake.openedUris, hasLength(1));
     });
 
+    test('clears the error after a scheduled retry resumes playback', () async {
+      final retryFake = _FakePlatformPlayer();
+      final retryingController = MediaPlaybackController(
+        retryFake,
+        const PlaybackRetryPolicy(initialDelay: Duration(seconds: 1)),
+      );
+      final stream = MediaStream(videoUrl: 'https://cdn.example.com/v.m4s');
+      addTearDown(retryingController.dispose);
+
+      await retryingController.open(stream);
+      retryFake.emitError('network timeout');
+      await pumpEventQueue();
+      // 等待重试期间又来一次不可重试的错误：遮罩切成解码错误，定时器仍在。
+      retryFake.emitError('decoder rejected codec');
+      await pumpEventQueue();
+      expect(retryingController.state.isRetrying, isFalse);
+
+      await Future<void>.delayed(const Duration(seconds: 1));
+      await pumpEventQueue();
+      expect(retryFake.openedUris, hasLength(2));
+
+      retryFake.emitPlaying(true);
+      await pumpEventQueue();
+
+      expect(retryingController.state.error, isNull);
+      expect(retryingController.state.isRetrying, isFalse);
+      expect(retryingController.state.retryAttempt, 0);
+    });
+
     test('tracks the current stream when a queue item changes', () async {
       final queueFake = _FakePlatformPlayer();
       final queueController = MediaPlaybackController(queueFake);

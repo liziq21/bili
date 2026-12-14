@@ -9,6 +9,12 @@ import 'package:meta/meta.dart';
 
 import 'media_edl.dart';
 import 'playback_error.dart';
+import 'playback_error_handler.dart';
+import 'playback_queue.dart';
+import 'playback_transport.dart';
+import 'video_aspect_ratio.dart';
+
+export 'playback_queue.dart' show PlaybackQueueItem;
 
 /// 播放层的对外状态。
 ///
@@ -115,56 +121,6 @@ enum PlaybackQueueMode() {
   loop,
 }
 
-/// Metadata shown for one item in the playback queue.
-///
-/// [MediaStream] deliberately contains only playback data. Keeping the
-/// presentation metadata here lets the player remain source-neutral while the
-/// queue can still show useful titles and thumbnails.
-@immutable
-class const PlaybackQueueItem({
-  required final MediaStream stream,
-  final String? videoId,
-  final String? title,
-  final String? creatorName,
-  final String? thumbnailUrl,
-
-  /// 队列内稳定身份，跨地址/元数据更新与重排保持不变。
-  ///
-  /// 同一视频可能在队列里出现多次，[videoId] 无法区分它们；控制器为每个条目
-  /// 分配一个 id，异步解析结果按 id 找回目标，元数据更新（`copyWith`）也不会
-  /// 丢失身份。
-  final String? id,
-}) extends Equatable {
-  @override
-  List<Object?> get props => [
-    id,
-    stream.videoUrl,
-    stream.audioUrl,
-    videoId,
-    title,
-    creatorName,
-    thumbnailUrl,
-  ];
-
-  PlaybackQueueItem copyWith({
-    MediaStream? stream,
-    String? videoId,
-    String? title,
-    String? creatorName,
-    String? thumbnailUrl,
-    String? id,
-  }) {
-    return PlaybackQueueItem(
-      stream: stream ?? this.stream,
-      videoId: videoId ?? this.videoId,
-      title: title ?? this.title,
-      creatorName: creatorName ?? this.creatorName,
-      thumbnailUrl: thumbnailUrl ?? this.thumbnailUrl,
-      id: id ?? this.id,
-    );
-  }
-}
-
 extension on PlaybackState {
   /// 复制本状态，未显式给出的字段沿用原值。
   PlaybackState copyWith({
@@ -226,6 +182,11 @@ PlaybackState _initialPlaybackState(
 /// 音视频分离与分段形态由 [MediaEdl] 收敛为单个虚拟媒体地址，本类不再
 /// 关心源侧差异。
 ///
+/// 具体职责分给四个协作对象：播放器资源与传输命令在 [PlaybackTransport]，
+/// 队列顺序与条目身份在 [PlaybackQueue]，错误分类与自动重试预算在
+/// [PlaybackErrorHandler]，显示比例在 [VideoAspectRatioTracker]。本类只做
+/// 编排：决定什么时候打开哪条媒体、把播放器事件映射成 [PlaybackState]。
+///
 /// 本类持有原生播放器资源，调用方必须在生命周期结束时 [dispose]。
 class MediaPlaybackController([
   // 声明式参数不能引用私有字段（`initializing_formal_for_non_existent_field`），
@@ -234,62 +195,39 @@ class MediaPlaybackController([
   PlatformPlayer? platformPlayer,
   PlaybackRetryPolicy retryPolicy = const PlaybackRetryPolicy(),
 ]) {
-  /// 测试注入的播放器实现，为 null 时用真实的原生播放器。
-  final PlatformPlayer? _platformPlayer = platformPlayer;
+  /// 播放器资源与传输命令的所有者。
+  final PlaybackTransport _transport = PlaybackTransport(platformPlayer);
 
-  /// 自动重试配置。网络错误才会使用该策略，其他错误保留给用户手动处理。
-  final PlaybackRetryPolicy _retryPolicy = retryPolicy;
+  /// 自动重试的调度与预算。网络错误才会使用该策略，其他错误保留给用户手动处理。
+  final PlaybackErrorHandler _errorHandler = PlaybackErrorHandler(
+    policy: retryPolicy,
+  );
 
   /// 重试配置的只读入口：界面据此判断「重开同一地址」还是「重新解析地址」。
-  PlaybackRetryPolicy get playbackRetryPolicy => _retryPolicy;
+  PlaybackRetryPolicy get playbackRetryPolicy => _errorHandler.policy;
 
   /// 原始播放器异常只写日志：它可能带签名 CDN 地址与时效参数，不能上屏。
   final _log = Logger('MediaPlaybackController');
 
-  /// 惰性建 Player：原生库须先初始化，故由 [_createPlayer] 承担。
-  late final Player _player = _createPlayer(_platformPlayer);
-
-  /// [_player] 是否已被访问过（late final 首次取值即初始化）。
-  /// dispose 只在原生播放器确实创建过才释放，避免无头测试里
-  /// 在首次使用 [_player] 时标记，供 [dispose] 判断是否需要释放。
-  bool _playerTouched = false;
-
-  late final VideoController _videoController = VideoController(_player);
-
   final StreamController<PlaybackState> _stateController =
       StreamController<PlaybackState>.broadcast();
 
-  /// 当前视频的显示宽高比，来源是播放器解出的视频尺寸（含旋转），
-  /// 未知时为 null。竖屏/方形投稿的容器比例必须由它决定，写死 16:9 会让
-  /// 画面缩成容器里的一小块。
-  final StreamController<double?> _aspectRatioController =
-      StreamController<double?>.broadcast();
-  double? _videoAspectRatio;
+  /// 当前视频的显示宽高比，来源是播放器解出的视频尺寸（含旋转）。
+  final VideoAspectRatioTracker _aspectRatio = VideoAspectRatioTracker();
   final StreamController<List<PlaybackQueueItem>> _queueItemController =
       StreamController<List<PlaybackQueueItem>>.broadcast();
   final List<StreamSubscription<dynamic>> _subscriptions = [];
   StreamSubscription<String>? _errorSubscription;
   bool _acceptPlayerErrors = false;
 
-  Timer? _retryTimer;
-  final List<MediaStream> _queueStreams = [];
-  List<PlaybackQueueItem> _queueItems = const [];
+  final PlaybackQueue _queue = PlaybackQueue();
   MediaStream? _currentStream;
-  bool _queueModeActive = false;
-  int _retryAttempt = 0;
   int _openGeneration = 0;
   int _queueGeneration = 0;
-  int _nextItemId = 0;
 
   /// 队列变更串行执行：预取追加、换地址重开、拖拽/删除可能交错，必须按提交
   /// 顺序修改 Dart 列表与底层播放列表，否则重开会用缺少新条目的快照覆盖。
   Future<void>? _queueMutation;
-
-  /// 地址已替换、但底层播放列表仍是旧地址的条目 id。
-  ///
-  /// 非当前条目换地址时不能为它重开整队（会打断正在播放的条目），先记下来，
-  /// 等用户切到该条目时再用新地址重开。按稳定 id 记录，重排/删除后不会漂移。
-  final Set<String> _staleQueueItemIds = {};
 
   Future<void> _runQueueMutation(Future<void> Function() action) {
     final previous = _queueMutation;
@@ -310,12 +248,9 @@ class MediaPlaybackController([
   ///
   /// 身份放在 [Media.extras] 里随条目移动，播放器发出的 playlist 事件因此自带
   /// 当前条目的身份；同一地址的两条也能区分。
-  Media _mediaOf(MediaStream stream, {String? itemId}) => Media(
-    MediaEdl.uriOf(stream),
-    httpHeaders: stream.headers,
-    extras: {
-      'itemId': itemId == null || itemId.isEmpty ? '${_nextItemId++}' : itemId,
-    },
+  Media _mediaOf(MediaStream stream, {String? itemId}) => _transport.mediaOf(
+    stream,
+    itemId == null || itemId.isEmpty ? _queue.allocateId() : itemId,
   );
 
   /// 播放器的播放与缓冲开关各自的状态。
@@ -325,71 +260,8 @@ class MediaPlaybackController([
   bool _isPlaying = false;
   bool _isBuffering = false;
 
-  /// 是否接受播放器上报的视频尺寸；换源期间关闭，见 `_updateVideoAspectRatio`。
-  bool _acceptVideoParams = true;
-
-  /// 播放器选项只设置一次；重复 open 不必再发一遍。
-  Future<void>? _audioFallbackFuture;
-
-  static const _audioFallbackOption = 'audio-fallback-to-null';
-
-  static Player _createPlayer(PlatformPlayer? platformPlayer) {
-    if (platformPlayer != null) return Player(platformPlayer: platformPlayer);
-    MediaKit.ensureInitialized();
-    return Player();
-  }
-
-  /// 记录视频显示比例，仅在比例真的变化时通知订阅者。
-  ///
-  /// `dw`/`dh` 是已按像素宽高比校正的显示尺寸，但**不含**旋转：竖拍视频
-  /// 以 1920×1080 编码 + `rotate: 90` 到达时，画面实际是竖的，容器比例得
-  /// 跟着换向，否则播放器会把竖画面塞进横容器。
-  void _updateVideoAspectRatio(VideoParams params) {
-    // 换源期间播放器仍可能把上一条媒体解出的尺寸发过来；那些事件不带媒体
-    // 身份，只能在装载窗口内一律丢掉，否则上一条的形状会盖住这一条。
-    if (!_acceptVideoParams) return;
-    final width = params.dw ?? params.w;
-    final height = params.dh ?? params.h;
-    final quarterTurn = (params.rotate ?? 0).abs() % 180 == 90;
-    final double? ratio;
-    if (width != null && height != null && width > 0 && height > 0) {
-      ratio = quarterTurn ? height / width : width / height;
-    } else {
-      final declared = params.aspect;
-      // 只有比例没有尺寸时，旋转信息同样要生效：竖拍视频的声明比例是横的。
-      ratio = declared == null || declared <= 0
-          ? null
-          : (quarterTurn ? 1 / declared : declared);
-    }
-    if (ratio == null || ratio == _videoAspectRatio) return;
-    _videoAspectRatio = ratio;
-    if (!_aspectRatioController.isClosed) _aspectRatioController.add(ratio);
-  }
-
-  /// 换源时把显示比例清空：上一条视频的形状不能留给下一条，播放器解出新
-  /// 尺寸之前订阅者回落到 16:9。
-  void _resetVideoAspectRatio() {
-    if (_videoAspectRatio == null) return;
-    _videoAspectRatio = null;
-    if (!_aspectRatioController.isClosed) _aspectRatioController.add(null);
-  }
-
-  /// 让 mpv 在打不开音频设备时退回空音频输出。
-  ///
-  /// 默认行为是整次播放判为失败：没有声卡、PipeWire 未运行、独占设备被占用
-  /// 都会命中，而视频轨本来可以正常解码。不设这一项时用户看到的是
-  /// 「视频加载失败」，画面其实可播。
-  Future<void> _applyAudioFallback() =>
-      _audioFallbackFuture ??= _setAudioFallback();
-
-  Future<void> _setAudioFallback() async {
-    final platform = _player.platform;
-    if (platform is! NativePlayer) return;
-    await platform.setProperty(_audioFallbackOption, 'yes');
-  }
-
   /// 视频渲染控制器，交给 `Video` 组件使用。
-  VideoController get videoController => _videoController;
+  VideoController get videoController => _transport.videoController;
 
   /// 状态流。加载与播放过程中的变化都从这里流出。
   ///
@@ -400,51 +272,48 @@ class MediaPlaybackController([
   PlaybackState get state => _state;
 
   /// 当前视频的显示宽高比；播放器还没解出视频尺寸时为 null。
-  double? get videoAspectRatio => _videoAspectRatio;
+  double? get videoAspectRatio => _aspectRatio.ratio;
 
   /// 显示宽高比的变化流，跟随媒体切换与旋转元数据更新。
-  Stream<double?> get videoAspectRatios => _aspectRatioController.stream;
+  Stream<double?> get videoAspectRatios => _aspectRatio.changes;
 
   /// 当前正在播放的媒体；队列切换时跟随播放器的当前序号更新。
   MediaStream? get currentStream => _currentStream;
 
   /// 队列条目的元数据快照。
-  List<PlaybackQueueItem> get queueItems => _queueItems;
+  List<PlaybackQueueItem> get queueItems => _queue.items;
 
   /// 队列条目的变化流。订阅者应使用 [queueItems] 读取初始快照。
   Stream<List<PlaybackQueueItem>> get queueItemStates =>
       _queueItemController.stream;
 
   /// 暂停。
-  Future<void> pause() => _player.pause();
+  Future<void> pause() => _transport.pause();
 
   /// 继续播放。
-  Future<void> play() => _player.play();
+  Future<void> play() => _transport.play();
 
   /// 播放与暂停互切。
-  Future<void> playOrPause() => _player.playOrPause();
+  Future<void> playOrPause() => _transport.playOrPause();
 
   /// 跳转到指定位置。
-  Future<void> seek(Duration position) => _player.seek(position);
+  Future<void> seek(Duration position) => _transport.seek(position);
 
   /// 重新打开指定 stream（用于播放错误后重试）。
   ///
   /// 用户手动重试会取消等待中的自动重试，并重新开始自动重试预算。
   Future<void> retry(MediaStream stream) async {
-    _cancelAutomaticRetry();
-    _retryAttempt = 0;
+    _errorHandler.reset();
     _currentStream = stream;
     final generation = ++_openGeneration;
     await _openStream(stream, generation: generation, preserveQueue: true);
   }
 
   /// 设置音量，取值 0 到 1。
-  ///
-  /// 播放器库的量程是 0 到 100，此处对外用 0 到 1 并在转发前换算。
-  Future<void> setVolume(double volume) => _player.setVolume(volume * 100);
+  Future<void> setVolume(double volume) => _transport.setVolume(volume);
 
   /// 设置播放速率，1.0 为正常速度。
-  Future<void> setRate(double rate) => _player.setRate(rate);
+  Future<void> setRate(double rate) => _transport.setRate(rate);
 
   /// 打开一个播放队列并从头（或指定序号）开始播放。
   ///
@@ -462,30 +331,21 @@ class MediaPlaybackController([
     List<PlaybackQueueItem> items, {
     int index = 0,
   }) async {
-    final resolvedItems = [
-      for (final item in items)
-        item.id == null ? item.copyWith(id: '${_nextItemId++}') : item,
-    ];
-    final streams = resolvedItems.map((item) => item.stream).toList();
     unawaited(_detachErrorSubscription());
-    _cancelAutomaticRetry();
-    _queueStreams
-      ..clear()
-      ..addAll(streams);
-    _staleQueueItemIds.clear();
-    _setQueueItems(resolvedItems);
-    _queueModeActive = true;
+    _errorHandler.reset();
+    _queue.replaceAll(items);
+    _queue.activate();
+    _publishQueueItems();
+    final streams = _queue.streams;
     _currentStream = streams.isEmpty ? null : streams[index];
-    _retryAttempt = 0;
     final generation = ++_openGeneration;
-    _playerTouched = true;
     _subscribe();
     _isPlaying = false;
     _isBuffering = false;
-    _resetVideoAspectRatio();
-    _acceptVideoParams = false;
+    _aspectRatio.reset();
+    _aspectRatio.ignore();
     final medias = [
-      for (final item in resolvedItems) _mediaOf(item.stream, itemId: item.id),
+      for (final item in _queue.items) _mediaOf(item.stream, itemId: item.id),
     ];
     _emit(
       PlaybackState(
@@ -501,14 +361,13 @@ class MediaPlaybackController([
             : '',
       ),
     );
-    await _applyAudioFallback();
-    await _player.open(Playlist(medias, index: index));
+    await _transport.open(Playlist(medias, index: index));
     if (generation != _openGeneration) return;
     _subscribeToPlayerErrors(generation);
     // 队列同样要续播：进入页面时读到的历史进度在 open 前写入，不能因为
     // 「播放全部」走队列就从头开始。
     if (restorePositionSeconds > 0) {
-      await _player.seek(Duration(seconds: restorePositionSeconds));
+      await _transport.seek(Duration(seconds: restorePositionSeconds));
       restorePositionSeconds = 0;
     }
   }
@@ -528,25 +387,19 @@ class MediaPlaybackController([
         title: title,
         creatorName: creatorName,
         thumbnailUrl: thumbnailUrl,
-        id: '${_nextItemId++}',
+        id: _queue.allocateId(),
       );
-      await _player.add(_mediaOf(stream, itemId: item.id));
-      _queueStreams.add(stream);
-      _setQueueItems([..._queueItems, item]);
+      await _transport.add(_mediaOf(stream, itemId: item.id));
+      _queue.add(item);
+      _publishQueueItems();
     });
   }
 
   /// 移除队列中指定序号的条目。
   Future<void> removeFromQueue(int index) {
     return _runQueueMutation(() async {
-      await _player.remove(index);
-      if (index >= 0 && index < _queueStreams.length) {
-        _queueStreams.removeAt(index);
-        final nextItems = [..._queueItems];
-        final removed = nextItems.removeAt(index);
-        if (removed.id != null) _staleQueueItemIds.remove(removed.id);
-        _setQueueItems(nextItems);
-      }
+      await _transport.remove(index);
+      if (_queue.removeAt(index) != null) _publishQueueItems();
     });
   }
 
@@ -557,19 +410,10 @@ class MediaPlaybackController([
   /// 本地列表保留最终下标，两边才不会从这次移动起各自错位。
   Future<void> moveQueueItem(int from, int to) {
     return _runQueueMutation(() async {
-      await _player.move(from, to > from ? to + 1 : to);
-      if (from >= 0 &&
-          from < _queueStreams.length &&
-          to >= 0 &&
-          to < _queueStreams.length &&
-          from < _queueItems.length &&
-          to < _queueItems.length) {
-        final stream = _queueStreams.removeAt(from);
-        _queueStreams.insert(to, stream);
-        final nextItems = [..._queueItems];
-        final item = nextItems.removeAt(from);
-        nextItems.insert(to, item);
-        _setQueueItems(nextItems);
+      await _transport.move(from, to > from ? to + 1 : to);
+      if (_isQueueIndex(from) && _isQueueIndex(to)) {
+        _queue.move(from, to);
+        _publishQueueItems();
       }
     });
   }
@@ -592,34 +436,24 @@ class MediaPlaybackController([
     return _runQueueMutation(() async {
       // 排队期间队列可能已被拖拽/删除，调用时的下标会指向别的条目。有稳定 id
       // 时在真正执行时重新定位；条目已被删除则丢弃这次结果。
-      final target = itemId == null
-          ? index
-          : _queueItems.indexWhere((item) => item.id == itemId);
-      if (target < 0 || target >= _queueStreams.length) return;
+      final target = itemId == null ? index : _queue.indexOfId(itemId);
+      if (!_isQueueIndex(target)) return;
       if (expectedStreamUrl != null &&
-          target < _queueItems.length &&
-          _queueItems[target].stream.videoUrl != expectedStreamUrl) {
+          _queue.streamAt(target)?.videoUrl != expectedStreamUrl) {
         return;
       }
-      final targetId = target < _queueItems.length
-          ? _queueItems[target].id
-          : null;
-      _queueStreams[target] = stream;
-      if (target < _queueItems.length) {
-        final nextItems = [..._queueItems];
-        nextItems[target] = nextItems[target].copyWith(stream: stream);
-        _setQueueItems(nextItems);
-      }
-      if (!_queueModeActive) return;
+      final targetId = _queue.idAt(target);
+      _queue.replaceStream(target, stream);
+      _publishQueueItems();
+      if (!_queue.isActive) return;
       if (target != _state.currentIndex) {
         // 底层播放列表里还是旧地址，切到该条目时再刷新。
-        if (targetId != null) _staleQueueItemIds.add(targetId);
+        if (targetId != null) _queue.markStale(targetId);
         return;
       }
-      if (targetId != null) _staleQueueItemIds.remove(targetId);
+      if (targetId != null) _queue.unmarkStale(targetId);
       _currentStream = stream;
-      _cancelAutomaticRetry();
-      _retryAttempt = 0;
+      _errorHandler.reset();
       final generation = ++_openGeneration;
       restorePositionSeconds = _state.position.inSeconds;
       await _openStream(stream, generation: generation, preserveQueue: true);
@@ -633,45 +467,36 @@ class MediaPlaybackController([
   Future<void> appendQueueItems(List<PlaybackQueueItem> items) {
     if (items.isEmpty) return Future.value();
     return _runQueueMutation(() async {
-      if (!_queueModeActive) return;
-      final resolvedItems = [
-        for (final item in items)
-          item.id == null ? item.copyWith(id: '${_nextItemId++}') : item,
-      ];
-      for (final item in resolvedItems) {
-        await _player.add(_mediaOf(item.stream, itemId: item.id));
-        _queueStreams.add(item.stream);
+      if (!_queue.isActive) return;
+      for (final item in items) {
+        final resolved = _queue.withIdentity(item);
+        await _transport.add(_mediaOf(resolved.stream, itemId: resolved.id));
+        _queue.add(resolved);
       }
-      _setQueueItems([..._queueItems, ...resolvedItems]);
+      _publishQueueItems();
       // 播放器的 playlist 事件会再报一次，但假播放器/事件延迟时状态不该落后。
-      _emit(_state.copyWith(queueLength: _queueStreams.length));
+      _emit(_state.copyWith(queueLength: _queue.length));
     });
   }
 
   /// 切到一条地址已替换的条目时，用新地址重开播放列表。
   ///
   /// 非当前条目换地址时没有立即重开（会打断正在播的条目），底层播放列表
-  /// 仍是旧地址；这里在用户切过去后用 `_queueStreams` 里的新地址重建。
+  /// 仍是旧地址；这里在用户切过去后用队列里的新地址重建。
   Future<void> _refreshStaleQueueItem(int index, String itemId) {
     return _runQueueMutation(() async {
-      if (!_queueModeActive || index < 0 || index >= _queueStreams.length) {
-        return;
-      }
+      final stream = _queue.streamAt(index);
+      if (!_queue.isActive || stream == null) return;
       if (index != _state.currentIndex) {
         // 排队期间用户又切走了：留到下次切回该条目时再刷新。
-        _staleQueueItemIds.add(itemId);
+        _queue.markStale(itemId);
         return;
       }
-      _currentStream = _queueStreams[index];
-      _cancelAutomaticRetry();
-      _retryAttempt = 0;
+      _currentStream = stream;
+      _errorHandler.reset();
       final generation = ++_openGeneration;
       restorePositionSeconds = 0;
-      await _openStream(
-        _queueStreams[index],
-        generation: generation,
-        preserveQueue: true,
-      );
+      await _openStream(stream, generation: generation, preserveQueue: true);
     });
   }
 
@@ -682,7 +507,7 @@ class MediaPlaybackController([
     String? creatorName,
     String? thumbnailUrl,
   }) {
-    final index = _queueItems.lastIndexWhere((item) => item.videoId == videoId);
+    final index = _queue.lastIndexWhereVideoId(videoId);
     if (index < 0) return;
     _updateQueueItem(
       index,
@@ -699,8 +524,8 @@ class MediaPlaybackController([
     String? creatorName,
     String? thumbnailUrl,
   }) {
-    if (_queueItems.isEmpty) return;
-    final index = _state.currentIndex.clamp(0, _queueItems.length - 1).toInt();
+    if (_queue.isEmpty) return;
+    final index = _state.currentIndex.clamp(0, _queue.length - 1).toInt();
     _updateQueueItem(
       index,
       videoId: videoId,
@@ -711,17 +536,17 @@ class MediaPlaybackController([
   }
 
   /// 跳到队列的下一首。
-  Future<void> next() => _player.next();
+  Future<void> next() => _transport.next();
 
   /// 跳到队列的上一首。
-  Future<void> previous() => _player.previous();
+  Future<void> previous() => _transport.previous();
 
   /// 跳到队列中指定序号的条目。
-  Future<void> jumpTo(int index) => _player.jump(index);
+  Future<void> jumpTo(int index) => _transport.jump(index);
 
   /// 设置队列播放模式。
   Future<void> setQueueMode(PlaybackQueueMode mode) =>
-      _player.setPlaylistMode(_playlistModeOf(mode));
+      _transport.setPlaylistMode(_playlistModeOf(mode));
 
   /// 队列播放模式 → 播放器库枚举。
   PlaylistMode _playlistModeOf(PlaybackQueueMode mode) {
@@ -756,9 +581,9 @@ class MediaPlaybackController([
   /// 释放原生播放器资源。
   Future<void> dispose() async {
     unawaited(_detachErrorSubscription());
-    _cancelAutomaticRetry();
+    _errorHandler.reset();
     _currentStream = null;
-    _queueModeActive = false;
+    _queue.deactivate();
     _openGeneration++;
     for (final subscription in _subscriptions) {
       await subscription.cancel();
@@ -766,8 +591,8 @@ class MediaPlaybackController([
     _subscriptions.clear();
     await _stateController.close();
     await _queueItemController.close();
-    await _aspectRatioController.close();
-    if (_playerTouched) await _player.dispose();
+    await _aspectRatio.dispose();
+    await _transport.dispose();
   }
 
   /// 打开一条媒体并开始播放。
@@ -782,22 +607,19 @@ class MediaPlaybackController([
     String? creatorName,
     String? thumbnailUrl,
   }) async {
-    _cancelAutomaticRetry();
-    _retryAttempt = 0;
-    _queueStreams
-      ..clear()
-      ..add(stream);
-    _setQueueItems([
+    _errorHandler.reset();
+    _queue.replaceAll([
       PlaybackQueueItem(
         stream: stream,
         videoId: videoId,
         title: title,
         creatorName: creatorName,
         thumbnailUrl: thumbnailUrl,
-        id: '${_nextItemId++}',
+        id: _queue.allocateId(),
       ),
     ]);
-    _queueModeActive = false;
+    _queue.deactivate();
+    _publishQueueItems();
     _currentStream = stream;
     _queueGeneration++;
     final generation = ++_openGeneration;
@@ -815,12 +637,11 @@ class MediaPlaybackController([
     // clearing the visible error state.
     unawaited(_detachErrorSubscription());
     if (generation != _openGeneration) return;
-    _playerTouched = true;
     _subscribe();
     _isPlaying = false;
     _isBuffering = false;
-    _resetVideoAspectRatio();
-    _acceptVideoParams = false;
+    _aspectRatio.reset();
+    _aspectRatio.ignore();
     // 重试沿用当前条目的身份：换了地址也不算换条。
     final media = _mediaOf(
       stream,
@@ -835,32 +656,28 @@ class MediaPlaybackController([
             isCompleted: false,
             clearError: !automaticRetry,
             isRetrying: automaticRetry,
-            retryAttempt: _retryAttempt,
+            retryAttempt: _errorHandler.attempt,
           )
         : _initialPlaybackState(_queueGeneration, '${media.extras!['itemId']}');
     _emit(initialState);
     try {
-      final playable = preserveQueue && _queueModeActive
+      final playable = preserveQueue && _queue.isActive
           ? Playlist([
-              for (var i = 0; i < _queueStreams.length; i++)
-                _mediaOf(
-                  _queueStreams[i],
-                  itemId: i < _queueItems.length ? _queueItems[i].id : null,
-                ),
+              for (final item in _queue.items)
+                _mediaOf(item.stream, itemId: item.id),
             ], index: _state.currentIndex)
           : media;
-      await _applyAudioFallback();
-      await _player.open(playable);
+      await _transport.open(playable);
       if (generation != _openGeneration) return;
-      _acceptVideoParams = true;
+      _aspectRatio.accept();
       _subscribeToPlayerErrors(generation);
       if (restorePositionSeconds > 0) {
-        await _player.seek(Duration(seconds: restorePositionSeconds));
+        await _transport.seek(Duration(seconds: restorePositionSeconds));
         restorePositionSeconds = 0;
       }
     } on Object catch (error) {
       if (generation != _openGeneration) return;
-      _acceptVideoParams = true;
+      _aspectRatio.accept();
       _subscribeToPlayerErrors(generation);
       _handlePlayerError(error, generation: generation);
     }
@@ -872,11 +689,10 @@ class MediaPlaybackController([
   void _subscribe() {
     if (_subscriptions.isNotEmpty) return;
     _subscriptions.addAll([
-      _player.stream.playing.listen((playing) {
+      _transport.stream.playing.listen((playing) {
         _isPlaying = playing;
-        if (playing && _state.isRetrying) {
-          _cancelAutomaticRetry();
-          _retryAttempt = 0;
+        if (playing && _errorHandler.isRetrying) {
+          _errorHandler.reset();
           _emit(
             _state.copyWith(
               clearError: true,
@@ -889,29 +705,29 @@ class MediaPlaybackController([
           _emit(_state.copyWith(isPlaying: _reportedPlaying));
         }
       }),
-      _player.stream.buffering.listen((buffering) {
+      _transport.stream.buffering.listen((buffering) {
         _isBuffering = buffering;
         _emit(
           _state.copyWith(isBuffering: buffering, isPlaying: _reportedPlaying),
         );
       }),
-      _player.stream.position.listen((position) {
+      _transport.stream.position.listen((position) {
         _emit(_state.copyWith(position: position));
       }),
-      _player.stream.completed.listen((completed) {
+      _transport.stream.completed.listen((completed) {
         _emit(_state.copyWith(isCompleted: completed));
       }),
-      _player.stream.rate.listen((rate) {
+      _transport.stream.rate.listen((rate) {
         _emit(_state.copyWith(rate: rate));
       }),
       // 播放器库音量量程 0 到 100，对外换算成 0 到 1。
-      _player.stream.volume.listen((volume) {
+      _transport.stream.volume.listen((volume) {
         _emit(_state.copyWith(volume: (volume / 100).clamp(0.0, 1.0)));
       }),
-      _player.stream.duration.listen((duration) {
+      _transport.stream.duration.listen((duration) {
         _emit(_state.copyWith(duration: duration));
       }),
-      _player.stream.playlist.listen((playlist) {
+      _transport.stream.playlist.listen((playlist) {
         final current =
             playlist.index >= 0 && playlist.index < playlist.medias.length
             ? playlist.medias[playlist.index]
@@ -922,15 +738,14 @@ class MediaPlaybackController([
         // 以播放器上报的条目身份判断是否真的换了媒体：删除或拖拽前面的条目
         // 也会改变下标，但当前条目没变，错误与重试态必须保留。
         final itemChanged =
-            _queueModeActive &&
+            _queue.isActive &&
             currentId.isNotEmpty &&
             currentId != _state.currentItemId;
-        final staleId = _queueModeActive && _staleQueueItemIds.remove(currentId)
+        final staleId = _queue.isActive && _queue.takeStale(currentId)
             ? currentId
             : null;
         if (itemChanged) {
-          _cancelAutomaticRetry();
-          _retryAttempt = 0;
+          _errorHandler.reset();
           final generation = ++_openGeneration;
           // 换条后旧错误订阅里捕获的 generation 已过期，新条目的错误会被
           // 它一律丢弃；必须用新 generation 重新订阅，否则切条后播放错误
@@ -940,12 +755,9 @@ class MediaPlaybackController([
           // 本地列表变化，按旧下标取会把上一条的流写进新条目。
           final itemIndex = currentId.isEmpty
               ? -1
-              : _queueItems.indexWhere((item) => item.id == currentId);
-          _currentStream = itemIndex >= 0 && itemIndex < _queueStreams.length
-              ? _queueStreams[itemIndex]
-              : (playlist.index >= 0 && playlist.index < _queueStreams.length
-                    ? _queueStreams[playlist.index]
-                    : null);
+              : _queue.indexOfId(currentId);
+          _currentStream =
+              _queue.streamAt(itemIndex) ?? _queue.streamAt(playlist.index);
         }
         // 错误属于上一条：切条后保留它会让自动恢复把新条目当成报错条目，
         // 无谓地重新解流并重开队列，也会把上一条的残留位置 seek 到新条目。
@@ -963,17 +775,17 @@ class MediaPlaybackController([
           unawaited(_refreshStaleQueueItem(playlist.index, staleId));
         }
       }),
-      _player.stream.playlistMode.listen((mode) {
+      _transport.stream.playlistMode.listen((mode) {
         _emit(_state.copyWith(queueMode: _queueModeOf(mode)));
       }),
-      _player.stream.videoParams.listen(_updateVideoAspectRatio),
+      _transport.stream.videoParams.listen(_aspectRatio.update),
     ]);
   }
 
   void _subscribeToPlayerErrors(int generation) {
     _errorSubscription?.cancel();
     _acceptPlayerErrors = true;
-    _errorSubscription = _player.stream.error.listen(
+    _errorSubscription = _transport.stream.error.listen(
       (error) => _handlePlayerError(error, generation: generation),
     );
   }
@@ -989,55 +801,36 @@ class MediaPlaybackController([
     if (!_acceptPlayerErrors) return;
     if (generation != null && generation != _openGeneration) return;
 
-    final playbackError = error is MediaPlaybackException
-        ? error
-        : MediaPlaybackException.fromMessage(error.toString());
-    _log.warning(
-      'Player reported a ${playbackError.category.name} error',
-      playbackError,
-    );
     final stream = _currentStream;
-    final canRetry =
-        stream != null &&
-        _retryPolicy.shouldAutomaticallyRetry(playbackError) &&
-        _retryAttempt < _retryPolicy.maxRetries;
-
-    if (!canRetry) {
-      _emit(_state.copyWith(error: playbackError, isRetrying: false));
-      return;
-    }
-
-    _retryTimer?.cancel();
-    final retryAttempt = ++_retryAttempt;
     final scheduledGeneration = _openGeneration;
-    final delay = _retryPolicy.delayForRetry(retryAttempt);
+    final outcome = _errorHandler.report(
+      error,
+      canRetryStream: stream != null,
+      isStillCurrent: () =>
+          scheduledGeneration == _openGeneration && stream == _currentStream,
+      retry: () {
+        final retryGeneration = ++_openGeneration;
+        unawaited(
+          _openStream(
+            stream!,
+            generation: retryGeneration,
+            automaticRetry: true,
+            preserveQueue: true,
+          ),
+        );
+      },
+    );
+    _log.warning(
+      'Player reported a ${outcome.error.category.name} error',
+      outcome.error,
+    );
     _emit(
       _state.copyWith(
-        error: playbackError,
-        isRetrying: true,
-        retryAttempt: retryAttempt,
+        error: outcome.error,
+        isRetrying: outcome.isRetrying,
+        retryAttempt: outcome.attempt,
       ),
     );
-    _retryTimer = Timer(delay, () {
-      _retryTimer = null;
-      if (scheduledGeneration != _openGeneration || stream != _currentStream) {
-        return;
-      }
-      final retryGeneration = ++_openGeneration;
-      unawaited(
-        _openStream(
-          stream,
-          generation: retryGeneration,
-          automaticRetry: true,
-          preserveQueue: true,
-        ),
-      );
-    });
-  }
-
-  void _cancelAutomaticRetry() {
-    _retryTimer?.cancel();
-    _retryTimer = null;
   }
 
   /// 对外报的播放状态：播放开关打开且不在缓冲才算在播。
@@ -1055,19 +848,21 @@ class MediaPlaybackController([
     String? creatorName,
     String? thumbnailUrl,
   }) {
-    if (index < 0 || index >= _queueItems.length) return;
-    final nextItems = [..._queueItems];
-    nextItems[index] = nextItems[index].copyWith(
+    if (!_isQueueIndex(index)) return;
+    _queue.updateMetadata(
+      index,
       videoId: videoId,
       title: title,
       creatorName: creatorName,
       thumbnailUrl: thumbnailUrl,
     );
-    _setQueueItems(nextItems);
+    _publishQueueItems();
   }
 
-  void _setQueueItems(List<PlaybackQueueItem> items) {
-    _queueItems = List.unmodifiable(items);
-    if (!_queueItemController.isClosed) _queueItemController.add(_queueItems);
+  /// [index] 是否是现有队列条目的下标。
+  bool _isQueueIndex(int index) => index >= 0 && index < _queue.length;
+
+  void _publishQueueItems() {
+    if (!_queueItemController.isClosed) _queueItemController.add(_queue.items);
   }
 }
