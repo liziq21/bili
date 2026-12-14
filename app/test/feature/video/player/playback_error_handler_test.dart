@@ -134,6 +134,19 @@ void main() {
       expect(retries, 0);
     });
 
+    test('marks itself retrying again when a scheduled retry fires', () {
+      var retries = 0;
+      report('connection timed out', retry: () => retries++);
+      // 等待期间又来一次不可重试的错误：标志被清掉，但定时器仍在。
+      report('decoder rejected the codec');
+      expect(handler.isRetrying, isFalse);
+
+      scheduler.latest.fire();
+
+      expect(retries, 1);
+      expect(handler.isRetrying, isTrue);
+    });
+
     test('backs off for the second attempt', () {
       report('connection timed out');
       scheduler.latest.fire();

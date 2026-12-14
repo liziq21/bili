@@ -80,6 +80,9 @@ final class PlaybackErrorHandler({
     _timer = _timerFactory(delay, () {
       _timer = null;
       if (!isStillCurrent()) return;
+      // 等待期间可能又报来一次不可重试的错误，那会把标志清掉但留下定时器；
+      // 重试真正开始时必须重新标记，否则播放恢复后错误遮罩不会被清。
+      _isRetrying = true;
       retry();
     });
     return PlaybackErrorOutcome(
