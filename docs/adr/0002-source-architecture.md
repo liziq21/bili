@@ -249,10 +249,19 @@ class const PlaylistCapabilities({
 class const FeedCapabilities({
   final List<VideoFeedRemoteDataSource> videos = const [],
   final List<LiveRoomFeedRemoteDataSource> liveRooms = const [],
-});
+}) {
+  factory copied({
+    required List<VideoFeedRemoteDataSource> videos,
+    required List<LiveRoomFeedRemoteDataSource> liveRooms,
+  }) => FeedCapabilities(
+    videos: List.unmodifiable(videos),
+    liveRooms: List.unmodifiable(liveRooms),
+  );
+}
 ```
 
 - 能力缺失继续表现为“该字段为 `null`”或“列表为空”，不生成空实现、不伪造默认值。
+- `const` 空列表默认值只用于无 Feed 的来源；接收外部列表时走复制入口（如 `FeedCapabilities.copied`），不得把调用方列表直接存入能力集合。
 - `SourceCapabilities` 与各 bundle 在构造时复制 Feed 列表并包装为 `List.unmodifiable`，避免调用方或来源实现通过共享列表修改能力集合；契约测试覆盖输入列表和暴露引用的可变性。
 - 不按 endpoint 继续切碎接口；一个接口对应一个业务能力。
 - bundle 与 capability interfaces 都位于 `packages/data`，保持纯 Dart，不依赖 Flutter、`BuildContext`、`Localizations` 或 App。
@@ -355,7 +364,8 @@ final class Bili({required final http.Client client}) implements MediaSource {
 | 直播弹幕 | 是（流 / WebSocket） | 来源作用域稳定实例；取消时断开 |
 | Feed | 是（continuation） | 来源作用域稳定列表；顺序、ID、去重稳定 |
 
-- 任何使用 continuation、cursor 或令牌的分页能力，不论当前实现是否已持有状态，都必须在 source scope 内返回稳定实例；禁止 `static`/全局令牌表。契约测试覆盖连续翻页和两个独立 scope 之间的令牌隔离。
+- 任何使用 continuation、cursor 或令牌的分页能力，不论当前实现是否已持有状态，都必须在 source scope 内返回稳定实例；禁止 `static`/全局令牌表。
+- 令牌必须按完整查询上下文（关键词、筛选、排序、目标页）或独立分页会话归属，不能只按关键词和页码。同一 scope 内不同筛选/排序交错翻页时，每个查询必须取回自己的令牌；契约测试覆盖连续翻页、scope 隔离和同 scope 交错查询。
 
 ### 5.6 错误语义
 
@@ -363,13 +373,14 @@ final class Bili({required final http.Client client}) implements MediaSource {
 - 平台限流/风控适配为 `RateLimitedFailure`（可重试）；评论区关闭适配为 `CommentsClosedFailure`（永久失败）；鉴权失效或权限不足映射为明确的中立失败类型（永久，直到凭据或权限变化）。
 - 在 `packages/data` 提供中立可重试分类（例如 `RetryableFailure` / `PermanentFailure` 标记接口），来源异常实现这些接口；App 只读取分类，不解析平台异常，也不根据来源包类型分支。
 - 流式能力（直播弹幕）的失败通过 Stream error 事件传递，正常结束与取消必须可区分，不得把建流失败吞掉或伪装成空流。
+- 引入流错误事件的同一次迁移必须同步改造消费端（如 `LiveDanmakuOverlay` 和转发流的 Repository）：监听 `onError`、保持视频播放、取消并释放订阅，不能把错误留给未处理的异步错误通道。
 - **产品边界优先**：bili 是只读客户端（`docs/product-boundary.md`）。`VideoDetailRemoteDataSource` 的点赞/收藏/关注方法保留为历史接缝，所有来源必须返回失败；新增来源不得声明或实现任何平台写操作。App 的收藏、订阅、历史只写本地库。
 - 错误信息不得包含 Cookie、Token、签名或用户敏感数据。
 
 ### 5.7 本地化边界
 
 - 来源名称、筛选/排序标签、Feed 标题继续由来源包拥有，经 App 组合根的 `SourceLocalizationRegistry` 按 `sourceId` 解析（ADR-0001）。
-- `MediaSourceDefinition` 保留中立 `fallbackName`，仅作为未注册来源的安全回退；显示名称仍由 `SourceNameResolver` 解析。
+- `MediaSourceDefinition` 保留中立 `fallbackName`，作为未注册来源或已注册来源缺少名称译文时的安全回退；显示名称仍由 `SourceNameResolver` 解析。
 - 不把 Flutter Localization 引入 `packages/data` 或 `packages/model`。
 - 新增来源只新增自己的 ARB、LocalizationsDelegate 和一条组合根注册，不修改既有 Adapter 分支。
 
@@ -387,7 +398,8 @@ final class Bili({required final http.Client client}) implements MediaSource {
   - 认证、缓存和状态隔离；
   - Feed 列表的防御性复制与不可变性；
   - 连续翻页、两个独立 scope 之间的令牌隔离，且不存在 `static` 令牌表；
-  - 流式能力的建流失败、订阅后错误、正常结束与取消；
+  - 同一 scope 内不同筛选/排序交错翻页时各自沿用正确令牌；
+  - 流式能力的建流失败、订阅后错误、正常结束与取消，以及消费端对错误事件的处理；
   - 跨来源 Feed 元数据服务在读取后关闭临时来源实例。
 - 测试与 CI 一律不访问真实网络、不依赖个人账号或 Cookie；只使用 fake、固定 fixture 和本地响应样本。真实响应只能通过 `tool/capture/` 下的手动脚本获取并固化为 fixture，该脚本不属于测试套件，也不进入 CI；不可自动化验证的事项必须在来源规格和交付报告中明确标注。
 - 架构测试至少覆盖：
@@ -561,8 +573,8 @@ List<SingleChildWidget> buildProviders(MediaSource source) {
 | 阶段 | 内容 | 退出条件 |
 |---|---|---|
 | 1 | 引入 `SourceCapabilities` bundle 与来源身份/生命周期模型；写能力契约测试骨架 | 类型与契约测试先落地，不改变 App 行为 |
-| 2 | 迁移 Bilibili / YouTube 到 bundle 与实例级 client 注入；把搜索/分页的 `static` 令牌表迁移为实例状态 | 两个来源通过现有测试与新增契约测试；静态可变 client 入口被移除或封装；无跨实例令牌状态 |
-| 3 | 迁移 App Catalog、`ServiceSourceProviders`、Repository 装配和 Feature 读取方式 | 新增来源不需要修改共享 Feature；能力探测不再读聚合对象 |
+| 2 | 迁移 Bilibili / YouTube 到 bundle 与实例级 client 注入；把搜索/分页的 `static` 令牌表迁移为实例状态，并按完整查询上下文隔离令牌 | 两个来源通过现有测试与新增契约测试；静态可变 client 入口被移除或封装；无跨实例令牌状态；交错筛选翻页正确 |
+| 3 | 迁移 App Catalog、`ServiceSourceProviders`、Repository 装配和 Feature 读取方式；同步改造直播弹幕消费端的流错误处理 | 新增来源不需要修改共享 Feature；能力探测不再读聚合对象；消费端处理流错误并释放订阅 |
 | 4 | 审查 `sourceId` 与平台 ID 在数据库、缓存、路由、序列化、中立接口参数中的全部路径；补架构测试与文档 | 身份隔离有测试；直播房间 ID 等参数不再被 App 强制转换；PR CI 覆盖来源契约测试 |
 
 - 不长期保留新旧两套 API；阶段拆分只为降低 PR 风险。
