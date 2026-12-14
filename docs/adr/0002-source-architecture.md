@@ -256,6 +256,7 @@ class const FeedCapabilities({
 ### 5.2 来源身份与生命周期对象
 
 - `MediaSource` 保留为**来源身份 + 生命周期**对象：`id`、`capabilities`、`close()`。
+- 运行中的 `MediaSource` 不再承担用户可见显示名；显示名由来源本地化按 `sourceId` 解析，目录保留中立的 `fallbackName` 作为未注册来源的安全回退（ADR-0001）。
 - 来源定义目录只保存不可变元数据和工厂，不持有 live source 或有状态 capability：
 
 ```dart
@@ -292,6 +293,13 @@ final defaultMediaSourceCatalog = MediaSourceCatalog([
 ]);
 ```
 
+```dart
+final class Bili({required final http.Client client}) implements MediaSource {
+  late final _network = BiliNetworkSearch(client: client);
+  // ...
+}
+```
+
 - `SourceClients` / `SourceDependencies` 由 App 组合根创建并向下提供；允许共享底层连接池，但认证、Cookie、header、限流和缓存命名空间必须按来源实例隔离。
 - 清除或封装静态可变 client 入口；现有 `configureMediaSourceClients` 迁移为构造注入。调试日志客户端、直播探测客户端等差异通过显式依赖保留。
 - App 组合根集中维护一次“能力字段 → Repository”的映射；新增来源只提供能力，不新增按 `sourceId` / 平台名的分支。只有新增一种业务能力时，才扩展中立契约和 Repository 装配。
@@ -301,14 +309,17 @@ final defaultMediaSourceCatalog = MediaSourceCatalog([
 
 - `sourceId` 是来源级身份的唯一 canonical key；所有外部边界统一 trim + lower-case。
 - 内容身份是 `(sourceId, type, originalId)` 命名空间组合；不得把平台内容 ID 当作全局唯一 ID。
-- 已存在的持久化唯一键（`media`、订阅、历史、收藏、播放列表、Feed entry）继续保持来源维度；#1067 必须逐条审查写入、查询、缓存键、路由参数和序列化路径，不得无证据重做数据模型。
-- 共享领域模型保持中立；来源特有字段放在来源包 DTO/适配层，或放在以稳定 `sourceId` 为命名空间的来源扩展中，不污染公共模型。
+- 平台内容 ID 在来源包内是不透明字符串：App 不解析其格式、不跨来源比较、不假设不同来源的 ID 长度或字符集。路由参数、缓存键和持久化记录必须同时携带 `sourceId` 与 `originalId`。
+- 已存在的持久化唯一键（`media`、订阅、历史、收藏、播放列表、Feed entry）继续保持来源维度；#1067 必须逐条审查写入、查询、缓存键、路由参数和序列化路径，不得无证据重做数据模型。若确需 schema 变化，必须单独说明迁移并覆盖旧用户数据。
+- 共享领域模型保持中立；来源特有字段放在来源包 DTO/适配层，或放在以稳定 `sourceId` 为命名空间的来源扩展中，不污染公共模型。来源特有数据需要跨页面或持久化保留时，使用有类型的来源扩展或命名空间字段，不使用无约束的 `Map<String, dynamic>` 作为常规通道。
+- 模型演进以增量字段和显式迁移为主：共享模型不保存平台原始 JSON；破坏性字段变更必须提供迁移或版本处理；不得为兼容旧结构保留两套长期并行模型。
 - 无效或被移除的 source ID 不得静默回退到另一来源；绑定在媒体记录上的 source 应显示“数据源不可用”状态。
 
 ### 5.5 隔离、横切能力与资源释放
 
 - 每个来源实例拥有自己的 API client、认证上下文、Cookie、请求头、限流状态和缓存命名空间；来源之间不得共享可变认证状态。
 - 允许复用底层连接池；禁止复用可变认证对象。
+- 并发、限流、退避和地区限制由来源适配层决定；App 不假设所有来源共享同一并发模型。地区限制或权限限制必须表现为明确失败或明确空态，不得静默伪装成“没有数据”。
 - 超时、取消、重试和错误映射由来源适配层负责，向 App 暴露中立 `Result<T, Exception>`；平台异常不得泄漏到 App。
 - 中立错误契约继续使用 `RateLimitedFailure`、`CommentsClosedFailure` 等接口；可重试与永久失败必须可区分。
 - 直播弹幕等流式能力的取消必须释放底层连接；来源 `close()` 必须释放长生命周期资源，并保证只关闭一次。
@@ -348,7 +359,7 @@ final defaultMediaSourceCatalog = MediaSourceCatalog([
   - 请求取消、超时和资源释放；
   - 模型映射、必需字段和来源特有数据保留；
   - 认证、缓存和状态隔离。
-- CI 只使用 fake、mock 和固定 fixture，不访问真实网络、不依赖个人账号或 Cookie；真实 API 测试为可选且凭据不入库。
+- CI 只使用 fake、mock 和固定 fixture，不访问真实网络、不依赖个人账号或 Cookie；真实 API 测试为可选且凭据不入库。需要真实响应的 fixture 通过 `tool/capture/` 下的手动脚本获取，脚本不进入 CI；不可自动化验证的事项必须在来源规格和交付报告中明确标注。
 - 架构测试至少覆盖：
   - 来源包不依赖 App Feature 或其他来源包；
   - 共享契约不反向依赖来源包；
@@ -403,7 +414,9 @@ final defaultMediaSourceCatalog = MediaSourceCatalog([
 ### 6.2 来源实现示例
 
 ```dart
-final class Bili(final http.Client client) implements MediaSource {
+final class Bili({required final http.Client client}) implements MediaSource {
+  late final _network = BiliNetworkSearch(client: client);
+
   @override
   String get id => 'bilibili';
 
@@ -481,6 +494,10 @@ List<SingleChildWidget> buildProviders(MediaSource source) {
 
 ## 7. 新增来源端到端流程
 
+一个新增来源由以下独立部分组成：来源包（平台 API 适配、能力实现、来源本地化资源）、App 组合根注册（定义/工厂、本地化 Adapter 与 Delegate）、来源测试与 fixture、来源规格和交付报告。共享契约与 Repository 装配不因新增来源而修改；只有新增一种业务能力时才扩展它们。
+
+**默认修改白名单**：新来源 package、`app/lib/providers/` 中明确允许的注册文件、相关测试/fixture/文档和必要的 workspace 配置。若需要修改 `packages/data` 中立契约、数据库 schema、共享 Repository 或 Feature，必须先说明原因并扩展任务范围，不得静默跨边界改动。
+
 1. **调研平台 API**：优先官方文档与可验证请求；记录 endpoint、认证、限流、地区限制和错误语义，不凭空推测。
 2. **产出 Source Specification**：来源稳定 ID、显示名、包名、平台文档链接、能力矩阵（支持/部分/不支持/未知）、分页方式、平台 ID 规则、来源特有数据和 Mock 策略。
 3. **确认能力边界**：未知信息明确标记为未知，不虚构支持能力。
@@ -496,6 +513,18 @@ List<SingleChildWidget> buildProviders(MediaSource source) {
 9. **生成交付报告**：支持能力、未知/不支持能力、改动文件、API 证据、测试命令与退出码、未验证假设、凭据需求（不写入凭据）。
 
 ## 8. 迁移与实施拆分
+
+**结论：应立即按本 ADR 重构，不保留旧 API 作为长期并行体系。** 当前来源数量少，继续在 `MediaSource` nullable getter 上叠加来源的边际成本会持续上升。迁移可以分 PR 控制风险，但目标结构不以兼容旧接口为前提。
+
+实施依赖关系：
+
+```text
+#1065（本 ADR）
+   └──► #1067（能力 bundle、来源生命周期、隔离、契约测试、迁移现有来源）
+           └──► #1068（AI-first DSDK：Skill、scaffold、validator、参考实现、端到端演练）
+```
+
+契约测试属于 #1067 的交付物，并作为 #1068 validator 的输入；DSDK 不先于稳定契约固化模板。现有工单已经覆盖这三类工作，无需为本 ADR 另建重复工单。
 
 本 ADR 不直接实现代码；按以下阶段由 #1067 交付，DSDK #1068 在稳定后接入。
 
