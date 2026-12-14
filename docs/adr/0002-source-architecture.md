@@ -205,7 +205,7 @@ class const SourceCapabilities({
   final LiveCapabilities live = const LiveCapabilities(),
   final ChannelCapabilities channel = const ChannelCapabilities(),
   final PlaylistCapabilities playlist = const PlaylistCapabilities(),
-  final FeedCapabilities feeds = const FeedCapabilities(),
+  final FeedCapabilities feeds = FeedCapabilities.empty,
 });
 
 @immutable
@@ -246,23 +246,25 @@ class const PlaylistCapabilities({
 });
 
 @immutable
-class const FeedCapabilities({
+class const FeedCapabilities._({
   final List<VideoFeedRemoteDataSource> videos = const [],
   final List<LiveRoomFeedRemoteDataSource> liveRooms = const [],
 }) {
-  factory copied({
-    required List<VideoFeedRemoteDataSource> videos,
-    required List<LiveRoomFeedRemoteDataSource> liveRooms,
-  }) => FeedCapabilities(
+  factory FeedCapabilities({
+    List<VideoFeedRemoteDataSource> videos = const [],
+    List<LiveRoomFeedRemoteDataSource> liveRooms = const [],
+  }) => FeedCapabilities._(
     videos: List.unmodifiable(videos),
     liveRooms: List.unmodifiable(liveRooms),
   );
+
+  static const empty = FeedCapabilities._();
 }
 ```
 
 - 能力缺失继续表现为“该字段为 `null`”或“列表为空”，不生成空实现、不伪造默认值。
-- `const` 空列表默认值只用于无 Feed 的来源；接收外部列表时走复制入口（如 `FeedCapabilities.copied`），不得把调用方列表直接存入能力集合。
-- `SourceCapabilities` 与各 bundle 在构造时复制 Feed 列表并包装为 `List.unmodifiable`，避免调用方或来源实现通过共享列表修改能力集合；契约测试覆盖输入列表和暴露引用的可变性。
+- `FeedCapabilities` 只有一个公开构造入口，它总是复制并冻结输入；私有构造 `FeedCapabilities._` 和 `FeedCapabilities.empty` 只用于内部与 const 默认值，调用方无法绕过复制。
+- 契约测试覆盖输入列表和暴露引用的可变性：修改调用方传入的列表或对暴露列表调用 `clear()`，都不得改变已发布的能力集合。
 - 不按 endpoint 继续切碎接口；一个接口对应一个业务能力。
 - bundle 与 capability interfaces 都位于 `packages/data`，保持纯 Dart，不依赖 Flutter、`BuildContext`、`Localizations` 或 App。
 
