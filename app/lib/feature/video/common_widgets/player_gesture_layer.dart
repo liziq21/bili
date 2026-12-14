@@ -28,6 +28,16 @@ import 'playback_speed_chip.dart';
 /// 双击快进 / 快退的步长。
 const Duration kDoubleTapSeekDelta = Duration(seconds: 10);
 
+/// 水平拖动触觉反馈的进度刻度：整秒。
+///
+/// 触觉反馈只跟随该刻度的变化，同一刻度内的毫秒级目标变化不重复振动；
+/// 实际 seek 目标仍保留毫秒精度，不受该刻度影响。
+const Duration kSeekHapticStep = Duration(seconds: 1);
+
+/// 返回 [target] 落在第几个 [kSeekHapticStep] 刻度上。
+int seekHapticTick(Duration target) =>
+    target.inMilliseconds ~/ kSeekHapticStep.inMilliseconds;
+
 /// 垂直拖动所控制的播放器属性。
 enum PlayerVerticalControl() {
   brightness,
@@ -96,6 +106,12 @@ class _PlayerGestureLayerState() extends State<PlayerGestureLayer> {
   Duration? _seekBase;
   double _seekPerPixel = 0;
 
+  /// 上次触发触觉反馈的整秒刻度。
+  ///
+  /// 反馈绑定到 [kSeekHapticStep] 刻度，而不是毫秒级目标：同一刻度内的
+  /// 毫秒变化不重复振动，只有目标跨越到新刻度时才给一次轻反馈。
+  int? _lastSeekHapticTick;
+
   /// 垂直拖动状态。isVolume 为 true 调音量，false 调亮度。
   _VerticalDrag? _vertical;
 
@@ -134,6 +150,8 @@ class _PlayerGestureLayerState() extends State<PlayerGestureLayer> {
     final state = widget.controller.state;
     _seekBase = state.position;
     _seekStart = details.localPosition;
+    // 起点所在刻度视为已反馈，起拖时不会立刻振动。
+    _lastSeekHapticTick = seekHapticTick(state.position);
     // 整屏水平拖动约扫过两倍时长，长短视频手感一致。
     final width = context.size?.width ?? 1;
     final durationMs = state.duration.inMilliseconds;
@@ -150,10 +168,15 @@ class _PlayerGestureLayerState() extends State<PlayerGestureLayer> {
     final clamped = Duration(
       milliseconds: targetMs.round().clamp(0, duration.inMilliseconds),
     );
-    if (clamped != _seekTarget) {
+    if (clamped == _seekTarget) return;
+    // 触觉只跟随整秒刻度：一次更新跨越多个刻度也只反馈一次，
+    // 停在边界外的重复更新不会持续振动。
+    final tick = seekHapticTick(clamped);
+    if (tick != _lastSeekHapticTick) {
+      _lastSeekHapticTick = tick;
       HapticFeedback.selectionClick();
-      setState(() => _seekTarget = clamped);
     }
+    setState(() => _seekTarget = clamped);
   }
 
   void _onHorizontalDragEnd(DragEndDetails details) {
@@ -161,9 +184,11 @@ class _PlayerGestureLayerState() extends State<PlayerGestureLayer> {
     final target = _seekTarget;
     _seekBase = null;
     _seekStart = null;
+    _lastSeekHapticTick = null;
     setState(() => _seekTarget = null);
     if (target != null) {
-      HapticFeedback.mediumImpact();
+      // 拖动中的刻度反馈已经表达了进度变化；松手再补一次 impact 会与最后
+      // 一个刻度的反馈紧挨着，用户感知上是重复振动，故此处不再额外反馈。
       widget.controller.seek(target);
     }
   }
