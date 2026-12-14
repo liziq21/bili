@@ -213,13 +213,13 @@ void main() {
                   path: '/search',
                   builder: (context, state) =>
                       const Scaffold(body: Text('search root')),
-                  routes: [
-                    GoRoute(
-                      path: 'result',
-                      builder: (context, state) =>
-                          const Scaffold(body: Text('search result')),
-                    ),
-                  ],
+                ),
+                // 与 /search 同级：仅凭 /search/result 地址重建的栈不会包含根页，
+                // 因此下面的 push + pop 断言能区分「保留历史」与「按地址重建」。
+                GoRoute(
+                  path: '/search/result',
+                  builder: (context, state) =>
+                      const Scaffold(body: Text('search result')),
                 ),
               ],
             ),
