@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:app/feature/notification/feed_notification_listener.dart';
-import 'package:app/feature/notification/feed_update_notifier.dart';
+import 'package:app/domain/feed_update_notifier.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:model/model.dart';

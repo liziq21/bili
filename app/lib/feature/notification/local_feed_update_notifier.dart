@@ -3,9 +3,9 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:model/model.dart';
 
+import '../../domain/feed_update_notifier.dart';
 import '../../datastore/preferences_data_source.dart';
 import '../../l10n/localization_file/app_localizations.dart';
-import 'feed_update_notifier.dart';
 import 'notification_locale.dart';
 import 'notification_presenter.dart';
 

@@ -5,7 +5,4 @@
 # internal implementation. Public API imports
 # (lib/feature/<name>/<name>.dart) do not need an entry. Entries expire and
 # must be removed when the import is fixed; stale entries fail the test.
-lib/feature/setting/notification_settings_screen.dart | ../notification/feed_update_notifier.dart | 2027-03-13 | Notification settings uses the feed update notifier; extract a neutral notifier contract. | #962
 lib/feature/video/common_widgets/info/action_buttons_section.dart | ../../../media_library/playlist_picker.dart | 2027-03-13 | Video action sheet opens the media-library playlist picker; extract a neutral picker contract. | #962
-lib/feature/video/common_widgets/sleep_timer_chip.dart | ../../notification/sleep_timer_notifier.dart | 2027-03-13 | Video reads the sleep timer notifier; move it to a shared domain/service. | #962
-lib/feature/video/common_widgets/video_player.dart | ../../notification/sleep_timer_notifier.dart | 2027-03-13 | Video reads the sleep timer notifier; move it to a shared domain/service. | #962

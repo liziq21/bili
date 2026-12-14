@@ -2,7 +2,7 @@ import 'package:app/data/repository/feed_repository.dart';
 import 'package:app/database/app_database.dart';
 import 'package:app/datastore/preferences_data_source.dart';
 import 'package:app/domain/feed_load_manager.dart';
-import 'package:app/feature/notification/feed_update_notifier.dart';
+import 'package:app/domain/feed_update_notifier.dart';
 import 'package:data/data.dart' hide Page;
 import 'package:data/data.dart' as data show Page;
 import 'package:drift/native.dart';
