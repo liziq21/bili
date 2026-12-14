@@ -7,9 +7,10 @@ rule into a CI check.
 
 `shared_module_dependency_test.dart` covers the other side of the same
 boundary. A module that several Features reuse, currently `app/lib/player/`,
-may only depend downwards: it must not import `app/lib/feature/`,
-`app/lib/routing/`, `app/lib/providers/`, `package:bilibili` or
-`package:youtube`. The Feature guard only scans `app/lib/feature/`, so a
+may only import `lib/player/`, `lib/ui/`, `lib/design/`, `lib/l10n/`,
+`lib/datastore/`, `lib/data/model/` and `lib/main.dart` from the app, and may
+not import a platform source package (`package:bilibili`, `package:youtube`).
+The Feature guard only scans `app/lib/feature/`, so a
 `feature → shared → feature` edge would otherwise stay invisible.
 
 ## Rules
