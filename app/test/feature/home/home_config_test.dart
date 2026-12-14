@@ -32,16 +32,14 @@ final class _FakeLiveFeed(
 }
 
 final class _FakeSource(
-  @override final String id,
-  @override final String name, {
+  @override final String id, {
   final List<VideoFeedRemoteDataSource> videoFeeds = const [],
   final List<LiveRoomFeedRemoteDataSource> liveFeeds = const [],
 }) extends MediaSource {
   @override
-  List<VideoFeedRemoteDataSource> get videoFeedDataSources => videoFeeds;
-
-  @override
-  List<LiveRoomFeedRemoteDataSource> get liveRoomFeedDataSources => liveFeeds;
+  SourceCapabilities get capabilities => SourceCapabilities(
+    feeds: FeedCapabilities(videos: videoFeeds, liveRooms: liveFeeds),
+  );
 }
 
 void main() {
@@ -66,14 +64,13 @@ void main() {
       sources: [
         _FakeSource(
           'bilibili',
-          'Bilibili',
           videoFeeds: [
             _FakeVideoFeed('popular', '热门视频'),
             _FakeVideoFeed('ranking', '排行榜'),
           ],
           liveFeeds: [_FakeLiveFeed('live', '直播')],
         ),
-        _FakeSource('youtube', 'YouTube'),
+        _FakeSource('youtube'),
       ],
     );
     final bilibili = config.sources['bilibili'];
@@ -92,7 +89,6 @@ void main() {
       sources: [
         _FakeSource(
           'bilibili',
-          'Bilibili',
           videoFeeds: [_FakeVideoFeed('shared', '视频')],
           liveFeeds: [_FakeLiveFeed('shared', '直播')],
         ),
@@ -168,17 +164,12 @@ void main() {
       sources: [
         _FakeSource(
           'bilibili',
-          'Bilibili',
           videoFeeds: [
             _FakeVideoFeed('popular', '热门视频'),
             _FakeVideoFeed('ranking', '排行榜'),
           ],
         ),
-        _FakeSource(
-          'youtube',
-          'YouTube',
-          videoFeeds: [_FakeVideoFeed('live', '直播')],
-        ),
+        _FakeSource('youtube', videoFeeds: [_FakeVideoFeed('live', '直播')]),
       ],
     );
 
@@ -202,7 +193,6 @@ void main() {
       sources: [
         _FakeSource(
           'bilibili',
-          'Bilibili',
           videoFeeds: [_FakeVideoFeed('popular', '热门视频')],
         ),
       ],

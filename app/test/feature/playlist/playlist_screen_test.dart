@@ -61,7 +61,7 @@ class const _TestMediaSource() extends data.MediaSource {
   String get id => 'test';
 
   @override
-  String get name => 'Test';
+  data.SourceCapabilities get capabilities => const data.SourceCapabilities();
 }
 
 const _detail = data.PlaylistDetail(

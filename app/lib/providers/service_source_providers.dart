@@ -34,8 +34,8 @@ import '../datastore/preferences_data_source.dart';
 ///
 /// The source catalog owns factories; this widget owns the instance returned
 /// by the selected factory. Concrete source packages never appear in this
-/// file. Repository injection is driven by the nullable capability interfaces
-/// exposed by [MediaSource], not by source-ID switches.
+/// file. Repository injection is driven by the capability bundles exposed by
+/// [MediaSource], not by source-ID switches.
 class const ServiceSourceProviders({
   super.key,
   required final String source,
@@ -121,16 +121,21 @@ class _SourceScopeState() extends State<_SourceScope> {
   }
 
   List<SingleChildWidget> _buildProviders(MediaSource source) {
-    final creatorProfileSearchDataSource =
-        source.creatorProfileSearchDataSource;
-    final videoCommentDataSource = source.videoCommentDataSource;
-    final repliesDataSource = source.videoCommentRepliesDataSource;
+    final capabilities = source.capabilities;
+    final creatorProfileSearchDataSource = capabilities.search.creatorProfiles;
+    final creatorProfileDataSource = capabilities.search.creatorProfile;
+    final videoCommentDataSource = capabilities.video.comments;
+    final repliesDataSource = capabilities.video.replies;
+    final mediaStreamDataSource = capabilities.video.stream;
+    final liveDanmakuDataSource = capabilities.live.danmaku;
+    final userVideosDataSource = capabilities.channel.videos;
+    final userArticlesDataSource = capabilities.channel.articles;
 
     return [
       // State owns this instance even when no descendant reads the provider.
       RepositoryProvider<MediaSource>.value(value: source),
       RepositoryProvider<MediaSourceDefinition>.value(value: widget.definition),
-      if (source.videoSearchDataSource case final videoSearchDataSource?)
+      if (capabilities.search.videos case final videoSearchDataSource?)
         RepositoryProvider<VideoSearchRepository>(
           create: (_) => AppVideoSearchRepository(videoSearchDataSource),
         ),
@@ -140,7 +145,7 @@ class _SourceScopeState() extends State<_SourceScope> {
               AppCreatorProfileSearchRepository(creatorProfileSearchDataSource),
         ),
       if (creatorProfileSearchDataSource != null ||
-          source.creatorProfileDataSource != null)
+          creatorProfileDataSource != null)
         RepositoryProvider<CreatorProfileRepository>(
           create: (context) => AppCreatorProfileRepository(
             source.id,
@@ -148,22 +153,22 @@ class _SourceScopeState() extends State<_SourceScope> {
             creatorProfileSearchDataSource == null
                 ? null
                 : context.read<CreatorProfileSearchRepository>(),
-            source.creatorProfileDataSource,
+            creatorProfileDataSource,
           ),
         ),
-      if (source.searchSuggestDataSource case final searchSuggestDataSource?)
+      if (capabilities.search.suggest case final searchSuggestDataSource?)
         RepositoryProvider<SearchSuggestRepository>(
           create: (_) => AppSearchSuggestRepository(searchSuggestDataSource),
         ),
-      if (source.liveRoomSearchDataSource case final liveRoomSearchDataSource?)
+      if (capabilities.search.liveRooms case final liveRoomSearchDataSource?)
         RepositoryProvider<LiveRoomSearchRepository>(
           create: (_) => AppLiveRoomSearchRepository(liveRoomSearchDataSource),
         ),
-      if (source.videoDetailDataSource case final videoDetailDataSource?)
+      if (capabilities.video.detail case final videoDetailDataSource?)
         RepositoryProvider<VideoDetailRepository>(
           create: (_) => AppVideoDetailRepository(
             videoDetailDataSource,
-            source.mediaStreamDataSource,
+            mediaStreamDataSource,
           ),
         ),
       if (videoCommentDataSource != null || repliesDataSource != null)
@@ -173,43 +178,38 @@ class _SourceScopeState() extends State<_SourceScope> {
             repliesDataSource,
           ),
         ),
-      if (source.danmakuDataSource case final danmakuDataSource?)
+      if (capabilities.video.danmaku case final danmakuDataSource?)
         RepositoryProvider<DanmakuRepository>(
-          create: (_) => AppDanmakuRepository(
-            danmakuDataSource,
-            source.liveDanmakuDataSource,
-          ),
+          create: (_) =>
+              AppDanmakuRepository(danmakuDataSource, liveDanmakuDataSource),
         ),
-      if (source.liveRoomDetailDataSource case final liveRoomDetailDataSource?)
+      if (capabilities.live.detail case final liveRoomDetailDataSource?)
         RepositoryProvider<AppLiveRoomRepository>(
           create: (_) => AppLiveRoomRepository(liveRoomDetailDataSource),
         ),
-      if (source.playlistContentDataSource
-          case final playlistContentDataSource?)
+      if (capabilities.playlist.content case final playlistContentDataSource?)
         RepositoryProvider<PlaylistContentRepository>(
           create: (_) =>
               AppPlaylistContentRepository(playlistContentDataSource),
         ),
-      if (source.channelPlaylistsDataSource
-          case final channelPlaylistsDataSource?)
+      if (capabilities.channel.playlists case final channelPlaylistsDataSource?)
         RepositoryProvider<ChannelPlaylistsRepository>(
           create: (_) =>
               AppChannelPlaylistsRepository(channelPlaylistsDataSource),
         ),
-      if (source.userVideosDataSource case final userVideosDataSource?)
+      if (userVideosDataSource != null)
         RepositoryProvider<ChannelVideosRepository>(
           create: (_) => AppChannelVideosRepository(userVideosDataSource),
         ),
       // Feed 只要求两种频道分页能力之一：只提供视频或只提供专栏的来源都能
       // 建出自己的订阅流；两者都没有时不注册 Feed provider，页面走不支持分支。
-      if (source.userVideosDataSource != null ||
-          source.userArticlesDataSource != null) ...[
+      if (userVideosDataSource != null || userArticlesDataSource != null) ...[
         RepositoryProvider<FeedRepository>(
           create: (context) => FeedRepository(
             feedDao: context.read<FeedDao>(),
             subscriptionsDao: context.read<SubscriptionsDao>(),
-            videoDataSource: source.userVideosDataSource,
-            articleDataSource: source.userArticlesDataSource,
+            videoDataSource: userVideosDataSource,
+            articleDataSource: userArticlesDataSource,
           ),
         ),
         RepositoryProvider<FeedLoadManager>(

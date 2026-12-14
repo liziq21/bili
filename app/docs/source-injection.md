@@ -63,7 +63,7 @@
 - `ServiceSourceProviders` 根据规范化 source ID 从目录找到定义，并创建一个新的源实例。
 - 该实例及其派生 Repository 只属于当前作用域；作用域销毁时必须调用源的 `close()`
   且只能调用一次。
-- 同一作用域中的所有 Repository 必须由同一个源实例的 capability getter 创建。
+- 同一作用域中的所有 Repository 必须由同一个源实例的 `capabilities` bundle 创建。
 - 源作用域不得嵌套：`ServiceSourceProviders` 在子树中检测到外层源实例时必须抛出 `StateError`，不得继承外层作用域的数据源能力或回退到外层 Repository。
 - Repository 不拥有也不关闭源实例。
 - 需要切换源时，作用域的 key 必须包含规范化 source ID，以便旧作用域先销毁、新
@@ -73,8 +73,9 @@
 
 ## 5. 能力驱动注入
 
-`ServiceSourceProviders` 必须依据 capability 接口是否为非空来决定注入哪些 Repository，
-不得通过 source ID 的 `switch` 分支决定能力。映射规则如下：
+`ServiceSourceProviders` 必须依据 `source.capabilities` 中各业务域字段（`search`、
+`video`、`live`、`channel`、`playlist`、`feeds`）是否为非空来决定注入哪些 Repository，
+不得通过 source ID 的 `switch` 分支决定能力。映射规则如下（左侧为 bundle 字段的静态类型）：
 
 ```text
 VideoSearchRemoteDataSource          -> VideoSearchRepository

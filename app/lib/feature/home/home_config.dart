@@ -260,7 +260,7 @@ class HomeConfig(
 
   static HomeSourceConfig _sourceDefaults(MediaSource source) {
     final tabs = <HomeTabConfig>[];
-    for (final feed in source.videoFeedDataSources) {
+    for (final feed in source.capabilities.feeds.videos) {
       tabs.add(
         HomeTabConfig(
           id: _uniqueTabId(tabs, feed.id, 'video'),
@@ -269,7 +269,7 @@ class HomeConfig(
         ),
       );
     }
-    for (final feed in source.liveRoomFeedDataSources) {
+    for (final feed in source.capabilities.feeds.liveRooms) {
       tabs.add(
         HomeTabConfig(
           id: _uniqueTabId(tabs, feed.id, 'live'),

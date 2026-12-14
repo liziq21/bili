@@ -13,7 +13,7 @@ class _FakeMediaSource() extends MediaSource {
   String get id => 'bilibili';
 
   @override
-  String get name => 'Bilibili';
+  SourceCapabilities get capabilities => const SourceCapabilities();
 }
 
 void main() {
@@ -144,7 +144,7 @@ void main() {
                   value: MediaSourceCatalog([
                     MediaSourceDefinition(
                       id: 'bilibili',
-                      name: 'Bilibili',
+                      fallbackName: 'Bilibili',
                       create: _FakeMediaSource.new,
                     ),
                   ]),

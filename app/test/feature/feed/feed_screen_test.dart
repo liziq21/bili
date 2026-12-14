@@ -180,13 +180,13 @@ void main() {
       sources: [
         MediaSourceDefinition(
           id: 'bilibili',
-          name: 'Bilibili',
+          fallbackName: 'Bilibili',
           create: TestMediaSource.new,
         ),
         MediaSourceDefinition(
           id: 'youtube',
-          name: 'YouTube',
-          create: () => const TestMediaSource(id: 'youtube', name: 'YouTube'),
+          fallbackName: 'YouTube',
+          create: () => const TestMediaSource(id: 'youtube'),
         ),
       ],
       activeSource: const TestMediaSource(),
@@ -214,13 +214,13 @@ void main() {
         sources: [
           MediaSourceDefinition(
             id: 'bilibili',
-            name: 'Bilibili',
+            fallbackName: 'Bilibili',
             create: TestMediaSource.new,
           ),
           MediaSourceDefinition(
             id: 'youtube',
-            name: 'YouTube',
-            create: () => const TestMediaSource(id: 'youtube', name: 'YouTube'),
+            fallbackName: 'YouTube',
+            create: () => const TestMediaSource(id: 'youtube'),
           ),
         ],
         activeSource: const TestMediaSource(),

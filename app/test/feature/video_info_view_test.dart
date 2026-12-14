@@ -1859,7 +1859,7 @@ class const _NoDanmakuMediaSource() extends MediaSource {
   String get id => 'youtube';
 
   @override
-  String get name => 'YouTube';
+  SourceCapabilities get capabilities => const SourceCapabilities();
 }
 
 class const _DanmakuMediaSource() extends MediaSource {
@@ -1867,10 +1867,9 @@ class const _DanmakuMediaSource() extends MediaSource {
   String get id => 'bilibili';
 
   @override
-  String get name => 'Bilibili';
-
-  @override
-  DanmakuRemoteDataSource? get danmakuDataSource => const _DanmakuSource();
+  SourceCapabilities get capabilities => const SourceCapabilities(
+    video: VideoCapabilities(danmaku: _DanmakuSource()),
+  );
 }
 
 class const _DanmakuSource() extends DanmakuRemoteDataSource {

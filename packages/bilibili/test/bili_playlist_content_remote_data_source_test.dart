@@ -318,7 +318,7 @@ void main() {
     addTearDown(bili.close);
 
     expect(
-      bili.playlistContentDataSource,
+      bili.capabilities.playlist.content,
       isA<PlaylistContentRemoteDataSource>(),
     );
   });

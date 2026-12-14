@@ -24,13 +24,12 @@ import 'package:app/design/design.dart';
 
 /// `MediaSource` without the service clients behind it: the screen only reads
 /// `id` and `name` to label the source badge.
-final class _FakeMediaSource({required this.id, required this.name})
-    extends MediaSource {
+final class _FakeMediaSource({required this.id}) extends MediaSource {
   @override
   final String id;
 
   @override
-  final String name;
+  SourceCapabilities get capabilities => const SourceCapabilities();
 }
 
 void main() {
@@ -163,8 +162,8 @@ void main() {
         value: MediaSourceCatalog([
           MediaSourceDefinition(
             id: 'bilibili',
-            name: 'Bilibili',
-            create: () => _FakeMediaSource(id: 'bilibili', name: 'Bilibili'),
+            fallbackName: 'Bilibili',
+            create: () => _FakeMediaSource(id: 'bilibili'),
           ),
         ]),
         child: BlocProvider<MediaHistoryCubit>.value(
@@ -629,8 +628,8 @@ void main() {
         value: MediaSourceCatalog([
           MediaSourceDefinition(
             id: 'bilibili',
-            name: 'Bilibili',
-            create: () => _FakeMediaSource(id: 'bilibili', name: 'Bilibili'),
+            fallbackName: 'Bilibili',
+            create: () => _FakeMediaSource(id: 'bilibili'),
           ),
         ]),
         child: BlocProvider<MediaHistoryCubit>.value(
@@ -686,8 +685,8 @@ void main() {
         value: MediaSourceCatalog([
           MediaSourceDefinition(
             id: 'bilibili',
-            name: 'Bilibili',
-            create: () => _FakeMediaSource(id: 'bilibili', name: 'Bilibili'),
+            fallbackName: 'Bilibili',
+            create: () => _FakeMediaSource(id: 'bilibili'),
           ),
         ]),
         child: BlocProvider<MediaHistoryCubit>.value(
@@ -745,8 +744,8 @@ void main() {
         value: MediaSourceCatalog([
           MediaSourceDefinition(
             id: 'bilibili',
-            name: 'Bilibili',
-            create: () => _FakeMediaSource(id: 'bilibili', name: 'Bilibili'),
+            fallbackName: 'Bilibili',
+            create: () => _FakeMediaSource(id: 'bilibili'),
           ),
         ]),
         child: BlocProvider<MediaHistoryCubit>.value(

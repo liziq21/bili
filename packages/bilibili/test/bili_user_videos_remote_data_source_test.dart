@@ -183,7 +183,10 @@ void main() {
       final bili = Bili();
       addTearDown(bili.close);
 
-      expect(bili.userVideosDataSource, isA<UserVideosRemoteDataSource>());
+      expect(
+        bili.capabilities.channel.videos,
+        isA<UserVideosRemoteDataSource>(),
+      );
     },
   );
 }

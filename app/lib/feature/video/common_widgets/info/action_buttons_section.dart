@@ -82,7 +82,7 @@ class _ActionButtonsSectionState()
     // 来源没有声明弹幕能力时（YouTube 就是这样）不渲染这个开关：没有弹幕
     // 可关，它只会翻转一个与渲染无关的值。
     final supportsDanmaku =
-        context.read<MediaSource?>()?.danmakuDataSource != null;
+        context.read<MediaSource?>()?.capabilities.video.danmaku != null;
     // ⚡ Bolt Optimization: Scoped selector for action metrics (likes, favorites, shares).
     // Rebuilds ONLY this action bar when like/favorite status changes, without rebuilding
     // the title, creator info, synopsis, or recommendation list.

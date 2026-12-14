@@ -163,8 +163,8 @@ void main() {
         'live': ('直播', 'Live'),
       };
       final feedIds = <String>{
-        for (final feed in bili.videoFeedDataSources) feed.id,
-        for (final feed in bili.liveRoomFeedDataSources) feed.id,
+        for (final feed in bili.capabilities.feeds.videos) feed.id,
+        for (final feed in bili.capabilities.feeds.liveRooms) feed.id,
       };
 
       expect(feedIds, expected.keys.toSet());

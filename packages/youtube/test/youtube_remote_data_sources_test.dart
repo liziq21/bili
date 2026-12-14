@@ -35,7 +35,7 @@ void main() {
         }),
       );
 
-      final result = await youtube.videoDetailDataSource.getVideoDetail(
+      final result = await youtube.capabilities.video.detail!.getVideoDetail(
         'dQw4w9WgXcQ',
       );
 
@@ -65,7 +65,7 @@ void main() {
         ),
       );
 
-      final result = await youtube.videoDetailDataSource.getVideoDetail(
+      final result = await youtube.capabilities.video.detail!.getVideoDetail(
         'dQw4w9WgXcQ',
       );
 
@@ -85,7 +85,7 @@ void main() {
         }),
       );
 
-      final result = await youtube.creatorProfileSearchDataSource
+      final result = await youtube.capabilities.search.creatorProfiles!
           .searchCreatorProfile('UCuAXFkgsw1L7xaCfnd5JJOw');
 
       expect(result, isA<Success<Page<CreatorProfile>, Exception>>());
@@ -120,7 +120,7 @@ void main() {
           }),
         );
 
-        final result = await youtube.creatorProfileSearchDataSource
+        final result = await youtube.capabilities.search.creatorProfiles!
             .searchCreatorProfile('Flutter Club');
 
         expect(result, isA<Success<Page<CreatorProfile>, Exception>>());
@@ -161,9 +161,8 @@ void main() {
         }),
       );
 
-      final result = await youtube.videoCommentDataSource.getVideoComments(
-        'dQw4w9WgXcQ',
-      );
+      final result = await youtube.capabilities.video.comments!
+          .getVideoComments('dQw4w9WgXcQ');
 
       expect(result, isA<Success<Page<VideoComment>, Exception>>());
       final page = (result as Success<Page<VideoComment>, Exception>).success;
@@ -204,9 +203,8 @@ void main() {
         ),
       );
 
-      final result = await youtube.videoCommentDataSource.getVideoComments(
-        'dQw4w9WgXcQ',
-      );
+      final result = await youtube.capabilities.video.comments!
+          .getVideoComments('dQw4w9WgXcQ');
 
       expect(result, isA<Success<Page<VideoComment>, Exception>>());
       final page = (result as Success<Page<VideoComment>, Exception>).success;
@@ -223,9 +221,8 @@ void main() {
         ),
       );
 
-      final result = await youtube.videoCommentDataSource.getVideoComments(
-        'dQw4w9WgXcQ',
-      );
+      final result = await youtube.capabilities.video.comments!
+          .getVideoComments('dQw4w9WgXcQ');
 
       expect(result, isA<Error<Page<VideoComment>, Exception>>());
       await youtube.close();
@@ -241,7 +238,7 @@ void main() {
         }),
       );
 
-      final result = await youtube.mediaStreamDataSource.getMediaStream(
+      final result = await youtube.capabilities.video.stream!.getMediaStream(
         'dQw4w9WgXcQ',
       );
 
@@ -270,17 +267,15 @@ void main() {
         ),
       );
 
-      final byHeight = await youtube.mediaStreamDataSource.getMediaStream(
+      final byHeight = await youtube.capabilities.video.stream!.getMediaStream(
         'dQw4w9WgXcQ',
         preferHeight: 720,
       );
       expect(byHeight, isA<Success<MediaStream, Exception>>());
       expect((byHeight as Success<MediaStream, Exception>).success.height, 720);
 
-      final byStreamId = await youtube.mediaStreamDataSource.getMediaStream(
-        'dQw4w9WgXcQ',
-        preferStreamId: 137,
-      );
+      final byStreamId = await youtube.capabilities.video.stream!
+          .getMediaStream('dQw4w9WgXcQ', preferStreamId: 137);
       expect(byStreamId, isA<Success<MediaStream, Exception>>());
       final selected = (byStreamId as Success<MediaStream, Exception>).success;
       expect(selected.streamId, 137);
@@ -296,7 +291,7 @@ void main() {
         ),
       );
 
-      final result = await youtube.mediaStreamDataSource.getMediaStream(
+      final result = await youtube.capabilities.video.stream!.getMediaStream(
         'dQw4w9WgXcQ',
       );
 
@@ -317,7 +312,7 @@ void main() {
         }),
       );
 
-      final result = await youtube.userVideosDataSource.fetchUserVideos(
+      final result = await youtube.capabilities.channel.videos!.fetchUserVideos(
         channelId: 'UCuAXFkgsw1L7xaCfnd5JJOw',
       );
 
@@ -340,7 +335,7 @@ void main() {
         ),
       );
 
-      final result = await youtube.userVideosDataSource.fetchUserVideos(
+      final result = await youtube.capabilities.channel.videos!.fetchUserVideos(
         channelId: 'UCuAXFkgsw1L7xaCfnd5JJOw',
       );
 
@@ -360,7 +355,7 @@ void main() {
         }),
       );
 
-      final result = await youtube.playlistContentDataSource
+      final result = await youtube.capabilities.playlist.content!
           .fetchPlaylistContent(
             playlistId: 'PL4cUxeGkcC9jLYyp2Aoh6hcWuxFDX6PBJ',
           );
@@ -386,7 +381,7 @@ void main() {
         ),
       );
 
-      final result = await youtube.playlistContentDataSource
+      final result = await youtube.capabilities.playlist.content!
           .fetchPlaylistContent(
             playlistId: 'PL4cUxeGkcC9jLYyp2Aoh6hcWuxFDX6PBJ',
           );
@@ -402,18 +397,18 @@ void main() {
       () async {
         final youtube = YouTube();
 
-        expect(youtube.videoDetailDataSource.sourceId, 'youtube');
-        expect(youtube.videoCommentDataSource.sourceId, 'youtube');
-        expect(youtube.mediaStreamDataSource.sourceId, 'youtube');
-        expect(youtube.userVideosDataSource.sourceId, 'youtube');
-        expect(youtube.playlistContentDataSource.sourceId, 'youtube');
-        expect(youtube.videoCommentRepliesDataSource, isNull);
+        expect(youtube.capabilities.video.detail!.sourceId, 'youtube');
+        expect(youtube.capabilities.video.comments!.sourceId, 'youtube');
+        expect(youtube.capabilities.video.stream!.sourceId, 'youtube');
+        expect(youtube.capabilities.channel.videos!.sourceId, 'youtube');
+        expect(youtube.capabilities.playlist.content!.sourceId, 'youtube');
+        expect(youtube.capabilities.video.replies, isNull);
         expect(
-          youtube.videoFeedDataSources.map((feed) => feed.id),
+          youtube.capabilities.feeds.videos.map((feed) => feed.id),
           equals(['live', 'gaming', 'podcasts']),
         );
         expect(
-          youtube.videoFeedDataSources.map((feed) => feed.sourceId),
+          youtube.capabilities.feeds.videos.map((feed) => feed.sourceId),
           everyElement('youtube'),
         );
 

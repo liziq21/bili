@@ -1,5 +1,7 @@
 import 'package:app/data/repository/app_search_suggest_repository.dart';
+import 'package:app/data/repository/channel_playlists_repository.dart';
 import 'package:app/data/repository/channel_videos_repository.dart';
+import 'package:app/data/repository/danmaku_repository.dart';
 import 'package:app/data/repository/playlist_content_repository.dart';
 import 'package:app/data/repository/search/app_creator_profile_search_repository.dart';
 import 'package:app/data/repository/search/app_live_room_search_repository.dart';
@@ -20,7 +22,7 @@ class _TrackingSource() extends MediaSource {
   String get id => 'tracking';
 
   @override
-  String get name => 'Tracking';
+  SourceCapabilities get capabilities => const SourceCapabilities();
 
   bool closed = false;
 
@@ -124,6 +126,33 @@ void main() {
     expect(found[ChannelVideosRepository], isA<AppChannelVideosRepository>());
   });
 
+  testWidgets('does not inject repositories for absent capabilities', (
+    tester,
+  ) async {
+    final found = <Type, Object?>{};
+    await tester.pumpWidget(
+      buildWithCatalog(
+        ServiceSourceProviders(
+          source: 'youtube',
+          child: Builder(
+            builder: (context) {
+              found[LiveRoomSearchRepository] = context
+                  .read<LiveRoomSearchRepository?>();
+              found[DanmakuRepository] = context.read<DanmakuRepository?>();
+              found[ChannelPlaylistsRepository] = context
+                  .read<ChannelPlaylistsRepository?>();
+              return const SizedBox.shrink();
+            },
+          ),
+        ),
+      ),
+    );
+
+    expect(found[LiveRoomSearchRepository], isNull);
+    expect(found[DanmakuRepository], isNull);
+    expect(found[ChannelPlaylistsRepository], isNull);
+  });
+
   testWidgets('unknown sources fail before a route child is built', (
     tester,
   ) async {
@@ -175,7 +204,7 @@ void main() {
     final catalog = MediaSourceCatalog([
       MediaSourceDefinition(
         id: 'tracking',
-        name: 'Tracking',
+        fallbackName: 'Tracking',
         create: () => created = _TrackingSource(),
       ),
     ]);

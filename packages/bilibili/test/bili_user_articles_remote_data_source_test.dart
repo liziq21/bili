@@ -176,7 +176,7 @@ void main() {
       addTearDown(bili.close);
 
       expect(
-        bili.userArticlesDataSource,
+        bili.capabilities.channel.articles,
         isA<BiliUserArticlesRemoteDataSource>(),
       );
     },

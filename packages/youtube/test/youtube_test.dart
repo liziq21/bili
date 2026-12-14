@@ -31,9 +31,9 @@ void main() {
     test('YouTube facade creates RemoteDataSources with sourceId "youtube" and exposes sort & filter options', () {
       final youtube = YouTube();
 
-      final videoDS = youtube.videoSearchDataSource;
-      final creatorDS = youtube.creatorProfileSearchDataSource;
-      final suggestDS = youtube.searchSuggestDataSource;
+      final videoDS = youtube.capabilities.search.videos!;
+      final creatorDS = youtube.capabilities.search.creatorProfiles!;
+      final suggestDS = youtube.capabilities.search.suggest!;
 
       expect(videoDS, isA<VideoSearchRemoteDataSource>());
       expect(creatorDS, isA<CreatorProfileSearchRemoteDataSource>());
@@ -49,12 +49,12 @@ void main() {
       expect(videoDS.filters, isNotEmpty);
       expect(videoDS.filters.length, equals(3));
       expect(
-        youtube.videoFeedDataSources.map((feed) => feed.id),
+        youtube.capabilities.feeds.videos.map((feed) => feed.id),
         equals(['live', 'gaming', 'podcasts']),
       );
       expect(
-        youtube.videoFeedDataSources,
-        same(youtube.videoFeedDataSources),
+        youtube.capabilities.feeds.videos,
+        same(youtube.capabilities.feeds.videos),
         reason:
             'the discovery feeds keep the next-page continuation token in '
             'memory, so a second read must not build fresh instances',
@@ -74,7 +74,7 @@ void main() {
       addTearDown(() => YouTube.client = null);
 
       final youtube = YouTube();
-      final ds = youtube.videoSearchDataSource;
+      final ds = youtube.capabilities.search.videos!;
       await ds.searchVideo(const SearchQuery(query: 'test', pageKey: 1));
 
       expect(clientUsed, isTrue);
@@ -86,7 +86,7 @@ void main() {
         httpClient: MockClient((_) async => http.Response('unavailable', 503)),
       );
 
-      final ds = youtube.videoSearchDataSource;
+      final ds = youtube.capabilities.search.videos!;
       final videoRes = await ds.searchVideo(
         SearchQuery(
           query: 'test',
@@ -308,7 +308,7 @@ void main() {
         'gaming': ('游戏', 'Gaming'),
         'podcasts': ('播客', 'Podcasts'),
       };
-      final feedIds = youtube.videoFeedDataSources.map((feed) => feed.id);
+      final feedIds = youtube.capabilities.feeds.videos.map((feed) => feed.id);
 
       expect(feedIds.toSet(), expected.keys.toSet());
       for (final MapEntry(key: feedId, value: (zhTitle, enTitle))
@@ -331,7 +331,7 @@ void main() {
           }),
         );
 
-        final result = await youtube.videoSearchDataSource.searchVideo(
+        final result = await youtube.capabilities.search.videos!.searchVideo(
           const SearchQuery(
             query: 'flutter',
             sortOption: YoutubeSearchSort.viewCount,
@@ -369,7 +369,7 @@ void main() {
         }),
       );
 
-      final suggestDS = youtube.searchSuggestDataSource;
+      final suggestDS = youtube.capabilities.search.suggest!;
 
       // Blank or control-character-only query fast returns Result.success([])
       final blankResult = await suggestDS.getSuggests('   \r\n\x00 ');
@@ -406,8 +406,8 @@ void main() {
         }),
       );
 
-      final videoDS = youtube.videoSearchDataSource;
-      final creatorDS = youtube.creatorProfileSearchDataSource;
+      final videoDS = youtube.capabilities.search.videos!;
+      final creatorDS = youtube.capabilities.search.creatorProfiles!;
 
       // Blank query fast-returns empty Page without making HTTP request
       final blankVideoRes = await videoDS.searchVideo(
@@ -555,7 +555,7 @@ void main() {
         httpClient: MockClient((_) async => http.Response(jsonResponse, 200)),
       );
 
-      final videoDS = youtube.videoSearchDataSource;
+      final videoDS = youtube.capabilities.search.videos!;
       final videoRes = await videoDS.searchVideo(
         const SearchQuery(query: 'sample'),
       );
@@ -568,7 +568,7 @@ void main() {
         equals('https://yt3.googleusercontent.com/thumb.jpg'),
       );
 
-      final creatorDS = youtube.creatorProfileSearchDataSource;
+      final creatorDS = youtube.capabilities.search.creatorProfiles!;
       final creatorRes = await creatorDS.searchCreatorProfile('sample');
       expect(creatorRes, isA<Success<Page<CreatorProfile>, Exception>>());
       final profiles =

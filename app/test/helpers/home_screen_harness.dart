@@ -69,62 +69,14 @@ class FakeMediaSource({required final int count, final int feedCount = 1})
   String get id => 'bilibili';
 
   @override
-  String get name => '哔哩哔哩';
-
-  @override
-  List<VideoFeedRemoteDataSource> get videoFeedDataSources => [
-    for (var index = 0; index < feedCount; index++)
-      FakeVideoFeed(count: count, index: index),
-  ];
-
-  @override
-  List<LiveRoomFeedRemoteDataSource> get liveRoomFeedDataSources => const [];
-
-  @override
-  LiveRoomSearchRemoteDataSource? get liveRoomSearchDataSource => null;
-
-  @override
-  MediaStreamRemoteDataSource? get mediaStreamDataSource => null;
-  @override
-  LiveRoomDetailRemoteDataSource? get liveRoomDetailDataSource => null;
-
-  @override
-  AggregateSearchRemoteDataSource? get aggregateSearchDataSource => null;
-
-  @override
-  CreatorProfileSearchRemoteDataSource? get creatorProfileSearchDataSource =>
-      null;
-  @override
-  CreatorProfileRemoteDataSource? get creatorProfileDataSource => null;
-
-  @override
-  VideoSearchRemoteDataSource? get videoSearchDataSource => null;
-
-  @override
-  SearchSuggestRemoteDataSource? get searchSuggestDataSource => null;
-
-  @override
-  VideoDetailRemoteDataSource? get videoDetailDataSource => null;
-
-  @override
-  DanmakuRemoteDataSource? get danmakuDataSource => null;
-  @override
-  LiveDanmakuRemoteDataSource? get liveDanmakuDataSource => null;
-
-  @override
-  VideoCommentRemoteDataSource? get videoCommentDataSource => null;
-
-  @override
-  VideoCommentRepliesRemoteDataSource? get videoCommentRepliesDataSource =>
-      null;
-  @override
-  UserVideosRemoteDataSource? get userVideosDataSource => null;
-  @override
-  UserArticlesRemoteDataSource? get userArticlesDataSource => null;
-  @override
-  PlaylistContentRemoteDataSource? get playlistContentDataSource => null;
-  @override
-  ChannelPlaylistsRemoteDataSource? get channelPlaylistsDataSource => null;
+  late final SourceCapabilities capabilities = SourceCapabilities(
+    feeds: FeedCapabilities(
+      videos: [
+        for (var index = 0; index < feedCount; index++)
+          FakeVideoFeed(count: count, index: index),
+      ],
+    ),
+  );
 
   @override
   Future<void> close() async {}
@@ -159,7 +111,7 @@ Widget homeScreenUnder({
           value: MediaSourceCatalog([
             MediaSourceDefinition(
               id: source.id,
-              name: source.name,
+              fallbackName: 'Bilibili',
               create: () => source,
             ),
           ]),

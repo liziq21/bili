@@ -138,7 +138,7 @@ class FakeMediaSource(final String _id) extends MediaSource {
   String get id => _id;
 
   @override
-  String get name => _id;
+  SourceCapabilities get capabilities => const SourceCapabilities();
 }
 
 /// 提供 suggest 能力的 [MediaSource]。
@@ -149,10 +149,8 @@ class SuggestCapableMediaSource(final String _id) extends MediaSource {
   String get id => _id;
 
   @override
-  String get name => _id;
-
-  @override
-  SearchSuggestRemoteDataSource? get searchSuggestDataSource => _suggest;
+  SourceCapabilities get capabilities =>
+      SourceCapabilities(search: SearchCapabilities(suggest: _suggest));
 }
 
 /// 空结果仓库：让搜索结果页建出视频结果 tab，而不触发网络。
@@ -542,7 +540,7 @@ void main() {
       final catalog = MediaSourceCatalog([
         MediaSourceDefinition(
           id: 'source_a',
-          name: 'A',
+          fallbackName: 'A',
           create: () => FakeMediaSource('source_a'),
         ),
       ]);
@@ -599,7 +597,7 @@ void main() {
       final catalog = MediaSourceCatalog([
         MediaSourceDefinition(
           id: 'source_a',
-          name: 'A',
+          fallbackName: 'A',
           create: () => FakeMediaSource('source_a'),
         ),
       ]);
@@ -673,7 +671,7 @@ void main() {
         final catalog = MediaSourceCatalog([
           MediaSourceDefinition(
             id: 'source_a',
-            name: 'A',
+            fallbackName: 'A',
             create: () => FakeMediaSource('source_a'),
           ),
         ]);
@@ -815,12 +813,12 @@ void main() {
       final catalog = MediaSourceCatalog([
         MediaSourceDefinition(
           id: 'source_a',
-          name: 'A',
+          fallbackName: 'A',
           create: () => FakeMediaSource('source_a'),
         ),
         MediaSourceDefinition(
           id: 'source_b',
-          name: 'B',
+          fallbackName: 'B',
           create: () => FakeMediaSource('source_b'),
         ),
       ]);
@@ -853,7 +851,7 @@ void main() {
       final catalog = MediaSourceCatalog([
         MediaSourceDefinition(
           id: 'source_a',
-          name: 'A',
+          fallbackName: 'A',
           create: () => FakeMediaSource('source_a'),
         ),
       ]);
@@ -899,7 +897,7 @@ void main() {
       final catalog = MediaSourceCatalog([
         MediaSourceDefinition(
           id: 'no_suggest',
-          name: 'No suggest',
+          fallbackName: 'No suggest',
           create: () => FakeMediaSource('no_suggest'),
         ),
       ]);
@@ -932,7 +930,7 @@ void main() {
       final catalog = MediaSourceCatalog([
         MediaSourceDefinition(
           id: 'with_suggest',
-          name: 'With suggest',
+          fallbackName: 'With suggest',
           create: () => source,
         ),
       ]);
@@ -951,7 +949,7 @@ void main() {
             ),
             RepositoryProvider<SearchSuggestRepository>.value(
               value: AppSearchSuggestRepository(
-                source.searchSuggestDataSource!,
+                source.capabilities.search.suggest!,
               ),
             ),
             Provider<GetRecentSearchQueriesUseCase>.value(
@@ -986,7 +984,7 @@ void main() {
       final catalog = MediaSourceCatalog([
         MediaSourceDefinition(
           id: 'source_a',
-          name: 'A',
+          fallbackName: 'A',
           create: () => FakeMediaSource('source_a'),
         ),
       ]);

@@ -374,8 +374,8 @@ Widget _buildFeed(BuildContext context) {
         child: FeedScreen(
           onVideo: context.defaultNavigateToVideo,
           sourceSupportsFeed:
-              source.userVideosDataSource != null ||
-              source.userArticlesDataSource != null,
+              source.capabilities.channel.videos != null ||
+              source.capabilities.channel.articles != null,
         ),
       );
     },

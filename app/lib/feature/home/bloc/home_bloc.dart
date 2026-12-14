@@ -96,8 +96,8 @@ class HomeBloc({
     };
     if (emit.isDone) return;
 
-    final videoFeeds = source.videoFeedDataSources;
-    final liveFeeds = source.liveRoomFeedDataSources;
+    final videoFeeds = source.capabilities.feeds.videos;
+    final liveFeeds = source.capabilities.feeds.liveRooms;
 
     emit(
       state.copyWith(
@@ -158,7 +158,7 @@ class HomeBloc({
         .firstOrNull;
     if (section == null || !section.hasMore || section.isLoadingMore) return;
 
-    final feed = source.videoFeedDataSources
+    final feed = source.capabilities.feeds.videos
         .where((feed) => feed.id == event.feedId)
         .firstOrNull;
     if (feed == null) return;

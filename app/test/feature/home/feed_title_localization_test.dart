@@ -61,48 +61,16 @@ class _FakeLiveFeed({
 
 class _FakeMediaSource({
   @override required final String id,
-  @override required final String name,
-  @override
   final List<VideoFeedRemoteDataSource> videoFeedDataSources = const [],
-  @override
   final List<LiveRoomFeedRemoteDataSource> liveRoomFeedDataSources = const [],
 }) implements MediaSource {
   @override
-  LiveRoomSearchRemoteDataSource? get liveRoomSearchDataSource => null;
-  @override
-  MediaStreamRemoteDataSource? get mediaStreamDataSource => null;
-  @override
-  LiveRoomDetailRemoteDataSource? get liveRoomDetailDataSource => null;
-  @override
-  AggregateSearchRemoteDataSource? get aggregateSearchDataSource => null;
-  @override
-  CreatorProfileSearchRemoteDataSource? get creatorProfileSearchDataSource =>
-      null;
-  @override
-  CreatorProfileRemoteDataSource? get creatorProfileDataSource => null;
-  @override
-  VideoSearchRemoteDataSource? get videoSearchDataSource => null;
-  @override
-  SearchSuggestRemoteDataSource? get searchSuggestDataSource => null;
-  @override
-  VideoDetailRemoteDataSource? get videoDetailDataSource => null;
-  @override
-  DanmakuRemoteDataSource? get danmakuDataSource => null;
-  @override
-  LiveDanmakuRemoteDataSource? get liveDanmakuDataSource => null;
-  @override
-  VideoCommentRemoteDataSource? get videoCommentDataSource => null;
-  @override
-  VideoCommentRepliesRemoteDataSource? get videoCommentRepliesDataSource =>
-      null;
-  @override
-  UserVideosRemoteDataSource? get userVideosDataSource => null;
-  @override
-  UserArticlesRemoteDataSource? get userArticlesDataSource => null;
-  @override
-  PlaylistContentRemoteDataSource? get playlistContentDataSource => null;
-  @override
-  ChannelPlaylistsRemoteDataSource? get channelPlaylistsDataSource => null;
+  late final SourceCapabilities capabilities = SourceCapabilities(
+    feeds: FeedCapabilities(
+      videos: videoFeedDataSources,
+      liveRooms: liveRoomFeedDataSources,
+    ),
+  );
 
   @override
   Future<void> close() async {}
@@ -142,7 +110,6 @@ class _FakeUserDataRepository() implements UserDataRepository {
 /// Bilibili 形状的数据源：Feed 标题是数据层的中文快照，正是 #778 的场景。
 final _bilibiliSource = _FakeMediaSource(
   id: 'bilibili',
-  name: 'Bilibili',
   videoFeedDataSources: [
     _FakeVideoFeed(id: 'popular', title: '热门视频'),
     _FakeVideoFeed(id: 'ranking', title: '排行榜'),
@@ -179,7 +146,7 @@ Widget _app(
     value: MediaSourceCatalog([
       MediaSourceDefinition(
         id: _bilibiliSource.id,
-        name: _bilibiliSource.name,
+        fallbackName: _bilibiliSource.id,
         create: () => _bilibiliSource,
       ),
     ]),

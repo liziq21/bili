@@ -1151,7 +1151,7 @@ class const _TestMediaSource() extends MediaSource {
   String get id => 'test';
 
   @override
-  String get name => 'Test';
+  SourceCapabilities get capabilities => const SourceCapabilities();
 }
 
 class const _FailingVideoDetailRepository() implements VideoDetailRepository {

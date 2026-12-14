@@ -49,7 +49,8 @@ void main() {
       bili.close();
     });
 
-    final source = bili.liveRoomDetailDataSource;
+    final source =
+        bili.capabilities.live.detail! as BiliLiveRoomDetailRemoteDataSource;
 
     expect(source, isA<BiliLiveRoomDetailRemoteDataSource>());
     expect(identical(source.clientFactory, createProbeClient), isTrue);
