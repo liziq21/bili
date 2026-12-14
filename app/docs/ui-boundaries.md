@@ -107,7 +107,7 @@ Feature 之间的横向依赖由 #962 单独跟踪，不在本工单重复修复
 - 其他横向边（`video → media_library`、`video → notification`、`setting → notification`）为单向，仍由 #962 统一评估。`feed → home`、`home → setting`、`space → setting`、`video → setting` 与 `live → video` 已分别通过共享 UI、`domain/app_settings.dart` 和 `player/` 消除。
 - 隐式边界：`$styles` 经 `main.dart` / `app_scaffold.dart` 的入口约定；`package:data` / `data/model` 的中立模型；`AppNavigationShell` 已移到 `routing/`；`MediaSourceDefinition` 已移到 `data/model/`，共享 UI 不再从 `providers/` 导入。
 - `domain/app_settings.dart` 是应用级设置模型与读写协调逻辑，被 setting / video / space 等 Feature 依赖；它不属于 `ui/` 的允许依赖，共享 UI 不得导入。
-- `player/` 是跨 Feature 的播放与弹幕能力模块，不属于 `ui/`：它可以依赖 `ui/`、Design、l10n、`datastore/` 与中立模型，`ui/` 不得反向依赖 `player/`。
+- `player/` 是跨 Feature 的播放与弹幕能力模块，不属于 `ui/`：它可以依赖 `ui/`、Design、l10n、`datastore/`、`main.dart` 与中立模型，`ui/` 不得反向依赖 `player/`。与 `app/lib/AGENTS.md` 的允许清单保持一致，护栏见 `test/architecture/shared_module_dependency_test.dart`。
 
 ## 5. 例外机制
 
