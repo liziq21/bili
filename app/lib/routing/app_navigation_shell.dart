@@ -3,6 +3,15 @@ import 'package:material_ui/material_ui.dart';
 
 import '../ui/common/utils/layout_breakpoints.dart';
 
+/// 重复选择当前目的地时，目的地处理器返回的结果
+///
+/// [handled] 表示处理器已经消费这次重复选择，导航层不再执行默认回退；
+/// [unhandled] 表示处理器没有消费，导航层按默认行为回到该分支的根。
+enum AppNavReselectResult() {
+  handled,
+  unhandled,
+}
+
 /// 底部导航 / 侧边导航栏的一个目的地
 ///
 /// 目的地索引与 [StatefulNavigationShell.currentIndex] 一一对应，切换目的地
@@ -26,11 +35,13 @@ final class const AppNavDestination({
   /// 这次请求挂起，等搜索页注册时补发。
   final VoidCallback? onSelected,
 
-  /// 重复点按当前目的地时额外执行的动作
+  /// 重复点按当前目的地时的处理器
   ///
-  /// 默认无动作：回到分支根已经够了。搜索分支用它把焦点交回输入框 ——
-  /// 已经在搜索页时再点「搜索」，用户期待的是能直接打字，而不是页面毫无反应。
-  final VoidCallback? onReselect,
+  /// 处理器返回 [AppNavReselectResult.handled] 表示它消费了这次点按，导航层
+  /// 不再回到分支根；返回 [AppNavReselectResult.unhandled] 表示未消费，导航层
+  /// 执行默认行为。未提供处理器等价于未消费。搜索分支用它把焦点交回输入框 ——
+  /// 已经在搜索页时再点「搜索」，用户期待的是能直接打字，而不是被带回分支根。
+  final AppNavReselectResult Function()? onReselect,
 });
 
 /// 应用的导航骨架容器
@@ -56,14 +67,13 @@ final class const AppNavigationShell({
       destinations[index].onSelected?.call();
       return;
     }
-    // 重复点当前目的地：交给目的地自己决定。默认回到该分支的根，
-    // 但提供了 onReselect 的目的地（如搜索：把焦点交回输入框）不能重置分支——
-    // goBranch(initialLocation: true) 会先导航到根路由，用户已被带走，
-    // 此时的回调等于在一个用户看不到的页面上执行。
-    final onReselect = destinations[index].onReselect;
-    if (onReselect != null) {
-      onReselect();
-    } else {
+    // 重复点当前目的地：先问目的地是否消费这次事件。处理器消费了就不再回到
+    // 分支根——goBranch(initialLocation: true) 会先把用户带到根路由，之后再执行
+    // 的动作等于作用在一个用户看不到的页面上。未消费或没有处理器时执行默认行为。
+    final result =
+        destinations[index].onReselect?.call() ??
+        AppNavReselectResult.unhandled;
+    if (result == AppNavReselectResult.unhandled) {
       navigationShell.goBranch(index, initialLocation: true);
     }
   }

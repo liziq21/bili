@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:app/design/design.dart';
 import 'package:app/routing/app_navigation_shell.dart';
+import 'package:app/routing/search_focus_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -8,9 +11,7 @@ import 'package:material_ui/material_ui.dart';
 /// 分支 1 有根页。这样「重复点按」发生在子页上，才能验证 CodeRabbit 指出的
 /// 缺陷——重复点按时若先导航回分支根，回调就作用在用户已被带离的页面上。
 void main() {
-  testWidgets('reselect with a callback does not reset the branch', (
-    tester,
-  ) async {
+  testWidgets('handled reselect does not reset the branch', (tester) async {
     var selected = 0;
     var reselected = 0;
     final branch1Key = GlobalKey<NavigatorState>(debugLabel: 'branch1');
@@ -34,7 +35,10 @@ void main() {
                 icon: AppIcons.search,
                 selectedIcon: AppIcons.searchSelected,
                 onSelected: () => selected++,
-                onReselect: () => reselected++,
+                onReselect: () {
+                  reselected++;
+                  return AppNavReselectResult.handled;
+                },
               ),
             ],
           ),
@@ -94,6 +98,251 @@ void main() {
     expect(selected, 1);
     expect(reselected, 1);
     expect(find.text('search result'), findsOneWidget);
+  });
+
+  testWidgets('unhandled reselect runs the handler then resets the branch', (
+    tester,
+  ) async {
+    var reselected = 0;
+    final router = GoRouter(
+      initialLocation: '/search/result',
+      routes: [
+        StatefulShellRoute.indexedStack(
+          builder: (context, state, navigationShell) => AppNavigationShell(
+            width: 400,
+            navigationShell: navigationShell,
+            destinations: [
+              const AppNavDestination(
+                label: '发现',
+                icon: AppIcons.discover,
+                selectedIcon: AppIcons.discoverSelected,
+              ),
+              AppNavDestination(
+                label: '搜索',
+                icon: AppIcons.search,
+                selectedIcon: AppIcons.searchSelected,
+                onReselect: () {
+                  reselected++;
+                  // 处理器执行了动作，但没有消费这次事件。
+                  return AppNavReselectResult.unhandled;
+                },
+              ),
+            ],
+          ),
+          branches: [
+            StatefulShellBranch(
+              routes: [
+                GoRoute(
+                  path: '/home',
+                  builder: (context, state) =>
+                      const Scaffold(body: Text('home root')),
+                ),
+              ],
+            ),
+            StatefulShellBranch(
+              routes: [
+                GoRoute(
+                  path: '/search',
+                  builder: (context, state) =>
+                      const Scaffold(body: Text('search root')),
+                ),
+                GoRoute(
+                  path: '/search/result',
+                  builder: (context, state) =>
+                      const Scaffold(body: Text('search result')),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+
+    await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+    await tester.pumpAndSettle();
+    expect(find.text('search result'), findsOneWidget);
+
+    await tester.tap(find.text('搜索'));
+    await tester.pumpAndSettle();
+
+    // 处理器仍会执行，未消费则交回导航层的默认行为：回到分支根。
+    expect(reselected, 1);
+    expect(find.text('search result'), findsNothing);
+    expect(find.text('search root'), findsOneWidget);
+  });
+
+  testWidgets('switching destinations preserves each branch stack', (
+    tester,
+  ) async {
+    var searchSelected = 0;
+    final router = GoRouter(
+      initialLocation: '/home',
+      routes: [
+        StatefulShellRoute.indexedStack(
+          builder: (context, state, navigationShell) => AppNavigationShell(
+            width: 400,
+            navigationShell: navigationShell,
+            destinations: [
+              const AppNavDestination(
+                label: '发现',
+                icon: AppIcons.discover,
+                selectedIcon: AppIcons.discoverSelected,
+              ),
+              AppNavDestination(
+                label: '搜索',
+                icon: AppIcons.search,
+                selectedIcon: AppIcons.searchSelected,
+                onSelected: () => searchSelected++,
+              ),
+            ],
+          ),
+          branches: [
+            StatefulShellBranch(
+              routes: [
+                GoRoute(
+                  path: '/home',
+                  builder: (context, state) =>
+                      const Scaffold(body: Text('home root')),
+                ),
+              ],
+            ),
+            StatefulShellBranch(
+              routes: [
+                GoRoute(
+                  path: '/search',
+                  builder: (context, state) =>
+                      const Scaffold(body: Text('search root')),
+                ),
+                // 与 /search 同级：仅凭 /search/result 地址重建的栈不会包含根页，
+                // 因此下面的 push + pop 断言能区分「保留历史」与「按地址重建」。
+                GoRoute(
+                  path: '/search/result',
+                  builder: (context, state) =>
+                      const Scaffold(body: Text('search result')),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+
+    await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+    await tester.pumpAndSettle();
+    expect(find.text('home root'), findsOneWidget);
+
+    await tester.tap(find.text('搜索'));
+    await tester.pumpAndSettle();
+    expect(searchSelected, 1);
+
+    // 在搜索根页之上压入结果页，形成可返回的两层栈。
+    unawaited(router.push('/search/result'));
+    await tester.pumpAndSettle();
+    expect(find.text('search result'), findsOneWidget);
+
+    // 切走再切回：每次切换都触发 onSelected，且搜索分支的栈被保留。
+    await tester.tap(find.text('发现'));
+    await tester.pumpAndSettle();
+    expect(find.text('home root'), findsOneWidget);
+
+    await tester.tap(find.text('搜索'));
+    await tester.pumpAndSettle();
+    expect(searchSelected, 2);
+    expect(find.text('search result'), findsOneWidget);
+
+    // 返回历史仍然保留：退栈回到搜索根页。
+    router.pop();
+    await tester.pumpAndSettle();
+    expect(find.text('search result'), findsNothing);
+    expect(find.text('search root'), findsOneWidget);
+  });
+
+  testWidgets('a reselect handler from a disposed page is not called', (
+    tester,
+  ) async {
+    final controller = SearchFocusController();
+    addTearDown(controller.dispose);
+    var focusCalls = 0;
+
+    final router = GoRouter(
+      initialLocation: '/home',
+      routes: [
+        StatefulShellRoute.indexedStack(
+          builder: (context, state, navigationShell) => AppNavigationShell(
+            width: 400,
+            navigationShell: navigationShell,
+            destinations: [
+              const AppNavDestination(
+                label: '发现',
+                icon: AppIcons.discover,
+                selectedIcon: AppIcons.discoverSelected,
+              ),
+              AppNavDestination(
+                label: '搜索',
+                icon: AppIcons.search,
+                selectedIcon: AppIcons.searchSelected,
+                onReselect: () {
+                  controller.requestFocus();
+                  return AppNavReselectResult.handled;
+                },
+              ),
+            ],
+          ),
+          branches: [
+            StatefulShellBranch(
+              routes: [
+                GoRoute(
+                  path: '/home',
+                  builder: (context, state) =>
+                      const Scaffold(body: Text('home root')),
+                ),
+              ],
+            ),
+            StatefulShellBranch(
+              routes: [
+                GoRoute(
+                  path: '/search',
+                  builder: (context, state) => _RegisteringPage(
+                    controller: controller,
+                    onFocus: () => focusCalls++,
+                  ),
+                ),
+                GoRoute(
+                  path: '/search/other',
+                  builder: (context, state) =>
+                      const Scaffold(body: Text('search other')),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+
+    await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('搜索'));
+    await tester.pumpAndSettle();
+
+    // 页面注册后，重复点按能送达它。
+    await tester.tap(find.text('搜索'));
+    await tester.pumpAndSettle();
+    expect(focusCalls, 1);
+
+    // 同分支内换页：旧页面销毁并注销自己的注册。
+    router.go('/search/other');
+    await tester.pumpAndSettle();
+    expect(find.text('search other'), findsOneWidget);
+
+    // 再次重复点按不得打到已销毁页面的陈旧回调。
+    await tester.tap(find.text('搜索'));
+    await tester.pumpAndSettle();
+    expect(focusCalls, 1);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('reselect without a callback returns to the branch root', (
@@ -232,4 +481,33 @@ void main() {
       expect(find.byIcon(AppIcons.discoverSelected), findsNothing);
     });
   }
+}
+
+/// 模拟搜索页：挂载时注册聚焦回调，销毁时注销自己的句柄。
+class const _RegisteringPage({
+  required final SearchFocusController controller,
+  required final VoidCallback onFocus,
+}) extends StatefulWidget {
+  @override
+  State<_RegisteringPage> createState() => _RegisteringPageState();
+}
+
+class _RegisteringPageState() extends State<_RegisteringPage> {
+  VoidCallback? _cancel;
+
+  @override
+  void initState() {
+    super.initState();
+    _cancel = widget.controller.register(widget.onFocus);
+  }
+
+  @override
+  void dispose() {
+    _cancel?.call();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      const Scaffold(body: Text('search root'));
 }
