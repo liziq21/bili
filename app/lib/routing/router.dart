@@ -155,7 +155,12 @@ List<AppNavDestination> _navDestinations(BuildContext context) {
       // 切到搜索分支与重复点按都把焦点交回输入框：第一次点「搜索」就应
       // 能直接打字，而不是先落到一个没有键盘的页面再点一次。
       onSelected: () => context.read<SearchFocusController>().requestFocus(),
-      onReselect: () => context.read<SearchFocusController>().requestFocus(),
+      // 重复点按已在搜索页时把焦点交回输入框，并声明已消费该事件，
+      // 避免导航层把用户带回搜索分支根。
+      onReselect: () {
+        context.read<SearchFocusController>().requestFocus();
+        return AppNavReselectResult.handled;
+      },
     ),
     AppNavDestination(
       label: l10n.mine,
