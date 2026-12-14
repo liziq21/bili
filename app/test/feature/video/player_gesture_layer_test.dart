@@ -268,7 +268,7 @@ void main() {
       await tester.pump();
       expect(hapticCalls, isEmpty);
 
-      // 整屏 200px 扫过 120s，即 1.2s/px；每次 0.25px = +0.3s。
+      // 整屏 200px 扫过两倍时长，即 1.2s/px；每次 0.25px = +0.3s。
       // 三次共 +0.9s，仍在 30s 刻度内，不重复振动。
       for (var i = 0; i < 3; i++) {
         await gesture.moveBy(const Offset(0.25, 0));
