@@ -4,7 +4,7 @@ import '../../design/design.dart';
 import '../../l10n/localization_file/app_localizations.dart';
 import '../../main.dart';
 import '../../ui/common/loading_list_scaffold.dart';
-import '../video/danmaku/danmaku_settings_screen.dart';
+import '../../player/danmaku/danmaku_settings_screen.dart';
 import '../../ui/common/setting_tiles.dart';
 
 /// 高级设置：低频但确实可用的入口与维护动作。

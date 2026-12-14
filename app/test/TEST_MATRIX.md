@@ -9,7 +9,7 @@
 | unit | 124 |
 | widget | 88 |
 | golden | 8 |
-| contract | 19 |
+| contract | 20 |
 | integration | 2 |
 | performance | 0 |
 | **合计** | **241** |
@@ -61,16 +61,16 @@
 - `app/test/feature/setting/channel_tab_settings_test.dart`
 - `app/test/feature/space/channel_playlists_cubit_test.dart`
 - `app/test/feature/space/channel_videos_cubit_test.dart`
-- `app/test/feature/video/danmaku_lane_test.dart`
-- `app/test/feature/video/danmaku_painter_test.dart`
+- `app/test/player/danmaku_lane_test.dart`
+- `app/test/player/danmaku_painter_test.dart`
 - `app/test/feature/video/media_stream_bloc_test.dart`
 - `app/test/feature/video/video_info_formatters_test.dart`
-- `app/test/feature/video/player/media_edl_test.dart`
-- `app/test/feature/video/player/media_playback_controller_test.dart`
-- `app/test/feature/video/player/playback_error_handler_test.dart`
-- `app/test/feature/video/player/playback_error_test.dart`
-- `app/test/feature/video/player/playback_queue_test.dart`
-- `app/test/feature/video/player/video_aspect_ratio_test.dart`
+- `app/test/player/media_edl_test.dart`
+- `app/test/player/media_playback_controller_test.dart`
+- `app/test/player/playback_error_handler_test.dart`
+- `app/test/player/playback_error_test.dart`
+- `app/test/player/playback_queue_test.dart`
+- `app/test/player/video_aspect_ratio_test.dart`
 - `app/test/feature/video/probe_test.dart`
 - `app/test/feature/video_bloc_test.dart`
 - `app/test/l10n/compact_count_test.dart`
@@ -154,7 +154,7 @@
 ## widget（88）
 
 - `app/test/feature/appearance_settings_screen_test.dart`
-- `app/test/feature/danmaku_settings_screen_test.dart`
+- `app/test/player/danmaku_settings_screen_test.dart`
 - `app/test/feature/app_search_anchor_test.dart`
 - `app/test/feature/filter_bar_test.dart`
 - `app/test/feature/history_settings_screen_test.dart`
@@ -253,9 +253,10 @@
 - `app/test/golden/video_feed_section_golden_test.dart`
 - `app/test/golden/video_info_view_golden_test.dart`
 
-## contract（19）
+## contract（20）
 
 - `app/test/architecture/feature_dependency_test.dart`
+- `app/test/architecture/shared_module_dependency_test.dart`
 - `app/test/golden/golden_font_contract_test.dart`
 - `app/test/golden/hardcoded_copy_test.dart`
 - `app/test/l10n/localization_contract_test.dart`

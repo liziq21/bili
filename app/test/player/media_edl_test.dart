@@ -1,4 +1,4 @@
-import 'package:app/feature/video/player/media_edl.dart';
+import 'package:app/player/media_edl.dart';
 import 'package:data/data.dart';
 import 'package:flutter_test/flutter_test.dart';
 

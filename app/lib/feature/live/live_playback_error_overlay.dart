@@ -5,8 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../design/design.dart';
 import '../../l10n/localization_file/app_localizations.dart';
 import '../../main.dart';
-import '../video/player/playback_error.dart';
-import '../video/player/playback_error_label.dart';
+import '../../player/playback_error.dart';
+import '../../player/playback_error_label.dart';
 
 /// 直播播放器失败覆盖层：本地化错误分类 + 重试。
 ///

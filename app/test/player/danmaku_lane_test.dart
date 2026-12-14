@@ -1,5 +1,5 @@
-import 'package:app/feature/video/danmaku/danmaku_painter.dart';
-import 'package:app/feature/video/danmaku/danmaku_settings.dart';
+import 'package:app/player/danmaku/danmaku_painter.dart';
+import 'package:app/player/danmaku/danmaku_settings.dart';
 import 'package:data/data.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';

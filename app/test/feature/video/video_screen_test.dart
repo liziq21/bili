@@ -11,7 +11,7 @@ import 'package:app/feature/video/common_widgets/player_gesture_layer.dart';
 import 'package:app/feature/video/common_widgets/video_comments_view.dart';
 import 'package:app/feature/video/common_widgets/video_info_view.dart';
 import 'package:app/feature/video/common_widgets/video_player.dart';
-import 'package:app/feature/video/player/media_playback_controller.dart';
+import 'package:app/player/media_playback_controller.dart';
 import 'package:app/feature/video/video_queue_request.dart';
 import 'package:app/feature/video/video_screen.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';

@@ -1,4 +1,4 @@
-import 'package:app/feature/video/player/video_aspect_ratio.dart';
+import 'package:app/player/video_aspect_ratio.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:test/test.dart';
 

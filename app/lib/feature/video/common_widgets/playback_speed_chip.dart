@@ -10,7 +10,7 @@ import 'package:provider/provider.dart';
 import '../../../design/design.dart';
 import '../../../l10n/localization_file/app_localizations.dart';
 import '../../../main.dart';
-import '../player/media_playback_controller.dart';
+import '../../../player/media_playback_controller.dart';
 
 /// 长按临时加速的目标倍速。
 const double kBoostRate = 2.0;

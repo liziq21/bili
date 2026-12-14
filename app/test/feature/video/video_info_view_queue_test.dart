@@ -6,7 +6,7 @@ import 'package:app/feature/video/common_widgets/video_info_view.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:app/providers/media_sources_provider.dart';
 import 'package:go_router/go_router.dart';
-import 'package:app/feature/video/player/media_playback_controller.dart';
+import 'package:app/player/media_playback_controller.dart';
 import 'package:data/data.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';

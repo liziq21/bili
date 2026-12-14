@@ -8,7 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../design/design.dart';
 import '../../../main.dart';
 import '../player/brightness_service.dart';
-import '../player/media_playback_controller.dart';
+import '../../../player/media_playback_controller.dart';
 import 'playback_speed_chip.dart';
 
 /// 播放器手势层：在画面上接管水平快进、两侧垂直滑动与长按加速。

@@ -2,10 +2,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../datastore/preferences_data_source.dart';
-import '../../../l10n/localization_file/app_localizations.dart';
-import '../../../main.dart';
-import '../../../ui/common/loading_list_scaffold.dart';
+import '../../datastore/preferences_data_source.dart';
+import '../../l10n/localization_file/app_localizations.dart';
+import '../../main.dart';
+import '../../ui/common/loading_list_scaffold.dart';
 import 'danmaku_settings.dart';
 
 /// Danmaku controls are kept in a standalone page so the same preferences can

@@ -5,17 +5,6 @@
 # internal implementation. Public API imports
 # (lib/feature/<name>/<name>.dart) do not need an entry. Entries expire and
 # must be removed when the import is fixed; stale entries fail the test.
-lib/feature/live/live_danmaku_overlay.dart | ../video/danmaku/danmaku_painter.dart | 2027-03-13 | Live reuses Video player and danmaku implementation; extract the shared playback surface. | #962
-lib/feature/live/live_danmaku_overlay.dart | ../video/danmaku/danmaku_settings.dart | 2027-03-13 | Live reuses Video player and danmaku implementation; extract the shared playback surface. | #962
-lib/feature/live/live_danmaku_overlay.dart | ../video/player/media_playback_controller.dart | 2027-03-13 | Live reuses Video player and danmaku implementation; extract the shared playback surface. | #962
-lib/feature/live/live_playback_error_overlay.dart | ../video/player/playback_error.dart | 2027-03-13 | Live reuses Video player and danmaku implementation; extract the shared playback surface. | #962
-lib/feature/live/live_playback_error_overlay.dart | ../video/player/playback_error_label.dart | 2027-03-13 | Live reuses Video player and danmaku implementation; extract the shared playback surface. | #962
-lib/feature/live/live_screen.dart | ../video/player/media_playback_controller.dart | 2027-03-13 | Live reuses Video player and danmaku implementation; extract the shared playback surface. | #962
-lib/feature/live/widgets/live_player_area.dart | ../../video/danmaku/danmaku_settings_screen.dart | 2027-03-13 | Live reuses Video player and danmaku implementation; extract the shared playback surface. | #962
-lib/feature/live/widgets/live_player_area.dart | ../../video/player/media_playback_controller.dart | 2027-03-13 | Live reuses Video player and danmaku implementation; extract the shared playback surface. | #962
-lib/feature/live/widgets/live_player_area.dart | ../../video/player/playback_error.dart | 2027-03-13 | Live reuses Video player and danmaku implementation; extract the shared playback surface. | #962
-lib/feature/live/widgets/live_screen_body.dart | ../../video/player/media_playback_controller.dart | 2027-03-13 | Live reuses Video player and danmaku implementation; extract the shared playback surface. | #962
-lib/feature/setting/advanced_settings_screen.dart | ../video/danmaku/danmaku_settings_screen.dart | 2027-03-13 | Settings opens the Video danmaku settings screen; move the shared danmaku settings contract out of Video. | #962
 lib/feature/setting/notification_settings_screen.dart | ../notification/feed_update_notifier.dart | 2027-03-13 | Notification settings uses the feed update notifier; extract a neutral notifier contract. | #962
 lib/feature/video/common_widgets/info/action_buttons_section.dart | ../../../media_library/playlist_picker.dart | 2027-03-13 | Video action sheet opens the media-library playlist picker; extract a neutral picker contract. | #962
 lib/feature/video/common_widgets/sleep_timer_chip.dart | ../../notification/sleep_timer_notifier.dart | 2027-03-13 | Video reads the sleep timer notifier; move it to a shared domain/service. | #962

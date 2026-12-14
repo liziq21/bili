@@ -12,7 +12,7 @@ import '../../../l10n/localization_file/app_localizations.dart';
 import '../../../main.dart';
 import '../../../ui/common/quality_chip.dart';
 import '../bloc/video_bloc.dart';
-import '../player/media_playback_controller.dart';
+import '../../../player/media_playback_controller.dart';
 
 /// 画质按钮：显示当前清晰度，点击弹底部选择器。
 ///

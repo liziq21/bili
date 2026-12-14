@@ -4,7 +4,7 @@ import 'dart:ui' show SemanticsAction;
 import 'package:app/data/repository/app_live_room_repository.dart';
 import 'package:app/design/design.dart';
 import 'package:app/feature/live/live_screen.dart';
-import 'package:app/feature/video/player/media_playback_controller.dart';
+import 'package:app/player/media_playback_controller.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:app/main.dart' show $styles;
 import 'package:data/data.dart';
