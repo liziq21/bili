@@ -220,6 +220,7 @@ TEST_MATRIX = {
         'app/test/feature/video/player/media_edl_test.dart',
         'app/test/feature/video/player/media_playback_controller_test.dart',
         'app/test/feature/video/player/playback_error_test.dart',
+        'app/test/feature/video/player/playback_queue_test.dart',
         'app/test/feature/video/probe_test.dart',
         'app/test/feature/video_bloc_test.dart',
         'app/test/l10n/compact_count_test.dart',
