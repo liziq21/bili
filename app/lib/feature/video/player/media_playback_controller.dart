@@ -127,9 +127,17 @@ class const PlaybackQueueItem({
   final String? title,
   final String? creatorName,
   final String? thumbnailUrl,
+
+  /// 队列内稳定身份，跨地址/元数据更新与重排保持不变。
+  ///
+  /// 同一视频可能在队列里出现多次，[videoId] 无法区分它们；控制器为每个条目
+  /// 分配一个 id，异步解析结果按 id 找回目标，元数据更新（`copyWith`）也不会
+  /// 丢失身份。
+  final String? id,
 }) extends Equatable {
   @override
   List<Object?> get props => [
+    id,
     stream.videoUrl,
     stream.audioUrl,
     videoId,
@@ -139,17 +147,20 @@ class const PlaybackQueueItem({
   ];
 
   PlaybackQueueItem copyWith({
+    MediaStream? stream,
     String? videoId,
     String? title,
     String? creatorName,
     String? thumbnailUrl,
+    String? id,
   }) {
     return PlaybackQueueItem(
-      stream: stream,
+      stream: stream ?? this.stream,
       videoId: videoId ?? this.videoId,
       title: title ?? this.title,
       creatorName: creatorName ?? this.creatorName,
       thumbnailUrl: thumbnailUrl ?? this.thumbnailUrl,
+      id: id ?? this.id,
     );
   }
 }
@@ -269,6 +280,29 @@ class MediaPlaybackController([
   int _openGeneration = 0;
   int _queueGeneration = 0;
   int _nextItemId = 0;
+
+  /// 队列变更串行执行：预取追加、换地址重开、拖拽/删除可能交错，必须按提交
+  /// 顺序修改 Dart 列表与底层播放列表，否则重开会用缺少新条目的快照覆盖。
+  Future<void>? _queueMutation;
+
+  /// 地址已替换、但底层播放列表仍是旧地址的条目 id。
+  ///
+  /// 非当前条目换地址时不能为它重开整队（会打断正在播放的条目），先记下来，
+  /// 等用户切到该条目时再用新地址重开。按稳定 id 记录，重排/删除后不会漂移。
+  final Set<String> _staleQueueItemIds = {};
+
+  Future<void> _runQueueMutation(Future<void> Function() action) {
+    final previous = _queueMutation;
+    // 空闲时直接执行，让 action 的异步续延留在调用方 zone（测试的 fake-async
+    // zone 不会去 pump 构造期 zone 里的微任务）。
+    final next = previous == null ? action() : previous.then((_) => action());
+    late final Future<void> tail;
+    tail = next.catchError((Object _) {}).whenComplete(() {
+      if (identical(_queueMutation, tail)) _queueMutation = null;
+    });
+    _queueMutation = tail;
+    return next;
+  }
 
   PlaybackState _state = _initialPlaybackState(0, '');
 
@@ -428,13 +462,18 @@ class MediaPlaybackController([
     List<PlaybackQueueItem> items, {
     int index = 0,
   }) async {
-    final streams = items.map((item) => item.stream).toList();
+    final resolvedItems = [
+      for (final item in items)
+        item.id == null ? item.copyWith(id: '${_nextItemId++}') : item,
+    ];
+    final streams = resolvedItems.map((item) => item.stream).toList();
     unawaited(_detachErrorSubscription());
     _cancelAutomaticRetry();
     _queueStreams
       ..clear()
       ..addAll(streams);
-    _setQueueItems(items);
+    _staleQueueItemIds.clear();
+    _setQueueItems(resolvedItems);
     _queueModeActive = true;
     _currentStream = streams.isEmpty ? null : streams[index];
     _retryAttempt = 0;
@@ -445,7 +484,9 @@ class MediaPlaybackController([
     _isBuffering = false;
     _resetVideoAspectRatio();
     _acceptVideoParams = false;
-    final medias = [for (final stream in streams) _mediaOf(stream)];
+    final medias = [
+      for (final item in resolvedItems) _mediaOf(item.stream, itemId: item.id),
+    ];
     _emit(
       PlaybackState(
         isPlaying: false,
@@ -479,47 +520,159 @@ class MediaPlaybackController([
     String? title,
     String? creatorName,
     String? thumbnailUrl,
-  }) async {
-    await _player.add(_mediaOf(stream));
-    _queueStreams.add(stream);
-    _setQueueItems([
-      ..._queueItems,
-      PlaybackQueueItem(
+  }) {
+    return _runQueueMutation(() async {
+      final item = PlaybackQueueItem(
         stream: stream,
         videoId: videoId,
         title: title,
         creatorName: creatorName,
         thumbnailUrl: thumbnailUrl,
-      ),
-    ]);
+        id: '${_nextItemId++}',
+      );
+      await _player.add(_mediaOf(stream, itemId: item.id));
+      _queueStreams.add(stream);
+      _setQueueItems([..._queueItems, item]);
+    });
   }
 
   /// 移除队列中指定序号的条目。
-  Future<void> removeFromQueue(int index) async {
-    await _player.remove(index);
-    if (index >= 0 && index < _queueStreams.length) {
-      _queueStreams.removeAt(index);
-      final nextItems = [..._queueItems]..removeAt(index);
-      _setQueueItems(nextItems);
-    }
+  Future<void> removeFromQueue(int index) {
+    return _runQueueMutation(() async {
+      await _player.remove(index);
+      if (index >= 0 && index < _queueStreams.length) {
+        _queueStreams.removeAt(index);
+        final nextItems = [..._queueItems];
+        final removed = nextItems.removeAt(index);
+        if (removed.id != null) _staleQueueItemIds.remove(removed.id);
+        _setQueueItems(nextItems);
+      }
+    });
   }
 
-  /// 移动队列条目：把 [from] 挪到 [to] 的位置。
-  Future<void> moveQueueItem(int from, int to) async {
-    await _player.move(from, to);
-    if (from >= 0 &&
-        from < _queueStreams.length &&
-        to >= 0 &&
-        to < _queueStreams.length &&
-        from < _queueItems.length &&
-        to < _queueItems.length) {
-      final stream = _queueStreams.removeAt(from);
-      _queueStreams.insert(to, stream);
-      final nextItems = [..._queueItems];
-      final item = nextItems.removeAt(from);
-      nextItems.insert(to, item);
-      _setQueueItems(nextItems);
-    }
+  /// 移动队列条目：把 [from] 挪到移除后的最终下标 [to]。
+  ///
+  /// [to] 的语义与 `ReorderableListView.onReorderItem` 一致：先移除再插入的
+  /// 最终位置。播放器的 `playlist-move` 取的是移除前的下标，向下移动要加一；
+  /// 本地列表保留最终下标，两边才不会从这次移动起各自错位。
+  Future<void> moveQueueItem(int from, int to) {
+    return _runQueueMutation(() async {
+      await _player.move(from, to > from ? to + 1 : to);
+      if (from >= 0 &&
+          from < _queueStreams.length &&
+          to >= 0 &&
+          to < _queueStreams.length &&
+          from < _queueItems.length &&
+          to < _queueItems.length) {
+        final stream = _queueStreams.removeAt(from);
+        _queueStreams.insert(to, stream);
+        final nextItems = [..._queueItems];
+        final item = nextItems.removeAt(from);
+        nextItems.insert(to, item);
+        _setQueueItems(nextItems);
+      }
+    });
+  }
+
+  /// 原地替换队列第 [index] 条的播放地址。
+  ///
+  /// 条目身份、队列顺序、当前下标与播放位置都保持不变：只有地址变了（换画质、
+  /// 重新签发签名）。替换的是正在播的那条时，按新地址重开整个播放列表并 seek
+  /// 回原位置；其余条目等用户切过去时再重开，避免打断当前播放。
+  ///
+  /// [expectedStreamUrl] 是发起解析时该条目的地址。同一条目可能同时有换画质
+  /// 与签名恢复两次解析，先返回的结果一旦生效，后返回的旧结果就不能再覆盖它；
+  /// 地址已变时丢弃本次结果。
+  Future<void> replaceQueueItemStream(
+    int index,
+    MediaStream stream, {
+    String? itemId,
+    String? expectedStreamUrl,
+  }) {
+    return _runQueueMutation(() async {
+      // 排队期间队列可能已被拖拽/删除，调用时的下标会指向别的条目。有稳定 id
+      // 时在真正执行时重新定位；条目已被删除则丢弃这次结果。
+      final target = itemId == null
+          ? index
+          : _queueItems.indexWhere((item) => item.id == itemId);
+      if (target < 0 || target >= _queueStreams.length) return;
+      if (expectedStreamUrl != null &&
+          target < _queueItems.length &&
+          _queueItems[target].stream.videoUrl != expectedStreamUrl) {
+        return;
+      }
+      final targetId = target < _queueItems.length
+          ? _queueItems[target].id
+          : null;
+      _queueStreams[target] = stream;
+      if (target < _queueItems.length) {
+        final nextItems = [..._queueItems];
+        nextItems[target] = nextItems[target].copyWith(stream: stream);
+        _setQueueItems(nextItems);
+      }
+      if (!_queueModeActive) return;
+      if (target != _state.currentIndex) {
+        // 底层播放列表里还是旧地址，切到该条目时再刷新。
+        if (targetId != null) _staleQueueItemIds.add(targetId);
+        return;
+      }
+      if (targetId != null) _staleQueueItemIds.remove(targetId);
+      _currentStream = stream;
+      _cancelAutomaticRetry();
+      _retryAttempt = 0;
+      final generation = ++_openGeneration;
+      restorePositionSeconds = _state.position.inSeconds;
+      await _openStream(stream, generation: generation, preserveQueue: true);
+    });
+  }
+
+  /// 把已经解析好的条目追加到活动队列末尾。
+  ///
+  /// 供页面渐进式预取使用：起播条目先播，其余条目解析出地址后逐条补入。当前
+  /// 条目与播放位置不受影响；队列未打开时忽略。
+  Future<void> appendQueueItems(List<PlaybackQueueItem> items) {
+    if (items.isEmpty) return Future.value();
+    return _runQueueMutation(() async {
+      if (!_queueModeActive) return;
+      final resolvedItems = [
+        for (final item in items)
+          item.id == null ? item.copyWith(id: '${_nextItemId++}') : item,
+      ];
+      for (final item in resolvedItems) {
+        await _player.add(_mediaOf(item.stream, itemId: item.id));
+        _queueStreams.add(item.stream);
+      }
+      _setQueueItems([..._queueItems, ...resolvedItems]);
+      // 播放器的 playlist 事件会再报一次，但假播放器/事件延迟时状态不该落后。
+      _emit(_state.copyWith(queueLength: _queueStreams.length));
+    });
+  }
+
+  /// 切到一条地址已替换的条目时，用新地址重开播放列表。
+  ///
+  /// 非当前条目换地址时没有立即重开（会打断正在播的条目），底层播放列表
+  /// 仍是旧地址；这里在用户切过去后用 `_queueStreams` 里的新地址重建。
+  Future<void> _refreshStaleQueueItem(int index, String itemId) {
+    return _runQueueMutation(() async {
+      if (!_queueModeActive || index < 0 || index >= _queueStreams.length) {
+        return;
+      }
+      if (index != _state.currentIndex) {
+        // 排队期间用户又切走了：留到下次切回该条目时再刷新。
+        _staleQueueItemIds.add(itemId);
+        return;
+      }
+      _currentStream = _queueStreams[index];
+      _cancelAutomaticRetry();
+      _retryAttempt = 0;
+      final generation = ++_openGeneration;
+      restorePositionSeconds = 0;
+      await _openStream(
+        _queueStreams[index],
+        generation: generation,
+        preserveQueue: true,
+      );
+    });
   }
 
   /// Fills in metadata after a queue item has been resolved from a video id.
@@ -641,6 +794,7 @@ class MediaPlaybackController([
         title: title,
         creatorName: creatorName,
         thumbnailUrl: thumbnailUrl,
+        id: '${_nextItemId++}',
       ),
     ]);
     _queueModeActive = false;
@@ -691,9 +845,7 @@ class MediaPlaybackController([
               for (var i = 0; i < _queueStreams.length; i++)
                 _mediaOf(
                   _queueStreams[i],
-                  itemId: i == _state.currentIndex
-                      ? _state.currentItemId
-                      : null,
+                  itemId: i < _queueItems.length ? _queueItems[i].id : null,
                 ),
             ], index: _state.currentIndex)
           : media;
@@ -760,28 +912,56 @@ class MediaPlaybackController([
         _emit(_state.copyWith(duration: duration));
       }),
       _player.stream.playlist.listen((playlist) {
-        final indexChanged = playlist.index != _state.currentIndex;
-        if (_queueModeActive && indexChanged) {
-          _cancelAutomaticRetry();
-          _retryAttempt = 0;
-          _openGeneration++;
-          _currentStream = playlist.index < _queueStreams.length
-              ? _queueStreams[playlist.index]
-              : null;
-        }
         final current =
             playlist.index >= 0 && playlist.index < playlist.medias.length
             ? playlist.medias[playlist.index]
             : null;
+        final currentId = current == null
+            ? ''
+            : '${current.extras?['itemId'] ?? current.uri}';
+        // 以播放器上报的条目身份判断是否真的换了媒体：删除或拖拽前面的条目
+        // 也会改变下标，但当前条目没变，错误与重试态必须保留。
+        final itemChanged =
+            _queueModeActive &&
+            currentId.isNotEmpty &&
+            currentId != _state.currentItemId;
+        final staleId = _queueModeActive && _staleQueueItemIds.remove(currentId)
+            ? currentId
+            : null;
+        if (itemChanged) {
+          _cancelAutomaticRetry();
+          _retryAttempt = 0;
+          final generation = ++_openGeneration;
+          // 换条后旧错误订阅里捕获的 generation 已过期，新条目的错误会被
+          // 它一律丢弃；必须用新 generation 重新订阅，否则切条后播放错误
+          // 既不上屏也没有恢复入口。
+          _subscribeToPlayerErrors(generation);
+          // 按播放器上报的条目 id 取本地流：删除/拖拽期间播放器下标可能先于
+          // 本地列表变化，按旧下标取会把上一条的流写进新条目。
+          final itemIndex = currentId.isEmpty
+              ? -1
+              : _queueItems.indexWhere((item) => item.id == currentId);
+          _currentStream = itemIndex >= 0 && itemIndex < _queueStreams.length
+              ? _queueStreams[itemIndex]
+              : (playlist.index >= 0 && playlist.index < _queueStreams.length
+                    ? _queueStreams[playlist.index]
+                    : null);
+        }
+        // 错误属于上一条：切条后保留它会让自动恢复把新条目当成报错条目，
+        // 无谓地重新解流并重开队列，也会把上一条的残留位置 seek 到新条目。
         _emit(
           _state.copyWith(
             queueLength: playlist.medias.length,
             currentIndex: playlist.index,
-            currentItemId: current == null
-                ? ''
-                : '${current.extras?['itemId'] ?? current.uri}',
+            currentItemId: currentId,
+            clearError: itemChanged,
+            isRetrying: itemChanged ? false : _state.isRetrying,
+            retryAttempt: itemChanged ? 0 : _state.retryAttempt,
           ),
         );
+        if (staleId != null) {
+          unawaited(_refreshStaleQueueItem(playlist.index, staleId));
+        }
       }),
       _player.stream.playlistMode.listen((mode) {
         _emit(_state.copyWith(queueMode: _queueModeOf(mode)));

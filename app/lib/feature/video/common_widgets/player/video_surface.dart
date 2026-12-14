@@ -47,6 +47,9 @@ class const _VideoSurface({
   required final Widget Function(MediaPlaybackController controller)?
   surfaceBuilder,
   final VideoQueueResult? queue,
+
+  /// 队列已交给播放层打开时回调一次（用于启动渐进式预取）。
+  final VoidCallback? onQueueOpened,
   // 画面在容器内 contain 后的宽高比；弹幕浮层据此收缩到画面矩形。
   required final double aspectRatio,
 }) extends StatefulWidget {
@@ -58,6 +61,12 @@ class _VideoSurfaceState() extends State<_VideoSurface> {
   StreamSubscription<(MediaPlaybackException?, bool, int, int)>? _subscription;
   PlaybackState? _playbackState;
   GestureSettings _gestureSettings = const GestureSettings();
+
+  /// 队列是否已经交给播放层打开过。
+  ///
+  /// 预取完成后页面会带着更完整的队列结果重建本组件；已打开过就不再重开，
+  /// 否则 openQueueItems 会清空进度与当前索引。
+  bool _queueOpened = false;
   late final BoostRateController _boost;
   late final BrightnessService _brightnessService;
 
@@ -69,6 +78,108 @@ class _VideoSurfaceState() extends State<_VideoSurface> {
   /// 授权失败后重开同一地址必然再失败，只能让源重新签发；每条流最多自动
   /// 解析一次，避免源持续返回被拒地址时无限重试。
   MediaStream? _autoReResolvedFor;
+
+  /// 队列模式下已经自动重新解析过的条目 id。
+  ///
+  /// 与单条模式的 [_autoReResolvedFor] 同理：同一条目最多自动解析一次，
+  /// 源持续返回被拒地址时停下来交给用户手动 Retry。
+  final Set<String> _autoReResolvedQueueItems = {};
+
+  /// 当前播放的队列条目；无队列或下标越界时为 null。
+  PlaybackQueueItem? _currentQueueItem() {
+    final controller = widget.controller;
+    final items = controller.queueItems;
+    final index = controller.state.currentIndex;
+    if (index < 0 || index >= items.length) return null;
+    return items[index];
+  }
+
+  /// 队列条目的稳定键：优先用控制器分配的 id，兼容没有 id 的旧条目。
+  String _queueItemKey(PlaybackQueueItem item) => item.id ?? item.videoId ?? '';
+
+  /// 授权失败（签名过期、token 被拒）自动让源重新解析一次播放地址。
+  ///
+  /// 重开同一地址只会拿到同一个拒绝结果，所以这里不复用播放器的自动重试；
+  /// 新地址到达后由本组件原地替换条目。单条模式与队列模式各限一次，源持续
+  /// 返回被拒地址时停下来交给用户。
+  void _maybeReResolveExpiredStream() {
+    final controller = widget.controller;
+    final error = controller.state.error;
+    if (error == null) return;
+    if (!controller.playbackRetryPolicy.shouldReResolve(error)) return;
+    if (widget.queue != null) {
+      final item = _currentQueueItem();
+      if (item == null || item.videoId == null) return;
+      if (!_autoReResolvedQueueItems.add(_queueItemKey(item))) return;
+      unawaited(_reResolveQueueItem(item));
+      return;
+    }
+    final onRetry = widget.onRetry;
+    if (onRetry == null) return;
+    if (identical(_autoReResolvedFor, widget.stream)) return;
+    _autoReResolvedFor = widget.stream;
+    onRetry();
+  }
+
+  /// 队列模式下按当前条目重新解析地址并原地替换。
+  ///
+  /// 解析期间队列可能已经切走，所以按控制器分配的稳定条目 id 找回目标：
+  /// 同一条视频可能在队列里出现多次，按 videoId 会改到第一次出现的那条。
+  Future<void> _reResolveQueueItem(PlaybackQueueItem item) async {
+    final videoId = item.videoId;
+    if (videoId == null) return;
+    final VideoDetailRepository repository;
+    try {
+      repository = context.read<VideoDetailRepository>();
+    } on Object {
+      return;
+    }
+    final result = await repository.getMediaStream(videoId);
+    if (!mounted) return;
+    if (result case Success(:final success)) {
+      final controller = widget.controller;
+      final index = controller.queueItems.indexWhere(
+        (candidate) => candidate.id != null
+            ? candidate.id == item.id
+            : identical(candidate, item),
+      );
+      if (index >= 0) {
+        await controller.replaceQueueItemStream(
+          index,
+          success,
+          itemId: item.id,
+          expectedStreamUrl: item.stream.videoUrl,
+        );
+      }
+    }
+  }
+
+  /// 播放器错误页的 Retry：授权类失败重新解析地址，其余重开当前地址。
+  void _retryPlayback() {
+    final controller = widget.controller;
+    final error = controller.state.error;
+    if (widget.queue != null) {
+      if (error != null &&
+          controller.playbackRetryPolicy.shouldReResolve(error)) {
+        final item = _currentQueueItem();
+        if (item != null && item.videoId != null) {
+          _autoReResolvedQueueItems.add(_queueItemKey(item));
+          unawaited(_reResolveQueueItem(item));
+          return;
+        }
+      }
+      unawaited(controller.retry(controller.currentStream ?? widget.stream));
+      return;
+    }
+    final onRetry = widget.onRetry;
+    if (error != null &&
+        onRetry != null &&
+        controller.playbackRetryPolicy.shouldReResolve(error)) {
+      onRetry();
+      return;
+    }
+    unawaited(controller.retry(controller.currentStream ?? widget.stream));
+  }
 
   @override
   void initState() {
@@ -93,49 +204,32 @@ class _VideoSurfaceState() extends State<_VideoSurface> {
         });
     // 有队列时只开队列：先按单条 open 再被队列覆盖会让画面白闪一次，也会
     // 让首条进历史/进队列两次。
-    if (!_openQueueIfNeeded()) {
-      widget.controller.open(
+    unawaited(_startPlayback());
+    _loadGestureSettings();
+  }
+
+  /// 打开起播来源，并在队列真正提交后再启动预取。
+  ///
+  /// 预取必须等 [MediaPlaybackController.openQueueItems] 完成：初次打开还没
+  /// 提交时追加的条目会被这次打开覆盖，面板里留下无法播放的条目。
+  Future<void> _startPlayback() async {
+    final opened = await _openQueueIfNeeded();
+    if (!mounted) return;
+    if (opened) {
+      _queueOpened = true;
+      widget.onQueueOpened?.call();
+    } else {
+      await widget.controller.open(
         widget.stream,
         videoId: widget.videoId,
         title: widget.title,
         creatorName: widget.creatorName,
         thumbnailUrl: widget.thumbnailUrl,
       );
+      if (!mounted) return;
     }
-    _restoreSavedRate();
-    _applyPreferredQuality();
-    _loadGestureSettings();
-  }
-
-  /// 授权失败（签名过期、token 被拒）自动让源重新解析一次播放地址。
-  ///
-  /// 重开同一地址只会拿到同一个拒绝结果，所以这里不复用播放器的自动重试；
-  /// 新地址到达后 [didUpdateWidget] 会打开它。每条流最多一次，源持续返回
-  /// 被拒地址时停下来交给用户。
-  void _maybeReResolveExpiredStream() {
-    // 队列模式的地址来自队列解析，`onRetry` 刷新的单条 stream 不会被打开，
-    // 自动解析只会白发一次请求；留给用户手动 Retry。
-    if (widget.queue != null) return;
-    final error = widget.controller.state.error;
-    final onRetry = widget.onRetry;
-    if (error == null || onRetry == null) return;
-    if (!widget.controller.playbackRetryPolicy.shouldReResolve(error)) return;
-    if (identical(_autoReResolvedFor, widget.stream)) return;
-    _autoReResolvedFor = widget.stream;
-    onRetry();
-  }
-
-  /// 播放器错误页的 Retry：授权类失败重新解析地址，其余重开当前地址。
-  void _retryPlayback() {
-    final error = widget.controller.state.error;
-    final onRetry = widget.onRetry;
-    if (error != null &&
-        onRetry != null &&
-        widget.controller.playbackRetryPolicy.shouldReResolve(error)) {
-      onRetry();
-      return;
-    }
-    widget.controller.retry(widget.controller.currentStream ?? widget.stream);
+    unawaited(_restoreSavedRate());
+    unawaited(_applyPreferredQuality());
   }
 
   /// 当前播放的队列条目是否就是路由起播的那条（没有条目时视为是）。
@@ -152,7 +246,7 @@ class _VideoSurfaceState() extends State<_VideoSurface> {
   ///
   /// 队列只开一次：后续 [didUpdateWidget] 里标题/封面等元数据变化走
   /// `updateCurrentQueueItemMetadata`，不重新打开，否则每帧都会重建播放列表。
-  bool _openQueueIfNeeded() {
+  Future<bool> _openQueueIfNeeded() async {
     final queue = widget.queue;
     if (queue == null || queue.items.isEmpty) return false;
     final items = [
@@ -160,7 +254,7 @@ class _VideoSurfaceState() extends State<_VideoSurface> {
         PlaybackQueueItem(stream: item.stream, videoId: item.videoId),
     ];
     final start = queue.startIndex.clamp(0, items.length - 1).toInt();
-    unawaited(widget.controller.openQueueItems(items, index: start));
+    await widget.controller.openQueueItems(items, index: start);
     return true;
   }
 
@@ -200,6 +294,9 @@ class _VideoSurfaceState() extends State<_VideoSurface> {
   /// 整档记忆：先读源侧清晰度 id 精确匹配，id 缺失或源里已不存在该档时退回
   /// 记住的高度。当前流已是目标档时什么也不做，不重复解析。
   /// 无 PreferencesDataSource / VideoDetailRepository 注入时跳过。
+  ///
+  /// 队列播放时只替换当前条目的地址（[MediaPlaybackController.replaceQueueItemStream]），
+  /// 不能用单条 `open`：那会清空队列、把整队重置成一条。
   Future<void> _applyPreferredQuality() async {
     try {
       final preferences = context.read<PreferencesDataSource>();
@@ -226,47 +323,93 @@ class _VideoSurfaceState() extends State<_VideoSurface> {
           break;
       }
       if (preferredHeight == null && preferredStreamId == null) return;
+
+      final controller = widget.controller;
+      final queueActive =
+          widget.queue != null && controller.state.queueLength > 0;
+      final queueIndex = controller.state.currentIndex;
+      final queueItems = controller.queueItems;
+      final queueItem =
+          queueActive && queueIndex >= 0 && queueIndex < queueItems.length
+          ? queueItems[queueIndex]
+          : null;
+      final currentStream =
+          queueItem?.stream ?? controller.currentStream ?? widget.stream;
+
       // 当前已在目标档：id 相同即同一档，缺 id 时退回按高度比。
       if (preferredStreamId != null &&
-          widget.stream.streamId == preferredStreamId) {
+          currentStream.streamId == preferredStreamId) {
         return;
       }
       if (preferredStreamId == null &&
-          preferredHeight == widget.stream.height) {
+          preferredHeight == currentStream.height) {
         return;
       }
-      final videoId = context.read<VideoBloc>().state.videoDetail?.video.id;
+      final videoId =
+          queueItem?.videoId ??
+          context.read<VideoBloc>().state.videoDetail?.video.id;
       if (videoId == null) return;
       final repository = context.read<VideoDetailRepository>();
       unawaited(
-        repository
-            .getMediaStream(
-              videoId,
-              preferHeight: preferredHeight,
-              preferStreamId: preferredStreamId,
-            )
-            .then((result) {
-              if (!mounted) return;
-              switch (result) {
-                case Success(:final success):
-                  widget.controller.restorePositionSeconds =
-                      widget.controller.state.position.inSeconds;
-                  unawaited(
-                    widget.controller.open(
-                      success,
-                      videoId: widget.videoId,
-                      title: widget.title,
-                      creatorName: widget.creatorName,
-                      thumbnailUrl: widget.thumbnailUrl,
-                    ),
-                  );
-                  context.read<VideoBloc>().add(MediaStreamChanged(success));
-                case Error():
-                  break;
-              }
-            }),
+        _resolvePreferredQuality(
+          repository: repository,
+          videoId: videoId,
+          preferHeight: preferredHeight,
+          preferStreamId: preferredStreamId,
+          queueItem: queueItem,
+        ),
       );
     } catch (_) {}
+  }
+
+  /// 解析记住的画质并接到当前会话上。
+  ///
+  /// 队列模式按条目 id 找回当前条目再原地替换，避免解析期间队列切走时改错条目。
+  Future<void> _resolvePreferredQuality({
+    required VideoDetailRepository repository,
+    required String videoId,
+    required int? preferHeight,
+    required int? preferStreamId,
+    required PlaybackQueueItem? queueItem,
+  }) async {
+    final result = await repository.getMediaStream(
+      videoId,
+      preferHeight: preferHeight,
+      preferStreamId: preferStreamId,
+    );
+    if (!mounted) return;
+    switch (result) {
+      case Success(:final success):
+        final controller = widget.controller;
+        if (queueItem != null) {
+          final index = controller.queueItems.indexWhere(
+            (candidate) => candidate.id != null
+                ? candidate.id == queueItem.id
+                : identical(candidate, queueItem),
+          );
+          if (index >= 0) {
+            await controller.replaceQueueItemStream(
+              index,
+              success,
+              itemId: queueItem.id,
+              expectedStreamUrl: queueItem.stream.videoUrl,
+            );
+          }
+          return;
+        }
+        controller.restorePositionSeconds = controller.state.position.inSeconds;
+        await controller.open(
+          success,
+          videoId: widget.videoId,
+          title: widget.title,
+          creatorName: widget.creatorName,
+          thumbnailUrl: widget.thumbnailUrl,
+        );
+        if (!mounted) return;
+        context.read<VideoBloc>().add(MediaStreamChanged(success));
+      case Error():
+        break;
+    }
   }
 
   @override
@@ -274,8 +417,19 @@ class _VideoSurfaceState() extends State<_VideoSurface> {
     super.didUpdateWidget(oldWidget);
     // 队列后带到（页面异步解析完成后才传下来）：补开一次并结束，不先按单条
     // open。已是同一队列则不重开：openQueueItems 会清空进度与当前索引。
-    if (widget.queue != null && !identical(widget.queue, oldWidget.queue)) {
-      if (_openQueueIfNeeded()) return;
+    if (widget.queue != null &&
+        !identical(widget.queue, oldWidget.queue) &&
+        !_queueOpened) {
+      if (widget.queue!.items.isNotEmpty) {
+        unawaited(
+          _openQueueIfNeeded().then((opened) {
+            if (!mounted || !opened) return;
+            _queueOpened = true;
+            widget.onQueueOpened?.call();
+          }),
+        );
+        return;
+      }
     }
     if (widget.stream != oldWidget.stream && widget.queue == null) {
       widget.controller.open(

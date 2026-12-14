@@ -636,6 +636,50 @@ void main() {
       expect(queueFake.openedUris.last, contains('second.m4s'));
       expect(queueFake.openedPlaylists.last.index, 1);
     });
+
+    test(
+      'an index-only playlist event keeps the current stream for retry',
+      () async {
+        final queueFake = _FakePlatformPlayer();
+        final queueController = MediaPlaybackController(
+          queueFake,
+          const PlaybackRetryPolicy(
+            maxRetries: 2,
+            initialDelay: Duration(milliseconds: 10),
+          ),
+        );
+        final first = MediaStream(videoUrl: 'https://example.com/first.m4s');
+        final second = MediaStream(videoUrl: 'https://example.com/second.m4s');
+        addTearDown(queueController.dispose);
+
+        await queueController.openQueueItems([
+          PlaybackQueueItem(stream: first, videoId: 'first'),
+          PlaybackQueueItem(stream: second, videoId: 'second'),
+        ], index: 1);
+        final secondId = queueController.queueItems[1].id!;
+        final opensBefore = queueFake.openedUris.length;
+
+        queueFake.emitError('network timeout');
+        await pumpEventQueue();
+        expect(queueController.state.isRetrying, isTrue);
+
+        // 原生播放器先发出「second 现在在下标 0」的事件，本地列表还没删掉
+        // 前一条；此时不能按新下标从旧列表读到 first 的流。
+        queueFake.emitPlaylist(
+          Playlist([
+            Media(
+              'https://example.com/second.m4s',
+              extras: {'itemId': secondId},
+            ),
+          ], index: 0),
+        );
+        await pumpEventQueue();
+        await Future<void>.delayed(const Duration(milliseconds: 30));
+
+        expect(queueFake.openedUris.length, opensBefore + 2);
+        expect(queueFake.openedUris.last, contains('second.m4s'));
+      },
+    );
   });
 
   group('MediaPlaybackController.setVolume', () {
@@ -650,6 +694,91 @@ void main() {
   });
 
   group('MediaPlaybackController.openQueue', () {
+    test(
+      'a queue item error surfaces after the player switches items',
+      () async {
+        await controller.openQueue([
+          MediaStream(videoUrl: 'https://cdn.example.com/1.m4s'),
+          MediaStream(videoUrl: 'https://cdn.example.com/2.m4s'),
+        ]);
+        // 切到第二条会推进 _openGeneration；旧错误订阅若仍按旧 generation
+        // 过滤，新条目的错误就被静默丢弃。
+        fake.emitPlaylist(
+          Playlist([
+            Media('https://cdn.example.com/1.m4s'),
+            Media('https://cdn.example.com/2.m4s'),
+          ], index: 1),
+        );
+        await pumpEventQueue();
+        fake.emitError('HTTP error 403 Forbidden');
+        await pumpEventQueue();
+
+        expect(
+          recorder.last.error?.category,
+          PlaybackErrorCategory.authorization,
+        );
+      },
+    );
+    test('switching queue items clears the previous item error', () async {
+      await controller.openQueue([
+        MediaStream(videoUrl: 'https://cdn.example.com/1.m4s'),
+        MediaStream(videoUrl: 'https://cdn.example.com/2.m4s'),
+      ]);
+      fake.emitError('HTTP error 403 Forbidden');
+      await pumpEventQueue();
+      expect(
+        controller.state.error?.category,
+        PlaybackErrorCategory.authorization,
+      );
+
+      // 错误属于上一条；切到新条目后不能把旧错误当成新条目的错误去重解流。
+      fake.emitPlaylist(
+        Playlist([
+          Media('https://cdn.example.com/1.m4s'),
+          Media('https://cdn.example.com/2.m4s'),
+        ], index: 1),
+      );
+      await pumpEventQueue();
+
+      expect(controller.state.error, isNull);
+      expect(controller.state.isRetrying, isFalse);
+      expect(controller.state.retryAttempt, 0);
+    });
+    test('removing an earlier item keeps the current item error', () async {
+      await controller.openQueueItems([
+        PlaybackQueueItem(
+          stream: MediaStream(videoUrl: 'https://cdn.example.com/1.m4s'),
+          videoId: 'a',
+        ),
+        PlaybackQueueItem(
+          stream: MediaStream(videoUrl: 'https://cdn.example.com/2.m4s'),
+          videoId: 'b',
+        ),
+      ], index: 1);
+      fake.emitError('HTTP error 403 Forbidden');
+      await pumpEventQueue();
+      expect(
+        controller.state.error?.category,
+        PlaybackErrorCategory.authorization,
+      );
+
+      // 删除前面的条目只会让当前条目下标前移，媒体本身没变；错误属于当前
+      // 条目，重试入口不能因此消失。
+      final bId = controller.queueItems[1].id!;
+      await controller.removeFromQueue(0);
+      fake.emitPlaylist(
+        Playlist([
+          Media('https://cdn.example.com/2.m4s', extras: {'itemId': bId}),
+        ], index: 0),
+      );
+      await pumpEventQueue();
+
+      expect(controller.state.currentIndex, 0);
+      expect(
+        controller.state.error?.category,
+        PlaybackErrorCategory.authorization,
+      );
+    });
     test(
       'builds an EDL media per queue item and keeps the given order',
       () async {
@@ -761,12 +890,240 @@ void main() {
         await controller.previous();
 
         expect(fake.removedIndexes, [2]);
-        expect(fake.movedItems, [(from: 0, to: 1)]);
+        // moveQueueItem 的 `to` 是移除后的最终下标；播放器的 playlist-move
+        // 取移除前下标，向下移动要 +1。
+        expect(fake.movedItems, [(from: 0, to: 2)]);
         expect(fake.jumpCalls, [3]);
         expect(fake.nextCalls, hasLength(1));
         expect(fake.previousCalls, hasLength(1));
       },
     );
+
+    test(
+      'moveQueueItem keeps the local order aligned with the player',
+      () async {
+        await controller.openQueueItems([
+          PlaybackQueueItem(
+            stream: MediaStream(videoUrl: 'https://example.com/a.m4s'),
+            videoId: 'a',
+          ),
+          PlaybackQueueItem(
+            stream: MediaStream(videoUrl: 'https://example.com/b.m4s'),
+            videoId: 'b',
+          ),
+          PlaybackQueueItem(
+            stream: MediaStream(videoUrl: 'https://example.com/c.m4s'),
+            videoId: 'c',
+          ),
+        ]);
+
+        // 把 a 拖到末尾：最终下标 2，本地列表 [b, c, a]，播放器收到移除前下标 3。
+        await controller.moveQueueItem(0, 2);
+        expect(controller.queueItems.map((item) => item.videoId).toList(), [
+          'b',
+          'c',
+          'a',
+        ]);
+        expect(fake.movedItems.last, (from: 0, to: 3));
+
+        // 再拖回开头：最终下标 0，本地列表 [a, b, c]，播放器收到 0。
+        await controller.moveQueueItem(2, 0);
+        expect(controller.queueItems.map((item) => item.videoId).toList(), [
+          'a',
+          'b',
+          'c',
+        ]);
+        expect(fake.movedItems.last, (from: 2, to: 0));
+      },
+    );
+
+    test('appendQueueItems grows the queue without reopening it', () async {
+      await controller.openQueueItems([
+        PlaybackQueueItem(
+          stream: MediaStream(videoUrl: 'https://example.com/a.m4s'),
+          videoId: 'a',
+        ),
+      ]);
+      final opensBefore = fake.openedPlaylists.length;
+
+      await controller.appendQueueItems([
+        PlaybackQueueItem(
+          stream: MediaStream(videoUrl: 'https://example.com/b.m4s'),
+          videoId: 'b',
+        ),
+      ]);
+
+      expect(controller.queueItems.map((item) => item.videoId).toList(), [
+        'a',
+        'b',
+      ]);
+      expect(fake.addedMedias, hasLength(1));
+      // 预取只追加，不重开播放列表，正在播的条目与位置不受影响。
+      expect(fake.openedPlaylists, hasLength(opensBefore));
+    });
+  });
+
+  group('MediaPlaybackController.replaceQueueItemStream', () {
+    test(
+      'replaces the current item in place and keeps order, index and position',
+      () async {
+        await controller.openQueueItems([
+          PlaybackQueueItem(
+            stream: MediaStream(videoUrl: 'https://example.com/a.m4s'),
+            videoId: 'a',
+          ),
+          PlaybackQueueItem(
+            stream: MediaStream(videoUrl: 'https://example.com/b.m4s'),
+            videoId: 'b',
+          ),
+        ], index: 1);
+        fake.emitPosition(const Duration(seconds: 30));
+        await pumpEventQueue();
+
+        final replacement = MediaStream(
+          videoUrl: 'https://example.com/b-480.m4s',
+          height: 480,
+        );
+        await controller.replaceQueueItemStream(1, replacement);
+
+        // 条目身份、顺序与当前下标都不变，只有地址换成了新档。
+        expect(controller.queueItems.map((item) => item.videoId).toList(), [
+          'a',
+          'b',
+        ]);
+        expect(controller.queueItems[1].stream.videoUrl, contains('b-480'));
+        expect(controller.state.currentIndex, 1);
+        expect(controller.state.currentItemId, isNotEmpty);
+        // 按新地址重开整个播放列表，仍停在当前条目，并 seek 回原位置。
+        expect(fake.openedPlaylists, hasLength(2));
+        expect(fake.openedPlaylists.last.index, 1);
+        expect(fake.openedUris.last, contains('b-480'));
+        expect(fake.seekCalls, contains(const Duration(seconds: 30)));
+      },
+    );
+
+    test(
+      'a replaced non-current item reopens with the new address when selected',
+      () async {
+        await controller.openQueueItems([
+          PlaybackQueueItem(
+            stream: MediaStream(videoUrl: 'https://example.com/a.m4s'),
+            videoId: 'a',
+          ),
+          PlaybackQueueItem(
+            stream: MediaStream(videoUrl: 'https://example.com/b.m4s'),
+            videoId: 'b',
+          ),
+        ], index: 0);
+
+        final replacement = MediaStream(
+          videoUrl: 'https://example.com/b-480.m4s',
+          height: 480,
+        );
+        await controller.replaceQueueItemStream(1, replacement);
+
+        // 非当前条目换地址不打断正在播放的条目：只更新本地队列，不重开。
+        expect(fake.openedPlaylists, hasLength(1));
+        expect(controller.queueItems[1].stream.videoUrl, contains('b-480'));
+
+        // 切到该条目时用新地址重开，底层播放列表不能继续用旧地址。
+        fake.emitPlaylist(
+          Playlist([
+            Media('https://example.com/a.m4s'),
+            Media('https://example.com/b.m4s'),
+          ], index: 1),
+        );
+        await pumpEventQueue();
+
+        expect(fake.openedPlaylists, hasLength(2));
+        expect(fake.openedPlaylists.last.index, 1);
+        expect(fake.openedUris.last, contains('b-480'));
+      },
+    );
+
+    test('replacing by item id follows the entry across a move', () async {
+      await controller.openQueueItems([
+        PlaybackQueueItem(
+          stream: MediaStream(videoUrl: 'https://example.com/a.m4s'),
+          videoId: 'a',
+        ),
+        PlaybackQueueItem(
+          stream: MediaStream(videoUrl: 'https://example.com/b.m4s'),
+          videoId: 'b',
+        ),
+        PlaybackQueueItem(
+          stream: MediaStream(videoUrl: 'https://example.com/c.m4s'),
+          videoId: 'c',
+        ),
+      ], index: 0);
+      final bId = controller.queueItems[1].id!;
+      await controller.moveQueueItem(1, 2);
+      expect(controller.queueItems.map((item) => item.videoId).toList(), [
+        'a',
+        'c',
+        'b',
+      ]);
+
+      // 调用方手里的下标还是移动前的 1（现在是 C）；按 id 必须改到 B。
+      await controller.replaceQueueItemStream(
+        1,
+        MediaStream(videoUrl: 'https://example.com/b-480.m4s', height: 480),
+        itemId: bId,
+      );
+
+      expect(controller.queueItems[1].stream.videoUrl, contains('c.m4s'));
+      expect(controller.queueItems[2].stream.videoUrl, contains('b-480'));
+    });
+
+    test('metadata updates keep the queue item id', () async {
+      await controller.openQueueItems([
+        PlaybackQueueItem(
+          stream: MediaStream(videoUrl: 'https://example.com/a.m4s'),
+          videoId: 'a',
+        ),
+      ]);
+      final id = controller.queueItems.single.id;
+      expect(id, isNotNull);
+
+      controller.updateQueueItemMetadata(videoId: 'a', title: 'A title');
+
+      expect(controller.queueItems.single.id, id);
+      await controller.replaceQueueItemStream(
+        0,
+        MediaStream(videoUrl: 'https://example.com/a-480.m4s', height: 480),
+        itemId: id,
+      );
+      expect(controller.queueItems.single.stream.videoUrl, contains('a-480'));
+      expect(controller.queueItems.single.title, 'A title');
+    });
+
+    test('a stale resolution cannot overwrite a newer stream', () async {
+      await controller.openQueueItems([
+        PlaybackQueueItem(
+          stream: MediaStream(videoUrl: 'https://example.com/old.m4s'),
+          videoId: 'a',
+        ),
+      ]);
+      final id = controller.queueItems.single.id!;
+
+      await controller.replaceQueueItemStream(
+        0,
+        MediaStream(videoUrl: 'https://example.com/new-480.m4s', height: 480),
+        itemId: id,
+        expectedStreamUrl: 'https://example.com/old.m4s',
+      );
+      expect(controller.queueItems.single.stream.videoUrl, contains('new-480'));
+
+      // 换画质与签名恢复可能同时在途；后返回的旧结果（发起时看到的仍是
+      // old）不能把已经生效的 480p 覆盖回默认档。
+      await controller.replaceQueueItemStream(
+        0,
+        MediaStream(videoUrl: 'https://example.com/new-default.m4s'),
+        itemId: id,
+        expectedStreamUrl: 'https://example.com/old.m4s',
+      );
+      expect(controller.queueItems.single.stream.videoUrl, contains('new-480'));
+    });
   });
 
   group('MediaPlaybackController.setQueueMode', () {

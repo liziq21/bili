@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:app/data/repository/media_history_repository.dart';
 import 'package:app/data/repository/video_detail_repository.dart';
 import 'package:app/database/app_database.dart';
@@ -874,7 +876,10 @@ void main() {
       // 队列解析是异步的：让页面把每条 id 都解析完再断言。
       await tester.pump();
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 50));
+      // 渐进式预取、记住的画质都在队列打开后才发起，串行队列需要多几帧。
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
     }
 
     testWidgets('queue pane keeps entries whose stream could not be resolved', (
@@ -898,6 +903,121 @@ void main() {
       expect(find.text(l10n.playbackQueueCount(2)), findsOneWidget);
       expect(find.text(l10n.queueUnavailableItems(2)), findsOneWidget);
       expect(find.text(l10n.queueEmpty), findsNothing);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      addTearDown(controller.dispose);
+    });
+
+    testWidgets('opens the queue without waiting for the remaining items', (
+      tester,
+    ) async {
+      final fake = FakePlatformPlayer();
+      final controller = MediaPlaybackController(fake);
+
+      // 第二条永远不返回：首帧只该等起播条目。
+      await pumpPage(
+        tester,
+        controller: controller,
+        queue: VideoQueueRequest(videoIds: const ['one', 'two']),
+        repository: _StartOnlyQueueRepository(),
+      );
+
+      expect(fake.openCalls, hasLength(1));
+      expect(fake.openCalls.single, isA<media_kit.Playlist>());
+      expect(controller.queueItems.map((item) => item.videoId).toList(), [
+        'one',
+      ]);
+      expect(controller.state.currentIndex, 0);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      addTearDown(controller.dispose);
+    });
+
+    testWidgets('prefetches the remaining items after the queue opens', (
+      tester,
+    ) async {
+      final fake = FakePlatformPlayer();
+      final controller = MediaPlaybackController(fake);
+
+      await pumpPage(
+        tester,
+        controller: controller,
+        queue: VideoQueueRequest(videoIds: const ['one', 'two', 'three']),
+        repository: _ReadyQueueRepository(),
+      );
+
+      // 起播条目先打开，其余条目在打开后按顺序补入。
+      expect(controller.queueItems.map((item) => item.videoId).toList(), [
+        'one',
+        'two',
+        'three',
+      ]);
+      expect(fake.openCalls.whereType<media_kit.Playlist>(), hasLength(1));
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      addTearDown(controller.dispose);
+    });
+
+    testWidgets('starting in the middle keeps tail-then-head order', (
+      tester,
+    ) async {
+      final fake = FakePlatformPlayer();
+      final controller = MediaPlaybackController(fake);
+
+      await pumpPage(
+        tester,
+        controller: controller,
+        queue: VideoQueueRequest(
+          videoIds: const ['one', 'two', 'three'],
+          startIndex: 1,
+        ),
+        repository: _ReadyQueueRepository(),
+      );
+
+      // 播放层与展示层用同一套下标：起播条目在前，先队尾、再回头补前面的
+      // 条目；否则面板第 N 行和播放器第 N 条会指向不同的视频。
+      expect(controller.queueItems.map((item) => item.videoId).toList(), [
+        'two',
+        'three',
+        'one',
+      ]);
+      expect(controller.state.currentIndex, 0);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      addTearDown(controller.dispose);
+    });
+
+    testWidgets('remembered quality replaces the current queue item in place', (
+      tester,
+    ) async {
+      await preferences.set(PreferencesKey.preferredQualityHeight, 480);
+      await preferences.set(PreferencesKey.preferredQualityStreamId, 480);
+
+      final fake = FakePlatformPlayer();
+      final controller = MediaPlaybackController(fake);
+
+      await pumpPage(
+        tester,
+        controller: controller,
+        queue: VideoQueueRequest(videoIds: const ['one', 'two']),
+        repository: const _QualityQueueRepository(),
+      );
+
+      // 记住的画质只替换当前条目的地址，队列没有被单条 open 重置成一条。
+      expect(controller.queueItems.map((item) => item.videoId).toList(), [
+        'one',
+        'two',
+      ]);
+      expect(controller.queueItems.first.stream.height, 480);
+      expect(controller.state.currentIndex, 0);
+      expect(controller.state.queueLength, 2);
+      // 全程都以播放列表打开，从未退化成单条 open。
+      expect(fake.openCalls.whereType<media_kit.Playlist>(), hasLength(2));
+      expect(fake.openCalls.whereType<media_kit.Media>(), isEmpty);
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
@@ -1092,6 +1212,86 @@ class const _ReadyQueueRepository() implements VideoDetailRepository {
     int? preferStreamId,
   }) async =>
       Result.success(MediaStream(videoUrl: 'https://cdn.example.com/$id.m4s'));
+}
+
+/// 起播条目立即可播，其余条目永不返回：验证首帧只等起播条目。
+class _StartOnlyQueueRepository() implements VideoDetailRepository {
+  final _hang = Completer<Result<MediaStream, Exception>>();
+
+  @override
+  Future<Result<VideoDetail, Exception>> getVideoDetail(String id) async =>
+      Result.error(Exception('unused'));
+
+  @override
+  Future<Result<bool, Exception>> toggleLike(String id, bool isLiked) async =>
+      Result.error(Exception('unused'));
+
+  @override
+  Future<Result<bool, Exception>> toggleFavorite(
+    String id,
+    bool isFavorite,
+  ) async => Result.error(Exception('unused'));
+
+  @override
+  Future<Result<bool, Exception>> toggleSubscribe(
+    String creatorId,
+    bool isSubscribed,
+  ) async => Result.error(Exception('unused'));
+
+  @override
+  Future<Result<MediaStream, Exception>> getMediaStream(
+    String id, {
+    int? preferHeight,
+    int? preferStreamId,
+  }) {
+    if (id == 'one') {
+      return Future.value(
+        Result.success(
+          MediaStream(videoUrl: 'https://cdn.example.com/$id.m4s'),
+        ),
+      );
+    }
+    return _hang.future;
+  }
+}
+
+/// 解流时按请求的清晰度返回不同地址：用于验证记住的画质会原地替换队列条目。
+class const _QualityQueueRepository() implements VideoDetailRepository {
+  @override
+  Future<Result<VideoDetail, Exception>> getVideoDetail(String id) async =>
+      Result.error(Exception('unused'));
+
+  @override
+  Future<Result<bool, Exception>> toggleLike(String id, bool isLiked) async =>
+      Result.error(Exception('unused'));
+
+  @override
+  Future<Result<bool, Exception>> toggleFavorite(
+    String id,
+    bool isFavorite,
+  ) async => Result.error(Exception('unused'));
+
+  @override
+  Future<Result<bool, Exception>> toggleSubscribe(
+    String creatorId,
+    bool isSubscribed,
+  ) async => Result.error(Exception('unused'));
+
+  @override
+  Future<Result<MediaStream, Exception>> getMediaStream(
+    String id, {
+    int? preferHeight,
+    int? preferStreamId,
+  }) async {
+    final height = preferHeight ?? 1080;
+    return Result.success(
+      MediaStream(
+        videoUrl: 'https://cdn.example.com/$id-$height.m4s',
+        height: height,
+        streamId: preferStreamId ?? height,
+      ),
+    );
+  }
 }
 
 /// 指定条目取流失败，其余可播：用于验证起播项退到别的条目时的续播归属。

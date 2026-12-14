@@ -28,7 +28,18 @@ void main() {
     MediaPlaybackController? controller,
     VideoQueueResult? queue,
     VoidCallback? onRetry,
+    VideoDetailRepository? repository,
   }) async {
+    final player = BlocProvider<VideoBloc>.value(
+      value: bloc,
+      child: VideoPlayer(
+        controller: controller,
+        queue: queue,
+        onRetry: onRetry,
+        // 真 Video 依赖原生 Texture，widget 测试里渲染会挂住 pump。
+        surfaceBuilder: (_) => const SizedBox.expand(),
+      ),
+    );
     await tester.pumpWidget(
       MaterialApp(
         localizationsDelegates: const [
@@ -38,16 +49,12 @@ void main() {
         supportedLocales: AppLocalizations.supportedLocales,
         locale: const Locale('en'),
         home: Scaffold(
-          body: BlocProvider<VideoBloc>.value(
-            value: bloc,
-            child: VideoPlayer(
-              controller: controller,
-              queue: queue,
-              onRetry: onRetry,
-              // 真 Video 依赖原生 Texture，widget 测试里渲染会挂住 pump。
-              surfaceBuilder: (_) => const SizedBox.expand(),
-            ),
-          ),
+          body: repository == null
+              ? player
+              : RepositoryProvider<VideoDetailRepository>.value(
+                  value: repository,
+                  child: player,
+                ),
         ),
       ),
     );
@@ -366,6 +373,109 @@ void main() {
       addTearDown(controller.dispose);
       addTearDown(bloc.close);
     });
+
+    testWidgets('a failed start item does not hide a playable queue', (
+      tester,
+    ) async {
+      final fake = FakePlatformPlayer();
+      final controller = MediaPlaybackController(fake);
+      // 路由 id（起播项）已删除：单条解流失败，但队列里还有可播条目。
+      final bloc = VideoBloc(repository: _FailingStreamRepository());
+      final queue = VideoQueueResult(
+        items: [
+          VideoQueueItem(
+            videoId: 'two',
+            stream: MediaStream(videoUrl: 'https://example.com/2.m4s'),
+          ),
+        ],
+        requestedCount: 2,
+      );
+
+      bloc.add(const LoadMediaStream('BV123'));
+      await tester.pump();
+      await pumpPlayer(
+        tester,
+        bloc: bloc,
+        controller: controller,
+        queue: queue,
+      );
+      await tester.pump();
+
+      // 单条流错误不该盖住仍能播的队列：画面按队列起播项构建并起播。
+      expect(find.textContaining('Failed to load video'), findsNothing);
+      expect(fake.openCalls, hasLength(1));
+      expect(fake.openCalls.single, isA<Playlist>());
+      expect(controller.queueItems, hasLength(1));
+
+      addTearDown(controller.dispose);
+      addTearDown(bloc.close);
+    });
+
+    testWidgets(
+      're-resolves the current queue item when its signature expires',
+      (tester) async {
+        final fake = FakePlatformPlayer();
+        final controller = MediaPlaybackController(fake);
+        final repository = _RecordingQueueStreamRepository();
+        final bloc = VideoBloc(repository: _StaticStreamRepository());
+        final queue = VideoQueueResult(
+          items: [
+            VideoQueueItem(
+              videoId: 'one',
+              stream: MediaStream(videoUrl: 'https://example.com/one.m4s'),
+            ),
+            VideoQueueItem(
+              videoId: 'two',
+              stream: MediaStream(videoUrl: 'https://example.com/two.m4s'),
+            ),
+          ],
+          requestedCount: 2,
+        );
+
+        bloc.add(const LoadMediaStream('one'));
+        await tester.pump();
+        await pumpPlayer(
+          tester,
+          bloc: bloc,
+          controller: controller,
+          queue: queue,
+          repository: repository,
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 10));
+        // openQueueItems 是 unawaited 的异步链；让真实的 await 链落地，错误
+        // 订阅才会挂上。
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+
+        expect(controller.state.queueLength, 2);
+        // 播放器切到第二条并报签名过期；队列模式必须按当前条目的 id 重新解析，
+        // 而不是像单条模式那样只刷新路由起播的那条。
+        fake.emitPlaylist(
+          Playlist([
+            Media('https://example.com/one.m4s'),
+            Media('https://example.com/two.m4s'),
+          ], index: 1),
+        );
+        await tester.pump();
+        fake.injectPlaybackError('HTTP error 403 Forbidden');
+        await tester.pump();
+        await tester.pump();
+
+        expect(controller.state.currentIndex, 1);
+        // 自动恢复已经按新地址重开并清掉错误，留下的是替换后的条目。
+        expect(repository.streamIds, ['two']);
+        expect(controller.queueItems, hasLength(2));
+        expect(
+          controller.queueItems.last.stream.videoUrl,
+          contains('two-refreshed'),
+        );
+
+        addTearDown(controller.dispose);
+        addTearDown(bloc.close);
+      },
+    );
 
     testWidgets('starts the queue at the requested index', (tester) async {
       final fake = FakePlatformPlayer();
@@ -1384,11 +1494,39 @@ void main() {
       );
       final before = tester.element(find.byType(AspectRatio));
 
-      fake.emitVideoParams(const VideoParams(dw: 1080, dh: 1920));
+      // 用仍是横屏的比例：竖屏会切到浮层控制栏布局，那是另一条结构分支。
+      fake.emitVideoParams(const VideoParams(dw: 1440, dh: 1080));
       await tester.pump();
 
       // 尺寸到达时只改尺寸，不换布局结构：换结构会重建画面并重新打开媒体。
+      expect(surfaceAspectRatio(tester), closeTo(1440 / 1080, 0.01));
       expect(tester.element(find.byType(AspectRatio)), same(before));
+    });
+
+    testWidgets('entering the portrait layout keeps the playback session', (
+      tester,
+    ) async {
+      final fake = FakePlatformPlayer();
+      final controller = MediaPlaybackController(fake);
+      final bloc = VideoBloc(repository: _ReadyStreamRepository());
+      addTearDown(controller.dispose);
+      addTearDown(bloc.close);
+
+      await pumpSized(
+        tester,
+        bloc: bloc,
+        controller: controller,
+        size: const Size(980, 720),
+        boundedHeight: false,
+      );
+      final opensBefore = fake.openCalls.length;
+
+      // 竖屏会切到浮层控制栏布局，外层结构可以换；播放会话不能因此重开。
+      fake.emitVideoParams(const VideoParams(dw: 1080, dh: 1920));
+      await tester.pump();
+
+      expect(surfaceAspectRatio(tester), closeTo(1080 / 1920, 0.01));
+      expect(fake.openCalls, hasLength(opensBefore));
     });
 
     testWidgets('explicit aspectRatio wins over the video size', (
@@ -2005,6 +2143,43 @@ class _StaticStreamRepository() extends _NoStreamRepository {
     int? preferStreamId,
   }) async =>
       Result.success(MediaStream(videoUrl: 'https://example.com/$id.m4s'));
+}
+
+/// 记录解流请求的 id，并为每条返回带 `-refreshed` 的新地址。
+class _RecordingQueueStreamRepository() implements VideoDetailRepository {
+  final streamIds = <String>[];
+
+  @override
+  Future<Result<VideoDetail, Exception>> getVideoDetail(String id) async =>
+      Result.error(Exception('unused'));
+
+  @override
+  Future<Result<bool, Exception>> toggleLike(String id, bool isLiked) async =>
+      Result.error(Exception('unused'));
+
+  @override
+  Future<Result<bool, Exception>> toggleFavorite(
+    String id,
+    bool isFavorited,
+  ) async => Result.error(Exception('unused'));
+
+  @override
+  Future<Result<bool, Exception>> toggleSubscribe(
+    String creatorId,
+    bool isSubscribed,
+  ) async => Result.error(Exception('unused'));
+
+  @override
+  Future<Result<MediaStream, Exception>> getMediaStream(
+    String id, {
+    int? preferHeight,
+    int? preferStreamId,
+  }) async {
+    streamIds.add(id);
+    return Result.success(
+      MediaStream(videoUrl: 'https://example.com/$id-refreshed.m4s'),
+    );
+  }
 }
 
 class _NoStreamRepository() implements VideoDetailRepository {
