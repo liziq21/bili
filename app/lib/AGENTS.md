@@ -99,7 +99,7 @@
 
 ### Domain
 
-`domain/` 只放有明确业务语义、独立职责或跨 Feature 协调价值的 Use Case / Manager。简单转发或单纯数据映射不必机械包装成 Use Case。
+`domain/` 中的 Use Case / Manager 应有明确业务语义、独立职责或跨 Feature 协调价值。简单转发或单纯数据映射不必机械包装成 Use Case。
 
 跨 Feature 的中立契约也放在这里，例如 `domain/feed_update_notifier.dart` 与 `domain/sleep_timer_notifier.dart`；平台实现留在 `feature/notification/`，依赖方只依赖契约。
 

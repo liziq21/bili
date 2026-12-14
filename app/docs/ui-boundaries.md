@@ -97,7 +97,7 @@ Feature 之间的横向依赖由 #962 单独跟踪，不在本工单重复修复
 |---|---|---|
 | `video/common_widgets/info/action_buttons_section.dart` → `media_library/playlist_picker.dart` | video 直接打开 media_library 的私有选择器 | 将 playlist picker 提取为共享 Feature Widget，或由调用方注入回调 |
 
-通知相关契约已下沉到 `domain/`：`domain/feed_update_notifier.dart` 与 `domain/sleep_timer_notifier.dart` 持有中立的通知接口，`notification/` 只保留平台实现，`setting`、`video` 与 `domain/feed_load_manager.dart` 只依赖契约。
+`domain/feed_update_notifier.dart` 与 `domain/sleep_timer_notifier.dart` 定义中立的通知接口。两个接口的平台实现留在 `feature/notification/`，`setting`、`video` 与 `domain/feed_load_manager.dart` 通过契约使用通知能力。
 
 `live → video` 的播放/弹幕边已由 `app/lib/player/` 消除：播放控制器、队列、错误映射、弹幕绘制与弹幕设置页面是跨 Feature 的共享能力，`live` 与 `video` 都只依赖该模块。
 
