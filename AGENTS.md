@@ -40,6 +40,7 @@ Before writing or modifying code in this repository, read the specification file
 - [`.fvmrc`](.fvmrc), [`pubspec.yaml`](pubspec.yaml), [`analysis_options.yaml`](analysis_options.yaml), and [`.github/workflows/`](.github/workflows/) — executable SDK, dependency, analysis, and CI behavior; consult these when a rule mentions a command, version, or gate.
 - [`docs/runbook.md`](docs/runbook.md) — incident recovery: reverting merged PRs, re-recording golden baselines, unsticking stale CHANGES_REQUESTED.
 - [`docs/product-boundary.md`](docs/product-boundary.md) — 产品边界：只读客户端，不登录、不向平台写。**新增功能、评审工单、triage 判档前必读**；工单标题/描述与它冲突时以它为准。
+- [`docs/product-roadmap.md`](docs/product-roadmap.md) — 产品路线图：已确认的统一订阅 Feed、混合内容类型、前台更新 + 手动刷新决策，阶段目标与用户旅程验收。**规划产品功能、拆分 Issue 或评估优先级前必读**；产品边界仍以 `docs/product-boundary.md` 为准。
 - [`docs/architecture-principles.md`](docs/architecture-principles.md) — 架构原则：模块依赖方向、能力优先、来源包文案所有权、本地化边界、稳定标识与显示文案分离、Locale 动态性、静态注册与 fallback。**新增来源、改本地化边界、改稳定标识或 fallback 顺序前必读。**
 - [`docs/adr/0001-source-module-localization.md`](docs/adr/0001-source-module-localization.md) — ADR-0001：数据源模块的用户可见文案本地化；本地化决策背景、方案对比与 fallback 判定顺序（§4.5）的事实源。
 - [`docs/adr/0002-source-architecture.md`](docs/adr/0002-source-architecture.md) — ADR-0002（Proposed，获批并由 #1067 落地后生效）：面向数十个数据源的能力契约、注册与生命周期架构；能力组合、来源隔离、身份命名空间、契约测试与 AI-first 可开发性的目标决策。**设计或修改数据源能力契约、来源注册、来源生命周期前必读。**
