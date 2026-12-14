@@ -56,6 +56,14 @@ void main() {
 
       expect(resolved.id, 'kept');
     });
+
+    test('withIdentity treats an empty id as missing', () {
+      final queue = PlaybackQueue();
+
+      final resolved = queue.withIdentity(itemOf('a').copyWith(id: ''));
+
+      expect(resolved.id, '0');
+    });
   });
 
   group('PlaybackQueue ordering', () {

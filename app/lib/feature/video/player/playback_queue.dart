@@ -94,8 +94,13 @@ class PlaybackQueue() {
   String allocateId() => '${_nextItemId++}';
 
   /// [item] 的身份，缺失时补发一个。
+  ///
+  /// 空串与 null 一样算缺失：媒体构造把两者都当成「没有身份」，若这里保留
+  /// 空串，播放器事件里的 id 就会对不上队列条目。
   PlaybackQueueItem withIdentity(PlaybackQueueItem item) =>
-      item.id == null ? item.copyWith(id: allocateId()) : item;
+      item.id == null || item.id!.isEmpty
+      ? item.copyWith(id: allocateId())
+      : item;
 
   /// 用 [items] 整体替换队列，缺失身份的条目按到达顺序补发。
   ///
