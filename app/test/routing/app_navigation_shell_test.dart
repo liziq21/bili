@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:app/design/design.dart';
 import 'package:app/routing/app_navigation_shell.dart';
 import 'package:app/routing/search_focus_controller.dart';
@@ -9,9 +11,7 @@ import 'package:material_ui/material_ui.dart';
 /// 分支 1 有根页。这样「重复点按」发生在子页上，才能验证 CodeRabbit 指出的
 /// 缺陷——重复点按时若先导航回分支根，回调就作用在用户已被带离的页面上。
 void main() {
-  testWidgets('reselect with a callback does not reset the branch', (
-    tester,
-  ) async {
+  testWidgets('handled reselect does not reset the branch', (tester) async {
     var selected = 0;
     var reselected = 0;
     final branch1Key = GlobalKey<NavigatorState>(debugLabel: 'branch1');
@@ -213,11 +213,13 @@ void main() {
                   path: '/search',
                   builder: (context, state) =>
                       const Scaffold(body: Text('search root')),
-                ),
-                GoRoute(
-                  path: '/search/result',
-                  builder: (context, state) =>
-                      const Scaffold(body: Text('search result')),
+                  routes: [
+                    GoRoute(
+                      path: 'result',
+                      builder: (context, state) =>
+                          const Scaffold(body: Text('search result')),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -235,7 +237,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(searchSelected, 1);
 
-    router.go('/search/result');
+    // 在搜索根页之上压入结果页，形成可返回的两层栈。
+    unawaited(router.push('/search/result'));
     await tester.pumpAndSettle();
     expect(find.text('search result'), findsOneWidget);
 
@@ -248,6 +251,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(searchSelected, 2);
     expect(find.text('search result'), findsOneWidget);
+
+    // 返回历史仍然保留：退栈回到搜索根页。
+    router.pop();
+    await tester.pumpAndSettle();
+    expect(find.text('search result'), findsNothing);
+    expect(find.text('search root'), findsOneWidget);
   });
 
   testWidgets('a reselect handler from a disposed page is not called', (
