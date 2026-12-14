@@ -9,7 +9,8 @@
 - **本文件**：模块依赖方向、能力优先、模块所有权、本地化边界、稳定标识、Locale 动态性、注册方式、fallback 原则、文档事实源。
 - **ADR-0001**：本地化决策的背景、方案对比，以及来源注册、delegate/Locale 回退和 fallback 顺序的完整规则（§4.1–§4.6）。本文件不重述这些实现规则，需要逐条判定时以 ADR-0001 为准。
 - **ADR-0002**（Proposed）：数据源能力组合的目标形态（业务域强类型 bundle）、来源身份与生命周期、实例级依赖注入、隔离与错误语义、契约测试和 AI-first 可开发性的完整决策。本文件只固定能力优先与依赖方向；ADR-0002 获批并由 #1067 落地前，现有实现仍以当前规范和 `app/docs/source-injection.md` 为准。
-- **`docs/product-boundary.md`**：产品范围（只读客户端，不登录、不写平台）。
+- **`docs/product-boundary.md`**：产品定位与产品边界（无需登录、只读平台、本地订阅、个人数据边界及产品层面的来源接入原则）。
+- **`docs/product-roadmap.md`**：产品阶段、优先级、用户旅程验收标准与明确非目标；不替代产品边界，也不定义架构原则。
 - **`packages/AGENTS.md`**：package 分类、命令、中立 Data 契约和 API 子包通用规范。
 - **`app/lib/AGENTS.md`**：`app/lib` 内部模块职责与依赖边界。
 - **`app/docs/source-injection.md`**：数据源目录、路由作用域、能力驱动注入与生命周期。
