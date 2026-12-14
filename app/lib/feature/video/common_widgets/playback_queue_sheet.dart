@@ -8,7 +8,7 @@ import '../../../design/design.dart';
 import '../../../l10n/localization_file/app_localizations.dart';
 import '../../../main.dart';
 import '../../../ui/common/empty_state.dart';
-import '../player/media_playback_controller.dart';
+import '../../../player/media_playback_controller.dart';
 
 /// Opens the queue as a bottom sheet without making the player page own sheet
 /// state.

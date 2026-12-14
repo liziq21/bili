@@ -8,7 +8,7 @@ import 'package:model/model.dart';
 
 import '../../../data/repository/video_detail_repository.dart';
 import '../../../data/repository/local_library_repository.dart';
-import '../player/media_playback_controller.dart';
+import '../../../player/media_playback_controller.dart';
 
 part 'video_event.dart';
 part 'video_state.dart';

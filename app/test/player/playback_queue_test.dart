@@ -1,4 +1,4 @@
-import 'package:app/feature/video/player/playback_queue.dart';
+import 'package:app/player/playback_queue.dart';
 import 'package:data/data.dart';
 import 'package:test/test.dart';
 

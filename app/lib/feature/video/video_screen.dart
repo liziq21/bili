@@ -20,7 +20,7 @@ import 'common_widgets/video_comments_view.dart';
 import 'common_widgets/video_info_view.dart';
 import 'common_widgets/video_player.dart';
 import 'common_widgets/playback_queue_sheet.dart';
-import 'player/media_playback_controller.dart';
+import '../../player/media_playback_controller.dart';
 import 'video_queue_request.dart';
 
 class const VideoScreen({

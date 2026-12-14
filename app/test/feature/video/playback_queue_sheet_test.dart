@@ -1,5 +1,5 @@
 import 'package:app/feature/video/common_widgets/playback_queue_sheet.dart';
-import 'package:app/feature/video/player/media_playback_controller.dart';
+import 'package:app/player/media_playback_controller.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:data/data.dart';
 import 'package:flutter_test/flutter_test.dart';

@@ -1,4 +1,4 @@
-import 'package:app/feature/video/player/playback_error.dart';
+import 'package:app/player/playback_error.dart';
 import 'package:test/test.dart';
 
 void main() {

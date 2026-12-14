@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../data/repository/video_detail_repository.dart';
-import '../../player/media_playback_controller.dart';
+import '../../../../player/media_playback_controller.dart';
 
 /// 页面级的播放队列"加入队列"动作。
 ///

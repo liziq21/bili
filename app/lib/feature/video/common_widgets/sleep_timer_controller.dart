@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../../../domain/sleep_timer_action.dart';
-import '../player/media_playback_controller.dart';
+import '../../../player/media_playback_controller.dart';
 
 /// 睡眠定时器状态机：倒计时归零时按 [SleepTimerAction] 停播。
 ///

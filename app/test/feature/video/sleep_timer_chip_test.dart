@@ -7,7 +7,7 @@ import 'package:app/feature/notification/sleep_timer_notifier.dart';
 import 'package:app/feature/video/common_widgets/sleep_timer_chip.dart';
 import 'package:app/feature/video/common_widgets/sleep_timer_controller.dart';
 import 'package:app/feature/video/common_widgets/sleep_timer_scope.dart';
-import 'package:app/feature/video/player/media_playback_controller.dart';
+import 'package:app/player/media_playback_controller.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:data/data.dart';
 import 'package:flutter_test/flutter_test.dart';

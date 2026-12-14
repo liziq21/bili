@@ -13,7 +13,7 @@ import '../../../../design/design.dart';
 import '../../../../l10n/localization_file/app_localizations.dart';
 import '../../../../main.dart';
 import '../../../../routing/router.dart';
-import '../../player/media_playback_controller.dart';
+import '../../../../player/media_playback_controller.dart';
 import 'queue_add_controller.dart';
 import 'video_info_formatters.dart';
 

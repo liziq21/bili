@@ -2,7 +2,7 @@ import 'package:equatable/equatable.dart';
 import 'package:meta/meta.dart';
 import 'package:model/model.dart';
 
-import '../../../datastore/preferences_data_source.dart';
+import '../../datastore/preferences_data_source.dart';
 
 @immutable
 final class const DanmakuSettings({

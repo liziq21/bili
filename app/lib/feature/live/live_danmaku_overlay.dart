@@ -9,9 +9,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../../data/repository/danmaku_repository.dart';
 import '../../../datastore/preferences_data_source.dart';
 import '../../../main.dart';
-import '../video/player/media_playback_controller.dart';
-import '../video/danmaku/danmaku_painter.dart';
-import '../video/danmaku/danmaku_settings.dart';
+import '../../player/media_playback_controller.dart';
+import '../../player/danmaku/danmaku_painter.dart';
+import '../../player/danmaku/danmaku_settings.dart';
 
 /// 直播弹幕浮层。
 ///

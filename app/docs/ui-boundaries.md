@@ -95,17 +95,19 @@ Feature 之间的横向依赖由 #962 单独跟踪，不在本工单重复修复
 
 | 路径 | 影响 | 建议归属 |
 |---|---|---|
-| `live/live_screen.dart`、`live/live_danmaku_overlay.dart`、`live/live_playback_error_overlay.dart` → `video/player/*`、`video/danmaku/*` | live 复用 video 的播放控制、弹幕和错误展示，直接依赖 video 私有目录 | 把共享播放/弹幕能力上移到独立共享模块（领域/服务 + 共享 UI），live 与 video 都依赖该模块 |
 | `video/common_widgets/info/action_buttons_section.dart` → `media_library/playlist_picker.dart` | video 直接打开 media_library 的私有选择器 | 将 playlist picker 提取为共享 Feature Widget，或由调用方注入回调 |
 | `video/common_widgets/sleep_timer_chip.dart`、`video_player.dart` → `notification/sleep_timer_notifier.dart` | video 直接依赖 notification 的睡眠定时器实现 | 将睡眠定时器契约移到领域/共享服务 |
 | `setting/notification_settings_screen.dart` → `notification/feed_update_notifier.dart` | setting 直接依赖 notification 的通知实现 | 将通知设置契约移到领域/共享服务 |
 
+`live → video` 的播放/弹幕边已由 `app/lib/player/` 消除：播放控制器、队列、错误映射、弹幕绘制与弹幕设置页面是跨 Feature 的共享能力，`live` 与 `video` 都只依赖该模块。
+
 ### 4.5 循环依赖与隐式边界
 
-- 循环依赖：`ui/` 不得 import Feature，因此 Shared UI 与 Feature 之间不存在反向环。`setting ↔ video` 2-cycle 已通过把 `app_settings` 下沉到 `domain/`、把 `sleep_timer_duration_dialog` 上移到 `ui/common/` 消除；目前只剩 `setting → video` 单向依赖（弹幕设置入口），仍由 #962 跟踪。
-- 其他横向边（`live → video`、`video → media_library`、`video → notification`、`setting → video`、`setting → notification`）为单向，仍由 #962 统一评估。`feed → home`、`home → setting`、`space → setting` 与 `video → setting` 已分别通过共享 UI 和 `domain/app_settings.dart` 消除。
+- 循环依赖：`ui/` 不得 import Feature，因此 Shared UI 与 Feature 之间不存在反向环。`setting ↔ video` 2-cycle 已通过把 `app_settings` 下沉到 `domain/`、把 `sleep_timer_duration_dialog` 上移到 `ui/common/` 消除；`setting → video` 也随弹幕设置页面移入 `player/` 一并消除，目前不存在 `setting ↔ video` 边。
+- 其他横向边（`video → media_library`、`video → notification`、`setting → notification`）为单向，仍由 #962 统一评估。`feed → home`、`home → setting`、`space → setting`、`video → setting` 与 `live → video` 已分别通过共享 UI、`domain/app_settings.dart` 和 `player/` 消除。
 - 隐式边界：`$styles` 经 `main.dart` / `app_scaffold.dart` 的入口约定；`package:data` / `data/model` 的中立模型；`AppNavigationShell` 已移到 `routing/`；`MediaSourceDefinition` 已移到 `data/model/`，共享 UI 不再从 `providers/` 导入。
 - `domain/app_settings.dart` 是应用级设置模型与读写协调逻辑，被 setting / video / space 等 Feature 依赖；它不属于 `ui/` 的允许依赖，共享 UI 不得导入。
+- `player/` 是跨 Feature 的播放与弹幕能力模块，不属于 `ui/`：它可以依赖 `ui/`、Design、l10n、`datastore/` 与中立模型，`ui/` 不得反向依赖 `player/`。
 
 ## 5. 例外机制
 

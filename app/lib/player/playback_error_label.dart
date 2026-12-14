@@ -1,4 +1,4 @@
-import '../../../l10n/localization_file/app_localizations.dart';
+import '../l10n/localization_file/app_localizations.dart';
 import 'playback_error.dart';
 
 /// 播放器错误类别 → 本地化标签。
