@@ -58,7 +58,9 @@ class const HomeScreen({
   Widget build(BuildContext context) {
     final sources = context.mediaSourceDefinitions;
     final activeSource = context.read<MediaSource>();
-    final definition = context.read<MediaSourceDefinition?>();
+    final definition = context.read<MediaSourceCatalog?>()?.find(
+      activeSource.id,
+    );
     final sourceName =
         (context.read<SourceNameResolver?>() ?? fallbackSourceNameResolver)
             .sourceName(

@@ -38,7 +38,7 @@ Flutter 官方的架构文档把应用切成 UI 层与数据层，复杂应用�
 | 1 | 用户进入首页，界面订阅状态 | `HomeScreen` 里的 `BlocBuilder<HomeBloc, HomeState>` |
 | 2 | 路由根据目录解析当前源，并在源作用域内创建 Bloc | `router.dart` 的 `_buildHome` 与 `ServiceSourceProviders` |
 | 3 | Bloc 构造完成后主动请求一次数据 | `HomeBloc` 构造函数末尾的 `add(FeedsRequested())` |
-| 4 | 从服务源问出它支持哪些 feed | `source.videoFeedDataSources`、`source.liveRoomFeedDataSources` |
+| 4 | 从服务源问出它支持哪些 feed | `source.capabilities.feeds.videos`、`source.capabilities.feeds.liveRooms` |
 | 5 | 先为每个 feed 发一次状态，section 置为 loading，让界面先出骨架 | `emit(state.copyWith(videoSections: [...FeedSectionState(status: FeedStatus.loading)]))` |
 | 6 | 并发拉取所有 section 的第一页 | `Future.wait([...])`，逐个调 `_fetchVideoPage` / `_fetchLivePage` |
 | 7 | 每个 feed 自己发请求，返回 `Result` | `_fetchVideoPage` 里的 `feed.fetchFeed(pageKey: ...)` |

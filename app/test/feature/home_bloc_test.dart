@@ -260,6 +260,12 @@ class FakeMediaSource({
   Future<void> close() async {}
 }
 
+String _fallbackName(MediaSource source) => switch (source.id) {
+  'bilibili' => 'Bilibili',
+  'youtube' => 'YouTube',
+  _ => source.id,
+};
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -280,7 +286,7 @@ void main() {
           for (final source in mediaSources)
             MediaSourceDefinition(
               id: source.id,
-              fallbackName: source.id,
+              fallbackName: _fallbackName(source),
               create: () => source,
             ),
         ]),
