@@ -79,89 +79,54 @@ class Bili() implements MediaSource {
   String get id => 'bilibili';
 
   @override
-  String get name => 'Bilibili';
-
-  @override
-  Future<void> close() async => _networkSearch?.close();
-
-  @override
-  BiliAggregateSearchRemoteDataSource get aggregateSearchDataSource =>
-      .new(network: _searchApi);
-
-  @override
-  BiliCreatorProfileSearchRemoteDataSource get creatorProfileSearchDataSource =>
-      .new(network: _searchApi);
-
-  @override
-  BiliCreatorProfileRemoteDataSource get creatorProfileDataSource =>
-      .new(network: _userApi);
-
-  @override
-  BiliLiveRoomSearchRemoteDataSource get liveRoomSearchDataSource =>
-      .new(network: _searchApi);
-
-  @override
-  BiliVideoSearchRemoteDataSource get videoSearchDataSource =>
-      .new(network: _searchApi);
-
-  @override
-  BiliSearchSuggestRemoteDataSource get searchSuggestDataSource =>
-      .new(network: _searchApi);
-
-  @override
-  BiliVideoDetailRemoteDataSource get videoDetailDataSource =>
-      .new(network: _videoApi);
-
-  @override
-  BiliVideoCommentRemoteDataSource get videoCommentDataSource =>
-      .new(network: _videoApi);
-
-  @override
-  BiliVideoCommentRemoteDataSource get videoCommentRepliesDataSource =>
-      .new(network: _videoApi);
-
-  @override
-  BiliDanmakuRemoteDataSource get danmakuDataSource => .new(network: _videoApi);
-
-  @override
-  BiliLiveDanmakuRemoteDataSource get liveDanmakuDataSource =>
-      .new(network: _liveApi);
-
-  @override
-  BiliMediaStreamRemoteDataSource get mediaStreamDataSource =>
-      .new(network: _videoApi, browserUserAgent: browserUserAgent);
-
-  @override
-  BiliLiveRoomDetailRemoteDataSource get liveRoomDetailDataSource => .new(
-    network: _liveApi,
-    browserUserAgent: browserUserAgent,
-    clientFactory: probeClientFactory,
+  late final SourceCapabilities capabilities = SourceCapabilities(
+    search: SearchCapabilities(
+      aggregate: BiliAggregateSearchRemoteDataSource(network: _searchApi),
+      creatorProfiles: BiliCreatorProfileSearchRemoteDataSource(
+        network: _searchApi,
+      ),
+      creatorProfile: BiliCreatorProfileRemoteDataSource(network: _userApi),
+      liveRooms: BiliLiveRoomSearchRemoteDataSource(network: _searchApi),
+      videos: BiliVideoSearchRemoteDataSource(network: _searchApi),
+      suggest: BiliSearchSuggestRemoteDataSource(network: _searchApi),
+    ),
+    video: VideoCapabilities(
+      detail: BiliVideoDetailRemoteDataSource(network: _videoApi),
+      comments: BiliVideoCommentRemoteDataSource(network: _videoApi),
+      replies: BiliVideoCommentRemoteDataSource(network: _videoApi),
+      danmaku: BiliDanmakuRemoteDataSource(network: _videoApi),
+      stream: BiliMediaStreamRemoteDataSource(
+        network: _videoApi,
+        browserUserAgent: browserUserAgent,
+      ),
+    ),
+    live: LiveCapabilities(
+      detail: BiliLiveRoomDetailRemoteDataSource(
+        network: _liveApi,
+        browserUserAgent: browserUserAgent,
+        clientFactory: probeClientFactory,
+      ),
+      danmaku: BiliLiveDanmakuRemoteDataSource(network: _liveApi),
+    ),
+    channel: ChannelCapabilities(
+      videos: BiliUserVideosRemoteDataSource(network: _userApi),
+      articles: BiliUserArticlesRemoteDataSource(network: _userApi),
+      playlists: BiliChannelPlaylistsRemoteDataSource(
+        network: _userPlaylistApi,
+      ),
+    ),
+    playlist: PlaylistCapabilities(
+      content: BiliPlaylistContentRemoteDataSource(network: _userApi),
+    ),
+    feeds: FeedCapabilities(
+      videos: [
+        BiliPopularVideoFeedRemoteDataSource(network: _feedApi),
+        BiliRankingVideoFeedRemoteDataSource(network: _feedApi),
+      ],
+      liveRooms: [BiliRecommendLiveRoomFeedRemoteDataSource(network: _liveApi)],
+    ),
   );
 
   @override
-  List<VideoFeedRemoteDataSource> get videoFeedDataSources => [
-    BiliPopularVideoFeedRemoteDataSource(network: _feedApi),
-    BiliRankingVideoFeedRemoteDataSource(network: _feedApi),
-  ];
-
-  @override
-  List<LiveRoomFeedRemoteDataSource> get liveRoomFeedDataSources => [
-    BiliRecommendLiveRoomFeedRemoteDataSource(network: _liveApi),
-  ];
-
-  @override
-  UserVideosRemoteDataSource? get userVideosDataSource =>
-      BiliUserVideosRemoteDataSource(network: _userApi);
-
-  @override
-  UserArticlesRemoteDataSource? get userArticlesDataSource =>
-      BiliUserArticlesRemoteDataSource(network: _userApi);
-
-  @override
-  PlaylistContentRemoteDataSource? get playlistContentDataSource =>
-      BiliPlaylistContentRemoteDataSource(network: _userApi);
-
-  @override
-  ChannelPlaylistsRemoteDataSource? get channelPlaylistsDataSource =>
-      BiliChannelPlaylistsRemoteDataSource(network: _userPlaylistApi);
+  Future<void> close() async => _networkSearch?.close();
 }

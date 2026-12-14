@@ -199,61 +199,14 @@ class _FakeLiveFeed() extends LiveRoomFeedRemoteDataSource {
   }
 }
 
-class FakeMediaSource(@override final String id, @override final String name)
-    implements MediaSource {
+class FakeMediaSource(@override final String id) implements MediaSource {
   @override
-  final List<VideoFeedRemoteDataSource> videoFeedDataSources = [
-    _FakeVideoFeed(),
-  ];
-  @override
-  final List<LiveRoomFeedRemoteDataSource> liveRoomFeedDataSources = [
-    _FakeLiveFeed(),
-  ];
-  @override
-  final LiveRoomSearchRemoteDataSource? liveRoomSearchDataSource = null;
-
-  @override
-  MediaStreamRemoteDataSource? get mediaStreamDataSource => null;
-  @override
-  LiveRoomDetailRemoteDataSource? get liveRoomDetailDataSource => null;
-
-  @override
-  AggregateSearchRemoteDataSource? get aggregateSearchDataSource => null;
-
-  @override
-  CreatorProfileSearchRemoteDataSource? get creatorProfileSearchDataSource =>
-      null;
-  @override
-  CreatorProfileRemoteDataSource? get creatorProfileDataSource => null;
-
-  @override
-  VideoSearchRemoteDataSource? get videoSearchDataSource => null;
-
-  @override
-  SearchSuggestRemoteDataSource? get searchSuggestDataSource => null;
-
-  @override
-  VideoDetailRemoteDataSource? get videoDetailDataSource => null;
-
-  @override
-  DanmakuRemoteDataSource? get danmakuDataSource => null;
-  @override
-  LiveDanmakuRemoteDataSource? get liveDanmakuDataSource => null;
-
-  @override
-  VideoCommentRemoteDataSource? get videoCommentDataSource => null;
-
-  @override
-  VideoCommentRepliesRemoteDataSource? get videoCommentRepliesDataSource =>
-      null;
-  @override
-  UserVideosRemoteDataSource? get userVideosDataSource => null;
-  @override
-  UserArticlesRemoteDataSource? get userArticlesDataSource => null;
-  @override
-  PlaylistContentRemoteDataSource? get playlistContentDataSource => null;
-  @override
-  ChannelPlaylistsRemoteDataSource? get channelPlaylistsDataSource => null;
+  late final SourceCapabilities capabilities = SourceCapabilities(
+    feeds: FeedCapabilities(
+      videos: [_FakeVideoFeed()],
+      liveRooms: [_FakeLiveFeed()],
+    ),
+  );
 
   @override
   Future<void> close() async {}
@@ -271,7 +224,7 @@ void main() {
       final mediaSourceCatalog = MediaSourceCatalog([
         MediaSourceDefinition(
           id: 'bilibili',
-          name: 'Bilibili',
+          fallbackName: 'Bilibili',
           create: _createFakeBilibili,
         ),
       ]);
@@ -416,4 +369,4 @@ void main() {
   });
 }
 
-MediaSource _createFakeBilibili() => FakeMediaSource('bilibili', 'Bilibili');
+MediaSource _createFakeBilibili() => FakeMediaSource('bilibili');

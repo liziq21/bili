@@ -13,9 +13,9 @@ import 'package:meta/meta.dart';
 @immutable
 class const MediaSourceDefinition({
   required final String id,
-  required final String name,
+  required final String fallbackName,
   required final MediaSource Function() create,
 }) extends Equatable {
   @override
-  List<Object?> get props => [id, name, create];
+  List<Object?> get props => [id, fallbackName, create];
 }

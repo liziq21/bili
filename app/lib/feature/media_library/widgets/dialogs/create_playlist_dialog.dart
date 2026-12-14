@@ -63,7 +63,7 @@ class _CreatePlaylistDialogState() extends State<_CreatePlaylistDialog> {
                       .sourceName(
                         context,
                         definition.id,
-                        fallback: definition.name,
+                        fallback: definition.fallbackName,
                       ),
                 ),
               ),

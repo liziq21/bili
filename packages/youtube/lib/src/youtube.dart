@@ -27,63 +27,9 @@ class YouTube({YoutubeService? youtubeService, http.Client? httpClient})
   @override
   String get id => 'youtube';
 
-  @override
-  String get name => 'YouTube';
-
-  @override
-  YouTubeVideoSearchRemoteDataSource get videoSearchDataSource =>
-      YouTubeVideoSearchRemoteDataSource(_youtubeService);
-
-  @override
-  YouTubeCreatorProfileSearchRemoteDataSource
-  get creatorProfileSearchDataSource =>
-      YouTubeCreatorProfileSearchRemoteDataSource(_youtubeService);
-
-  @override
-  YouTubeSearchSuggestRemoteDataSource get searchSuggestDataSource =>
-      YouTubeSearchSuggestRemoteDataSource(_youtubeService);
-
-  @override
-  AggregateSearchRemoteDataSource? get aggregateSearchDataSource => null;
-
-  /// 频道资料仍由搜索端点提供：仓库内没有按 channelId 取频道的映射。
-  @override
-  CreatorProfileRemoteDataSource? get creatorProfileDataSource => null;
-
-  @override
-  LiveRoomSearchRemoteDataSource? get liveRoomSearchDataSource => null;
-
-  @override
-  YouTubeVideoDetailRemoteDataSource get videoDetailDataSource =>
-      YouTubeVideoDetailRemoteDataSource(_youtubeService);
-
-  @override
-  YouTubeVideoCommentRemoteDataSource get videoCommentDataSource =>
-      YouTubeVideoCommentRemoteDataSource(_youtubeService);
-
-  /// 二级回复使用评论线程里的 reply continuation token，响应形态与顶层
-  /// 评论列表不同；仓库内只有顶层评论 fixture，故不声明该能力。
-  @override
-  VideoCommentRepliesRemoteDataSource? get videoCommentRepliesDataSource =>
-      null;
-
-  @override
-  DanmakuRemoteDataSource? get danmakuDataSource => null;
-  @override
-  LiveDanmakuRemoteDataSource? get liveDanmakuDataSource => null;
-
-  @override
-  YouTubeMediaStreamRemoteDataSource get mediaStreamDataSource =>
-      YouTubeMediaStreamRemoteDataSource(
-        _youtubeService,
-        _youtubeService.playerUserAgent,
-      );
-  @override
-  LiveRoomDetailRemoteDataSource? get liveRoomDetailDataSource => null;
-
   // The discovery feeds keep the next-page continuation token per page, so the
-  // instances must outlive a single `videoFeedDataSources` call: the home bloc
-  // reads the list again when it asks for page 2.
+  // instances must outlive a single capability read: the home bloc reads the
+  // feed list again when it asks for page 2.
   late final List<VideoFeedRemoteDataSource> _videoFeedDataSources = [
     YouTubeLiveDirectoryVideoFeedRemoteDataSource(_youtubeService),
     YouTubeTrendingGamingVideoFeedRemoteDataSource(_youtubeService),
@@ -91,25 +37,30 @@ class YouTube({YoutubeService? youtubeService, http.Client? httpClient})
   ];
 
   @override
-  List<VideoFeedRemoteDataSource> get videoFeedDataSources =>
-      _videoFeedDataSources;
-
-  @override
-  List<LiveRoomFeedRemoteDataSource> get liveRoomFeedDataSources => const [];
-
-  @override
-  YouTubeUserVideosRemoteDataSource get userVideosDataSource =>
-      YouTubeUserVideosRemoteDataSource(_youtubeService);
-
-  @override
-  UserArticlesRemoteDataSource? get userArticlesDataSource => null;
-
-  @override
-  YouTubePlaylistContentRemoteDataSource get playlistContentDataSource =>
-      YouTubePlaylistContentRemoteDataSource(_youtubeService);
-
-  @override
-  ChannelPlaylistsRemoteDataSource? get channelPlaylistsDataSource => null;
+  late final SourceCapabilities capabilities = SourceCapabilities(
+    search: SearchCapabilities(
+      videos: YouTubeVideoSearchRemoteDataSource(_youtubeService),
+      creatorProfiles: YouTubeCreatorProfileSearchRemoteDataSource(
+        _youtubeService,
+      ),
+      suggest: YouTubeSearchSuggestRemoteDataSource(_youtubeService),
+    ),
+    video: VideoCapabilities(
+      detail: YouTubeVideoDetailRemoteDataSource(_youtubeService),
+      comments: YouTubeVideoCommentRemoteDataSource(_youtubeService),
+      stream: YouTubeMediaStreamRemoteDataSource(
+        _youtubeService,
+        _youtubeService.playerUserAgent,
+      ),
+    ),
+    channel: ChannelCapabilities(
+      videos: YouTubeUserVideosRemoteDataSource(_youtubeService),
+    ),
+    playlist: PlaylistCapabilities(
+      content: YouTubePlaylistContentRemoteDataSource(_youtubeService),
+    ),
+    feeds: FeedCapabilities(videos: _videoFeedDataSources),
+  );
 
   @override
   Future<void> close() async {

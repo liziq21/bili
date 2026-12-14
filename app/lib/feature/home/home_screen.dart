@@ -58,9 +58,14 @@ class const HomeScreen({
   Widget build(BuildContext context) {
     final sources = context.mediaSourceDefinitions;
     final activeSource = context.read<MediaSource>();
+    final definition = context.read<MediaSourceDefinition?>();
     final sourceName =
         (context.read<SourceNameResolver?>() ?? fallbackSourceNameResolver)
-            .sourceName(context, activeSource.id, fallback: activeSource.name);
+            .sourceName(
+              context,
+              activeSource.id,
+              fallback: definition?.fallbackName ?? activeSource.id,
+            );
 
     return Scaffold(
       // 直接给 Scaffold 一个真 `AppBar`，不再用 `PreferredSize` 包一层：

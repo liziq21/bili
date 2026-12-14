@@ -7,22 +7,22 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-class const FakeMediaSource(
-  @override final String id,
-  @override final String name,
-) extends MediaSource;
+class const FakeMediaSource(@override final String id) extends MediaSource {
+  @override
+  SourceCapabilities get capabilities => const SourceCapabilities();
+}
 
 void main() {
   final sources = [
     MediaSourceDefinition(
       id: 'bilibili',
-      name: 'Bilibili',
-      create: () => const FakeMediaSource('bilibili', 'Bilibili'),
+      fallbackName: 'Bilibili',
+      create: () => const FakeMediaSource('bilibili'),
     ),
     MediaSourceDefinition(
       id: 'youtube',
-      name: 'YouTube',
-      create: () => const FakeMediaSource('youtube', 'YouTube'),
+      fallbackName: 'YouTube',
+      create: () => const FakeMediaSource('youtube'),
     ),
   ];
 

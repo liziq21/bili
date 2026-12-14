@@ -243,47 +243,18 @@ class const FakeLiveRoomSearch() implements LiveRoomSearchRemoteDataSource {
 
 class FakeMediaSource({
   @override required final String id,
-  @override required final String name,
-  @override
   final List<VideoFeedRemoteDataSource> videoFeedDataSources = const [],
-  @override
   final List<LiveRoomFeedRemoteDataSource> liveRoomFeedDataSources = const [],
-  @override final LiveRoomSearchRemoteDataSource? liveRoomSearchDataSource,
+  final LiveRoomSearchRemoteDataSource? liveRoomSearchDataSource,
 }) implements MediaSource {
   @override
-  MediaStreamRemoteDataSource? get mediaStreamDataSource => null;
-  @override
-  LiveRoomDetailRemoteDataSource? get liveRoomDetailDataSource => null;
-  @override
-  AggregateSearchRemoteDataSource? get aggregateSearchDataSource => null;
-  @override
-  CreatorProfileSearchRemoteDataSource? get creatorProfileSearchDataSource =>
-      null;
-  @override
-  CreatorProfileRemoteDataSource? get creatorProfileDataSource => null;
-  @override
-  VideoSearchRemoteDataSource? get videoSearchDataSource => null;
-  @override
-  SearchSuggestRemoteDataSource? get searchSuggestDataSource => null;
-  @override
-  VideoDetailRemoteDataSource? get videoDetailDataSource => null;
-  @override
-  DanmakuRemoteDataSource? get danmakuDataSource => null;
-  @override
-  LiveDanmakuRemoteDataSource? get liveDanmakuDataSource => null;
-  @override
-  VideoCommentRemoteDataSource? get videoCommentDataSource => null;
-  @override
-  VideoCommentRepliesRemoteDataSource? get videoCommentRepliesDataSource =>
-      null;
-  @override
-  UserVideosRemoteDataSource? get userVideosDataSource => null;
-  @override
-  UserArticlesRemoteDataSource? get userArticlesDataSource => null;
-  @override
-  PlaylistContentRemoteDataSource? get playlistContentDataSource => null;
-  @override
-  ChannelPlaylistsRemoteDataSource? get channelPlaylistsDataSource => null;
+  late final SourceCapabilities capabilities = SourceCapabilities(
+    search: SearchCapabilities(liveRooms: liveRoomSearchDataSource),
+    feeds: FeedCapabilities(
+      videos: videoFeedDataSources,
+      liveRooms: liveRoomFeedDataSources,
+    ),
+  );
 
   @override
   Future<void> close() async {}
@@ -309,7 +280,7 @@ void main() {
           for (final source in mediaSources)
             MediaSourceDefinition(
               id: source.id,
-              name: source.name,
+              fallbackName: source.id,
               create: () => source,
             ),
         ]),
@@ -346,7 +317,6 @@ void main() {
     mediaSources = [
       FakeMediaSource(
         id: 'bilibili',
-        name: 'Bilibili',
         videoFeedDataSources: [biliVideoFeed],
         liveRoomFeedDataSources: [
           FakeLiveFeed(id: 'recommend_live', title: '推荐直播'),
@@ -355,7 +325,6 @@ void main() {
       ),
       FakeMediaSource(
         id: 'youtube',
-        name: 'YouTube',
         videoFeedDataSources: [
           FakeVideoFeed(id: 'trending', title: '时下热门', pages: 1),
         ],
@@ -429,7 +398,6 @@ void main() {
       mediaSources = [
         FakeMediaSource(
           id: 'bilibili',
-          name: 'Bilibili',
           videoFeedDataSources: [
             FakeVideoFeed(
               id: 'recommend',
@@ -461,7 +429,6 @@ void main() {
       mediaSources = [
         FakeMediaSource(
           id: 'bilibili',
-          name: 'Bilibili',
           videoFeedDataSources: [
             FakeVideoFeed(
               id: 'recommend',
@@ -653,7 +620,7 @@ void main() {
     );
 
     test('Refresh with a source with no feeds emits refreshing then not refreshing', () async {
-      mediaSources = [FakeMediaSource(id: 'empty', name: 'Empty')];
+      mediaSources = [FakeMediaSource(id: 'empty')];
       final bloc = buildBloc();
       addTearDown(bloc.close);
 
@@ -675,7 +642,6 @@ void main() {
       mediaSources = [
         FakeMediaSource(
           id: 'bilibili',
-          name: 'Bilibili',
           videoFeedDataSources: [videoFeed],
           liveRoomFeedDataSources: [liveFeed],
         ),
@@ -799,7 +765,6 @@ void main() {
       mediaSources = [
         FakeMediaSource(
           id: 'bilibili',
-          name: 'Bilibili',
           videoFeedDataSources: [
             FakeVideoFeed(
               id: 'recommend',
@@ -825,7 +790,7 @@ void main() {
     ) async {
       // 该来源不提供首页 Feed 是结构性状态，重试不会让内容出现；按钮点了
       // 没有任何反馈，属于误导性的死控件。
-      mediaSources = [FakeMediaSource(id: 'youtube', name: 'YouTube')];
+      mediaSources = [FakeMediaSource(id: 'youtube')];
       final bloc = buildBloc();
       addTearDown(bloc.close);
 

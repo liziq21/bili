@@ -127,7 +127,7 @@ class const _HistoryRows({
         source.id: nameResolver.sourceName(
           context,
           source.id,
-          fallback: source.name,
+          fallback: source.fallbackName,
         ),
     };
 

@@ -20,14 +20,13 @@ void main() {
             value: MediaSourceCatalog([
               MediaSourceDefinition(
                 id: 'bilibili',
-                name: 'Bilibili',
+                fallbackName: 'Bilibili',
                 create: TestMediaSource.new,
               ),
               MediaSourceDefinition(
                 id: 'youtube',
-                name: 'YouTube',
-                create: () =>
-                    const TestMediaSource(id: 'youtube', name: 'YouTube'),
+                fallbackName: 'YouTube',
+                create: () => const TestMediaSource(id: 'youtube'),
               ),
             ]),
           ),
@@ -65,14 +64,13 @@ void main() {
             value: MediaSourceCatalog([
               MediaSourceDefinition(
                 id: 'bilibili',
-                name: 'Bilibili',
+                fallbackName: 'Bilibili',
                 create: TestMediaSource.new,
               ),
               MediaSourceDefinition(
                 id: 'youtube',
-                name: 'YouTube',
-                create: () =>
-                    const TestMediaSource(id: 'youtube', name: 'YouTube'),
+                fallbackName: 'YouTube',
+                create: () => const TestMediaSource(id: 'youtube'),
               ),
             ]),
           ),
@@ -118,7 +116,7 @@ void main() {
           value: MediaSourceCatalog([
             MediaSourceDefinition(
               id: 'bilibili',
-              name: 'Bilibili',
+              fallbackName: 'Bilibili',
               create: TestMediaSource.new,
             ),
           ]),
@@ -162,14 +160,13 @@ void main() {
             value: MediaSourceCatalog([
               MediaSourceDefinition(
                 id: 'bilibili',
-                name: 'Bilibili',
+                fallbackName: 'Bilibili',
                 create: TestMediaSource.new,
               ),
               MediaSourceDefinition(
                 id: 'youtube',
-                name: 'YouTube',
-                create: () =>
-                    const TestMediaSource(id: 'youtube', name: 'YouTube'),
+                fallbackName: 'YouTube',
+                create: () => const TestMediaSource(id: 'youtube'),
               ),
             ]),
           ),
@@ -206,14 +203,13 @@ void main() {
             value: MediaSourceCatalog([
               MediaSourceDefinition(
                 id: 'bilibili',
-                name: 'Bilibili',
+                fallbackName: 'Bilibili',
                 create: TestMediaSource.new,
               ),
               MediaSourceDefinition(
                 id: 'youtube',
-                name: 'YouTube',
-                create: () =>
-                    const TestMediaSource(id: 'youtube', name: 'YouTube'),
+                fallbackName: 'YouTube',
+                create: () => const TestMediaSource(id: 'youtube'),
               ),
             ]),
           ),
@@ -246,20 +242,18 @@ void main() {
           value: MediaSourceCatalog([
             MediaSourceDefinition(
               id: 'bilibili',
-              name: 'Bilibili',
+              fallbackName: 'Bilibili',
               create: TestMediaSource.new,
             ),
             MediaSourceDefinition(
               id: 'youtube',
-              name: 'YouTube',
-              create: () =>
-                  const TestMediaSource(id: 'youtube', name: 'YouTube'),
+              fallbackName: 'YouTube',
+              create: () => const TestMediaSource(id: 'youtube'),
             ),
             MediaSourceDefinition(
               id: 'niconico',
-              name: 'NicoNico',
-              create: () =>
-                  const TestMediaSource(id: 'niconico', name: 'NicoNico'),
+              fallbackName: 'NicoNico',
+              create: () => const TestMediaSource(id: 'niconico'),
             ),
           ]),
         ),

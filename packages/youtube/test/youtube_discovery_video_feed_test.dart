@@ -40,7 +40,7 @@ void main() {
         }),
       );
 
-      final result = await youtube.videoFeedDataSources
+      final result = await youtube.capabilities.feeds.videos
           .singleWhere((feed) => feed.id == 'live')
           .fetchFeed(pageKey: 1);
 
@@ -75,7 +75,7 @@ void main() {
       );
 
       final page = _pageOf(
-        await youtube.videoFeedDataSources
+        await youtube.capabilities.feeds.videos
             .singleWhere((feed) => feed.id == 'gaming')
             .fetchFeed(pageKey: 1),
       );
@@ -102,7 +102,7 @@ void main() {
       );
 
       final page = _pageOf(
-        await youtube.videoFeedDataSources
+        await youtube.capabilities.feeds.videos
             .singleWhere((feed) => feed.id == 'podcasts')
             .fetchFeed(pageKey: 1),
       );
@@ -168,7 +168,7 @@ void main() {
         }),
       );
 
-      final feed = youtube.videoFeedDataSources.singleWhere(
+      final feed = youtube.capabilities.feeds.videos.singleWhere(
         (feed) => feed.id == 'podcasts',
       );
 
@@ -236,7 +236,7 @@ void main() {
         }),
       );
 
-      final feed = youtube.videoFeedDataSources.singleWhere(
+      final feed = youtube.capabilities.feeds.videos.singleWhere(
         (feed) => feed.id == 'podcasts',
       );
 
@@ -309,7 +309,7 @@ void main() {
           }),
         );
 
-        final feed = youtube.videoFeedDataSources.singleWhere(
+        final feed = youtube.capabilities.feeds.videos.singleWhere(
           (feed) => feed.id == 'podcasts',
         );
 
@@ -334,7 +334,7 @@ void main() {
         ),
       );
 
-      final result = await youtube.videoFeedDataSources
+      final result = await youtube.capabilities.feeds.videos
           .singleWhere((feed) => feed.id == 'live')
           .fetchFeed(pageKey: 1);
 

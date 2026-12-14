@@ -20,7 +20,7 @@ class _TrackingSource() extends MediaSource {
   String get id => 'tracking';
 
   @override
-  String get name => 'Tracking';
+  SourceCapabilities get capabilities => const SourceCapabilities();
 
   bool closed = false;
 
@@ -175,7 +175,7 @@ void main() {
     final catalog = MediaSourceCatalog([
       MediaSourceDefinition(
         id: 'tracking',
-        name: 'Tracking',
+        fallbackName: 'Tracking',
         create: () => created = _TrackingSource(),
       ),
     ]);

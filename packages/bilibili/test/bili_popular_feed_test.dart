@@ -197,7 +197,7 @@ void main() {
     final bili = Bili();
     addTearDown(bili.close);
 
-    final feeds = bili.videoFeedDataSources;
+    final feeds = bili.capabilities.feeds.videos;
 
     expect(feeds, hasLength(2));
     expect(feeds.map((feed) => feed.id), ['popular', 'ranking']);

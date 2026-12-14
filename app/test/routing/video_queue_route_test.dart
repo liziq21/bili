@@ -12,7 +12,7 @@ class const _QueueRouteMediaSource() extends MediaSource {
   String get id => 'queue-route';
 
   @override
-  String get name => 'Queue route';
+  SourceCapabilities get capabilities => const SourceCapabilities();
 }
 
 /// 钉住播放队列穿过路由的方式。
@@ -105,7 +105,7 @@ void main() {
           value: MediaSourceCatalog([
             MediaSourceDefinition(
               id: 'queue-route',
-              name: 'Queue route',
+              fallbackName: 'Queue route',
               create: () => const _QueueRouteMediaSource(),
             ),
           ]),

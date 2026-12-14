@@ -198,7 +198,7 @@ class _LocalLibraryScreenState() extends State<LocalLibraryScreen> {
     if (sourceId == null) return null;
     final definition = context.read<MediaSourceCatalog>().find(sourceId);
     final fallback =
-        definition?.name ?? AppLocalizations.of(context)!.unknownSource;
+        definition?.fallbackName ?? AppLocalizations.of(context)!.unknownSource;
     return (context.read<SourceNameResolver?>() ?? fallbackSourceNameResolver)
         .sourceName(context, sourceId, fallback: fallback);
   }

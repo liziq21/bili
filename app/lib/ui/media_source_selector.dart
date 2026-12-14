@@ -44,7 +44,11 @@ class const MediaSourceSelector({
                 DropdownMenuItem<String>(
                   value: source.id,
                   child: Text(
-                    names.sourceName(context, source.id, fallback: source.name),
+                    names.sourceName(
+                      context,
+                      source.id,
+                      fallback: source.fallbackName,
+                    ),
                     overflow: TextOverflow.ellipsis,
                     style: $styles.text.title2.copyWith(
                       fontWeight: FontWeight.bold,

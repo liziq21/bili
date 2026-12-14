@@ -23,7 +23,7 @@ class _FakeMediaSource() extends MediaSource {
   String get id => 'test';
 
   @override
-  String get name => 'Test source';
+  SourceCapabilities get capabilities => const SourceCapabilities();
 }
 
 final _persistedJson = jsonEncode({
@@ -47,7 +47,7 @@ Widget _buildScreen(PreferencesDataSource preferences) {
       value: MediaSourceCatalog([
         MediaSourceDefinition(
           id: 'test',
-          name: 'Test source',
+          fallbackName: 'Test source',
           create: () => _FakeMediaSource(),
         ),
       ]),

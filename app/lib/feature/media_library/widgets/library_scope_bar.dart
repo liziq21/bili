@@ -92,7 +92,7 @@ Future<({String? sourceId})?> _showSourcePickerDialog(BuildContext context) {
                           .sourceName(
                             context,
                             definition.id,
-                            fallback: definition.name,
+                            fallback: definition.fallbackName,
                           ),
                     ),
                   ),

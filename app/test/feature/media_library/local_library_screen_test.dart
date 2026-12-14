@@ -21,8 +21,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-class const _FakeSource({required final String id, required final String name})
-    extends MediaSource;
+class const _FakeSource({required final String id}) extends MediaSource {
+  @override
+  SourceCapabilities get capabilities => const SourceCapabilities();
+}
 
 /// 写入失败时抛出带内部细节的异常，用来验证 UI 只显示通用原因。
 class _FailingMoveRepository({
@@ -84,12 +86,12 @@ void main() {
   final catalog = MediaSourceCatalog([
     const MediaSourceDefinition(
       id: 'bilibili',
-      name: 'Bilibili',
+      fallbackName: 'Bilibili',
       create: _bilibili,
     ),
     const MediaSourceDefinition(
       id: 'youtube',
-      name: 'YouTube',
+      fallbackName: 'YouTube',
       create: _youtube,
     ),
   ]);
@@ -1301,6 +1303,6 @@ void main() {
   });
 }
 
-MediaSource _bilibili() => const _FakeSource(id: 'bilibili', name: 'Bilibili');
+MediaSource _bilibili() => const _FakeSource(id: 'bilibili');
 
-MediaSource _youtube() => const _FakeSource(id: 'youtube', name: 'YouTube');
+MediaSource _youtube() => const _FakeSource(id: 'youtube');

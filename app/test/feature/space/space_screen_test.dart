@@ -28,7 +28,7 @@ class const _TestMediaSource() extends MediaSource {
   String get id => 'test';
 
   @override
-  String get name => 'Test';
+  SourceCapabilities get capabilities => const SourceCapabilities();
 }
 
 /// 订阅写入失败时抛出带内部细节的异常，用来验证 UI 只显示通用原因。

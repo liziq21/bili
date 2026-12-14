@@ -182,7 +182,11 @@ class _HomeConfigEditorScreenState() extends State<HomeConfigEditorScreen> {
               child: Text(
                 (context.read<SourceNameResolver?>() ??
                         fallbackSourceNameResolver)
-                    .sourceName(context, source.id, fallback: source.name),
+                    .sourceName(
+                      context,
+                      source.id,
+                      fallback: source.fallbackName,
+                    ),
                 style: $styles.text.bodySmallBold,
               ),
             ),

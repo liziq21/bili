@@ -1289,15 +1289,13 @@ void main() {
               value: MediaSourceCatalog([
                 MediaSourceDefinition(
                   id: 'source_a',
-                  name: 'Source A',
-                  create: () =>
-                      const TestMediaSource(id: 'source_a', name: 'Source A'),
+                  fallbackName: 'Source A',
+                  create: () => const TestMediaSource(id: 'source_a'),
                 ),
                 MediaSourceDefinition(
                   id: 'source_b',
-                  name: 'Source B',
-                  create: () =>
-                      const TestMediaSource(id: 'source_b', name: 'Source B'),
+                  fallbackName: 'Source B',
+                  create: () => const TestMediaSource(id: 'source_b'),
                 ),
               ]),
             ),

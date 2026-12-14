@@ -262,8 +262,16 @@ final sourceLocalizationsDelegates =
 
 /// Default source factories; each route scope owns its created instance.
 final defaultMediaSourceCatalog = MediaSourceCatalog([
-  MediaSourceDefinition(id: 'bilibili', name: 'Bilibili', create: Bili.new),
-  MediaSourceDefinition(id: 'youtube', name: 'YouTube', create: YouTube.new),
+  MediaSourceDefinition(
+    id: 'bilibili',
+    fallbackName: 'Bilibili',
+    create: Bili.new,
+  ),
+  MediaSourceDefinition(
+    id: 'youtube',
+    fallbackName: 'YouTube',
+    create: YouTube.new,
+  ),
 ]);
 
 /// Convenience access to the immutable source catalog registered in context.

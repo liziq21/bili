@@ -7,7 +7,7 @@ import 'package:provider/provider.dart';
 
 class _FakeSource(@override final String id) extends MediaSource {
   @override
-  String get name => id;
+  SourceCapabilities get capabilities => const SourceCapabilities();
 }
 
 void main() {
@@ -70,7 +70,11 @@ void main() {
   ) async {
     final source = _FakeSource('custom');
     final catalog = MediaSourceCatalog([
-      MediaSourceDefinition(id: 'custom', name: 'Custom', create: () => source),
+      MediaSourceDefinition(
+        id: 'custom',
+        fallbackName: 'Custom',
+        create: () => source,
+      ),
     ]);
     Object? provided;
 
