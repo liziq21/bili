@@ -3,7 +3,7 @@ import 'dart:ui' show SemanticsAction, Tristate;
 
 import 'package:app/datastore/preferences_data_source.dart';
 import 'package:app/feature/video/common_widgets/playback_speed_chip.dart';
-import 'package:app/feature/video/player/media_playback_controller.dart';
+import 'package:app/player/media_playback_controller.dart';
 import 'package:data/data.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';

@@ -1,8 +1,8 @@
 import 'dart:collection';
 import 'dart:ui' as ui;
 
-import 'package:app/feature/video/danmaku/danmaku_painter.dart';
-import 'package:app/feature/video/danmaku/danmaku_settings.dart';
+import 'package:app/player/danmaku/danmaku_painter.dart';
+import 'package:app/player/danmaku/danmaku_settings.dart';
 import 'package:data/data.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';

@@ -32,10 +32,10 @@ import '../../../main.dart';
 import '../../../ui/common/rate_limit_retry.dart';
 import '../bloc/video_bloc.dart';
 import '../video_queue_request.dart';
-import '../player/playback_error_label.dart';
+import '../../../player/playback_error_label.dart';
 import '../player/brightness_service.dart';
-import '../player/media_playback_controller.dart';
-import '../player/playback_error.dart';
+import '../../../player/media_playback_controller.dart';
+import '../../../player/playback_error.dart';
 
 part 'player/sleep_timer_host.dart';
 part 'player/transport_controls.dart';

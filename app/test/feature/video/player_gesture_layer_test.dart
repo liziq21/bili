@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:app/feature/video/common_widgets/playback_speed_chip.dart';
 import 'package:app/feature/video/common_widgets/player_gesture_layer.dart';
 import 'package:app/feature/video/player/brightness_service.dart';
-import 'package:app/feature/video/player/media_playback_controller.dart';
+import 'package:app/player/media_playback_controller.dart';
 import 'package:data/data.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';

@@ -1,7 +1,7 @@
 import 'package:app/app_scaffold.dart';
 import 'package:app/design/design.dart';
 import 'package:app/feature/live/live_playback_error_overlay.dart';
-import 'package:app/feature/video/player/playback_error.dart';
+import 'package:app/player/playback_error.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';

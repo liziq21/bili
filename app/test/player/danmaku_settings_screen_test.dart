@@ -2,8 +2,8 @@ import 'dart:ui' show SemanticsAction;
 
 import 'package:app/app_scaffold.dart';
 import 'package:app/datastore/preferences_data_source.dart';
-import 'package:app/feature/video/danmaku/danmaku_settings.dart';
-import 'package:app/feature/video/danmaku/danmaku_settings_screen.dart';
+import 'package:app/player/danmaku/danmaku_settings.dart';
+import 'package:app/player/danmaku/danmaku_settings_screen.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';

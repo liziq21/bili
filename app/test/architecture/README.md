@@ -3,6 +3,16 @@
 `feature_dependency_test.dart` turns the Feature boundary from a documentation
 rule into a CI check.
 
+## Shared module rule
+
+`shared_module_dependency_test.dart` covers the other side of the same
+boundary. A module that several Features reuse, currently `app/lib/player/`,
+may only import `lib/player/`, `lib/ui/`, `lib/design/`, `lib/l10n/`,
+`lib/datastore/`, `lib/data/model/` and `lib/main.dart` from the app, and may
+not import a platform source package (`package:bilibili`, `package:youtube`).
+The Feature guard only scans `app/lib/feature/`, so a
+`feature → shared → feature` edge would otherwise stay invisible.
+
 ## Rules
 
 - A file under `app/lib/feature/<name>/` may import, export, or `part` another
@@ -29,8 +39,8 @@ removing its exception. Current exceptions are tracked by #962.
 
 ```bash
 cd app
-flutter test test/architecture/feature_dependency_test.dart
+flutter test test/architecture/
 ```
 
-The test is registered in the `contract` category in `tool/test_matrix.py`, so
-the existing CI test matrix runs it with the other structural guardrails.
+Both files are registered in the `contract` category in `tool/test_matrix.py`,
+so the existing CI test matrix runs them with the other structural guardrails.

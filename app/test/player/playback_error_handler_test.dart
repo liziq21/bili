@@ -1,7 +1,7 @@
 import 'dart:async';
 
-import 'package:app/feature/video/player/playback_error.dart';
-import 'package:app/feature/video/player/playback_error_handler.dart';
+import 'package:app/player/playback_error.dart';
+import 'package:app/player/playback_error_handler.dart';
 import 'package:test/test.dart';
 
 /// 记录延迟与回调的定时器，测试自己决定何时触发。

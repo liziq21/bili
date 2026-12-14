@@ -2,7 +2,7 @@ import 'package:data/data.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../main.dart';
-import '../../video/player/media_playback_controller.dart';
+import '../../../player/media_playback_controller.dart';
 import '../bloc/live_bloc.dart';
 import 'live_player_area.dart';
 import 'live_room_info_header.dart';

@@ -3,7 +3,7 @@ import 'package:app/feature/setting/advanced_settings_screen.dart';
 import 'package:app/feature/setting/appearance_settings_screen.dart';
 import 'package:app/feature/setting/library_settings_screen.dart';
 import 'package:app/feature/setting/setting_screen.dart';
-import 'package:app/feature/video/danmaku/danmaku_settings_screen.dart';
+import 'package:app/player/danmaku/danmaku_settings_screen.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';

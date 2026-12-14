@@ -1,7 +1,7 @@
 import 'dart:async';
 
-import 'package:app/feature/video/player/media_playback_controller.dart';
-import 'package:app/feature/video/player/playback_error.dart';
+import 'package:app/player/media_playback_controller.dart';
+import 'package:app/player/playback_error.dart';
 import 'package:data/data.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:media_kit/media_kit.dart';

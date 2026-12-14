@@ -18,6 +18,7 @@
 | 根目录文件（如 `main.dart`、`app.dart`） | 应用启动、根状态、顶层组装 | Composition root |
 | `feature/` | 页面功能、交互、Feature Bloc/Cubit 和页面私有 Widget | 按功能组织 |
 | `ui/` | 跨 Feature 的共享展示组件 | 不承载 Feature 业务 |
+| `player/` | 跨 Feature 共享的播放与弹幕能力：播放控制器、队列、错误映射、弹幕绘制与设置 | 不承载 Feature 业务，不依赖 `feature/`、`routing/`、`providers/` |
 | `design/` | 主题、颜色、图标、Token 和样式入口 | 视觉基础设施 |
 | `routing/` | 路由声明、参数解析、导航和路由级组装 | 可以组装 Feature |
 | `providers/` | 应用依赖注册、数据源目录和作用域注入 | Composition root 的一部分 |
@@ -41,7 +42,7 @@
 
 ### 2.2 允许的主要依赖
 
-- Feature 可以依赖中立模型/能力接口、注入的 App Repository、Use Case、共享 UI 和 Design。
+- Feature 可以依赖中立模型/能力接口、注入的 App Repository、Use Case、共享 UI、`player/` 播放能力和 Design。
 - App Repository 可以依赖 `packages/data`、`packages/model`、Database、Datastore 及通用 Dart 库。
 - Domain 可以依赖其所协调的 Repository / 中立契约，但不得依赖 UI 或 Routing。
 - Shared UI 可以依赖 Design、Flutter 基础能力和中立展示模型。
@@ -59,6 +60,7 @@
 6. Design 不得依赖业务模块。
 7. 不得通过互相 import 形成循环依赖。
 8. 不得为了调用方便而让低层共享模块反向依赖 Feature。
+9. `player/` 是跨 Feature 的播放与弹幕能力模块，应用内只能依赖 `ui/`、Design、l10n、`datastore/`、`data/model/`、`main.dart` 和中立模型，不得 import `feature/`、`routing/`、`providers/`、`database/`、`data/repository/` 或具体平台来源包。允许清单由 `test/architecture/shared_module_dependency_test.dart` 强制执行。
 
 已存在的历史违规不代表规则失效。普通功能 PR 不应顺手进行大规模迁移；若违规影响当前修改正确性，修复必要范围，否则单独记录架构任务。
 

@@ -8,9 +8,9 @@ import 'package:model/model.dart';
 import '../../../data/repository/danmaku_repository.dart';
 import '../../../datastore/preferences_data_source.dart';
 import '../../../main.dart';
-import '../player/media_playback_controller.dart';
-import 'danmaku_painter.dart';
-import 'danmaku_settings.dart';
+import '../../../player/media_playback_controller.dart';
+import '../../../player/danmaku/danmaku_painter.dart';
+import '../../../player/danmaku/danmaku_settings.dart';
 
 class const DanmakuOverlay({
   super.key,
