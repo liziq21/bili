@@ -4,6 +4,10 @@
 它约束 `app/lib/data/`、`app/lib/providers/` 和 `app/lib/routing/` 的边界；具体
 服务包仍遵守 `packages/AGENTS.md` 及各自的包规范。
 
+能力组合、来源身份与生命周期、实例级依赖注入的目标模型以
+[ADR-0002](../../docs/adr/0002-source-architecture.md)（Proposed）为准；该 ADR 获批并
+由 #1067 落地前，本文描述的当前注入边界仍是实现依据。迁移由 #1067 实施。
+
 ## 1. 术语
 
 - **源目录（catalog）**：当前可用源的不可变定义列表。定义包含规范化 ID、显示名和

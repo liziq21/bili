@@ -44,6 +44,7 @@ API 子包必须保持纯 Dart：不得在 `pubspec.yaml` 中添加 Flutter SDK 
 - 可选能力以接口/mixin 表达，例如 `VideoDetailRemoteDataSource`、`VideoCommentRemoteDataSource`、`VideoFeedRemoteDataSource`、`LiveRoomFeedRemoteDataSource`。
 - 一个数据源可以只实现部分能力。消费者必须先检查能力是否存在；缺少能力是该来源的运行时支持边界。
 - App 和共享包依赖中立接口，不得通过 source ID 或平台名称分支调用平台专用实现。
+- 来源聚合、能力 bundle、实例级依赖注入与生命周期目标模型以 [ADR-0002](../docs/adr/0002-source-architecture.md)（Proposed，获批并由 #1067 落地后生效）为准；本文件只保留 package 层面的强制规则。
 
 ## 来源 Feed 与分区标题
 
