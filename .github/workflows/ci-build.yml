@@ -82,8 +82,18 @@ jobs:
           fi
           echo "BUILD_NUMBER=$(( run_number * 1000 + attempt ))" >> "$GITHUB_ENV"
 
+      # Maven Central intermittently answers 429 while Gradle resolves the
+      # Flutter engine artifacts. Gradle already retries those requests (the
+      # tentatives/backoff are raised in app/android/gradle.properties), but a
+      # rate-limit window can outlast Gradle's own budget. Wrap the build in one
+      # bounded retry layer that reacts only to transient network signatures:
+      # a compile error still fails on the first attempt, so retries cannot hide
+      # a real breakage. See tool/retry_transient_command.sh and issue #1098.
       - name: Build debug APK
-        run: cd app && flutter build apk --debug --split-per-abi --pub --build-number=$BUILD_NUMBER
+        working-directory: app
+        run: |
+          "$GITHUB_WORKSPACE/tool/retry_transient_command.sh" 3 15 \
+            flutter build apk --debug --split-per-abi --pub --build-number="$BUILD_NUMBER"
         env:
           # build.gradle.kts throws at configuration time when no release
           # signing config exists, even for a pure debug build; CI sets this
@@ -98,7 +108,10 @@ jobs:
           path: app/build/app/outputs/flutter-apk/app-arm64-v8a-debug.apk
 
       - name: Build release APK (unsigned)
-        run: cd app && flutter build apk --release --split-per-abi --pub --build-number=$BUILD_NUMBER
+        working-directory: app
+        run: |
+          "$GITHUB_WORKSPACE/tool/retry_transient_command.sh" 3 15 \
+            flutter build apk --release --split-per-abi --pub --build-number="$BUILD_NUMBER"
         env:
           BILI_ALLOW_UNSIGNED_RELEASE: "1"
 
@@ -110,9 +123,19 @@ jobs:
 
       - name: Analyze APK size
         if: always()
+        working-directory: app
+        env:
+          # This step builds the release variant too; without the flag the build
+          # fails at configuration time and the failure was previously swallowed
+          # by the `| tee` pipeline (issue #1098).
+          BILI_ALLOW_UNSIGNED_RELEASE: "1"
+          # The wrapper tees the build log here, keeping the upload-artifact
+          # output while making the step fail on a real build error.
+          RETRY_LOG_PATH: apk_size_analysis.txt
         run: |
-          cd app
-          flutter build apk --release --analyze-size --target-platform android-arm64 2>&1 | tee apk_size_analysis.txt
+          set -euo pipefail
+          "$GITHUB_WORKSPACE/tool/retry_transient_command.sh" 3 15 \
+            flutter build apk --release --analyze-size --target-platform android-arm64
           # --analyze-size outputs to build/app/outputs/flutter-apk/app-arm64-v8a-release-size.json
           if [ -f build/app/outputs/flutter-apk/app-arm64-v8a-release-size.json ]; then
             echo "APK size analysis completed"
