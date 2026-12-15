@@ -478,6 +478,21 @@ void main() {
       expect(menuChecked(tester), isFalse);
     });
 
+    testWidgets('switching source does not open the keyboard', (tester) async {
+      await tester.pumpWidget(
+        buildSearch(preferences: FakePreferencesDataSource(), sourceCount: 2),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byType(DropdownButton<String>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('YouTube').last);
+      await tester.pumpAndSettle();
+
+      // 换源会重建搜索分支，但重建本身不是进入事件，不应唤起键盘。
+      expect(tester.testTextInput.isVisible, isFalse);
+    });
+
     testWidgets('keeps searching when the preference read fails', (
       tester,
     ) async {
