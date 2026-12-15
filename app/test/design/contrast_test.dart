@@ -232,48 +232,60 @@ void main() {
     }
   });
 
-  test('navigation surface backs off before labels drop below AA', () {
+  test('navigation surface keeps the highest lift that still clears AA', () {
     final base = BrandPalette.of(Brightness.light);
     final surface = base.scheme.surface;
 
-    // 找到刚好压线通过 AA 的弱化文字：它离 surface 足够近，任何固定比例的
-    // 抬升都会把底色推向它，从而跌破门槛。
-    Color? barelyReadable;
-    for (var percent = 0; percent <= 100; percent++) {
-      final candidate = Color.lerp(
-        surface,
-        base.scheme.onSurface,
-        percent / 100,
-      )!;
-      if (Contrast.ratio(candidate, surface) >= Contrast.aaText) {
-        barelyReadable = candidate;
-        break;
-      }
-    }
-    expect(barelyReadable, isNotNull);
-
-    final scheme = base.scheme.copyWith(onSurfaceVariant: barelyReadable);
+    // 85% 处的弱化文字：6% 抬升约 4.47:1 不达标，5% 约 4.53:1 达标。
+    // 实现应选 5%，而不是直接退回页面底。
+    final text = Color.lerp(surface, base.scheme.onSurface, 0.85)!;
+    final scheme = base.scheme.copyWith(onSurfaceVariant: text);
     final colors = AppColors(BrandPalette.fromScheme(scheme, base: base));
     final navigation = colors.navigationSurface;
-
-    expect(
-      Contrast.ratio(scheme.onSurfaceVariant, navigation),
-      greaterThanOrEqualTo(Contrast.aaText),
-      reason: 'label contrast still below AA after backoff',
-    );
-
-    // 前提：固定 6% 会失败，否则本测试证明不了「退让」确实发生。
     final fixed = Color.lerp(surface, scheme.onSurface, 0.06)!;
+
     expect(
       Contrast.ratio(scheme.onSurfaceVariant, fixed),
       lessThan(Contrast.aaText),
       reason: 'precondition: fixed 6% must fall below AA',
     );
     expect(
+      Contrast.ratio(scheme.onSurfaceVariant, navigation),
+      greaterThanOrEqualTo(Contrast.aaText),
+      reason: 'label contrast still below AA after backoff',
+    );
+    expect(navigation, isNot(surface));
+    expect(Contrast.ratio(navigation, surface), greaterThan(1.0));
+    expect(
       Contrast.ratio(navigation, surface),
       lessThan(Contrast.ratio(fixed, surface)),
     );
   });
+
+  test(
+    'navigation surface falls back to the scheme container, not the page',
+    () {
+      final base = BrandPalette.of(Brightness.light);
+      final surface = base.scheme.surface;
+
+      // 指示器贴着页面底：任何非零抬升都拉不开 3:1。此时应退回色板自带的
+      // surfaceContainer（M3 底栏默认承载面），而不是把底栏抹成页面底色。
+      final container = Color.lerp(surface, base.scheme.onSurface, 0.1)!;
+      final scheme = base.scheme.copyWith(
+        surfaceContainer: container,
+        secondaryContainer: Color.lerp(surface, base.scheme.onSurface, 0.02)!,
+      );
+      final colors = AppColors(BrandPalette.fromScheme(scheme, base: base));
+      final navigation = colors.navigationSurface;
+
+      expect(navigation, container);
+      expect(navigation, isNot(surface));
+      expect(
+        Contrast.ratio(scheme.onSurfaceVariant, navigation),
+        greaterThanOrEqualTo(Contrast.aaText),
+      );
+    },
+  );
 
   test('accentText is recomputed for a surface the brand value cannot carry', () {
     // `BrandPalette.fromScheme` 的保证：accentText 压**它将要用的那个** surface

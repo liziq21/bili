@@ -34,7 +34,8 @@ class const AppColors(final BrandPalette _palette) {
   /// 抬升量不是固定值：动态色板可能只给 [onSurfaceVariant] 留很小的余量，
   /// 固定比例会把它压到 AA 以下。这里从 [_navigationSurfaceMaxPercent] 起
   /// 按 1% 递减，取第一个仍让正文、弱化文字与选中指示器达标的色阶；都不满足
-  /// 时退回 [surface]——宁可没有层级，也不牺牲可读性。
+  /// 时退回 [surfaceContainer]——它是 M3 底栏的默认承载面，能保留色板自带的
+  /// 边界；只有它连正文都压不住时才退回 [surface]。
   Color get navigationSurface => navigationSurfaceOf(_palette.scheme);
 
   /// 从当前 [ColorScheme] 派生导航骨架承载面。
@@ -51,6 +52,8 @@ class const AppColors(final BrandPalette _palette) {
       )!;
       if (_keepsNavigationReadable(scheme, candidate)) return candidate;
     }
+    final container = scheme.surfaceContainer;
+    if (_carriesText(scheme, container)) return container;
     return scheme.surface;
   }
 
@@ -59,9 +62,12 @@ class const AppColors(final BrandPalette _palette) {
   /// `Contrast.aaNonText`；余量更小的动态色板会自动退让。
   static const int _navigationSurfaceMaxPercent = 6;
 
-  static bool _keepsNavigationReadable(ColorScheme scheme, Color background) =>
+  static bool _carriesText(ColorScheme scheme, Color background) =>
       Contrast.ratio(scheme.onSurface, background) >= Contrast.aaText &&
-      Contrast.ratio(scheme.onSurfaceVariant, background) >= Contrast.aaText &&
+      Contrast.ratio(scheme.onSurfaceVariant, background) >= Contrast.aaText;
+
+  static bool _keepsNavigationReadable(ColorScheme scheme, Color background) =>
+      _carriesText(scheme, background) &&
       Contrast.ratio(scheme.secondaryContainer, background) >=
           Contrast.aaNonText;
 
