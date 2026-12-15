@@ -33,12 +33,22 @@ jobs:
         with:
           persist-credentials: false
 
+      # The Gradle cache must be keyed by the Flutter version as well: the
+      # io.flutter:* engine artifacts carry an engine hash in their version, so
+      # a cache filled by one matrix version never satisfies another, and a
+      # shared key lets the later matrix job overwrite the earlier one. A
+      # per-version key keeps both caches warm, which cuts the Maven Central
+      # downloads that hit the 429 limit (issue #1098).
+      - name: Record Flutter version for the Gradle cache key
+        run: echo "${{ matrix.release.flutter }}" > .gradle-cache-flutter-version
+
       - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6
         with:
           distribution: "zulu"
           java-version: "17"
           cache: "gradle"
           cache-dependency-path: |
+            .gradle-cache-flutter-version
             app/android/*.gradle*
             app/android/**/gradle-wrapper.properties
 
@@ -82,8 +92,22 @@ jobs:
           fi
           echo "BUILD_NUMBER=$(( run_number * 1000 + attempt ))" >> "$GITHUB_ENV"
 
+      # Maven Central intermittently answers 429 while Gradle resolves the
+      # Flutter engine artifacts. Gradle already retries those requests (the
+      # tentatives/backoff are raised in app/android/gradle.properties), but a
+      # rate-limit window can outlast Gradle's own budget: on 2026-12-15 one
+      # runner saw 429 from repo.maven.apache.org for over 7 minutes, and
+      # Flutter's own "Retrying Gradle Build" waits only 100 ms. Wrap the build
+      # in one bounded retry layer that reacts only to transient network
+      # signatures: 5 attempts with a 60 s initial delay wait out 60+120+240+480
+      # = 15 min before giving up. A compile error still fails on the first
+      # attempt, so retries cannot hide a real breakage. See
+      # tool/retry_transient_command.sh and issue #1098.
       - name: Build debug APK
-        run: cd app && flutter build apk --debug --split-per-abi --pub --build-number=$BUILD_NUMBER
+        working-directory: app
+        run: |
+          "$GITHUB_WORKSPACE/tool/retry_transient_command.sh" 5 60 \
+            flutter build apk --debug --split-per-abi --pub --build-number="$BUILD_NUMBER"
         env:
           # build.gradle.kts throws at configuration time when no release
           # signing config exists, even for a pure debug build; CI sets this
@@ -98,7 +122,10 @@ jobs:
           path: app/build/app/outputs/flutter-apk/app-arm64-v8a-debug.apk
 
       - name: Build release APK (unsigned)
-        run: cd app && flutter build apk --release --split-per-abi --pub --build-number=$BUILD_NUMBER
+        working-directory: app
+        run: |
+          "$GITHUB_WORKSPACE/tool/retry_transient_command.sh" 5 60 \
+            flutter build apk --release --split-per-abi --pub --build-number="$BUILD_NUMBER"
         env:
           BILI_ALLOW_UNSIGNED_RELEASE: "1"
 
@@ -110,9 +137,22 @@ jobs:
 
       - name: Analyze APK size
         if: always()
+        working-directory: app
+        env:
+          # This step builds the release variant too; without the flag the build
+          # fails at configuration time and the failure was previously swallowed
+          # by the `| tee` pipeline (issue #1098).
+          BILI_ALLOW_UNSIGNED_RELEASE: "1"
+          # The wrapper tees the build log here, keeping the upload-artifact
+          # output while making the step fail on a real build error.
+          RETRY_LOG_PATH: apk_size_analysis.txt
+        # A short budget: this is a best-effort second build, and a prior step
+        # failing already means the rate-limit window outlasted 15 min of
+        # waiting, so retrying here for another 15 min would only delay the red.
         run: |
-          cd app
-          flutter build apk --release --analyze-size --target-platform android-arm64 2>&1 | tee apk_size_analysis.txt
+          set -euo pipefail
+          "$GITHUB_WORKSPACE/tool/retry_transient_command.sh" 3 30 \
+            flutter build apk --release --analyze-size --target-platform android-arm64
           # --analyze-size outputs to build/app/outputs/flutter-apk/app-arm64-v8a-release-size.json
           if [ -f build/app/outputs/flutter-apk/app-arm64-v8a-release-size.json ]; then
             echo "APK size analysis completed"
