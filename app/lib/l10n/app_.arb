@@ -2019,5 +2019,13 @@
   "addFromFavorites": "Add from favorites",
   "@addFromFavorites": {
     "description": "Local library - action that opens the favorites picker to add them to this playlist"
+  },
+  "searchOptions": "Search options",
+  "@searchOptions": {
+    "description": "Search page - tooltip and accessibility label of the options menu next to the search field"
+  },
+  "autoExpandSearchKeyboard": "Auto-expand keyboard",
+  "@autoExpandSearchKeyboard": {
+    "description": "Search options menu - toggle that focuses the search field and opens the keyboard when the search page is entered"
   }
 }

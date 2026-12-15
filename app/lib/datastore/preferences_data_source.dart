@@ -290,6 +290,15 @@ class const PreferencesKey<T>._(final String name, final T defaultValue) {
     30,
   );
 
+  /// 进入搜索页时是否自动聚焦输入框并唤起键盘。
+  ///
+  /// 默认关闭：从其它目的地切到搜索页只展示页面，不弹键盘。底栏重复点按
+  /// 搜索目的地不属于「进入」，仍会主动聚焦。只影响进入时的首次聚焦策略。
+  static const autoExpandSearchKeyboard = PreferencesKey<bool>._(
+    'AUTO_EXPAND_SEARCH_KEYBOARD',
+    false,
+  );
+
   /// 按服务源记忆的搜索结果筛选与排序（JSON）。
   ///
   /// 每个服务源独立保存，避免 B 站的中文筛选项套到 YouTube 的 InnerTube

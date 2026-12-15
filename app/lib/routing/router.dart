@@ -6,7 +6,6 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
-import '../design/design.dart';
 import '../l10n/localization_file/app_localizations.dart';
 import '../app_bloc.dart';
 import '../app_scaffold.dart';
@@ -27,6 +26,7 @@ import '../feature/search/bloc/search_result_bloc.dart';
 import '../providers/feed_title_provider.dart';
 import '../providers/service_source_providers.dart';
 import '../providers/media_sources_provider.dart';
+import 'app_nav_destinations.dart';
 import 'app_navigation_shell.dart';
 import 'routes.dart';
 import 'search_focus_controller.dart';
@@ -100,7 +100,7 @@ extension NavigationCallbacks on BuildContext {
 ///
 /// 底栏重复点「搜索」时用它：已经在搜索页就把焦点交回输入框，让用户直接继续
 /// 打字。控制器由 [StatefulShellRoute.indexedStack] 的 builder 以
-/// [ChangeNotifierProvider] 注入，导航目的地（[_navDestinations]）与搜索页因此
+/// [ChangeNotifierProvider] 注入，导航目的地（[appNavDestinations]）与搜索页因此
 /// 共享同一实例——不再依赖顶层可变闭包，多实例与测试之间不会互相污染。
 
 /// 解析当前路由作用域内生效的数据源定义
@@ -128,46 +128,6 @@ MediaSourceDefinition? _resolveSource(
     _ => null,
   };
   return catalog.resolvePersisted(persistedSource);
-}
-
-/// 底部导航目的地
-///
-/// 只列仓内已有数据支撑的四项：发现 / 订阅 / 搜索 / 我的。订阅动态读
-/// `feed_entry` 表（[FeedLoadManager] 落库），数据源不提供频道投稿能力时
-/// 页面给出「该数据源暂不支持订阅动态」，而不是给一个点开就崩的导航项。
-List<AppNavDestination> _navDestinations(BuildContext context) {
-  final l10n = AppLocalizations.of(context)!;
-  return [
-    AppNavDestination(
-      label: l10n.navDiscoverLabel,
-      icon: AppIcons.discover,
-      selectedIcon: AppIcons.discoverSelected,
-    ),
-    AppNavDestination(
-      label: l10n.navSubscriptionLabel,
-      icon: AppIcons.feed,
-      selectedIcon: AppIcons.feedSelected,
-    ),
-    AppNavDestination(
-      label: l10n.search,
-      icon: AppIcons.search,
-      selectedIcon: AppIcons.searchSelected,
-      // 切到搜索分支与重复点按都把焦点交回输入框：第一次点「搜索」就应
-      // 能直接打字，而不是先落到一个没有键盘的页面再点一次。
-      onSelected: () => context.read<SearchFocusController>().requestFocus(),
-      // 重复点按已在搜索页时把焦点交回输入框，并声明已消费该事件，
-      // 避免导航层把用户带回搜索分支根。
-      onReselect: () {
-        context.read<SearchFocusController>().requestFocus();
-        return AppNavReselectResult.handled;
-      },
-    ),
-    AppNavDestination(
-      label: l10n.mine,
-      icon: AppIcons.profile,
-      selectedIcon: AppIcons.profileSelected,
-    ),
-  ];
 }
 
 final _log = Logger('Router');
@@ -207,7 +167,7 @@ final GoRouter router = GoRouter(
             builder: (context) => AppScaffold(
               child: AppNavigationShell(
                 navigationShell: navigationShell,
-                destinations: _navDestinations(context),
+                destinations: appNavDestinations(context),
               ),
             ),
           ),

@@ -4,11 +4,13 @@ import 'package:data/data.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:model/model.dart';
 
 import '../../data/model/recent_search_query.dart';
 import '../../data/repository/recent_search_query/recent_search_query_repository.dart';
 import '../../data/repository/search_suggest_repository.dart';
 import '../../data/repository/user_data/user_data_repository.dart';
+import '../../datastore/preferences_data_source.dart';
 import '../../design/design.dart';
 import '../../domain/media_source_selection.dart';
 import '../../l10n/localization_file/app_localizations.dart';
@@ -57,6 +59,60 @@ class _SearchScreenState() extends State<SearchScreen> {
 
   /// 每次换源递增；只有最新请求可以提交 UI 状态或执行回滚。
   int _sourceRequestId = 0;
+
+  /// 「进入搜索页自动展开键盘」的当前值，初值与读取失败时都取默认关闭。
+  bool _autoExpandKeyboard = false;
+
+  /// 每次读取或写入该设置递增；只有最新请求可以改动 [_autoExpandKeyboard]，
+  /// 避免读取结果在用户已经切换开关后才落地。
+  int _autoExpandRequestId = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadAutoExpandKeyboard());
+  }
+
+  Future<void> _loadAutoExpandKeyboard() async {
+    final preferences = context.read<PreferencesDataSource?>();
+    if (preferences == null) return;
+    final requestId = ++_autoExpandRequestId;
+    final result = await preferences.get(
+      PreferencesKey.autoExpandSearchKeyboard,
+    );
+    if (!mounted || requestId != _autoExpandRequestId) return;
+    if (result is! Success<bool, Exception>) return;
+    if (result.success == _autoExpandKeyboard) return;
+    setState(() => _autoExpandKeyboard = result.success);
+  }
+
+  Future<void> _setAutoExpandKeyboard(bool enabled) async {
+    final requestId = ++_autoExpandRequestId;
+    final previous = _autoExpandKeyboard;
+    setState(() => _autoExpandKeyboard = enabled);
+
+    // 写入可能 await 期间重建子树并销毁本 State，因此在持有 context 时先把
+    // 依赖取好。
+    final preferences = context.read<PreferencesDataSource?>();
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final failureMessage = AppLocalizations.of(context)!.operationFailedRetry;
+
+    final result = preferences == null
+        ? null
+        : await preferences.set(
+            PreferencesKey.autoExpandSearchKeyboard,
+            enabled,
+          );
+    if (result is Success<void, Exception>) return;
+
+    // 持久化失败不能让界面假装已保存：回滚到上一个已持久化的值并提示。
+    if (mounted && requestId == _autoExpandRequestId) {
+      setState(() => _autoExpandKeyboard = previous);
+    }
+    if (messenger != null && messenger.mounted) {
+      showMediaSourceSaveFailure(messenger, failureMessage);
+    }
+  }
 
   @override
   void didChangeDependencies() {
@@ -121,25 +177,12 @@ class _SearchScreenState() extends State<SearchScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
     final sources =
         context.read<MediaSourceCatalog?>()?.definitions ?? const [];
     final activeSourceId = _selectedSourceId;
     return Scaffold(
-      appBar: AppBar(
-        titleSpacing: $styles.insets.sm,
-        title: Text(l10n?.search ?? 'Search'),
-        actionsPadding: $styles.appBarActionPadding,
-        actions: [
-          // 搜索结果来自当前来源：入口页就要能换源，否则只能回发现页操作。
-          if (sources.length > 1 && activeSourceId != null)
-            MediaSourceSelector(
-              sources: sources,
-              activeSourceId: activeSourceId,
-              onSourceChanged: (sourceId) => unawaited(_changeSource(sourceId)),
-            ),
-        ],
-      ),
+      // 搜索页不设标题栏：顶部空间留给搜索框本身。来源切换与选项菜单与搜索框
+      // 同排，一起固定在页首，不进入滚动区。
       body: SafeArea(
         // 搜索框固定在页首，不进滚动区：Android 的 Material 3 拉伸回弹会把
         // 滚动区里的内容整体拉长，搜索框跟着变高变扁，松手再缩回去。
@@ -149,10 +192,29 @@ class _SearchScreenState() extends State<SearchScreen> {
               padding: EdgeInsets.fromLTRB(
                 $styles.insets.sm,
                 $styles.insets.sm,
-                $styles.insets.sm,
+                $styles.insets.xs,
                 0,
               ),
-              child: _searchField(context),
+              child: Row(
+                children: [
+                  Expanded(child: _searchField(context)),
+                  // 搜索结果来自当前来源：入口页就要能换源，否则只能回发现页操作。
+                  if (sources.length > 1 && activeSourceId != null) ...[
+                    SizedBox(width: $styles.insets.xs),
+                    MediaSourceSelector(
+                      sources: sources,
+                      activeSourceId: activeSourceId,
+                      onSourceChanged: (sourceId) =>
+                          unawaited(_changeSource(sourceId)),
+                    ),
+                  ],
+                  _SearchOptionsMenu(
+                    autoExpandKeyboard: _autoExpandKeyboard,
+                    onAutoExpandKeyboardChanged: (enabled) =>
+                        unawaited(_setAutoExpandKeyboard(enabled)),
+                  ),
+                ],
+              ),
             ),
             Expanded(
               child: CustomScrollView(
@@ -226,6 +288,31 @@ class _SearchScreenState() extends State<SearchScreen> {
       // 给它一个真实现等于把同一次提交执行两次。
       onSearch: (_) {},
       navigateToSearchResult: _submit,
+    );
+  }
+}
+
+/// 搜索框右侧的选项菜单。
+///
+/// 用 [CheckedPopupMenuItem] 而不是自绘开关：它把 `checked` 通过
+/// `SemanticsRole.menuItemCheckbox` 暴露给读屏，菜单项同时保留文案与开关状态。
+class const _SearchOptionsMenu({
+  required final bool autoExpandKeyboard,
+  required final ValueChanged<bool> onAutoExpandKeyboardChanged,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return PopupMenuButton<void>(
+      tooltip: l10n?.searchOptions ?? 'Search options',
+      icon: const Icon(AppIcons.moreVert),
+      itemBuilder: (context) => [
+        CheckedPopupMenuItem<void>(
+          checked: autoExpandKeyboard,
+          onTap: () => onAutoExpandKeyboardChanged(!autoExpandKeyboard),
+          child: Text(l10n?.autoExpandSearchKeyboard ?? 'Auto-expand keyboard'),
+        ),
+      ],
     );
   }
 }

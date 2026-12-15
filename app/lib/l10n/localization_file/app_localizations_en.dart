@@ -1404,4 +1404,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get addFromFavorites => 'Add from favorites';
+
+  @override
+  String get searchOptions => 'Search options';
+
+  @override
+  String get autoExpandSearchKeyboard => 'Auto-expand keyboard';
 }
