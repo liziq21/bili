@@ -1,7 +1,9 @@
 import 'dart:async';
 
 import 'package:app/datastore/preferences_data_source.dart';
+import 'package:app/feature/search/search_screen.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
+import 'package:app/providers/media_sources_provider.dart';
 import 'package:app/routing/app_nav_destinations.dart';
 import 'package:app/routing/app_navigation_shell.dart';
 import 'package:app/routing/routes.dart';
@@ -10,7 +12,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+import 'package:provider/single_child_widget.dart';
 
+import '../helpers/media_source_fakes.dart';
 import '../helpers/preferences_fakes.dart';
 
 /// 底部导航搜索目的地的聚焦策略：用真实 go_router + [AppNavigationShell] 驱动
@@ -24,11 +28,13 @@ void main() {
     required GoRouter router,
     required SearchFocusController controller,
     required FakePreferencesDataSource preferences,
+    List<SingleChildWidget> extraProviders = const [],
   }) {
     return MultiProvider(
       providers: [
         ChangeNotifierProvider<SearchFocusController>.value(value: controller),
         Provider<PreferencesDataSource>.value(value: preferences),
+        ...extraProviders,
       ],
       child: MaterialApp.router(
         routerConfig: router,
@@ -39,7 +45,10 @@ void main() {
     );
   }
 
-  GoRouter buildRouter(SearchFocusController controller) {
+  GoRouter buildRouter(
+    SearchFocusController controller, {
+    Widget Function()? searchPage,
+  }) {
     return GoRouter(
       initialLocation: '/home',
       routes: [
@@ -70,7 +79,9 @@ void main() {
               routes: [
                 GoRoute(
                   path: Routes.searchEntry,
-                  builder: (_, _) => _SearchProbe(controller: controller),
+                  builder: (_, _) =>
+                      searchPage?.call() ??
+                      _SearchProbe(controller: controller),
                 ),
               ],
             ),
@@ -154,6 +165,64 @@ void main() {
     await tester.tap(find.text('Search'));
     await tester.pumpAndSettle();
 
+    expect(tester.testTextInput.isVisible, isTrue);
+  });
+
+  testWidgets('switching source on the real search page does not focus', (
+    tester,
+  ) async {
+    final controller = SearchFocusController();
+    addTearDown(controller.dispose);
+    final preferences = FakePreferencesDataSource();
+    final router = buildRouter(
+      controller,
+      searchPage: () => SearchScreen(onFocusInputReady: controller.register),
+    );
+    addTearDown(router.dispose);
+
+    await tester.pumpWidget(
+      harness(
+        router: router,
+        controller: controller,
+        preferences: preferences,
+        extraProviders: [
+          Provider<MediaSourceCatalog>.value(
+            value: MediaSourceCatalog([
+              MediaSourceDefinition(
+                id: 'bilibili',
+                fallbackName: 'Bilibili',
+                create: TestMediaSource.new,
+              ),
+              MediaSourceDefinition(
+                id: 'youtube',
+                fallbackName: 'YouTube',
+                create: () => const TestMediaSource(id: 'youtube'),
+              ),
+            ]),
+          ),
+          Provider<MediaSource>.value(value: const TestMediaSource()),
+          Provider<UserDataRepository>.value(
+            value: RecordingUserDataRepository(),
+          ),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Search'));
+    await tester.pumpAndSettle();
+    expect(tester.testTextInput.isVisible, isFalse);
+
+    // 换源会重建搜索页，但重建本身不是进入事件，不应唤起键盘。
+    await tester.tap(find.byType(DropdownButton<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('YouTube').last);
+    await tester.pumpAndSettle();
+    expect(tester.testTextInput.isVisible, isFalse);
+
+    // 反证：手动点搜索框会唤起键盘，说明上面的断言不是恒假。
+    await tester.tap(find.byType(TextField).first);
+    await tester.pumpAndSettle();
     expect(tester.testTextInput.isVisible, isTrue);
   });
 

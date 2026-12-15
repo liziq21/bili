@@ -34,6 +34,12 @@ class SearchFocusController() extends ChangeNotifier {
   /// 因此不会唤起键盘。
   int _entryRequestId = 0;
 
+  /// 进入请求的活跃性检查，在聚焦真正执行前再验证一次。
+  ///
+  /// 设置读取完成到帧末送达之间还隔着一帧：这期间用户可能已经切走，排期的
+  /// 聚焦必须跟着作废。
+  bool Function()? _entryActiveCheck;
+
   /// 由 SearchScreen 在挂载时登记聚焦动作，返回注销句柄。
   ///
   /// 句柄按注册身份注销，与注册/销毁的先后顺序无关：乱序销毁只会移除自己的
@@ -58,6 +64,7 @@ class SearchFocusController() extends ChangeNotifier {
     final revision = ++_revision;
     if (_registrations.isEmpty) {
       _pending = false;
+      _entryActiveCheck = null;
       return;
     }
     if (_pending) _scheduleDelivery(revision);
@@ -95,17 +102,19 @@ class SearchFocusController() extends ChangeNotifier {
     }
     if (requestId != _entryRequestId) return;
     if (!enabled || !isSearchEntryActive()) return;
-    _scheduleEntryFocus();
+    _scheduleEntryFocus(isSearchEntryActive);
   }
 
-  /// 把进入时的聚焦推到帧末。
+  /// 把进入时的聚焦推到帧末，并在送达前再确认一次入口仍然活跃。
   ///
-  /// 进入事件发生在分支切换之前：此刻搜索页要么还没构建，要么已经不是当前
-  /// 分支。立即聚焦会落在一个不可见的页面上，对搜索视图而言还会撞上「build
-  /// 期间不允许改导航栈」的断言。推到帧末后分支切换已经提交，聚焦才作用在
-  /// 用户看到的页面上。没有注册时保持 pending，由 [register] 在挂载时补发。
-  void _scheduleEntryFocus() {
+  /// 进入事件由 `goBranch` 之后触发，但分支切换要到下一帧才提交：此刻搜索页
+  /// 要么还没构建（没有注册），要么还不是当前分支。立即聚焦会作用在一个不可
+  /// 见的页面上，对搜索视图而言还会撞上「build 期间不允许改导航栈」的断言。
+  /// 推到帧末后分支切换已经提交；从读取完成到帧末之间的切走由 [entryActiveCheck]
+  /// 兜住。没有注册时保持 pending，由 [register] 在挂载时补发。
+  void _scheduleEntryFocus(bool Function() isSearchEntryActive) {
     _pending = true;
+    _entryActiveCheck = isSearchEntryActive;
     if (_focusCallback == null) return;
     _scheduleDelivery(++_revision);
   }
@@ -132,6 +141,9 @@ class SearchFocusController() extends ChangeNotifier {
         return;
       }
       _pending = false;
+      final activeCheck = _entryActiveCheck;
+      _entryActiveCheck = null;
+      if (activeCheck != null && !activeCheck()) return;
       _focusCallback?.call();
     });
     WidgetsBinding.instance.scheduleFrame();

@@ -23,6 +23,9 @@ class FakePreferencesDataSource() implements PreferencesDataSource {
   /// 为 true 时所有读取都返回失败。
   bool failReads = false;
 
+  /// 非 null 时，写入会等它完成，用于模拟慢写入。
+  Completer<void>? writeGate;
+
   /// 非 null 时，读取 [delayedKey] 会等它完成，用于模拟慢读取。
   Completer<void>? delay;
 
@@ -48,6 +51,8 @@ class FakePreferencesDataSource() implements PreferencesDataSource {
     PreferencesKey<T> prefKey,
     T? value,
   ) async {
+    final gate = writeGate;
+    if (gate != null) await gate.future;
     if (failWrites) return Result.error(Exception('write failed'));
     if (value == null) {
       _values.remove(prefKey.name);

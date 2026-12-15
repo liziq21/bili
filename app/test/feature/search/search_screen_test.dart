@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:app/datastore/preferences_data_source.dart';
 import 'package:app/feature/search/search_screen.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
@@ -478,19 +480,60 @@ void main() {
       expect(menuChecked(tester), isFalse);
     });
 
-    testWidgets('switching source does not open the keyboard', (tester) async {
-      await tester.pumpWidget(
-        buildSearch(preferences: FakePreferencesDataSource(), sourceCount: 2),
-      );
+    testWidgets('serializes overlapping writes so the last choice wins', (
+      tester,
+    ) async {
+      final gate = Completer<void>();
+      final preferences = FakePreferencesDataSource()..writeGate = gate;
+      await tester.pumpWidget(buildSearch(preferences: preferences));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byType(DropdownButton<String>));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('YouTube').last);
+      await openMenu(tester);
+      await tester.tap(find.byType(CheckedPopupMenuItem<void>));
+      await tester.pump();
+      await openMenu(tester);
+      await tester.tap(find.byType(CheckedPopupMenuItem<void>));
+      await tester.pump();
+      // 第一次写入还没落盘：第二次只排队，不并发写。
+      expect(preferences.writes, isEmpty);
+
+      gate.complete();
       await tester.pumpAndSettle();
 
-      // 换源会重建搜索分支，但重建本身不是进入事件，不应唤起键盘。
-      expect(tester.testTextInput.isVisible, isFalse);
+      expect(preferences.writes, [
+        ('AUTO_EXPAND_SEARCH_KEYBOARD', true),
+        ('AUTO_EXPAND_SEARCH_KEYBOARD', false),
+      ]);
+      expect(preferences.storedValue('AUTO_EXPAND_SEARCH_KEYBOARD'), isFalse);
+    });
+
+    testWidgets('a failed write rolls back to the persisted value', (
+      tester,
+    ) async {
+      final gate = Completer<void>();
+      final preferences = FakePreferencesDataSource()
+        ..writeGate = gate
+        ..failWrites = true;
+      await tester.pumpWidget(buildSearch(preferences: preferences));
+      await tester.pumpAndSettle();
+
+      await openMenu(tester);
+      await tester.tap(find.byType(CheckedPopupMenuItem<void>));
+      await tester.pump();
+      await openMenu(tester);
+      await tester.tap(find.byType(CheckedPopupMenuItem<void>));
+      await tester.pump();
+
+      gate.complete();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      // 两次临时切换都没有落盘：回滚基准必须是已确认的持久化值（关闭），
+      // 而不是上一次临时勾选（开启）。
+      expect(find.text('Operation failed. Please try again.'), findsOneWidget);
+      expect(preferences.storedValue('AUTO_EXPAND_SEARCH_KEYBOARD'), isNull);
+      await openMenu(tester);
+      expect(menuChecked(tester), isFalse);
     });
 
     testWidgets('keeps searching when the preference read fails', (

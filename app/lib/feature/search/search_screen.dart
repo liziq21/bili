@@ -63,9 +63,20 @@ class _SearchScreenState() extends State<SearchScreen> {
   /// 「进入搜索页自动展开键盘」的当前值，初值与读取失败时都取默认关闭。
   bool _autoExpandKeyboard = false;
 
-  /// 每次读取或写入该设置递增；只有最新请求可以改动 [_autoExpandKeyboard]，
-  /// 避免读取结果在用户已经切换开关后才落地。
-  int _autoExpandRequestId = 0;
+  /// 最近一次确认的持久化值：读取或写入成功后更新，写入失败时回滚到它。
+  ///
+  /// 回滚基准必须是它而不是「这次切换前的临时值」：连续切换时临时值可能从未
+  /// 落盘，用它回滚会把界面停在存储里并不存在的状态。
+  bool _persistedAutoExpandKeyboard = false;
+
+  /// 用户是否已经改过开关。读取结果迟到时只更新基准，不覆盖用户的选择。
+  bool _autoExpandTouched = false;
+
+  /// 是否有写入正在进行；进行中时后续切换只记录最新值，串行落盘。
+  bool _autoExpandWriting = false;
+
+  /// 等待落盘的最新选择；null 表示没有待写值。
+  bool? _queuedAutoExpandKeyboard;
 
   @override
   void initState() {
@@ -76,41 +87,55 @@ class _SearchScreenState() extends State<SearchScreen> {
   Future<void> _loadAutoExpandKeyboard() async {
     final preferences = context.read<PreferencesDataSource?>();
     if (preferences == null) return;
-    final requestId = ++_autoExpandRequestId;
     final result = await preferences.get(
       PreferencesKey.autoExpandSearchKeyboard,
     );
-    if (!mounted || requestId != _autoExpandRequestId) return;
-    if (result is! Success<bool, Exception>) return;
-    if (result.success == _autoExpandKeyboard) return;
+    if (!mounted || result is! Success<bool, Exception>) return;
+    _persistedAutoExpandKeyboard = result.success;
+    // 读取期间用户已经切换过：以用户的选择为准，读取结果只作为回滚基准。
+    if (_autoExpandTouched || result.success == _autoExpandKeyboard) return;
     setState(() => _autoExpandKeyboard = result.success);
   }
 
   Future<void> _setAutoExpandKeyboard(bool enabled) async {
-    final requestId = ++_autoExpandRequestId;
-    final previous = _autoExpandKeyboard;
+    _autoExpandTouched = true;
     setState(() => _autoExpandKeyboard = enabled);
+    _queuedAutoExpandKeyboard = enabled;
+    // 已有写入在跑：它结束后会写最新值，避免两次写入乱序覆盖。
+    if (_autoExpandWriting) return;
 
+    _autoExpandWriting = true;
     // 写入可能 await 期间重建子树并销毁本 State，因此在持有 context 时先把
     // 依赖取好。
     final preferences = context.read<PreferencesDataSource?>();
     final messenger = ScaffoldMessenger.maybeOf(context);
     final failureMessage = AppLocalizations.of(context)!.operationFailedRetry;
-
-    final result = preferences == null
-        ? null
-        : await preferences.set(
-            PreferencesKey.autoExpandSearchKeyboard,
-            enabled,
-          );
-    if (result is Success<void, Exception>) return;
-
-    // 持久化失败不能让界面假装已保存：回滚到上一个已持久化的值并提示。
-    if (mounted && requestId == _autoExpandRequestId) {
-      setState(() => _autoExpandKeyboard = previous);
-    }
-    if (messenger != null && messenger.mounted) {
-      showMediaSourceSaveFailure(messenger, failureMessage);
+    try {
+      while (_queuedAutoExpandKeyboard != null) {
+        final value = _queuedAutoExpandKeyboard!;
+        _queuedAutoExpandKeyboard = null;
+        final result = preferences == null
+            ? null
+            : await preferences.set(
+                PreferencesKey.autoExpandSearchKeyboard,
+                value,
+              );
+        if (result is Success<void, Exception>) {
+          _persistedAutoExpandKeyboard = value;
+          continue;
+        }
+        // 持久化失败不能让界面假装已保存：丢弃待写值，回到已确认的持久化值。
+        _queuedAutoExpandKeyboard = null;
+        if (mounted) {
+          setState(() => _autoExpandKeyboard = _persistedAutoExpandKeyboard);
+        }
+        if (messenger != null && messenger.mounted) {
+          showMediaSourceSaveFailure(messenger, failureMessage);
+        }
+        return;
+      }
+    } finally {
+      _autoExpandWriting = false;
     }
   }
 

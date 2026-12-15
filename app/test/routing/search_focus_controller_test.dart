@@ -223,10 +223,30 @@ void main() {
         readAutoExpandKeyboard: () async => true,
         isSearchEntryActive: () => true,
       );
-      // 进入事件早于分支切换：聚焦推到帧末，等分支成为当前页再落地。
+      // 进入事件在分支切换提交之前：聚焦推到帧末，等分支成为当前页再落地。
       expect(calls, 0);
       await tester.pump();
       expect(calls, 1);
+    });
+
+    testWidgets('re-checks the entry when the queued focus lands', (
+      tester,
+    ) async {
+      final controller = SearchFocusController();
+      addTearDown(controller.dispose);
+      var calls = 0;
+      controller.register(() => calls++);
+
+      var active = true;
+      await controller.requestEntryFocus(
+        readAutoExpandKeyboard: () async => true,
+        isSearchEntryActive: () => active,
+      );
+      // 排期后、帧末前用户切走：送达时必须重新确认，而不是只看排期时的结果。
+      active = false;
+      await tester.pump();
+
+      expect(calls, 0);
     });
 
     testWidgets('does not focus when the setting is off', (tester) async {
