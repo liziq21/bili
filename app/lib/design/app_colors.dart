@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'brand_palette.dart';
+import 'contrast.dart';
 
 /// 按角色命名的颜色访问器（R2）——不含任何外观名（black / white / offWhite /
 /// greyMedium / accent1 …）。
@@ -29,16 +30,32 @@ class const AppColors(final BrandPalette _palette) {
   /// 补进色板，会同时改到 Card / Chip / BottomSheet / Drawer 等所有 M3
   /// 容器，超出导航栏范围。这里改为在 [surface] 上叠一层极淡的 [onSurface]：
   /// 亮色下变深、暗色下变浅，不需要按亮度分支，并随动态色板一起变化（R5）。
-  Color get navigationSurface => Color.lerp(
-    _palette.scheme.surface,
-    _palette.scheme.onSurface,
-    _navigationSurfaceElevation,
-  )!;
+  ///
+  /// 抬升量不是固定值：动态色板可能只给 [onSurfaceVariant] 留很小的余量，
+  /// 固定比例会把它压到 AA 以下。这里从 [_navigationSurfaceMaxPercent] 起
+  /// 按 1% 递减，取第一个仍让正文与弱化文字保持 AA 的色阶；都不满足时退回
+  /// [surface]——宁可没有层级，也不牺牲可读性。
+  Color get navigationSurface {
+    final scheme = _palette.scheme;
+    for (var percent = _navigationSurfaceMaxPercent; percent > 0; percent--) {
+      final candidate = Color.lerp(
+        scheme.surface,
+        scheme.onSurface,
+        percent / 100,
+      )!;
+      if (_carriesBodyText(scheme, candidate)) return candidate;
+    }
+    return scheme.surface;
+  }
 
-  /// 导航骨架相对 [surface] 的抬升量。取值需同时满足「可辨识」与
-  /// 「不压掉文字对比度」：6% 下亮 / 暗两套的 [onSurfaceVariant] 仍高于
-  /// `Contrast.aaText`，选中指示器压新底色仍高于 `Contrast.aaNonText`。
-  static const double _navigationSurfaceElevation = 0.06;
+  /// 导航骨架相对 [surface] 的最大抬升量。品牌色板在 6% 下亮 / 暗两套的
+  /// [onSurfaceVariant] 仍高于 `Contrast.aaText`，选中指示器压新底色仍高于
+  /// `Contrast.aaNonText`；余量更小的动态色板会自动退让。
+  static const int _navigationSurfaceMaxPercent = 6;
+
+  static bool _carriesBodyText(ColorScheme scheme, Color background) =>
+      Contrast.ratio(scheme.onSurface, background) >= Contrast.aaText &&
+      Contrast.ratio(scheme.onSurfaceVariant, background) >= Contrast.aaText;
 
   /// 正文文字。
   Color get onSurface => _palette.scheme.onSurface;

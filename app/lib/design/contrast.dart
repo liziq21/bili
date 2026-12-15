@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 /// WCAG 2.1 相对亮度与对比度计算。
 ///
-/// 供调色与 G2 对比度测试使用，不参与渲染。
+/// 供调色、token 派生与 G2 对比度测试使用，不参与渲染。
 ///
 /// 公式与阈值来源：WCAG 2.1 §Relative luminance 与 §Contrast (minimum)，
 /// <https://www.w3.org/TR/WCAG21/#dfn-relative-luminance>、

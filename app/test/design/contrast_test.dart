@@ -227,6 +227,49 @@ void main() {
     }
   });
 
+  test('navigation surface backs off before labels drop below AA', () {
+    final base = BrandPalette.of(Brightness.light);
+    final surface = base.scheme.surface;
+
+    // 找到刚好压线通过 AA 的弱化文字：它离 surface 足够近，任何固定比例的
+    // 抬升都会把底色推向它，从而跌破门槛。
+    Color? barelyReadable;
+    for (var percent = 0; percent <= 100; percent++) {
+      final candidate = Color.lerp(
+        surface,
+        base.scheme.onSurface,
+        percent / 100,
+      )!;
+      if (Contrast.ratio(candidate, surface) >= Contrast.aaText) {
+        barelyReadable = candidate;
+        break;
+      }
+    }
+    expect(barelyReadable, isNotNull);
+
+    final scheme = base.scheme.copyWith(onSurfaceVariant: barelyReadable);
+    final colors = AppColors(BrandPalette.fromScheme(scheme, base: base));
+    final navigation = colors.navigationSurface;
+
+    expect(
+      Contrast.ratio(scheme.onSurfaceVariant, navigation),
+      greaterThanOrEqualTo(Contrast.aaText),
+      reason: 'label contrast still below AA after backoff',
+    );
+
+    // 前提：固定 6% 会失败，否则本测试证明不了「退让」确实发生。
+    final fixed = Color.lerp(surface, scheme.onSurface, 0.06)!;
+    expect(
+      Contrast.ratio(scheme.onSurfaceVariant, fixed),
+      lessThan(Contrast.aaText),
+      reason: 'precondition: fixed 6% must fall below AA',
+    );
+    expect(
+      Contrast.ratio(navigation, surface),
+      lessThan(Contrast.ratio(fixed, surface)),
+    );
+  });
+
   test('accentText is recomputed for a surface the brand value cannot carry', () {
     // `BrandPalette.fromScheme` 的保证：accentText 压**它将要用的那个** surface
     // 达 4.5:1。系统色板不受我们控制，若它给的 primary/surface 组合让品牌
