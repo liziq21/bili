@@ -2019,5 +2019,13 @@
   "addFromFavorites": "从收藏添加",
   "@addFromFavorites": {
     "description": "Local library - action that opens the favorites picker to add them to this playlist"
+  },
+  "searchOptions": "搜索选项",
+  "@searchOptions": {
+    "description": "Search page - tooltip and accessibility label of the options menu next to the search field"
+  },
+  "autoExpandSearchKeyboard": "自动展开键盘",
+  "@autoExpandSearchKeyboard": {
+    "description": "Search options menu - toggle that focuses the search field and opens the keyboard when the search page is entered"
   }
 }

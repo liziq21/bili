@@ -1326,4 +1326,10 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get addFromFavorites => '从收藏添加';
+
+  @override
+  String get searchOptions => '搜索选项';
+
+  @override
+  String get autoExpandSearchKeyboard => '自动展开键盘';
 }

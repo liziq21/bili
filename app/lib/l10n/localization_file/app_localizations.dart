@@ -2470,6 +2470,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Add from favorites'**
   String get addFromFavorites;
+
+  /// Search page - tooltip and accessibility label of the options menu next to the search field
+  ///
+  /// In en, this message translates to:
+  /// **'Search options'**
+  String get searchOptions;
+
+  /// Search options menu - toggle that focuses the search field and opens the keyboard when the search page is entered
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-expand keyboard'**
+  String get autoExpandSearchKeyboard;
 }
 
 class _AppLocalizationsDelegate

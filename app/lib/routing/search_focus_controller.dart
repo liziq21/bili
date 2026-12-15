@@ -29,6 +29,17 @@ class SearchFocusController() extends ChangeNotifier {
   /// 已经排到帧末的那次补发对应哪个修订，避免重复排期。
   int? _scheduled;
 
+  /// 每次进入搜索目的地的请求递增：后一次进入请求会让前一次失效；离开搜索页
+  /// 由 [requestEntryFocus] 的 `isSearchEntryActive` 判定。迟到的设置读取结果
+  /// 因此不会唤起键盘。
+  int _entryRequestId = 0;
+
+  /// 进入请求的活跃性检查，在聚焦真正执行前再验证一次。
+  ///
+  /// 设置读取完成到帧末送达之间还隔着一帧：这期间用户可能已经切走，排期的
+  /// 聚焦必须跟着作废。
+  bool Function()? _entryActiveCheck;
+
   /// 由 SearchScreen 在挂载时登记聚焦动作，返回注销句柄。
   ///
   /// 句柄按注册身份注销，与注册/销毁的先后顺序无关：乱序销毁只会移除自己的
@@ -53,6 +64,7 @@ class SearchFocusController() extends ChangeNotifier {
     final revision = ++_revision;
     if (_registrations.isEmpty) {
       _pending = false;
+      _entryActiveCheck = null;
       return;
     }
     if (_pending) _scheduleDelivery(revision);
@@ -68,6 +80,43 @@ class SearchFocusController() extends ChangeNotifier {
       return;
     }
     callback();
+  }
+
+  /// 进入搜索目的地时按应用级设置决定是否聚焦。
+  ///
+  /// [readAutoExpandKeyboard] 在调用时同步发起，读取「进入搜索页自动展开键盘」
+  /// 的持久化值；[isSearchEntryActive] 在读取完成后确认这次进入是否仍然有效。
+  /// 两者分开是因为读取是异步的：期间用户可能已经切到别的目的地，或被推入的
+  /// 详情页盖住搜索页，那时迟到的结果既不能聚焦，也不能留下待补发的请求。
+  Future<void> requestEntryFocus({
+    required Future<bool> Function() readAutoExpandKeyboard,
+    required bool Function() isSearchEntryActive,
+  }) async {
+    final requestId = ++_entryRequestId;
+    bool enabled;
+    try {
+      enabled = await readAutoExpandKeyboard();
+    } on Object {
+      // 读不到设置时按默认关闭处理：宁可少弹一次键盘，也不在用户没要求时弹。
+      return;
+    }
+    if (requestId != _entryRequestId) return;
+    if (!enabled || !isSearchEntryActive()) return;
+    _scheduleEntryFocus(isSearchEntryActive);
+  }
+
+  /// 把进入时的聚焦推到帧末，并在送达前再确认一次入口仍然活跃。
+  ///
+  /// 进入事件由 `goBranch` 之后触发，但分支切换要到下一帧才提交：此刻搜索页
+  /// 要么还没构建（没有注册），要么还不是当前分支。立即聚焦会作用在一个不可
+  /// 见的页面上，对搜索视图而言还会撞上「build 期间不允许改导航栈」的断言。
+  /// 推到帧末后分支切换已经提交；从读取完成到帧末之间的切走由 [entryActiveCheck]
+  /// 兜住。没有注册时保持 pending，由 [register] 在挂载时补发。
+  void _scheduleEntryFocus(bool Function() isSearchEntryActive) {
+    _pending = true;
+    _entryActiveCheck = isSearchEntryActive;
+    if (_focusCallback == null) return;
+    _scheduleDelivery(++_revision);
   }
 
   /// 注册发生在 SearchScreen 的 initState 里，此刻推搜索视图会撞上「build
@@ -92,6 +141,9 @@ class SearchFocusController() extends ChangeNotifier {
         return;
       }
       _pending = false;
+      final activeCheck = _entryActiveCheck;
+      _entryActiveCheck = null;
+      if (activeCheck != null && !activeCheck()) return;
       _focusCallback?.call();
     });
     WidgetsBinding.instance.scheduleFrame();

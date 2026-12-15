@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:app/routing/search_focus_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -206,6 +208,154 @@ void main() {
     test('dispose does not throw', () {
       final controller = SearchFocusController();
       expect(controller.dispose, returnsNormally);
+    });
+  });
+  group('requestEntryFocus', () {
+    testWidgets('focuses at the end of the frame when the setting is on', (
+      tester,
+    ) async {
+      final controller = SearchFocusController();
+      addTearDown(controller.dispose);
+      var calls = 0;
+      controller.register(() => calls++);
+
+      await controller.requestEntryFocus(
+        readAutoExpandKeyboard: () async => true,
+        isSearchEntryActive: () => true,
+      );
+      // 进入事件在分支切换提交之前：聚焦推到帧末，等分支成为当前页再落地。
+      expect(calls, 0);
+      await tester.pump();
+      expect(calls, 1);
+    });
+
+    testWidgets('re-checks the entry when the queued focus lands', (
+      tester,
+    ) async {
+      final controller = SearchFocusController();
+      addTearDown(controller.dispose);
+      var calls = 0;
+      controller.register(() => calls++);
+
+      var active = true;
+      await controller.requestEntryFocus(
+        readAutoExpandKeyboard: () async => true,
+        isSearchEntryActive: () => active,
+      );
+      // 排期后、帧末前用户切走：送达时必须重新确认，而不是只看排期时的结果。
+      active = false;
+      await tester.pump();
+
+      expect(calls, 0);
+    });
+
+    testWidgets('does not focus when the setting is off', (tester) async {
+      final controller = SearchFocusController();
+      addTearDown(controller.dispose);
+      var calls = 0;
+      controller.register(() => calls++);
+
+      await controller.requestEntryFocus(
+        readAutoExpandKeyboard: () async => false,
+        isSearchEntryActive: () => true,
+      );
+      await tester.pump();
+
+      expect(calls, 0);
+    });
+
+    testWidgets('treats a failed read as off', (tester) async {
+      final controller = SearchFocusController();
+      addTearDown(controller.dispose);
+      var calls = 0;
+      controller.register(() => calls++);
+
+      await controller.requestEntryFocus(
+        readAutoExpandKeyboard: () async => throw Exception('read failed'),
+        isSearchEntryActive: () => true,
+      );
+      await tester.pump();
+
+      expect(calls, 0);
+    });
+
+    testWidgets('drops a late result when a newer entry already started', (
+      tester,
+    ) async {
+      final controller = SearchFocusController();
+      addTearDown(controller.dispose);
+      var calls = 0;
+      controller.register(() => calls++);
+
+      final slow = Completer<bool>();
+      final first = controller.requestEntryFocus(
+        readAutoExpandKeyboard: () => slow.future,
+        isSearchEntryActive: () => true,
+      );
+      // 第二次进入用的是最新设置（关闭）：前一次读取的结果已经过期。
+      await controller.requestEntryFocus(
+        readAutoExpandKeyboard: () async => false,
+        isSearchEntryActive: () => true,
+      );
+      slow.complete(true);
+      await first;
+      await tester.pump();
+
+      expect(calls, 0);
+    });
+
+    testWidgets('drops the result when the search entry is no longer active', (
+      tester,
+    ) async {
+      final controller = SearchFocusController();
+      addTearDown(controller.dispose);
+      var calls = 0;
+      controller.register(() => calls++);
+
+      final slow = Completer<bool>();
+      final pending = controller.requestEntryFocus(
+        readAutoExpandKeyboard: () => slow.future,
+        // 读取期间用户已经切到别的目的地。
+        isSearchEntryActive: () => false,
+      );
+      slow.complete(true);
+      await pending;
+      await tester.pump();
+
+      expect(calls, 0);
+    });
+
+    testWidgets('replays to a search page that mounts later', (tester) async {
+      final controller = SearchFocusController();
+      addTearDown(controller.dispose);
+      var calls = 0;
+
+      // 读取比搜索分支的构建更快：请求发出时还没有注册。
+      await controller.requestEntryFocus(
+        readAutoExpandKeyboard: () async => true,
+        isSearchEntryActive: () => true,
+      );
+      controller.register(() => calls++);
+      await tester.pump();
+
+      expect(calls, 1);
+    });
+
+    testWidgets('a dropped result leaves no pending request', (tester) async {
+      final controller = SearchFocusController();
+      addTearDown(controller.dispose);
+
+      await controller.requestEntryFocus(
+        readAutoExpandKeyboard: () async => true,
+        isSearchEntryActive: () => false,
+      );
+
+      // 迟到的结果若留下 pending，下一次注册会莫名唤起键盘。
+      var calls = 0;
+      controller.register(() => calls++);
+      await tester.pump();
+
+      expect(calls, 0);
     });
   });
 }
