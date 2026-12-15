@@ -156,11 +156,13 @@ void main() {
   Future<void> pumpLayer(
     WidgetTester tester, {
     VoidCallback? onDoubleTapScreen,
+    double width = 200,
+    Duration duration = const Duration(minutes: 2),
   }) async {
     // [_subscribe] 由 openQueue 触发：不打开队列，位置/时长流无人监听。
     await controller.openQueue([MediaStream(videoUrl: 'https://e.com/v.m4s')]);
     fake.emitPosition(const Duration(seconds: 30));
-    fake.emitDuration(const Duration(minutes: 2));
+    fake.emitDuration(duration);
     await tester.pump();
 
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
@@ -189,7 +191,7 @@ void main() {
       MaterialApp(
         home: Scaffold(
           body: SizedBox(
-            width: 200,
+            width: width,
             height: 100,
             child: PlayerGestureLayer(
               controller: controller,
@@ -248,53 +250,70 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
     });
 
-    test('seek haptic tick groups targets by whole seconds', () {
-      expect(seekHapticTick(Duration.zero), 0);
-      expect(seekHapticTick(const Duration(milliseconds: 30999)), 30);
-      expect(seekHapticTick(const Duration(seconds: 31)), 31);
+    test('seek haptic step scales with the media duration', () {
+      // 刻度 = 时长 / kSeekHapticTicksPerSwipe：一次全屏拖动最多这么多次反馈。
+      expect(
+        seekHapticStep(const Duration(minutes: 10)),
+        const Duration(seconds: 60),
+      );
+      expect(
+        seekHapticStep(const Duration(minutes: 2)),
+        const Duration(seconds: 12),
+      );
+      // 时长未知或极短时至少 1ms，避免 0 刻度导致除零。
+      expect(seekHapticStep(Duration.zero), const Duration(milliseconds: 1));
+
+      const step = Duration(seconds: 12);
+      expect(seekHapticTick(Duration.zero, step), 0);
+      expect(seekHapticTick(const Duration(milliseconds: 11999), step), 0);
+      expect(seekHapticTick(const Duration(seconds: 12), step), 1);
+      expect(seekHapticTick(const Duration(minutes: 2), step), 10);
     });
 
-    testWidgets('haptic feedback follows whole-second seek ticks', (
+    testWidgets('haptic feedback follows duration-relative seek ticks', (
       tester,
     ) async {
+      // 2 分钟、200px：1.2s/px，刻度 12s 即 10px。
       await pumpLayer(tester);
       expect(hapticCalls, isEmpty);
 
       final gesture = await tester.startGesture(
         tester.getCenter(find.byType(PlayerGestureLayer)),
       );
-      // 越过触控阈值进入水平拖动；起点 30s 所在刻度不触发反馈。
+      // 越过触控阈值进入水平拖动；起点 30s 落在 24–36s 这一格，起拖不反馈。
       await gesture.moveBy(const Offset(20, 0));
       await tester.pump();
       expect(hapticCalls, isEmpty);
 
-      // 整屏 200px 扫过两倍时长，即 1.2s/px；每次 0.25px = +0.3s。
-      // 三次共 +0.9s，仍在 30s 刻度内，不重复振动。
-      for (var i = 0; i < 3; i++) {
-        await gesture.moveBy(const Offset(0.25, 0));
-        await tester.pump();
-      }
+      // +4.8s 到 34.8s，仍在同一格内，不重复振动。
+      await gesture.moveBy(const Offset(4, 0));
+      await tester.pump();
       expect(hapticCalls, isEmpty);
 
-      // 第四次跨到 31s 刻度，触发一次轻反馈。
-      await gesture.moveBy(const Offset(0.25, 0));
+      // +1.2s 到 36s，跨到下一格，触发一次轻反馈。
+      await gesture.moveBy(const Offset(1, 0));
       await tester.pump();
       expect(hapticCalls, ['HapticFeedbackType.selectionClick']);
 
-      // 同一刻度内继续微调不再触发。
-      await gesture.moveBy(const Offset(0.25, 0));
+      // 同一格内继续微调不再触发。
+      await gesture.moveBy(const Offset(9, 0));
       await tester.pump();
       expect(hapticCalls, hasLength(1));
 
-      // 单次跨越多个刻度仍只反馈一次。
-      await gesture.moveBy(const Offset(2, 0));
+      // 再 +1.2s 到 48s，跨一格。
+      await gesture.moveBy(const Offset(1, 0));
       await tester.pump();
       expect(hapticCalls, hasLength(2));
+
+      // 单次跨越多个刻度仍只反馈一次。
+      await gesture.moveBy(const Offset(20, 0));
+      await tester.pump();
+      expect(hapticCalls, hasLength(3));
 
       await gesture.up();
       await tester.pump();
       // 松手不再补 impact，避免与最后一次刻度反馈重复。
-      expect(hapticCalls, hasLength(2));
+      expect(hapticCalls, hasLength(3));
       await tester.pump(const Duration(milliseconds: 50));
     });
 
@@ -327,6 +346,60 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
     });
 
+    for (final duration in const [
+      Duration(minutes: 10),
+      Duration(minutes: 2),
+    ]) {
+      testWidgets(
+        'a full-width drag keeps haptics under the tick budget ($duration)',
+        (tester) async {
+          // 400dp 宽画面，60Hz 拖动，每帧 2px（约 200 帧扫过整屏）。
+          await pumpLayer(tester, width: 400, duration: duration);
+          final origin =
+              tester.getTopLeft(find.byType(PlayerGestureLayer)) +
+              const Offset(0, 50);
+
+          var gesture = await tester.startGesture(origin);
+          // 触控阈值不产生位移。
+          await gesture.moveBy(const Offset(20, 0));
+          await tester.pump();
+          for (var i = 0; i < 190; i++) {
+            await gesture.moveBy(const Offset(2, 0));
+            await tester.pump();
+          }
+          await gesture.up();
+          await tester.pump();
+
+          expect(hapticCalls, isNotEmpty);
+          expect(
+            hapticCalls.length,
+            lessThanOrEqualTo(kSeekHapticTicksPerSwipe),
+          );
+          // 拖到画面边缘即钳制在时长末尾，实际 seek 仍是完整时长。
+          expect(fake.seekCalls.last, duration);
+          hapticCalls.clear();
+
+          // 每帧 6px：更快扫过整屏，次数仍受同一预算约束。
+          gesture = await tester.startGesture(origin);
+          await gesture.moveBy(const Offset(20, 0));
+          await tester.pump();
+          for (var i = 0; i < 63; i++) {
+            await gesture.moveBy(const Offset(6, 0));
+            await tester.pump();
+          }
+          await gesture.up();
+          await tester.pump();
+
+          expect(hapticCalls, isNotEmpty);
+          expect(
+            hapticCalls.length,
+            lessThanOrEqualTo(kSeekHapticTicksPerSwipe),
+          );
+          await tester.pump(const Duration(milliseconds: 50));
+        },
+      );
+    }
+
     testWidgets('reverse drag re-triggers feedback when crossing back', (
       tester,
     ) async {
@@ -338,18 +411,18 @@ void main() {
       await gesture.moveBy(const Offset(20, 0));
       await tester.pump();
 
-      // +1.2s 跨到 31s 刻度。
-      await gesture.moveBy(const Offset(1, 0));
+      // +12s 到 42s，跨到下一格。
+      await gesture.moveBy(const Offset(10, 0));
       await tester.pump();
       expect(hapticCalls, hasLength(1));
 
-      // 反向拖回 30s 刻度同样触发一次。
-      await gesture.moveBy(const Offset(-1, 0));
+      // 反向拖回 30s 那一格同样触发一次。
+      await gesture.moveBy(const Offset(-10, 0));
       await tester.pump();
       expect(hapticCalls, hasLength(2));
 
       // 继续反向跨越多个刻度仍只反馈一次。
-      await gesture.moveBy(const Offset(-1, 0));
+      await gesture.moveBy(const Offset(-20, 0));
       await tester.pump();
       expect(hapticCalls, hasLength(3));
 

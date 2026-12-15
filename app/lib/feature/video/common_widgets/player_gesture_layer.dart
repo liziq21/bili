@@ -28,15 +28,29 @@ import 'playback_speed_chip.dart';
 /// 双击快进 / 快退的步长。
 const Duration kDoubleTapSeekDelta = Duration(seconds: 10);
 
-/// 水平拖动触觉反馈的进度刻度：整秒。
+/// 一次全屏水平拖动最多给出的触觉刻度数。
 ///
-/// 触觉反馈只跟随该刻度的变化，同一刻度内的毫秒级目标变化不重复振动；
-/// 实际 seek 目标仍保留毫秒精度，不受该刻度影响。
-const Duration kSeekHapticStep = Duration(seconds: 1);
+/// 整屏扫过约两倍时长（见 `_onHorizontalDragStart`），钳制后等于扫过整条
+/// 时间线，因此刻度取 `时长 / 该值`。固定 1s 刻度在 10 分钟视频上意味着
+/// 一次全屏拖动最多 600 次振动，用户感到的是持续蜂鸣而不是进度；按比例
+/// 取刻度让长短视频一次拖动都只给约 10 次反馈。
+const int kSeekHapticTicksPerSwipe = 10;
 
-/// 返回 [target] 落在第几个 [kSeekHapticStep] 刻度上。
-int seekHapticTick(Duration target) =>
-    target.inMilliseconds ~/ kSeekHapticStep.inMilliseconds;
+/// 水平拖动触觉反馈的进度刻度。
+///
+/// 触觉只跟随该刻度的变化，同一刻度内的毫秒级目标变化不重复振动；实际
+/// seek 目标仍保留毫秒精度，不受该刻度影响。时长未知或极短时至少取 1ms，
+/// 避免 0 刻度导致除零。
+Duration seekHapticStep(Duration duration) {
+  final stepMs = duration.inMilliseconds ~/ kSeekHapticTicksPerSwipe;
+  return Duration(milliseconds: stepMs > 0 ? stepMs : 1);
+}
+
+/// 返回 [target] 落在第几个 [step] 刻度上。
+int seekHapticTick(Duration target, Duration step) {
+  final stepMs = step.inMilliseconds;
+  return stepMs > 0 ? target.inMilliseconds ~/ stepMs : 0;
+}
 
 /// 垂直拖动所控制的播放器属性。
 enum PlayerVerticalControl() {
@@ -106,10 +120,13 @@ class _PlayerGestureLayerState() extends State<PlayerGestureLayer> {
   Duration? _seekBase;
   double _seekPerPixel = 0;
 
-  /// 上次触发触觉反馈的整秒刻度。
+  /// 本次拖动使用的触觉刻度，起拖时按媒体时长定下。
+  Duration _hapticStep = const Duration(milliseconds: 1);
+
+  /// 上次触发触觉反馈的刻度。
   ///
-  /// 反馈绑定到 [kSeekHapticStep] 刻度，而不是毫秒级目标：同一刻度内的
-  /// 毫秒变化不重复振动，只有目标跨越到新刻度时才给一次轻反馈。
+  /// 反馈绑定到 [_hapticStep] 刻度，而不是毫秒级目标：同一刻度内的毫秒
+  /// 变化不重复振动，只有目标跨越到新刻度时才给一次轻反馈。
   int? _lastSeekHapticTick;
 
   /// 垂直拖动状态。isVolume 为 true 调音量，false 调亮度。
@@ -151,7 +168,8 @@ class _PlayerGestureLayerState() extends State<PlayerGestureLayer> {
     _seekBase = state.position;
     _seekStart = details.localPosition;
     // 起点所在刻度视为已反馈，起拖时不会立刻振动。
-    _lastSeekHapticTick = seekHapticTick(state.position);
+    _hapticStep = seekHapticStep(state.duration);
+    _lastSeekHapticTick = seekHapticTick(state.position, _hapticStep);
     // 整屏水平拖动约扫过两倍时长，长短视频手感一致。
     final width = context.size?.width ?? 1;
     final durationMs = state.duration.inMilliseconds;
@@ -169,9 +187,9 @@ class _PlayerGestureLayerState() extends State<PlayerGestureLayer> {
       milliseconds: targetMs.round().clamp(0, duration.inMilliseconds),
     );
     if (clamped == _seekTarget) return;
-    // 触觉只跟随整秒刻度：一次更新跨越多个刻度也只反馈一次，
+    // 触觉只跟随刻度：一次更新跨越多个刻度也只反馈一次，
     // 停在边界外的重复更新不会持续振动。
-    final tick = seekHapticTick(clamped);
+    final tick = seekHapticTick(clamped, _hapticStep);
     if (tick != _lastSeekHapticTick) {
       _lastSeekHapticTick = tick;
       HapticFeedback.selectionClick();
