@@ -14,6 +14,7 @@ import tempfile
 import textwrap
 import unittest
 from pathlib import Path
+from unittest import mock
 
 SCRIPT = Path(__file__).resolve().parent / 'retry_transient_command.sh'
 
@@ -50,9 +51,14 @@ class RetryTransientCommandTest(unittest.TestCase):
         self.fake.write_text(FAKE_COMMAND)
 
     def run_script(self, *args: object, **env: str) -> subprocess.CompletedProcess:
-        merged = os.environ.copy()
-        merged['FAKE_COUNTER'] = str(self.counter)
-        merged.update(env)
+        # A minimal environment: inheriting the caller's shell would let a
+        # developer's exported RETRY_LOG_PATH point the wrapper at a real file,
+        # which it truncates, and would make the tests depend on ambient state.
+        merged = {
+            'PATH': os.environ.get('PATH', '/usr/local/bin:/usr/bin:/bin'),
+            'FAKE_COUNTER': str(self.counter),
+            **env,
+        }
         # The wrapper under test is this repository's own script; every argument
         # is a literal from this file, so there is no external input and no shell.
         return subprocess.run(  # nosemgrep  # nosec B603
@@ -166,6 +172,19 @@ class RetryTransientCommandTest(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertEqual(self.attempts(), 2)
         self.assertIn('not retrying', result.stdout)
+
+    def test_ambient_retry_log_path_is_not_inherited(self) -> None:
+        # given a developer shell that exports RETRY_LOG_PATH
+        victim = self.tmp / 'keep.txt'
+        victim.write_text('keep me')
+
+        # when the wrapper runs through the helper
+        with mock.patch.dict(os.environ, {'RETRY_LOG_PATH': str(victim)}):
+            result = self.run_script(1, 0, *self.command())
+
+        # then the ambient path is not inherited and stays untouched
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(victim.read_text(), 'keep me')
 
     def test_attempts_are_bounded(self) -> None:
         # given a rate limit that never clears
