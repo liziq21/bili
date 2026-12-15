@@ -50,8 +50,7 @@ class RetryTransientCommandTest(unittest.TestCase):
         merged.update(env)
         # The wrapper under test is this repository's own script; every argument
         # is a literal from this file, so there is no external input and no shell.
-        # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit
-        return subprocess.run(  # nosec B603
+        return subprocess.run(  # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit  # nosec B603
             [str(SCRIPT), *(str(arg) for arg in args)],
             capture_output=True,
             text=True,
