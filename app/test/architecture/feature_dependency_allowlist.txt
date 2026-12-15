@@ -5,4 +5,3 @@
 # internal implementation. Public API imports
 # (lib/feature/<name>/<name>.dart) do not need an entry. Entries expire and
 # must be removed when the import is fixed; stale entries fail the test.
-lib/feature/video/common_widgets/info/action_buttons_section.dart | ../../../media_library/playlist_picker.dart | 2027-03-13 | Video action sheet opens the media-library playlist picker; extract a neutral picker contract. | #962

@@ -7,6 +7,7 @@ import '../../../l10n/localization_file/app_localizations.dart';
 import '../../../main.dart';
 import '../../../ui/common/rate_limit_retry.dart';
 import '../bloc/video_bloc.dart';
+import '../video_playlist_action.dart';
 import 'info/action_buttons_section.dart';
 import 'info/chapters_section.dart';
 import 'info/creator_profile_section.dart';
@@ -18,7 +19,12 @@ import 'video_failure_panel.dart';
 
 export 'info/queue_add_controller.dart';
 
-class const VideoInfoView({super.key}) extends StatelessWidget {
+class const VideoInfoView({
+  super.key,
+
+  /// 由路由层组装的「加入本地播放列表」入口，透传给操作按钮行。
+  final AddVideoToPlaylistCallback? onAddToPlaylist,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -90,7 +96,7 @@ class const VideoInfoView({super.key}) extends StatelessWidget {
             Gap($styles.insets.sm),
             const CreatorProfileSection(),
             Gap($styles.insets.sm),
-            const ActionButtonsSection(),
+            ActionButtonsSection(onAddToPlaylist: onAddToPlaylist),
             Divider(color: $styles.colors.outline.withValues(alpha: 0.2)),
             const SynopsisSection(),
             const ChaptersSection(),

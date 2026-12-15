@@ -91,11 +91,9 @@ Shared UI ──✕──► providers
 
 ### 4.4 仅结构复杂但不违反边界
 
-Feature 之间的横向依赖由 #962 单独跟踪，不在本工单重复修复。具体路径、影响和建议归属：
+Feature 之间的横向依赖由 #962 单独跟踪，不在本工单重复修复。
 
-| 路径 | 影响 | 建议归属 |
-|---|---|---|
-| `video/common_widgets/info/action_buttons_section.dart` → `media_library/playlist_picker.dart` | video 直接打开 media_library 的私有选择器 | 将 playlist picker 提取为共享 Feature Widget，或由调用方注入回调 |
+原 `video/common_widgets/info/action_buttons_section.dart` → `media_library/playlist_picker.dart` 的例外已消除：选择器仍归媒体库 Feature（依赖 `LocalLibraryRepository` 与数据库实体，不能上移到共享层），由路由层在 `video_route_data.dart` 组装成 `AddVideoToPlaylistCallback` 注入视频页，`action_buttons_section` 不再 import 媒体库实现。`feature_dependency_allowlist.txt` 当前为空。
 
 `domain/feed_update_notifier.dart` 与 `domain/sleep_timer_notifier.dart` 定义中立的通知接口。两个接口的平台实现留在 `feature/notification/`，`setting`、`video` 与 `domain/feed_load_manager.dart` 通过契约使用通知能力。
 
@@ -104,7 +102,7 @@ Feature 之间的横向依赖由 #962 单独跟踪，不在本工单重复修复
 ### 4.5 循环依赖与隐式边界
 
 - 循环依赖：`ui/` 不得 import Feature，因此 Shared UI 与 Feature 之间不存在反向环。`setting ↔ video` 2-cycle 已通过把 `app_settings` 下沉到 `domain/`、把 `sleep_timer_duration_dialog` 上移到 `ui/common/` 消除；`setting → video` 也随弹幕设置页面移入 `player/` 一并消除，目前不存在 `setting ↔ video` 边。
-- 其他横向边（`video → media_library`）为单向，仍由 #962 统一评估。`feed → home`、`home → setting`、`space → setting`、`video → setting`、`live → video`、`video → notification` 与 `setting → notification` 已分别通过共享 UI、`domain/app_settings.dart`、`player/` 和 `domain/` 通知契约消除。
+- 原单向横向边 `video → media_library` 已由路由层回调注入消除，`lib/feature/` 之间不再有内部 import。`feed → home`、`home → setting`、`space → setting`、`video → setting`、`live → video`、`video → notification` 与 `setting → notification` 已分别通过共享 UI、`domain/app_settings.dart`、`player/` 和 `domain/` 通知契约消除。
 - 隐式边界：`$styles` 经 `main.dart` / `app_scaffold.dart` 的入口约定；`package:data` / `data/model` 的中立模型；`AppNavigationShell` 已移到 `routing/`；`MediaSourceDefinition` 已移到 `data/model/`，共享 UI 不再从 `providers/` 导入。
 - `domain/app_settings.dart` 是应用级设置模型与读写协调逻辑，被 setting / video / space 等 Feature 依赖；它不属于 `ui/` 的允许依赖，共享 UI 不得导入。
 - `player/` 是跨 Feature 的播放与弹幕能力模块，不属于 `ui/`：它可以依赖 `ui/`、Design、l10n、`datastore/`、`main.dart` 与中立模型，`ui/` 不得反向依赖 `player/`。与 `app/lib/AGENTS.md` 的允许清单保持一致，护栏见 `test/architecture/shared_module_dependency_test.dart`。
