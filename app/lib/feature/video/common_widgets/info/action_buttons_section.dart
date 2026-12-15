@@ -11,11 +11,16 @@ import '../../../../design/design.dart';
 import '../../../../design/motion.dart';
 import '../../../../l10n/localization_file/app_localizations.dart';
 import '../../../../main.dart';
-import '../../../media_library/playlist_picker.dart';
 import '../../bloc/video_bloc.dart';
+import '../../video_playlist_action.dart';
 import 'video_info_formatters.dart';
 
-class const ActionButtonsSection({super.key}) extends StatefulWidget {
+class const ActionButtonsSection({
+  super.key,
+
+  /// 由路由层组装的「加入本地播放列表」入口；为 null 时按钮不响应点击。
+  final AddVideoToPlaylistCallback? onAddToPlaylist,
+}) extends StatefulWidget {
   @override
   State<ActionButtonsSection> createState() => _ActionButtonsSectionState();
 }
@@ -132,6 +137,7 @@ class _ActionButtonsSectionState()
         supportsDanmaku: supportsDanmaku,
         danmakuEnabled: _danmakuEnabled,
         onToggleDanmaku: _toggleDanmaku,
+        onAddToPlaylist: widget.onAddToPlaylist,
         l10n: l10n,
       ),
     );
@@ -153,6 +159,7 @@ class const _ActionButtonsRow({
   required final bool supportsDanmaku,
   required final bool danmakuEnabled,
   required final VoidCallback onToggleDanmaku,
+  required final AddVideoToPlaylistCallback? onAddToPlaylist,
   required final AppLocalizations l10n,
 }) extends StatelessWidget {
   @override
@@ -203,12 +210,13 @@ class const _ActionButtonsRow({
     tooltip: l10n.addToLocalPlaylist,
     isActive: false,
     color: $styles.colors.secondary,
-    onTap: () {
-      final sourceId = context.read<MediaSource?>()?.id;
-      if (sourceId == null) return;
-      unawaited(
-        showLocalPlaylistPicker(context, sourceId: sourceId, video: video),
-      );
+    onTap: switch (onAddToPlaylist) {
+      final picker? => () {
+        final sourceId = context.read<MediaSource?>()?.id;
+        if (sourceId == null) return;
+        unawaited(picker(context, sourceId: sourceId, video: video));
+      },
+      null => null,
     },
   );
 

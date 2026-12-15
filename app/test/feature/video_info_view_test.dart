@@ -6,6 +6,7 @@ import 'package:app/design/design.dart';
 import 'package:app/feature/video/bloc/video_bloc.dart';
 import 'package:app/feature/video/common_widgets/video_description_text.dart';
 import 'package:app/feature/video/common_widgets/video_info_view.dart';
+import 'package:app/feature/video/video_playlist_action.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:app/ui/common/rate_limit_retry.dart';
 import 'package:data/data.dart';
@@ -1331,6 +1332,96 @@ void main() {
       // then: the chip labelled as a Bilibili BV number is gone, the rest stays
       expect(find.text('100 播放'), findsOneWidget);
       expect(find.text('dQw4w9WgXcQ'), findsNothing);
+    });
+  });
+
+  group('playlist action injection', () {
+    Future<void> pumpInfoView(
+      WidgetTester tester, {
+      required AddVideoToPlaylistCallback? onAddToPlaylist,
+    }) async {
+      final mockBloc = MockVideoBloc(
+        VideoState(
+          isLoading: false,
+          videoDetail: VideoDetail(
+            video: const VideoModel(
+              id: 'BV1playlist',
+              url: 'https://example.com/video',
+              title: '播放列表动作测试',
+              viewCount: 100,
+            ),
+            creator: const CreatorProfile(id: 'creator-1', name: 'UP 主'),
+          ),
+        ),
+      );
+      addTearDown(mockBloc.close);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: const [
+            ...AppLocalizations.localizationsDelegates,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('zh'),
+          home: Scaffold(
+            body: BlocProvider<VideoBloc>.value(
+              value: mockBloc,
+              child: Provider<MediaSource>.value(
+                value: const _DanmakuMediaSource(),
+                child: VideoInfoView(onAddToPlaylist: onAddToPlaylist),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets(
+      'forwards the current source and video to the injected picker',
+      (tester) async {
+        // given: 路由层组装的选择器入口
+        final semantics = tester.ensureSemantics();
+        String? pickedSourceId;
+        VideoModel? pickedVideo;
+        await pumpInfoView(
+          tester,
+          onAddToPlaylist:
+              (context, {required sourceId, required video}) async {
+                pickedSourceId = sourceId;
+                pickedVideo = video;
+              },
+        );
+
+        // when: 点击操作栏的「加入播放列表」
+        await tester.tap(find.bySemanticsLabel('加入播放列表 列表'));
+        await tester.pumpAndSettle();
+
+        // then: 选择器拿到当前来源与正在播放的视频
+        expect(pickedSourceId, 'bilibili');
+        expect(pickedVideo?.id, 'BV1playlist');
+
+        semantics.dispose();
+      },
+    );
+
+    testWidgets('stays inert when no picker is injected', (tester) async {
+      // given: 未组装选择器（隔离 widget 测试、预览）
+      final semantics = tester.ensureSemantics();
+      await pumpInfoView(tester, onAddToPlaylist: null);
+
+      // then: 按钮仍在操作栏里，但不响应点击
+      final node = tester.widget<Semantics>(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is Semantics && widget.properties.label == '加入播放列表 列表',
+        ),
+      );
+      expect(node.properties.enabled, isFalse);
+      expect(node.properties.onTap, isNull);
+
+      semantics.dispose();
     });
   });
 

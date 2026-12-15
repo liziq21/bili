@@ -21,6 +21,7 @@ import 'common_widgets/video_info_view.dart';
 import 'common_widgets/video_player.dart';
 import 'common_widgets/playback_queue_sheet.dart';
 import '../../player/media_playback_controller.dart';
+import 'video_playlist_action.dart';
 import 'video_queue_request.dart';
 
 class const VideoScreen({
@@ -34,6 +35,11 @@ class const VideoScreen({
   /// 测试用它注入假播放器：真实的 [MediaPlaybackController] 会初始化原生库，
   /// 在 widget 测试环境里起不来。与 [LiveScreen] 的注入方式一致。
   final MediaPlaybackController? playbackController,
+
+  /// 打开「加入本地播放列表」选择器，透传给 [VideoInfoView]。
+  ///
+  /// 选择器属于媒体库 Feature，由路由层组装后注入，视频页不直接依赖它。
+  final AddVideoToPlaylistCallback? onAddToPlaylist,
 
   /// 画面构建器，透传给 [VideoPlayer]。
   ///
@@ -606,6 +612,7 @@ class VideoScreenState() extends State<VideoScreen> {
             onQueueOpened: _startQueuePrefetch,
             onBackClick: widget.onBackClick,
             onVideoDetail: _onVideoDetail,
+            onAddToPlaylist: widget.onAddToPlaylist,
             surfaceBuilder: widget.surfaceBuilder,
           ),
         ),
@@ -650,6 +657,7 @@ class const _VideoContent({
   final VoidCallback? onQueueOpened,
   final VoidCallback? onBackClick,
   final ValueChanged<VideoModel?>? onVideoDetail,
+  final AddVideoToPlaylistCallback? onAddToPlaylist,
   final Widget Function(MediaPlaybackController controller)? surfaceBuilder,
 }) extends StatefulWidget {
   @override
@@ -876,7 +884,9 @@ class _VideoContentState() extends State<_VideoContent> {
       return Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Expanded(child: VideoInfoView()),
+          Expanded(
+            child: VideoInfoView(onAddToPlaylist: widget.onAddToPlaylist),
+          ),
           _paneDivider(),
           const Expanded(child: VideoCommentsView()),
         ],
@@ -920,7 +930,7 @@ class _VideoContentState() extends State<_VideoContent> {
           Expanded(
             child: TabBarView(
               children: [
-                VideoInfoView(),
+                VideoInfoView(onAddToPlaylist: widget.onAddToPlaylist),
                 VideoCommentsView(),
                 PlaybackQueueSheet(
                   controller: widget.playbackController,

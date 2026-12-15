@@ -114,6 +114,8 @@ class const VideoRouteData({
             videoId: id,
             queue: queue,
             onBackClick: () => context.pop(),
+            // 选择器属于媒体库 Feature：在这里组装，视频页只接收回调。
+            onAddToPlaylist: showLocalPlaylistPicker,
           );
         },
       ),
