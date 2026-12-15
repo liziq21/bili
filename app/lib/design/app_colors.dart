@@ -33,17 +33,23 @@ class const AppColors(final BrandPalette _palette) {
   ///
   /// 抬升量不是固定值：动态色板可能只给 [onSurfaceVariant] 留很小的余量，
   /// 固定比例会把它压到 AA 以下。这里从 [_navigationSurfaceMaxPercent] 起
-  /// 按 1% 递减，取第一个仍让正文与弱化文字保持 AA 的色阶；都不满足时退回
-  /// [surface]——宁可没有层级，也不牺牲可读性。
-  Color get navigationSurface {
-    final scheme = _palette.scheme;
+  /// 按 1% 递减，取第一个仍让正文、弱化文字与选中指示器达标的色阶；都不满足
+  /// 时退回 [surface]——宁可没有层级，也不牺牲可读性。
+  Color get navigationSurface => navigationSurfaceOf(_palette.scheme);
+
+  /// 从当前 [ColorScheme] 派生导航骨架承载面。
+  ///
+  /// 做成静态方法是为了让 `AppNavigationShell` 直接读
+  /// `Theme.of(context).colorScheme`：`$styles` 是全局快照，主题切换时底栏
+  /// 若只依赖它可能不会重建，背景会停留在旧主题。
+  static Color navigationSurfaceOf(ColorScheme scheme) {
     for (var percent = _navigationSurfaceMaxPercent; percent > 0; percent--) {
       final candidate = Color.lerp(
         scheme.surface,
         scheme.onSurface,
         percent / 100,
       )!;
-      if (_carriesBodyText(scheme, candidate)) return candidate;
+      if (_keepsNavigationReadable(scheme, candidate)) return candidate;
     }
     return scheme.surface;
   }
@@ -53,9 +59,11 @@ class const AppColors(final BrandPalette _palette) {
   /// `Contrast.aaNonText`；余量更小的动态色板会自动退让。
   static const int _navigationSurfaceMaxPercent = 6;
 
-  static bool _carriesBodyText(ColorScheme scheme, Color background) =>
+  static bool _keepsNavigationReadable(ColorScheme scheme, Color background) =>
       Contrast.ratio(scheme.onSurface, background) >= Contrast.aaText &&
-      Contrast.ratio(scheme.onSurfaceVariant, background) >= Contrast.aaText;
+      Contrast.ratio(scheme.onSurfaceVariant, background) >= Contrast.aaText &&
+      Contrast.ratio(scheme.secondaryContainer, background) >=
+          Contrast.aaNonText;
 
   /// 正文文字。
   Color get onSurface => _palette.scheme.onSurface;

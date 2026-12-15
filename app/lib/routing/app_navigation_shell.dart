@@ -1,7 +1,7 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../app_scaffold.dart';
+import '../design/design.dart';
 import '../ui/common/utils/layout_breakpoints.dart';
 
 /// 重复选择当前目的地时，目的地处理器返回的结果
@@ -117,10 +117,12 @@ final class const AppNavigationShell({
     return Scaffold(
       body: navigationShell,
       bottomNavigationBar: NavigationBar(
-        // 底栏与页面底同色时导航区域没有视觉边界。抬升一级的承载面由
-        // `$styles.colors.navigationSurface` 提供，颜色仍来自当前
-        // ColorScheme（动态色下自动跟随），不在组件里判断明暗。
-        backgroundColor: $styles.colors.navigationSurface,
+        // 底栏与页面底同色时导航区域没有视觉边界。读 Theme 而不是全局
+        // `$styles`：主题切换时本 widget 必须重建，否则背景会停在旧主题。
+        // 承载面由 AppColors 从当前 ColorScheme 派生，动态色下自动跟随。
+        backgroundColor: AppColors.navigationSurfaceOf(
+          Theme.of(context).colorScheme,
+        ),
         selectedIndex: navigationShell.currentIndex,
         onDestinationSelected: _goBranch,
         destinations: [

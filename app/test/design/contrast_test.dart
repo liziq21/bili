@@ -224,6 +224,11 @@ void main() {
           reason: '$name $label falls below AA on the nav surface',
         );
       }
+      expect(
+        Contrast.ratio(scheme.secondaryContainer, navigation),
+        greaterThanOrEqualTo(Contrast.aaNonText),
+        reason: '$name selected indicator falls below non-text contrast',
+      );
     }
   });
 

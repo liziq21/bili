@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:app/app_scaffold.dart';
 import 'package:app/design/design.dart';
 import 'package:app/routing/app_navigation_shell.dart';
 import 'package:app/routing/search_focus_controller.dart';
@@ -489,51 +488,7 @@ void main() {
     testWidgets('bottom navigation bar is raised above the page surface '
         '(${brightness.name})', (tester) async {
       final theme = appThemeData(AppColors(BrandPalette.of(brightness)));
-      final router = GoRouter(
-        initialLocation: '/home',
-        routes: [
-          StatefulShellRoute.indexedStack(
-            builder: (context, state, navigationShell) => AppScaffold(
-              child: AppNavigationShell(
-                width: 400,
-                navigationShell: navigationShell,
-                destinations: const [
-                  AppNavDestination(
-                    label: '发现',
-                    icon: AppIcons.discover,
-                    selectedIcon: AppIcons.discoverSelected,
-                  ),
-                  AppNavDestination(
-                    label: '我的',
-                    icon: AppIcons.profile,
-                    selectedIcon: AppIcons.profileSelected,
-                  ),
-                ],
-              ),
-            ),
-            branches: [
-              StatefulShellBranch(
-                routes: [
-                  GoRoute(
-                    path: '/home',
-                    builder: (context, state) =>
-                        const Scaffold(body: Text('home root')),
-                  ),
-                ],
-              ),
-              StatefulShellBranch(
-                routes: [
-                  GoRoute(
-                    path: '/mine',
-                    builder: (context, state) =>
-                        const Scaffold(body: Text('mine root')),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ],
-      );
+      final router = _shellRouter();
       addTearDown(router.dispose);
 
       await tester.pumpWidget(
@@ -580,9 +535,97 @@ void main() {
           reason: '$brightness $label falls below AA on the nav bar',
         );
       }
+
+      // 选中指示器（secondaryContainer）与新底色仍达非文本对比度。
+      expect(
+        Contrast.ratio(scheme.secondaryContainer, background),
+        greaterThanOrEqualTo(Contrast.aaNonText),
+        reason: '$brightness selected indicator falls below non-text contrast',
+      );
     });
   }
+  testWidgets('navigation bar background follows an in-place theme switch', (
+    tester,
+  ) async {
+    final lightTheme = appThemeData(
+      AppColors(BrandPalette.of(Brightness.light)),
+    );
+    final darkTheme = appThemeData(AppColors(BrandPalette.of(Brightness.dark)));
+    final router = _shellRouter();
+    addTearDown(router.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp.router(theme: lightTheme, routerConfig: router),
+    );
+    await tester.pumpAndSettle();
+    final lightBackground = tester
+        .widget<NavigationBar>(find.byType(NavigationBar))
+        .backgroundColor;
+    expect(
+      lightBackground,
+      AppColors.navigationSurfaceOf(lightTheme.colorScheme),
+    );
+
+    // 同一个 router / 同一棵 shell 树，只换主题：背景必须跟着换，不能停在
+    // 旧主题（读全局 $styles 时这里会失败）。
+    await tester.pumpWidget(
+      MaterialApp.router(theme: darkTheme, routerConfig: router),
+    );
+    await tester.pumpAndSettle();
+    final darkBackground = tester
+        .widget<NavigationBar>(find.byType(NavigationBar))
+        .backgroundColor;
+    expect(
+      darkBackground,
+      AppColors.navigationSurfaceOf(darkTheme.colorScheme),
+    );
+    expect(darkBackground, isNot(lightBackground));
+  });
 }
+
+GoRouter _shellRouter() => GoRouter(
+  initialLocation: '/home',
+  routes: [
+    StatefulShellRoute.indexedStack(
+      builder: (context, state, navigationShell) => AppNavigationShell(
+        width: 400,
+        navigationShell: navigationShell,
+        destinations: const [
+          AppNavDestination(
+            label: '发现',
+            icon: AppIcons.discover,
+            selectedIcon: AppIcons.discoverSelected,
+          ),
+          AppNavDestination(
+            label: '我的',
+            icon: AppIcons.profile,
+            selectedIcon: AppIcons.profileSelected,
+          ),
+        ],
+      ),
+      branches: [
+        StatefulShellBranch(
+          routes: [
+            GoRoute(
+              path: '/home',
+              builder: (context, state) =>
+                  const Scaffold(body: Text('home root')),
+            ),
+          ],
+        ),
+        StatefulShellBranch(
+          routes: [
+            GoRoute(
+              path: '/mine',
+              builder: (context, state) =>
+                  const Scaffold(body: Text('mine root')),
+            ),
+          ],
+        ),
+      ],
+    ),
+  ],
+);
 
 /// 模拟搜索页：挂载时注册聚焦回调，销毁时注销自己的句柄。
 class const _RegisteringPage({
