@@ -183,6 +183,50 @@ void main() {
     }
   });
 
+  test('navigation surface is visibly raised and still carries text', () {
+    // #1080：底栏需要独立于页面底的色阶。断言抬升方向、层级幅度与文字
+    // 对比度三条同时成立——只断言「不等于 surface」会把任意偏差都放行。
+    for (final (name, colors) in [('light', light), ('dark', dark)]) {
+      final scheme = colors.scheme;
+      final navigation = colors.navigationSurface;
+      final surface = scheme.surface;
+
+      final step = Contrast.ratio(navigation, surface);
+      expect(
+        step,
+        greaterThan(1.05),
+        reason: '$name contrast step too weak: ${step.toStringAsFixed(3)}:1',
+      );
+      expect(
+        step,
+        lessThan(1.35),
+        reason: '$name contrast step too strong: ${step.toStringAsFixed(3)}:1',
+      );
+
+      // 抬升方向：亮色下更深、暗色下更浅，与亮度无关地向上抬一层。
+      final navigationLuminance = navigation.computeLuminance();
+      final surfaceLuminance = surface.computeLuminance();
+      expect(
+        navigationLuminance,
+        scheme.brightness == Brightness.light
+            ? lessThan(surfaceLuminance)
+            : greaterThan(surfaceLuminance),
+        reason: '$name nav surface should sit above the page surface',
+      );
+
+      for (final (label, foreground) in [
+        ('onSurface', scheme.onSurface),
+        ('onSurfaceVariant', scheme.onSurfaceVariant),
+      ]) {
+        expect(
+          Contrast.ratio(foreground, navigation),
+          greaterThanOrEqualTo(Contrast.aaText),
+          reason: '$name $label falls below AA on the nav surface',
+        );
+      }
+    }
+  });
+
   test('accentText is recomputed for a surface the brand value cannot carry', () {
     // `BrandPalette.fromScheme` 的保证：accentText 压**它将要用的那个** surface
     // 达 4.5:1。系统色板不受我们控制，若它给的 primary/surface 组合让品牌

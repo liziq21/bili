@@ -21,6 +21,25 @@ class const AppColors(final BrandPalette _palette) {
   /// 面板底：与 [surface] 同源，比页面底略高一层。
   Color get surfaceContainerHighest => _palette.scheme.surfaceContainerHighest;
 
+  /// 导航骨架承载面：比 [surface] 抬升一级、与页面底可辨识的独立色阶。
+  ///
+  /// 不读 `surfaceContainerLow`：品牌 `ColorScheme` 只显式构造了 [surface]
+  /// 与 [surfaceContainerHighest]，其余 `surfaceContainer*` 角色在生成式
+  /// `ColorScheme` 中回落到 `surface`，直接画到导航栏上仍是同色。若把该角色
+  /// 补进色板，会同时改到 Card / Chip / BottomSheet / Drawer 等所有 M3
+  /// 容器，超出导航栏范围。这里改为在 [surface] 上叠一层极淡的 [onSurface]：
+  /// 亮色下变深、暗色下变浅，不需要按亮度分支，并随动态色板一起变化（R5）。
+  Color get navigationSurface => Color.lerp(
+    _palette.scheme.surface,
+    _palette.scheme.onSurface,
+    _navigationSurfaceElevation,
+  )!;
+
+  /// 导航骨架相对 [surface] 的抬升量。取值需同时满足「可辨识」与
+  /// 「不压掉文字对比度」：6% 下亮 / 暗两套的 [onSurfaceVariant] 仍高于
+  /// `Contrast.aaText`，选中指示器压新底色仍高于 `Contrast.aaNonText`。
+  static const double _navigationSurfaceElevation = 0.06;
+
   /// 正文文字。
   Color get onSurface => _palette.scheme.onSurface;
 
