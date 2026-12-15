@@ -220,6 +220,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.testTextInput.isVisible, isFalse);
 
+    // 在搜索页切换设置只影响后续进入，不能当场唤起键盘。
+    await tester.tap(find.byTooltip('Search options'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(CheckedPopupMenuItem<void>));
+    await tester.pumpAndSettle();
+    expect(tester.testTextInput.isVisible, isFalse);
+
     // 反证：手动点搜索框会唤起键盘，说明上面的断言不是恒假。
     await tester.tap(find.byType(TextField).first);
     await tester.pumpAndSettle();
