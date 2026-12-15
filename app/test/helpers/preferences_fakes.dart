@@ -1,0 +1,72 @@
+import 'dart:async';
+
+import 'package:app/datastore/preferences_data_source.dart';
+import 'package:app/datastore/preferences_key_set.dart';
+import 'package:model/model.dart';
+
+/// 内存版偏好存储：记录读写，可注入延迟与写入失败。
+///
+/// 用 `PreferencesKey.name` 作键：`PreferencesKey<T>` 的泛型参数不可协变，
+/// 无法放进同一个 `Map<PreferencesKey, Object?>` 里做类型安全的读写。
+class FakePreferencesDataSource() implements PreferencesDataSource {
+  final Map<String, Object?> _values = {};
+
+  /// 按调用顺序记录读取过的键名。
+  final List<String> readKeys = [];
+
+  /// 成功写入的 (键名, 值)。
+  final List<(String, Object?)> writes = [];
+
+  /// 为 true 时所有写入都返回失败，不落库。
+  bool failWrites = false;
+
+  /// 为 true 时所有读取都返回失败。
+  bool failReads = false;
+
+  /// 非 null 时，读取 [delayedKey] 会等它完成，用于模拟慢读取。
+  Completer<void>? delay;
+
+  /// 需要延迟的键名；配合 [delay] 使用。
+  String? delayedKey;
+
+  void seed<T>(PreferencesKey<T> key, T value) => _values[key.name] = value;
+
+  Object? storedValue(String keyName) => _values[keyName];
+
+  @override
+  Future<Result<T, Exception>> get<T>(PreferencesKey<T> key) async {
+    readKeys.add(key.name);
+    if (failReads) return Result.error(Exception('read failed'));
+    final pending = delay;
+    if (pending != null && delayedKey == key.name) await pending.future;
+    final value = _values[key.name];
+    return Result.success(value is T ? value : key.defaultValue);
+  }
+
+  @override
+  Future<Result<void, Exception>> set<T>(
+    PreferencesKey<T> prefKey,
+    T? value,
+  ) async {
+    if (failWrites) return Result.error(Exception('write failed'));
+    if (value == null) {
+      _values.remove(prefKey.name);
+    } else {
+      _values[prefKey.name] = value;
+    }
+    writes.add((prefKey.name, value));
+    return const Result.success(null);
+  }
+
+  @override
+  Stream<UserData> get data => const Stream.empty();
+
+  @override
+  Stream<T> streamOf<T>(PreferencesKey<T> key) => const Stream.empty();
+
+  @override
+  Stream<T> streamOfSet<T>(PreferencesKeySet<T> keySet) => const Stream.empty();
+
+  @override
+  void dispose() {}
+}

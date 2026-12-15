@@ -1,3 +1,4 @@
+import 'package:app/datastore/preferences_data_source.dart';
 import 'package:app/feature/search/search_screen.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:app/providers/media_sources_provider.dart';
@@ -8,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../helpers/media_source_fakes.dart';
+import '../../helpers/preferences_fakes.dart';
 
 void main() {
   testWidgets('switches source from the search app bar', (tester) async {
@@ -365,6 +367,156 @@ void main() {
 
       // YouTube 已写入成功，最新一次失败后回滚到它而不是初始来源。
       expect(selectedSource(tester), 'youtube');
+    });
+  });
+  group('search options menu', () {
+    Widget buildSearch({
+      required FakePreferencesDataSource preferences,
+      int sourceCount = 1,
+      ValueChanged<String>? onSearch,
+    }) {
+      return MultiProvider(
+        providers: [
+          Provider<MediaSourceCatalog>.value(
+            value: MediaSourceCatalog([
+              MediaSourceDefinition(
+                id: 'bilibili',
+                fallbackName: 'Bilibili',
+                create: TestMediaSource.new,
+              ),
+              if (sourceCount > 1)
+                MediaSourceDefinition(
+                  id: 'youtube',
+                  fallbackName: 'YouTube',
+                  create: () => const TestMediaSource(id: 'youtube'),
+                ),
+            ]),
+          ),
+          Provider<MediaSource>.value(value: const TestMediaSource()),
+          Provider<UserDataRepository>.value(
+            value: RecordingUserDataRepository(),
+          ),
+          Provider<PreferencesDataSource>.value(value: preferences),
+        ],
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('en'),
+          home: SearchScreen(onSearch: onSearch),
+        ),
+      );
+    }
+
+    Future<void> openMenu(WidgetTester tester) async {
+      await tester.tap(find.byTooltip('Search options'));
+      await tester.pumpAndSettle();
+    }
+
+    bool menuChecked(WidgetTester tester) => tester
+        .widget<CheckedPopupMenuItem<void>>(
+          find.byType(CheckedPopupMenuItem<void>),
+        )
+        .checked;
+
+    testWidgets('replaces the title app bar with a header row', (tester) async {
+      await tester.pumpWidget(
+        buildSearch(preferences: FakePreferencesDataSource(), sourceCount: 2),
+      );
+      await tester.pumpAndSettle();
+
+      // 搜索页不再占用独立标题栏：顶部空间留给搜索框本身。
+      expect(find.byType(AppBar), findsNothing);
+      // 多数据源切换能力保留在页首同一行，入口页仍可直接换源。
+      expect(find.byType(MediaSourceSelector), findsOneWidget);
+      expect(find.byTooltip('Search options'), findsOneWidget);
+      expect(find.byType(SearchBar), findsOneWidget);
+    });
+
+    testWidgets('opens unchecked and writes the toggle', (tester) async {
+      final preferences = FakePreferencesDataSource();
+      await tester.pumpWidget(buildSearch(preferences: preferences));
+      await tester.pumpAndSettle();
+
+      await openMenu(tester);
+      expect(menuChecked(tester), isFalse);
+
+      expect(find.text('Auto-expand keyboard'), findsOneWidget);
+      await tester.tap(find.byType(CheckedPopupMenuItem<void>));
+      await tester.pumpAndSettle();
+
+      expect(preferences.writes, [('AUTO_EXPAND_SEARCH_KEYBOARD', true)]);
+      await openMenu(tester);
+      expect(menuChecked(tester), isTrue);
+    });
+
+    testWidgets('shows the persisted value', (tester) async {
+      final preferences = FakePreferencesDataSource()
+        ..seed(PreferencesKey.autoExpandSearchKeyboard, true);
+      await tester.pumpWidget(buildSearch(preferences: preferences));
+      await tester.pumpAndSettle();
+
+      await openMenu(tester);
+
+      expect(menuChecked(tester), isTrue);
+    });
+
+    testWidgets('rolls back and reports a failed write', (tester) async {
+      final preferences = FakePreferencesDataSource()..failWrites = true;
+      await tester.pumpWidget(buildSearch(preferences: preferences));
+      await tester.pumpAndSettle();
+
+      await openMenu(tester);
+      await tester.tap(find.byType(CheckedPopupMenuItem<void>));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      // 写入失败不能让界面假装已保存：提示并回到已持久化的值。
+      expect(find.text('Operation failed. Please try again.'), findsOneWidget);
+      expect(preferences.storedValue('AUTO_EXPAND_SEARCH_KEYBOARD'), isNull);
+
+      await openMenu(tester);
+      expect(menuChecked(tester), isFalse);
+    });
+
+    testWidgets('keeps searching when the preference read fails', (
+      tester,
+    ) async {
+      final preferences = FakePreferencesDataSource()..failReads = true;
+      final queries = <String>[];
+      await tester.pumpWidget(
+        buildSearch(preferences: preferences, onSearch: queries.add),
+      );
+      await tester.pumpAndSettle();
+
+      await openMenu(tester);
+      // 读取失败回落到默认值（关闭），不阻塞页面。
+      expect(menuChecked(tester), isFalse);
+
+      await tester.tapAt(const Offset(400, 500));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(TextField).first);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).last, 'flutter');
+      await tester.pumpAndSettle();
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pumpAndSettle();
+
+      expect(queries, ['flutter']);
+    });
+
+    testWidgets('lays out the header on a narrow screen', (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        buildSearch(preferences: FakePreferencesDataSource(), sourceCount: 2),
+      );
+      await tester.pumpAndSettle();
+
+      // 搜索框、来源选择器与菜单同排：窄屏下不得溢出。
+      expect(tester.takeException(), isNull);
+      expect(find.byType(MediaSourceSelector), findsOneWidget);
     });
   });
 }

@@ -95,7 +95,19 @@ class SearchFocusController() extends ChangeNotifier {
     }
     if (requestId != _entryRequestId) return;
     if (!enabled || !isSearchEntryActive()) return;
-    requestFocus();
+    _scheduleEntryFocus();
+  }
+
+  /// 把进入时的聚焦推到帧末。
+  ///
+  /// 进入事件发生在分支切换之前：此刻搜索页要么还没构建，要么已经不是当前
+  /// 分支。立即聚焦会落在一个不可见的页面上，对搜索视图而言还会撞上「build
+  /// 期间不允许改导航栈」的断言。推到帧末后分支切换已经提交，聚焦才作用在
+  /// 用户看到的页面上。没有注册时保持 pending，由 [register] 在挂载时补发。
+  void _scheduleEntryFocus() {
+    _pending = true;
+    if (_focusCallback == null) return;
+    _scheduleDelivery(++_revision);
   }
 
   /// 注册发生在 SearchScreen 的 initState 里，此刻推搜索视图会撞上「build
