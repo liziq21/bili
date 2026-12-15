@@ -8,7 +8,7 @@ Run from the repo root:
 from __future__ import annotations
 
 import os
-import subprocess
+import subprocess  # nosec B404
 import sys
 import tempfile
 import textwrap
@@ -48,7 +48,10 @@ class RetryTransientCommandTest(unittest.TestCase):
         merged = os.environ.copy()
         merged['FAKE_COUNTER'] = str(self.counter)
         merged.update(env)
-        return subprocess.run(
+        # The wrapper under test is this repository's own script; every argument
+        # is a literal from this file, so there is no external input and no shell.
+        # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-audit
+        return subprocess.run(  # nosec B603
             [str(SCRIPT), *(str(arg) for arg in args)],
             capture_output=True,
             text=True,
