@@ -481,7 +481,151 @@ void main() {
       expect(find.byIcon(AppIcons.discoverSelected), findsNothing);
     });
   }
+
+  // #1080：底栏必须有独立于页面底的承载面。断言渲染出的 NavigationBar
+  // 实际背景色，而不是回读 $styles——回读同一个静态值无论树是否重建都会通过。
+  for (final brightness in [Brightness.light, Brightness.dark]) {
+    testWidgets('bottom navigation bar is raised above the page surface '
+        '(${brightness.name})', (tester) async {
+      final theme = appThemeData(AppColors(BrandPalette.of(brightness)));
+      final router = _shellRouter();
+      addTearDown(router.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp.router(theme: theme, routerConfig: router),
+      );
+      await tester.pumpAndSettle();
+
+      final scheme = theme.colorScheme;
+      final background = tester
+          .widget<NavigationBar>(find.byType(NavigationBar))
+          .backgroundColor;
+      expect(background, isNotNull);
+
+      // 抬升方向随亮度反转：亮色更深、暗色更浅。
+      final raised = background!.computeLuminance();
+      final page = scheme.surface.computeLuminance();
+      expect(
+        raised,
+        brightness == Brightness.light ? lessThan(page) : greaterThan(page),
+        reason: '$brightness nav bar should sit above the page surface',
+      );
+
+      // 可辨识但克制。
+      final step = Contrast.ratio(background, scheme.surface);
+      expect(
+        step,
+        greaterThan(1.05),
+        reason: 'contrast step too weak: ${step.toStringAsFixed(3)}',
+      );
+      expect(
+        step,
+        lessThan(1.35),
+        reason: 'contrast step too strong: ${step.toStringAsFixed(3)}',
+      );
+
+      // 图标与标签仍达正文对比度。
+      for (final (label, foreground) in [
+        ('onSurface', scheme.onSurface),
+        ('onSurfaceVariant', scheme.onSurfaceVariant),
+      ]) {
+        expect(
+          Contrast.ratio(foreground, background),
+          greaterThanOrEqualTo(Contrast.aaText),
+          reason: '$brightness $label falls below AA on the nav bar',
+        );
+      }
+
+      // 选中指示器（secondaryContainer）与新底色仍达非文本对比度。
+      expect(
+        Contrast.ratio(scheme.secondaryContainer, background),
+        greaterThanOrEqualTo(Contrast.aaNonText),
+        reason: '$brightness selected indicator falls below non-text contrast',
+      );
+    });
+  }
+  testWidgets('navigation bar background follows an in-place theme switch', (
+    tester,
+  ) async {
+    final lightTheme = appThemeData(
+      AppColors(BrandPalette.of(Brightness.light)),
+    );
+    final darkTheme = appThemeData(AppColors(BrandPalette.of(Brightness.dark)));
+    final router = _shellRouter();
+    addTearDown(router.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp.router(theme: lightTheme, routerConfig: router),
+    );
+    await tester.pumpAndSettle();
+    final lightBackground = tester
+        .widget<NavigationBar>(find.byType(NavigationBar))
+        .backgroundColor;
+    expect(
+      lightBackground,
+      AppColors.navigationSurfaceOf(lightTheme.colorScheme),
+    );
+
+    // 同一个 router / 同一棵 shell 树，只换主题：背景必须跟着换，不能停在
+    // 旧主题（读全局 $styles 时这里会失败）。
+    await tester.pumpWidget(
+      MaterialApp.router(theme: darkTheme, routerConfig: router),
+    );
+    await tester.pumpAndSettle();
+    final darkBackground = tester
+        .widget<NavigationBar>(find.byType(NavigationBar))
+        .backgroundColor;
+    expect(
+      darkBackground,
+      AppColors.navigationSurfaceOf(darkTheme.colorScheme),
+    );
+    expect(darkBackground, isNot(lightBackground));
+  });
 }
+
+GoRouter _shellRouter() => GoRouter(
+  initialLocation: '/home',
+  routes: [
+    StatefulShellRoute.indexedStack(
+      builder: (context, state, navigationShell) => AppNavigationShell(
+        width: 400,
+        navigationShell: navigationShell,
+        destinations: const [
+          AppNavDestination(
+            label: '发现',
+            icon: AppIcons.discover,
+            selectedIcon: AppIcons.discoverSelected,
+          ),
+          AppNavDestination(
+            label: '我的',
+            icon: AppIcons.profile,
+            selectedIcon: AppIcons.profileSelected,
+          ),
+        ],
+      ),
+      branches: [
+        StatefulShellBranch(
+          routes: [
+            GoRoute(
+              path: '/home',
+              builder: (context, state) =>
+                  const Scaffold(body: Text('home root')),
+            ),
+          ],
+        ),
+        StatefulShellBranch(
+          routes: [
+            GoRoute(
+              path: '/mine',
+              builder: (context, state) =>
+                  const Scaffold(body: Text('mine root')),
+            ),
+          ],
+        ),
+      ],
+    ),
+  ],
+);
 
 /// 模拟搜索页：挂载时注册聚焦回调，销毁时注销自己的句柄。
 class const _RegisteringPage({

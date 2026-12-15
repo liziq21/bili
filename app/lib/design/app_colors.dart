@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'brand_palette.dart';
+import 'contrast.dart';
 
 /// 按角色命名的颜色访问器（R2）——不含任何外观名（black / white / offWhite /
 /// greyMedium / accent1 …）。
@@ -20,6 +21,55 @@ class const AppColors(final BrandPalette _palette) {
 
   /// 面板底：与 [surface] 同源，比页面底略高一层。
   Color get surfaceContainerHighest => _palette.scheme.surfaceContainerHighest;
+
+  /// 导航骨架承载面：比 [surface] 抬升一级、与页面底可辨识的独立色阶。
+  ///
+  /// 不读 `surfaceContainerLow`：品牌 `ColorScheme` 只显式构造了 [surface]
+  /// 与 [surfaceContainerHighest]，其余 `surfaceContainer*` 角色在生成式
+  /// `ColorScheme` 中回落到 `surface`，直接画到导航栏上仍是同色。若把该角色
+  /// 补进色板，会同时改到 Card / Chip / BottomSheet / Drawer 等所有 M3
+  /// 容器，超出导航栏范围。这里改为在 [surface] 上叠一层极淡的 [onSurface]：
+  /// 亮色下变深、暗色下变浅，不需要按亮度分支，并随动态色板一起变化（R5）。
+  ///
+  /// 抬升量不是固定值：动态色板可能只给 [onSurfaceVariant] 留很小的余量，
+  /// 固定比例会把它压到 AA 以下。这里从 [_navigationSurfaceMaxPercent] 起
+  /// 按 1% 递减，取第一个仍让正文、弱化文字与选中指示器达标的色阶；都不满足
+  /// 时退回 [surfaceContainer]——它是 M3 底栏的默认承载面，能保留色板自带的
+  /// 边界；只有它连正文都压不住时才退回 [surface]。
+  Color get navigationSurface => navigationSurfaceOf(_palette.scheme);
+
+  /// 从当前 [ColorScheme] 派生导航骨架承载面。
+  ///
+  /// 做成静态方法是为了让 `AppNavigationShell` 直接读
+  /// `Theme.of(context).colorScheme`：`$styles` 是全局快照，主题切换时底栏
+  /// 若只依赖它可能不会重建，背景会停留在旧主题。
+  static Color navigationSurfaceOf(ColorScheme scheme) {
+    for (var percent = _navigationSurfaceMaxPercent; percent > 0; percent--) {
+      final candidate = Color.lerp(
+        scheme.surface,
+        scheme.onSurface,
+        percent / 100,
+      )!;
+      if (_keepsNavigationReadable(scheme, candidate)) return candidate;
+    }
+    final container = scheme.surfaceContainer;
+    if (_carriesText(scheme, container)) return container;
+    return scheme.surface;
+  }
+
+  /// 导航骨架相对 [surface] 的最大抬升量。品牌色板在 6% 下亮 / 暗两套的
+  /// [onSurfaceVariant] 仍高于 `Contrast.aaText`，选中指示器压新底色仍高于
+  /// `Contrast.aaNonText`；余量更小的动态色板会自动退让。
+  static const int _navigationSurfaceMaxPercent = 6;
+
+  static bool _carriesText(ColorScheme scheme, Color background) =>
+      Contrast.ratio(scheme.onSurface, background) >= Contrast.aaText &&
+      Contrast.ratio(scheme.onSurfaceVariant, background) >= Contrast.aaText;
+
+  static bool _keepsNavigationReadable(ColorScheme scheme, Color background) =>
+      _carriesText(scheme, background) &&
+      Contrast.ratio(scheme.secondaryContainer, background) >=
+          Contrast.aaNonText;
 
   /// 正文文字。
   Color get onSurface => _palette.scheme.onSurface;

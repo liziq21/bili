@@ -33,13 +33,15 @@
 
 | 类别 | 角色 |
 |---|---|
-| 表面 | `surface` / `surfaceContainerHighest` |
+| 表面 | `surface` / `surfaceContainerHighest` / `navigationSurface` |
 | 前景 | `onSurfaceStrong`（主）/ `onSurface`（正文）/ `onSurfaceVariant`（弱化） |
 | 恒定承载面 | `scrim`（恒深）/ `onScrim`（恒浅） |
 | 强调 | `accentFill` / `accentText` / `onAccentFill` |
 | 语义 | `errorText`（错误文字；`ColorScheme.error` 只用于错误图形与容器） |
 | 次 / 三级强调 | `secondary` / `tertiary` |
 | 图形 | `outline` |
+
+`navigationSurface` 是导航骨架相对 `surface` 抬升一级的承载面。它不读 `ColorScheme.surfaceContainerLow`：品牌色板只显式构造 `surface` 与 `surfaceContainerHighest`，生成式 `ColorScheme` 会把其余 `surfaceContainer*` 回落到 `surface`；补全会同时改到 Card / Chip / BottomSheet 等所有 M3 容器。因此该角色由 `AppColors` 在 `surface` 上叠加极淡的 `onSurface` 派生，方向随亮度自动反转，并跟随动态色板。抬升量会在 `onSurface` / `onSurfaceVariant` 即将跌破 `aaText` 或选中指示器跌破 `aaNonText` 时自动退让；所有非零档都不达标时退回色板自带的 `surfaceContainer`（M3 底栏默认承载面）以保留边界，只有它连正文都压不住时才退回 `surface`。
 
 **前景必须分三档。** `onSurfaceStrong` / `onSurface` / `onSurfaceVariant` 在亮暗两套下取值互不相同，合并任意两档即改变像素。这三档不是可选的语义细分，是像素事实。
 

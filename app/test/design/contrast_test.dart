@@ -183,6 +183,110 @@ void main() {
     }
   });
 
+  test('navigation surface is visibly raised and still carries text', () {
+    // #1080：底栏需要独立于页面底的色阶。断言抬升方向、层级幅度与文字
+    // 对比度三条同时成立——只断言「不等于 surface」会把任意偏差都放行。
+    for (final (name, colors) in [('light', light), ('dark', dark)]) {
+      final scheme = colors.scheme;
+      final navigation = colors.navigationSurface;
+      final surface = scheme.surface;
+
+      final step = Contrast.ratio(navigation, surface);
+      expect(
+        step,
+        greaterThan(1.05),
+        reason: '$name contrast step too weak: ${step.toStringAsFixed(3)}:1',
+      );
+      expect(
+        step,
+        lessThan(1.35),
+        reason: '$name contrast step too strong: ${step.toStringAsFixed(3)}:1',
+      );
+
+      // 抬升方向：亮色下更深、暗色下更浅，与亮度无关地向上抬一层。
+      final navigationLuminance = navigation.computeLuminance();
+      final surfaceLuminance = surface.computeLuminance();
+      expect(
+        navigationLuminance,
+        scheme.brightness == Brightness.light
+            ? lessThan(surfaceLuminance)
+            : greaterThan(surfaceLuminance),
+        reason: '$name nav surface should sit above the page surface',
+      );
+
+      for (final (label, foreground) in [
+        ('onSurface', scheme.onSurface),
+        ('onSurfaceVariant', scheme.onSurfaceVariant),
+      ]) {
+        expect(
+          Contrast.ratio(foreground, navigation),
+          greaterThanOrEqualTo(Contrast.aaText),
+          reason: '$name $label falls below AA on the nav surface',
+        );
+      }
+      expect(
+        Contrast.ratio(scheme.secondaryContainer, navigation),
+        greaterThanOrEqualTo(Contrast.aaNonText),
+        reason: '$name selected indicator falls below non-text contrast',
+      );
+    }
+  });
+
+  test('navigation surface keeps the highest lift that still clears AA', () {
+    final base = BrandPalette.of(Brightness.light);
+    final surface = base.scheme.surface;
+
+    // 85% 处的弱化文字：6% 抬升约 4.47:1 不达标，5% 约 4.53:1 达标。
+    // 实现应选 5%，而不是直接退回页面底。
+    final text = Color.lerp(surface, base.scheme.onSurface, 0.85)!;
+    final scheme = base.scheme.copyWith(onSurfaceVariant: text);
+    final colors = AppColors(BrandPalette.fromScheme(scheme, base: base));
+    final navigation = colors.navigationSurface;
+    final fixed = Color.lerp(surface, scheme.onSurface, 0.06)!;
+
+    expect(
+      Contrast.ratio(scheme.onSurfaceVariant, fixed),
+      lessThan(Contrast.aaText),
+      reason: 'precondition: fixed 6% must fall below AA',
+    );
+    expect(
+      Contrast.ratio(scheme.onSurfaceVariant, navigation),
+      greaterThanOrEqualTo(Contrast.aaText),
+      reason: 'label contrast still below AA after backoff',
+    );
+    expect(navigation, isNot(surface));
+    expect(Contrast.ratio(navigation, surface), greaterThan(1.0));
+    expect(
+      Contrast.ratio(navigation, surface),
+      lessThan(Contrast.ratio(fixed, surface)),
+    );
+  });
+
+  test(
+    'navigation surface falls back to the scheme container, not the page',
+    () {
+      final base = BrandPalette.of(Brightness.light);
+      final surface = base.scheme.surface;
+
+      // 指示器贴着页面底：任何非零抬升都拉不开 3:1。此时应退回色板自带的
+      // surfaceContainer（M3 底栏默认承载面），而不是把底栏抹成页面底色。
+      final container = Color.lerp(surface, base.scheme.onSurface, 0.1)!;
+      final scheme = base.scheme.copyWith(
+        surfaceContainer: container,
+        secondaryContainer: Color.lerp(surface, base.scheme.onSurface, 0.02)!,
+      );
+      final colors = AppColors(BrandPalette.fromScheme(scheme, base: base));
+      final navigation = colors.navigationSurface;
+
+      expect(navigation, container);
+      expect(navigation, isNot(surface));
+      expect(
+        Contrast.ratio(scheme.onSurfaceVariant, navigation),
+        greaterThanOrEqualTo(Contrast.aaText),
+      );
+    },
+  );
+
   test('accentText is recomputed for a surface the brand value cannot carry', () {
     // `BrandPalette.fromScheme` 的保证：accentText 压**它将要用的那个** surface
     // 达 4.5:1。系统色板不受我们控制，若它给的 primary/surface 组合让品牌
