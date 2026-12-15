@@ -33,12 +33,22 @@ jobs:
         with:
           persist-credentials: false
 
+      # The Gradle cache must be keyed by the Flutter version as well: the
+      # io.flutter:* engine artifacts carry an engine hash in their version, so
+      # a cache filled by one matrix version never satisfies another, and a
+      # shared key lets the later matrix job overwrite the earlier one. A
+      # per-version key keeps both caches warm, which cuts the Maven Central
+      # downloads that hit the 429 limit (issue #1098).
+      - name: Record Flutter version for the Gradle cache key
+        run: echo "${{ matrix.release.flutter }}" > .gradle-cache-flutter-version
+
       - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6
         with:
           distribution: "zulu"
           java-version: "17"
           cache: "gradle"
           cache-dependency-path: |
+            .gradle-cache-flutter-version
             app/android/*.gradle*
             app/android/**/gradle-wrapper.properties
 
@@ -136,9 +146,12 @@ jobs:
           # The wrapper tees the build log here, keeping the upload-artifact
           # output while making the step fail on a real build error.
           RETRY_LOG_PATH: apk_size_analysis.txt
+        # A short budget: this is a best-effort second build, and a prior step
+        # failing already means the rate-limit window outlasted 15 min of
+        # waiting, so retrying here for another 15 min would only delay the red.
         run: |
           set -euo pipefail
-          "$GITHUB_WORKSPACE/tool/retry_transient_command.sh" 5 60 \
+          "$GITHUB_WORKSPACE/tool/retry_transient_command.sh" 3 30 \
             flutter build apk --release --analyze-size --target-platform android-arm64
           # --analyze-size outputs to build/app/outputs/flutter-apk/app-arm64-v8a-release-size.json
           if [ -f build/app/outputs/flutter-apk/app-arm64-v8a-release-size.json ]; then
