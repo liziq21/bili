@@ -28,24 +28,34 @@ case $initial_delay in '' | *[!0-9]*) usage ;; esac
 transient_pattern='Received status code (429|5[0-9][0-9])|Too Many Requests|Connection reset|Connection refused|Connect timed out|Read timed out|NoHttpResponseException|Temporary failure in name resolution|SSLHandshakeException'
 
 if [ -n "${RETRY_LOG_PATH:-}" ]; then
-  log=$RETRY_LOG_PATH
+  combined_log=$RETRY_LOG_PATH
 else
-  log=$(mktemp)
-  trap 'rm -f "$log"' EXIT
+  combined_log=$(mktemp)
 fi
-: >"$log"
+# Each attempt is classified from its own output. Classifying the combined log
+# would retry a later compile error just because an earlier attempt hit a 429.
+attempt_log=$(mktemp)
+cleanup() {
+  rm -f "$attempt_log"
+  if [ -z "${RETRY_LOG_PATH:-}" ]; then
+    rm -f "$combined_log"
+  fi
+}
+trap cleanup EXIT
+: >"$combined_log"
 
 delay=$initial_delay
 attempt=1
 while :; do
   echo "::group::Attempt $attempt/$max_attempts: $*"
-  "$@" 2>&1 | tee -a "$log"
+  : >"$attempt_log"
+  "$@" 2>&1 | tee "$attempt_log" | tee -a "$combined_log"
   status=${PIPESTATUS[0]}
   echo "::endgroup::"
 
   [ "$status" -eq 0 ] && exit 0
 
-  if ! grep -Eq "$transient_pattern" "$log"; then
+  if ! grep -Eq "$transient_pattern" "$attempt_log"; then
     echo "::error::Command failed with a non-transient error (exit $status); not retrying."
     exit "$status"
   fi

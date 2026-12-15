@@ -27,7 +27,12 @@ FAKE_COMMAND = textwrap.dedent(
     attempts = int(counter.read_text()) + 1
     counter.write_text(str(attempts))
     if attempts <= int(os.environ.get("FAKE_FAIL_UNTIL", "0")):
-        print(os.environ.get("FAKE_MESSAGE", "Received status code 429 from server: Too Many Requests"))
+        messages = os.environ.get("FAKE_MESSAGES")
+        if messages:
+            parts = messages.split("|")
+            print(parts[min(attempts - 1, len(parts) - 1)])
+        else:
+            print(os.environ.get("FAKE_MESSAGE", "Received status code 429 from server: Too Many Requests"))
         sys.exit(int(os.environ.get("FAKE_EXIT", "1")))
     print("command succeeded")
     '''
@@ -143,6 +148,24 @@ class RetryTransientCommandTest(unittest.TestCase):
         # then only the transient status codes trigger a retry
         self.assertEqual(result.returncode, 1)
         self.assertEqual(self.attempts(), 1)
+
+    def test_earlier_transient_attempt_does_not_mask_later_compile_error(self) -> None:
+        # given a 429 on the first attempt and a compile error on the second
+        result = self.run_script(
+            3,
+            0,
+            *self.command(),
+            FAKE_FAIL_UNTIL='99',
+            FAKE_MESSAGES=(
+                'Received status code 429 from server: Too Many Requests|'
+                "error: undefined name 'foo'"
+            ),
+        )
+
+        # then the second attempt is classified on its own output, so it stops
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(self.attempts(), 2)
+        self.assertIn('not retrying', result.stdout)
 
     def test_attempts_are_bounded(self) -> None:
         # given a rate limit that never clears
