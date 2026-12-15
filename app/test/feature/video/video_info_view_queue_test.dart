@@ -351,6 +351,9 @@ void main() {
     );
     addTearDown(mockBloc.close);
 
+    // 注入回调是为了让按钮可点：回调为 null 时按钮不响应点击，
+    // 「来源缺失就返回」那条保护分支就永远不会被执行。
+    var pickerCalled = false;
     await tester.pumpWidget(
       MaterialApp(
         localizationsDelegates: const [
@@ -362,7 +365,12 @@ void main() {
         home: Scaffold(
           body: BlocProvider<VideoBloc>.value(
             value: mockBloc,
-            child: const VideoInfoView(),
+            child: VideoInfoView(
+              onAddToPlaylist:
+                  (context, {required sourceId, required video}) async {
+                    pickerCalled = true;
+                  },
+            ),
           ),
         ),
       ),
@@ -372,6 +380,7 @@ void main() {
     await tester.tap(find.byIcon(AppIcons.queue));
     await tester.pump();
 
+    expect(pickerCalled, isFalse);
     expect(tester.takeException(), isNull);
   });
 
