@@ -158,6 +158,7 @@ def main():
             print(f"Processing {i}/{len(dart_files)}...", file=sys.stderr)
         result = extract_symbols(f)
         if "error" not in result:
+            result["file"] = str(f.relative_to(root))
             all_symbols.append(result)
 
     # Output as JSON

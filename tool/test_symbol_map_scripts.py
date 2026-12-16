@@ -69,9 +69,9 @@ class CheckSymbolMapTest(unittest.TestCase):
             )
         )
 
-    def _run(self) -> subprocess.CompletedProcess[str]:
+    def _run(self, *args: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
-            [sys.executable, "check_symbol_map.py", "--base", "main"],
+            [sys.executable, "check_symbol_map.py", "--base", "main", *args],
             cwd=self.repo,
             capture_output=True,
             text=True,
@@ -108,6 +108,52 @@ class CheckSymbolMapTest(unittest.TestCase):
 
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("No Dart files changed", result.stdout)
+
+    def _stub_pipeline(self, extract_exit_code: int = 0) -> None:
+        (self.repo / "extract_symbols.py").write_text(
+            "import json, sys\n"
+            "print(json.dumps({'generated_at': 'fresh', 'symbols': []}))\n"
+            f"sys.exit({extract_exit_code})\n"
+        )
+        (self.repo / "clean_symbols.py").write_text(
+            "import json, pathlib\n"
+            "raw = json.loads(pathlib.Path('symbol_map.json').read_text())\n"
+            "pathlib.Path('symbol_index.json').write_text(\n"
+            "    json.dumps({'cleaned': raw['generated_at']})\n"
+            ")\n"
+        )
+
+    def test_update_feeds_the_extractor_output_to_the_cleaner(self) -> None:
+        # given a changed file the index misses and a working pipeline
+        _git(self.repo, "checkout", "-q", "-b", "work")
+        (self.repo / "lib" / "added.dart").write_text('class Added {}\n')
+        _commit(self.repo, "add a file")
+        self._stub_pipeline()
+
+        # when the check regenerates the map
+        result = self._run("--update")
+
+        # then the extractor's stdout reached the cleaner instead of being lost
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        written = json.loads((self.repo / "symbol_map.json").read_text())
+        self.assertEqual(written["generated_at"], "fresh")
+        cleaned = json.loads((self.repo / "symbol_index.json").read_text())
+        self.assertEqual(cleaned["cleaned"], "fresh")
+
+    def test_update_reports_a_failed_extractor(self) -> None:
+        # given a changed file the index misses and a broken extractor
+        _git(self.repo, "checkout", "-q", "-b", "work")
+        (self.repo / "lib" / "added.dart").write_text('class Added {}\n')
+        _commit(self.repo, "add a file")
+        self._stub_pipeline(extract_exit_code=1)
+
+        # when the check regenerates the map
+        result = self._run("--update")
+
+        # then the failure surfaces instead of a silent success
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("extract_symbols.py failed", result.stderr)
+        self.assertFalse((self.repo / "symbol_map.json").exists())
 
 
 class CleanSymbolsTest(unittest.TestCase):

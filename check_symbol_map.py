@@ -97,6 +97,34 @@ def check_symbol_map_freshness(changed_files: list[str]) -> tuple[bool, list[str
     return len(missing) == 0, missing
 
 
+def regenerate() -> int:
+    """Rebuild the map: the extractor prints JSON, the cleaner reads that file."""
+    extract = subprocess.run(
+        [sys.executable, str(REPO_ROOT / "extract_symbols.py")],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+    )
+    if extract.returncode != 0:
+        print(f"✗ extract_symbols.py failed:\n{extract.stderr}", file=sys.stderr)
+        return 1
+    (REPO_ROOT / "symbol_map.json").write_text(extract.stdout, encoding="utf-8")
+
+    clean = subprocess.run(
+        [sys.executable, str(REPO_ROOT / "clean_symbols.py")],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+    )
+    if clean.returncode != 0:
+        print(f"✗ clean_symbols.py failed:\n{clean.stderr}", file=sys.stderr)
+        return 1
+
+    print(clean.stdout, end="")
+    print("Done. Re-run check to verify.")
+    return 0
+
+
 def main():
     parser = argparse.ArgumentParser(description="Check symbol map freshness")
     parser.add_argument("--base", default="origin/main", help="Base ref to compare against")
@@ -127,10 +155,7 @@ def main():
             print(f"  {f}")
         if args.update:
             print("\nRegenerating symbol map...")
-            subprocess.run([sys.executable, "extract_symbols.py"], cwd=REPO_ROOT)
-            subprocess.run([sys.executable, "clean_symbols.py"], cwd=REPO_ROOT)
-            print("Done. Re-run check to verify.")
-            return 0
+            return regenerate()
         else:
             print("\nTo update: python3 extract_symbols.py && python3 clean_symbols.py")
             print("Then commit symbol_index.json and symbol_map_clean.json")
