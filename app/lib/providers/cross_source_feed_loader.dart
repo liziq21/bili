@@ -69,7 +69,20 @@ final class CrossSourceFeedLoader({
             ? load()
             : coordinator.run(definition.id, load));
         newEntryCount += result.newEntryCount;
-        loaded.add(definition.id);
+        // 仓库把频道级失败收进 failedChannelIds 正常返回；只有所有频道都
+        // 没成功时才算这个来源失败，没有订阅的来源不算失败。
+        final allChannelsFailed =
+            result.attemptedChannelCount > 0 &&
+            result.succeededChannelCount == 0;
+        if (allChannelsFailed) {
+          firstError ??= StateError(
+            'All feed channels failed for ${definition.id}',
+          );
+          firstStackTrace ??= StackTrace.current;
+          failed.add(definition.id);
+        } else {
+          loaded.add(definition.id);
+        }
       } on Object catch (error, stackTrace) {
         firstError ??= error;
         firstStackTrace ??= stackTrace;

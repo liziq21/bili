@@ -323,33 +323,28 @@ Widget _buildHome(BuildContext context) {
 /// 订阅动态分支
 ///
 /// 统一 Feed 不依赖当前选中的来源：`FeedCubit` 读取全部来源的本地条目，
-/// 刷新时由 [CrossSourceFeedLoader] 逐来源拉取增量。条目跳转按条目自带的
-/// `sourceId` 打开，因此 [_ScopedSourceBuilder] 在这里只保留「无可用来源」
-/// 守卫，不参与加载或筛选。
+/// 刷新时由 [CrossSourceFeedLoader] 逐来源拉取增量，条目跳转按条目自带的
+/// `sourceId` 打开。因此这里不套 [_ScopedSourceBuilder]：切换全局来源不会
+/// 重建页面、丢掉页内筛选和折叠状态，也不会触发多余的刷新。
 Widget _buildFeed(BuildContext context) {
-  return _ScopedSourceBuilder(
-    keyPrefix: 'feed',
-    builder: (context) {
-      final catalog = context.read<MediaSourceCatalog>();
-      return BlocProvider<FeedCubit>(
-        create: (context) => FeedCubit(
-          feedDao: context.read(),
-          subscriptionsDao: context.read(),
-          refreshFeed: CrossSourceFeedLoader(
-            catalog: catalog,
-            feedDao: context.read(),
-            subscriptionsDao: context.read(),
-            notifier: context.read<FeedUpdateNotifier>(),
-            preferences: context.read<PreferencesDataSource>(),
-            coordinator: context.read<FeedLoadCoordinator?>(),
-          ).loadAll,
-        ),
-        child: FeedScreen(
-          onVideo: (sourceId, videoId) =>
-              context.navigateToVideo(videoId, source: sourceId),
-        ),
-      );
-    },
+  final catalog = context.read<MediaSourceCatalog>();
+  return BlocProvider<FeedCubit>(
+    create: (context) => FeedCubit(
+      feedDao: context.read(),
+      subscriptionsDao: context.read(),
+      refreshFeed: CrossSourceFeedLoader(
+        catalog: catalog,
+        feedDao: context.read(),
+        subscriptionsDao: context.read(),
+        notifier: context.read<FeedUpdateNotifier>(),
+        preferences: context.read<PreferencesDataSource>(),
+        coordinator: context.read<FeedLoadCoordinator?>(),
+      ).loadAll,
+    ),
+    child: FeedScreen(
+      onVideo: (sourceId, videoId) =>
+          context.navigateToVideo(videoId, source: sourceId),
+    ),
   );
 }
 

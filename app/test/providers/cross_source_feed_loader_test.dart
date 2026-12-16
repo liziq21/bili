@@ -71,6 +71,16 @@ final class _FakeVideos({
   }
 }
 
+final class _FailingVideos({@override required final String sourceId})
+    implements UserVideosRemoteDataSource {
+  @override
+  Future<Result<data.Page<VideoModel>, Exception>> fetchUserVideos({
+    required String channelId,
+    int page = 1,
+    int pageSize = 30,
+  }) async => Result.error(Exception('offline'));
+}
+
 final class _FakeSource(
   @override final String id,
   @override final SourceCapabilities capabilities, {
@@ -211,6 +221,32 @@ void main() {
     expect(result.failedSourceIds, ['youtube']);
     expect(result.newEntryCount, 1);
     expect(closed, unorderedEquals(['bilibili', 'noop']));
+  });
+
+  test('treats a source whose channels all fail as failed', () async {
+    // Given a subscribed source whose video request fails.
+    await subscribe('bilibili', 'b1');
+    final catalog = MediaSourceCatalog([
+      MediaSourceDefinition(
+        id: 'bilibili',
+        fallbackName: 'bilibili',
+        create: () => _FakeSource(
+          'bilibili',
+          SourceCapabilities(
+            channel: ChannelCapabilities(
+              videos: _FailingVideos(sourceId: 'bilibili'),
+            ),
+          ),
+        ),
+      ),
+    ]);
+
+    // When the unified feed refreshes.
+    // Then the caller sees a failure instead of an empty timeline.
+    await expectLater(
+      buildLoader(catalog).loadAll(),
+      throwsA(isA<StateError>()),
+    );
   });
 
   test('rethrows when every source fails', () async {
