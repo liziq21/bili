@@ -182,6 +182,36 @@ void main() {
       expect(decoder.add(_messageFrame('after')).single.content, 'after');
     });
 
+    test('drops a corrupt compressed payload and keeps its siblings', () {
+      final corrupt = WsPacket(
+        packetLen: 16 + 8,
+        headerLen: 16,
+        protocolVersion: 2,
+        operation: WsOperation.message.code,
+        sequence: 1,
+        body: List.filled(8, 0xFF),
+      ).encode();
+      final frame = _zlibFrame([
+        ...corrupt,
+        ..._zlibFrame(_messageFrame('survivor')),
+      ]);
+      final messages = DanmakuFrameDecoder().add(frame);
+      expect(messages.single.content, 'survivor');
+    });
+
+    test('charges a failed decompression against the frame budget', () {
+      // The payload overflows the per-packet cap, so it yields no messages,
+      // but decoding it still costs work and must spend the frame's budget.
+      final bomb = _zlibFrame(List.filled(80 * 1024, 0x20));
+      final frame = _zlibFrame([
+        ...bomb,
+        ..._zlibFrame(_messageFrame('after bomb')),
+      ]);
+      final decoder = DanmakuFrameDecoder(maxDecompressedBytes: 64 * 1024);
+      expect(decoder.add(frame), isEmpty);
+      expect(decoder.add(_messageFrame('after')).single.content, 'after');
+    });
+
     test('drops a frame whose compressed siblings fan out past the budget', () {
       final sibling = _zlibFrame(_messageFrames('fan', 100));
       final frame = _zlibFrame([for (var i = 0; i < 40; i++) ...sibling]);

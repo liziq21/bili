@@ -84,26 +84,27 @@ class DanmakuFrameDecoder({
 
   /// Decompresses [body] while charging the output to this call's budget.
   ///
-  /// Returns no bytes and stops the frame once the budget would be crossed, so
-  /// sibling packets cannot add their payloads together. Corrupt payloads are
-  /// dropped on their own without spending budget.
+  /// The attempt is charged in full even when it fails: an aborting decode has
+  /// already produced output, and the abort path cannot report how much. Once
+  /// the budget no longer covers a full per-packet decode, the frame ends
+  /// instead of paying for more attempts.
   List<int> _decompress(List<int> body) {
-    if (_remainingBytes <= 0) {
+    final allowance = _remainingBytes < maxBuffer ? _remainingBytes : maxBuffer;
+    if (allowance <= 0) {
       _exhausted = true;
       return const [];
     }
-    final List<int> decoded;
     try {
-      decoded = BoundedZlib.decode(body, maxBytes: maxBuffer);
+      final decoded = BoundedZlib.decode(body, maxBytes: allowance);
+      _remainingBytes -= decoded.length;
+      return decoded;
     } on Object {
+      _remainingBytes -= allowance;
+      // A short allowance means the frame budget, not the per-packet cap, is
+      // what the payload ran into.
+      if (allowance < maxBuffer) _exhausted = true;
       return const [];
     }
-    if (decoded.length > _remainingBytes) {
-      _exhausted = true;
-      return const [];
-    }
-    _remainingBytes -= decoded.length;
-    return decoded;
   }
 
   int _readU32(List<int> bytes, int offset) =>
