@@ -89,6 +89,30 @@ class const MetadataLine({
   }
 }
 
+/// 一行文字按哪一档墨迹对齐图标。
+enum _InkTier() {
+  /// 行内有汉字：墨迹更高，图标也要更高。
+  ideograph,
+
+  /// 只有数字或拉丁字母：对齐它们较低的墨迹，图标不会显得虚大。
+  latin,
+}
+
+/// 字段里图标的绘制信息。
+///
+/// 字形墨迹既不铺满 em 框，宽度也不等于字形的步进宽度：三角形的墨迹只有
+/// 0.58em 高、0.46em 宽，四周还留着空白。为了把 0.58em 高的三角形撑到汉字
+/// 墨迹的高度，字号要放大到约 1.6 倍，步进宽度也随之变宽。所以占位按墨迹
+/// 宽度加一个空格推进，绘制时再按墨迹偏移回退，图标的左右间距就与字号无关。
+final class _IconSlot(
+  final TextPainter painter, {
+
+  /// 本字段里图标占用的横向宽度：墨迹宽度 + 一个空格。
+  required final double advance,
+}) {
+  void dispose() => painter.dispose();
+}
+
 /// 排版后的一个字段：图标（可选）与正文各自一个 painter，宽度是两者之和。
 final class _Segment(
   final MetadataPart part,
@@ -96,18 +120,21 @@ final class _Segment(
   /// 实际排版的文字。截断发生时它是原文的前缀。
   final String text, {
   required final TextPainter painter,
-  required final TextPainter? iconPainter,
+  required final _IconSlot? icon,
 
   /// 结尾做了渐隐（只影响绘制，语义标签仍是完整文字）。
   required final bool truncated,
 }) {
-  double get iconWidth => iconPainter?.width ?? 0;
+  _Segment withIcon(_IconSlot? icon) =>
+      _Segment(part, text, painter: painter, icon: icon, truncated: truncated);
 
-  double get width => iconWidth + painter.width;
+  double get iconAdvance => icon?.advance ?? 0;
+
+  double get width => iconAdvance + painter.width;
 
   void dispose() {
     painter.dispose();
-    iconPainter?.dispose();
+    icon?.dispose();
   }
 }
 
@@ -140,11 +167,56 @@ class RenderMetadataLine extends RenderBox {
   /// 结尾渐隐的长度。
   static const double _fadeWidth = 16;
 
-  /// 拉丁数字的大写字高（cap height）相对字号的近似比例。
+  /// 汉字墨迹相对基线的上下边界（Noto Sans SC 在 100px 下实测 0.85em / 0.09em）。
   ///
-  /// Roboto 与 Noto Sans 的大写字高都在 0.7em 附近；这里只用来把图标对准
-  /// 数字墨迹的中心，不参与任何宽度预算。
-  static const double _capHeightRatio = 0.72;
+  /// 汉字墨迹跨在基线上，既不从基线起算、也不对称于基线：图标要与它上下都
+  /// 对齐，就必须同时知道这两个边界，而不是只把底边压在基线上。
+  static const double _ideographInkAboveBaseline = 0.85;
+  static const double _ideographInkBelowBaseline = 0.09;
+
+  /// 拉丁数字墨迹相对基线的上下边界（Roboto 实测 0.75em / 0.01em）。
+  ///
+  /// 行里没有汉字时图标对齐这一档，避免在纯英文副信息里放大到汉字高度。
+  static const double _latinInkAboveBaseline = 0.75;
+  static const double _latinInkBelowBaseline = 0.01;
+
+  /// 图标字形（`AppIcons.playOutline` 的镂空三角形）墨迹在 em 框内的位置，
+  /// 100px 下实测：上 0.21em、高 0.58em、左 0.33em、宽 0.46em。
+  ///
+  /// 墨迹在框内上下居中（0.21 + 0.58 / 2 = 0.5），所以按「框心对准墨迹带
+  /// 中心」落笔即可。这些比例只描述这一个字形，换字形要重新实测。
+  static const double _iconInkTopRatio = 0.21;
+  static const double _iconInkHeightRatio = 0.58;
+  static const double _iconInkLeftRatio = 0.33;
+  static const double _iconInkWidthRatio = 0.46;
+
+  /// 本行按哪一档墨迹对齐图标：行内有汉字时取汉字档，只剩数字或拉丁字母时
+  /// 取拉丁档。
+  ///
+  /// 档位按**最终留在行里的文字**定：窄卡片丢掉中文作者名后只剩数字，图标
+  /// 就得跟着降到数字高度，否则它仍比旁边的数字高出一截。
+  _InkTier _tier = _InkTier.ideograph;
+
+  static final RegExp _ideograph = RegExp(
+    r'[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF]',
+  );
+
+  static _InkTier _tierOf(Iterable<String> texts) =>
+      texts.any(_ideograph.hasMatch) ? _InkTier.ideograph : _InkTier.latin;
+
+  double get _inkAboveBaseline => _tier == _InkTier.ideograph
+      ? _ideographInkAboveBaseline
+      : _latinInkAboveBaseline;
+
+  double get _inkBelowBaseline => _tier == _InkTier.ideograph
+      ? _ideographInkBelowBaseline
+      : _latinInkBelowBaseline;
+
+  double get _fontSize => _style.fontSize ?? 14;
+
+  /// 本行正文最高的墨迹高度（未按 [TextScaler] 缩放）：图标与它等高即与
+  /// 最高的字形齐平。
+  double get _inkHeight => (_inkAboveBaseline + _inkBelowBaseline) * _fontSize;
 
   final TextPainter _scratch = TextPainter(maxLines: 1);
 
@@ -264,33 +336,40 @@ class RenderMetadataLine extends RenderBox {
       part,
       content,
       painter: painter,
-      iconPainter: icon == null ? null : _buildIconPainter(icon),
+      icon: icon == null ? null : _buildIconSlot(icon),
       truncated: truncated,
     );
   }
 
-  /// 图标字形 + 一个空格：宽度与正文的「图标 + 间隔」一致，不需要另设间距
-  /// 常量，也随字号一起缩放。
-  TextPainter _buildIconPainter(IconData icon) {
-    return TextPainter(
+  /// 图标字形排成与正文最高墨迹等高的尺寸，占位宽度是墨迹宽度加一个空格。
+  ///
+  /// 不直接拿字形步进宽度当占位：为了把 0.58em 高的三角形撑到汉字墨迹的
+  /// 高度，字号要放大到约 1.6 倍，步进宽度也随之变宽，左右各留一大段空白。
+  /// 按墨迹宽度推进、落笔时回退墨迹左边距，图标的左右间距就与字号无关。
+  _IconSlot _buildIconSlot(IconData icon) {
+    final painter = TextPainter(
       text: TextSpan(
-        text: '${String.fromCharCode(icon.codePoint)} ',
+        text: String.fromCharCode(icon.codePoint),
         style: TextStyle(
           fontFamily: icon.fontFamily,
           package: icon.fontPackage,
-          // 与正文同号：MaterialIcons 的墨迹约为 0.9em，同号时图标的视觉
-          // 高度与相邻汉字相当。放大到 1.1em 会让图标顶端高出数字一截，
-          // 整行读起来像「图标比文字大一号」（#1118）。
-          fontSize: _style.fontSize ?? 14,
+          // 目标墨迹高度已经按平台 scaler 缩放过了，这里直接给出最终字号：
+          // 再经一遍非线性 scaler 会把图标缩成另一个比例，与正文错开。
+          fontSize: _textScaler.scale(_inkHeight) / _iconInkHeightRatio,
           height: 1,
           color: _style.color,
         ),
       ),
       textDirection: _textDirection,
-      textScaler: _textScaler,
+      textScaler: TextScaler.noScaling,
       locale: _locale,
       maxLines: 1,
     )..layout();
+    final box = painter.height;
+    return _IconSlot(
+      painter,
+      advance: box * _iconInkWidthRatio + _measure(' '),
+    );
   }
 
   double _totalWidthOf(List<_Segment> segments, double separatorWidth) {
@@ -312,7 +391,8 @@ class RenderMetadataLine extends RenderBox {
       final flexible = _flexibleIndex(segments);
       if (flexible != null) {
         final target = segments[flexible];
-        final available = maxWidth - (total - target.width) - target.iconWidth;
+        final available =
+            maxWidth - (total - target.width) - target.iconAdvance;
         final text = available < _textScaler.scale(_minTruncatedTextWidth)
             ? ''
             : _truncate(target.part.text, available);
@@ -345,6 +425,27 @@ class RenderMetadataLine extends RenderBox {
       total = _totalWidthOf(segments, separatorWidth);
     }
     return segments;
+  }
+
+  /// 丢掉字段后最高字形可能从汉字降到数字，按最终留下的文字重排一次图标。
+  ///
+  /// 只降不升：字段只会越丢越少，重排不会把丢掉的字段再拉回来，因此不会在
+  /// 两档之间来回震荡。
+  List<_Segment> _retuneInk(List<_Segment> segments, double maxWidth) {
+    if (_tier == _InkTier.latin) return segments;
+    if (_tierOf(segments.map((segment) => segment.text)) ==
+        _InkTier.ideograph) {
+      return segments;
+    }
+    _tier = _InkTier.latin;
+    for (var i = 0; i < segments.length; i++) {
+      final segment = segments[i];
+      final icon = segment.part.icon;
+      if (icon == null) continue;
+      segment.icon?.dispose();
+      segments[i] = segment.withIcon(_buildIconSlot(icon));
+    }
+    return _fit(segments, maxWidth);
   }
 
   /// 当前还能让位的可截断字段；同分时取靠后的那个。
@@ -415,9 +516,11 @@ class RenderMetadataLine extends RenderBox {
         ? constraints.maxWidth
         : double.infinity;
     final separatorWidth = _measure(_separator);
+    _tier = _tierOf(_visible.map((part) => part.text));
     var segments = _fit([
       for (final part in _visible) _buildSegment(part),
     ], maxWidth);
+    segments = _retuneInk(segments, maxWidth);
 
     if (segments.length == 1 &&
         _totalWidthOf(segments, separatorWidth) > maxWidth) {
@@ -495,63 +598,67 @@ class RenderMetadataLine extends RenderBox {
   @override
   bool hitTestSelf(Offset position) => true;
 
-  /// 第 [index] 个字段里图标、正文与文字大写字高区域的绘制矩形（本地坐标）。
+  /// 第 [index] 个字段里图标墨迹、正文与正文墨迹带的绘制矩形（本地坐标）。
   ///
-  /// 图标对准的是数字墨迹的中心（[cap]），不是整行行框的中心：断言图标
-  /// 中心与 [cap] 中心重合，比断言某个具体偏移更能说明这条规则。
+  /// 断言图标墨迹与正文墨迹带的上下边界重合，比断言某个具体偏移更能说明
+  /// 「图标与最高的字形等高、上下一致」这条规则。
   @visibleForTesting
-  ({Rect? icon, Rect text, Rect cap}) fieldRects(int index) {
+  ({Rect? iconInk, Rect text, Rect ink}) fieldRects(int index) {
     final placed = _place(_segments[index], 0);
-    return (icon: placed.icon, text: placed.text, cap: placed.cap);
+    return (iconInk: placed.iconInk, text: placed.text, ink: placed.ink);
   }
 
-  /// 字段在游标 [cursor] 处的图标 / 正文矩形，以及下一个字段的起始位置。
-  ({Rect? icon, Rect text, Rect cap, double next}) _place(
+  /// 字段在游标 [cursor] 处的图标框 / 图标墨迹 / 正文矩形，以及下一个字段的
+  /// 起始位置。
+  ({Rect? icon, Rect? iconInk, Rect text, Rect ink, double next}) _place(
     _Segment segment,
     double cursor,
   ) {
     final rtl = _textDirection == TextDirection.rtl;
     final left = rtl ? cursor - segment.width : cursor;
-    final iconPainter = segment.iconPainter;
+    final slot = segment.icon;
     final textTop =
         _baselineValue -
         segment.painter.computeDistanceToActualBaseline(
           TextBaseline.alphabetic,
         );
-    final textLeft = rtl ? left : left + segment.iconWidth;
-    final iconLeft = rtl ? left + segment.painter.width : left;
-    // 图标对准数字的视觉中心，而不是整行行框的中心。数字没有下伸部，
-    // 行框中心落在数字下方（行高越大偏得越多），图标若按行框居中就会
-    // 浮在数字与上一行之间，看起来像一支指向数字的箭头。这里用基线与
-    // 大写字高（cap height）算出数字墨迹的中心。
-    final textBaseline =
-        textTop +
-        segment.painter.computeDistanceToActualBaseline(
-          TextBaseline.alphabetic,
-        );
-    final capHeight =
-        _textScaler.scale(_style.fontSize ?? 14) * _capHeightRatio;
+    final textLeft = rtl ? left : left + segment.iconAdvance;
+    // 行内所有字段共用同一条基线。正文墨迹带取「基线上方 [_inkAboveBaseline]
+    // 到下方 [_inkBelowBaseline]」：这是这一行最高字形的墨迹范围，图标墨迹与
+    // 它等高、同心，上下边界就都重合，不会出现顶端冒出一截、底部却对齐的错位。
+    final em = _textScaler.scale(_fontSize);
+    final inkTop = _baselineValue - _inkAboveBaseline * em;
+    final inkHeight = (_inkAboveBaseline + _inkBelowBaseline) * em;
+    Rect? iconRect;
+    Rect? iconInkRect;
+    if (slot != null) {
+      final box = slot.painter.height;
+      final iconInkWidth = box * _iconInkWidthRatio;
+      final top = inkTop + (inkHeight - box) / 2;
+      final inkLeft = rtl ? left + segment.width - iconInkWidth : left;
+      iconRect = Rect.fromLTWH(
+        inkLeft - box * _iconInkLeftRatio,
+        top,
+        box,
+        box,
+      );
+      iconInkRect = Rect.fromLTWH(
+        inkLeft,
+        top + box * _iconInkTopRatio,
+        iconInkWidth,
+        box * _iconInkHeightRatio,
+      );
+    }
     return (
-      icon: iconPainter == null
-          ? null
-          : Rect.fromLTWH(
-              iconLeft,
-              textBaseline - capHeight / 2 - iconPainter.height / 2,
-              iconPainter.width,
-              iconPainter.height,
-            ),
+      icon: iconRect,
+      iconInk: iconInkRect,
       text: Rect.fromLTWH(
         textLeft,
         textTop,
         segment.painter.width,
         segment.painter.height,
       ),
-      cap: Rect.fromLTWH(
-        textLeft,
-        textBaseline - capHeight,
-        segment.painter.width,
-        capHeight,
-      ),
+      ink: Rect.fromLTWH(textLeft, inkTop, segment.painter.width, inkHeight),
       next: rtl ? left : cursor + segment.width,
     );
   }
@@ -596,7 +703,7 @@ class RenderMetadataLine extends RenderBox {
       final placed = _place(segment, cursor);
       final iconRect = placed.icon;
       if (iconRect != null) {
-        segment.iconPainter!.paint(canvas, offset + iconRect.topLeft);
+        segment.icon!.painter.paint(canvas, offset + iconRect.topLeft);
       }
       final textOffset = offset + placed.text.topLeft;
       if (segment.truncated) {

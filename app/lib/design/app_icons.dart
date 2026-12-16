@@ -73,6 +73,10 @@ abstract final class AppIcons() {
   static const IconData deleteSweep = Icons.delete_sweep_rounded;
   static const IconData playCircle = Icons.play_circle_outline_rounded;
   static const IconData playCircleFilled = Icons.play_circle_filled_rounded;
+
+  /// 镂空三角形播放标记，用在副信息栏的播放量前面：没有圆形外框，可以和
+  /// 相邻文字一起当作一行字形来对齐（见 `metadata_line.dart`）。
+  static const IconData playOutline = Icons.play_arrow_outlined;
   static const IconData play = Icons.play_arrow_rounded;
   static const IconData pause = Icons.pause_rounded;
   static const IconData replay = Icons.replay_rounded;

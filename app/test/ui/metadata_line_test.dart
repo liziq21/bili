@@ -18,6 +18,7 @@ void main() {
     required List<MetadataPart> parts,
     required double width,
     double textScale = 1,
+    TextScaler? scaler,
   }) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -28,7 +29,9 @@ void main() {
         supportedLocales: AppLocalizations.supportedLocales,
         locale: const Locale('en'),
         home: MediaQuery(
-          data: MediaQueryData(textScaler: TextScaler.linear(textScale)),
+          data: MediaQueryData(
+            textScaler: scaler ?? TextScaler.linear(textScale),
+          ),
           child: Scaffold(
             body: Center(
               child: SizedBox(
@@ -274,27 +277,33 @@ void main() {
     expect(renderObject(tester).textWasTruncated, isFalse);
   });
 
-  testWidgets('aligns a field icon with the text it introduces', (
+  testWidgets('stretches a field icon to the tallest glyph in the row', (
     WidgetTester tester,
   ) async {
     await pumpLine(
       tester,
       width: 200,
       parts: const [
-        MetadataPart('21', icon: AppIcons.play, priority: 3),
-        MetadataPart('4d', priority: 1),
+        MetadataPart('1.2万', icon: AppIcons.playOutline, priority: 3),
+        MetadataPart('3天前', priority: 1),
       ],
     );
 
     final rects = renderObject(tester).fieldRects(0);
-    expect(rects.icon, isNotNull);
-    // 图标对准数字的大写字高区域中心，而不是整行行框中心：行框含下伸部与
-    // 行距，按行框居中会让图标浮在数字上方，看起来像指向数字的箭头。
-    expect(rects.icon!.center.dy, closeTo(rects.cap.center.dy, 0.5));
-    expect(rects.icon!.height, greaterThan(rects.text.height * 0.6));
-    // 图标与正文同号：`height: 1` 让行框高度正好是字号。放大到 1.1 倍会让
-    // 图标顶端高出数字一截，整行读起来像图标比文字大一号（#1118）。
-    expect(rects.icon!.height, closeTo(_style.fontSize!, 0.01));
+    final iconInk = rects.iconInk;
+    expect(iconInk, isNotNull);
+    // 汉字墨迹比数字高：图标要跟这一行最高的字形齐平，否则旁边的汉字会让
+    // 它显得小一号。墨迹带跨在基线上，上下各 0.85em / 0.09em。
+    expect(rects.ink.height, closeTo(_style.fontSize! * 0.94, 0.01));
+    // 上下边界都重合。只对齐底边、让顶端冒出一截（或反之）就是 #1118 里
+    // 「上面高出一些、底部却对齐」的错位。容差取半像素：测试字体的 em 框
+    // 按整像素取整，图标墨迹可能因此比正文墨迹带矮零点几像素。
+    expect(iconInk!.top, closeTo(rects.ink.top, 0.5));
+    expect(iconInk.bottom, closeTo(rects.ink.bottom, 0.5));
+    expect(iconInk.height, closeTo(rects.ink.height, 0.5));
+    // 墨迹落在字段起点与正文之间，图标没有被推到分隔符或正文上。
+    expect(iconInk.left, greaterThanOrEqualTo(0));
+    expect(iconInk.right, lessThanOrEqualTo(rects.text.left));
   });
 
   testWidgets('keeps the icon aligned with scaled text', (
@@ -304,16 +313,64 @@ void main() {
       tester,
       width: 200,
       textScale: 2,
-      parts: const [MetadataPart('21', icon: AppIcons.play, priority: 3)],
+      parts: const [
+        MetadataPart('21', icon: AppIcons.playOutline, priority: 3),
+      ],
     );
 
     final rects = renderObject(tester).fieldRects(0);
-    expect(rects.icon, isNotNull);
-    // 字体放大后 cap height 也要跟着放大，否则图标会按未缩放的数字高度
-    // 居中，在大字号下重新偏到数字上方。
-    expect(rects.icon!.center.dy, closeTo(rects.cap.center.dy, 0.5));
-    // 图标随系统字号一起缩放，与放大后的正文保持同号。
-    expect(rects.icon!.height, closeTo(_style.fontSize! * 2, 0.01));
+    // 没有汉字时对齐的是数字墨迹（0.75em + 0.01em），同样要随字号缩放。
+    expect(rects.ink.height, closeTo(_style.fontSize! * 2 * 0.76, 0.01));
+    expect(rects.iconInk!.top, closeTo(rects.ink.top, 0.5));
+    expect(rects.iconInk!.bottom, closeTo(rects.ink.bottom, 0.5));
+  });
+
+  testWidgets('sizes the icon to the digits when every CJK field is dropped', (
+    WidgetTester tester,
+  ) async {
+    // 汉字档 0.94em 的图标只在行里真有汉字时才成立。窄到只剩播放量时，行里
+    // 只有数字，图标若还顶着汉字高度就会比旁边的数字高出一截。
+    await pumpLine(
+      tester,
+      width: 45,
+      parts: const [
+        MetadataPart('作者名字', truncatable: true, priority: 1),
+        MetadataPart('21', icon: AppIcons.playOutline, priority: 3),
+        MetadataPart('3天前', priority: 2),
+      ],
+    );
+
+    final line = renderObject(tester);
+    expect(line.renderedText, '21');
+    final rects = line.fieldRects(0);
+    expect(rects.ink.height, closeTo(_style.fontSize! * 0.76, 0.01));
+    expect(rects.iconInk!.top, closeTo(rects.ink.top, 0.5));
+    expect(rects.iconInk!.bottom, closeTo(rects.ink.bottom, 0.5));
+  });
+
+  testWidgets('keeps the icon at text height under a nonlinear text scaler', (
+    WidgetTester tester,
+  ) async {
+    // Android 14+ 的大字号缩放不是线性的：图标字号若先放大再交给 scaler，
+    // 就会与正文缩成不同比例。这里用一条「超过 12 就减半」的曲线验证图标与
+    // 正文仍然等高。
+    const scaler = _HalvingScaler(12);
+    await pumpLine(
+      tester,
+      width: 400,
+      scaler: scaler,
+      parts: const [
+        MetadataPart('1.2万', icon: AppIcons.playOutline, priority: 3),
+        MetadataPart('3天前', priority: 1),
+      ],
+    );
+
+    final rects = renderObject(tester).fieldRects(0);
+    final scaledFontSize = scaler.scale(_style.fontSize!);
+    expect(rects.ink.height, closeTo(scaledFontSize * 0.94, 0.01));
+    expect(rects.iconInk!.height, closeTo(scaledFontSize * 0.94, 0.5));
+    expect(rects.iconInk!.top, closeTo(rects.ink.top, 0.5));
+    expect(rects.iconInk!.bottom, closeTo(rects.ink.bottom, 0.5));
   });
 
   testWidgets('skips empty fields and renders nothing when all are empty', (
@@ -513,4 +570,14 @@ void main() {
     expect(renderObject(tester).layoutCount, greaterThan(before));
     expect(rendered(tester), 'cccc|bbbb');
   });
+}
+
+/// 大字号走减半曲线的非线性 scaler，用来复现 Android 14+ 的字号缩放。
+class const _HalvingScaler(final double threshold) extends TextScaler {
+  @override
+  double scale(double fontSize) =>
+      fontSize <= threshold ? fontSize : threshold + (fontSize - threshold) / 2;
+
+  @override
+  double get textScaleFactor => scale(14) / 14;
 }
