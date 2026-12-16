@@ -250,6 +250,8 @@ void main() {
 
     // Then the healthy channel is stored and the failure is reported.
     expect(result.newEntryCount, 1);
+    expect(result.attemptedChannelCount, 2);
+    expect(result.succeededChannelCount, 1);
     expect(result.failedChannelIds, ['creator-2']);
     expect(result.isComplete, isFalse);
     expect(
@@ -394,6 +396,31 @@ void main() {
     expect(entries['cv1']!.publishedAt, DateTime.utc(2026, 11, 1));
   });
 
+  test('reports no success when every channel request fails', () async {
+    // Given two subscriptions whose remote requests all fail.
+    await subscribe('creator-1');
+    await subscribe('creator-2');
+    repository = buildRepository(
+      _FakeUserVideosDataSource(
+        pagesByChannel: const {},
+        failingChannels: const {'creator-1', 'creator-2'},
+      ),
+    );
+
+    // When the feed is loaded.
+    final result = await repository.loadIncremental(sourceId: 'bilibili');
+
+    // Then both channels are counted as attempted but none as succeeded, so
+    // the caller can distinguish this from a source without subscriptions.
+    expect(result.attemptedChannelCount, 2);
+    expect(result.succeededChannelCount, 0);
+    expect(
+      result.failedChannelIds,
+      unorderedEquals(['creator-1', 'creator-2']),
+    );
+    expect(result.newEntryCount, 0);
+  });
+
   test('an article failure still stores the videos of that channel', () async {
     // Given a channel whose article endpoint fails.
     await subscribe('creator-1');
@@ -416,6 +443,8 @@ void main() {
 
     // Then the videos land and the channel is reported as partially failed.
     expect(result.newEntryCount, 1);
+    expect(result.attemptedChannelCount, 1);
+    expect(result.succeededChannelCount, 1);
     expect(result.failedChannelIds, ['creator-1']);
     expect(result.isComplete, isFalse);
     expect(

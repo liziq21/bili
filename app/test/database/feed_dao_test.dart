@@ -110,6 +110,43 @@ void main() {
       expect(await dao.getUnreadCountForSource('unknown'), 0);
     });
 
+    test(
+      'returns every source newest first when no source id is given',
+      () async {
+        await dao.upsertEntries([
+          _entry(entryId: 'b-old', publishedAt: DateTime.utc(2026, 5, 1)),
+          _entry(
+            entryId: 'y-mid',
+            sourceId: 'youtube',
+            publishedAt: DateTime.utc(2026, 5, 2),
+          ),
+          _entry(entryId: 'b-new', publishedAt: DateTime.utc(2026, 5, 3)),
+          _entry(entryId: 'y-undated', sourceId: 'youtube'),
+        ]);
+
+        final entries = await dao.getEntries();
+
+        expect(entries.map((entry) => entry.entryId), [
+          'b-new',
+          'y-mid',
+          'b-old',
+          'y-undated',
+        ]);
+      },
+    );
+
+    test('counts unread entries across all sources', () async {
+      await dao.upsertEntries([
+        _entry(entryId: 'a-1'),
+        _entry(entryId: 'a-2'),
+        _entry(entryId: 'y-1', sourceId: 'youtube', channelId: 'creator-2'),
+      ]);
+      await dao.markAsRead('bilibili', 'creator-1', 'a-1');
+
+      expect(await dao.getUnreadCountForAllSources(), 2);
+      expect(await dao.getUnreadCountForSource('bilibili'), 1);
+    });
+
     test('deletes only expired entries in the requested channel', () async {
       final now = DateTime.now();
       await dao.upsertEntries([

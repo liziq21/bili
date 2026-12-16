@@ -42,13 +42,16 @@ class FeedDao(super.db)
   }
 
   Future<List<FeedEntryEntity>> getEntries({
-    required String sourceId,
+    String? sourceId,
     String? channelId,
     bool? unreadOnly,
     int? limit,
     int? offset,
   }) {
-    var query = select(feedEntry)..where((e) => e.sourceId.equals(sourceId));
+    var query = select(feedEntry);
+    if (sourceId != null) {
+      query = query..where((e) => e.sourceId.equals(sourceId));
+    }
     if (channelId != null) {
       query = query..where((e) => e.channelId.equals(channelId));
     }
@@ -65,12 +68,15 @@ class FeedDao(super.db)
   }
 
   Stream<List<FeedEntryEntity>> watchEntries({
-    required String sourceId,
+    String? sourceId,
     String? channelId,
     bool? unreadOnly,
     int? limit,
   }) {
-    var query = select(feedEntry)..where((e) => e.sourceId.equals(sourceId));
+    var query = select(feedEntry);
+    if (sourceId != null) {
+      query = query..where((e) => e.sourceId.equals(sourceId));
+    }
     if (channelId != null) {
       query = query..where((e) => e.channelId.equals(channelId));
     }
@@ -127,6 +133,17 @@ class FeedDao(super.db)
       ..where(
         feedEntry.sourceId.equals(sourceId) & feedEntry.isRead.equals(false),
       );
+    return (await query.getSingle()).read(count) ?? 0;
+  }
+
+  /// 全来源未读条目总数。
+  ///
+  /// 统一 Feed 的更新通知按「所有来源一共新增多少」判断，不按单来源。
+  Future<int> getUnreadCountForAllSources() async {
+    final count = feedEntry.internalId.count();
+    final query = selectOnly(feedEntry)
+      ..addColumns([count])
+      ..where(feedEntry.isRead.equals(false));
     return (await query.getSingle()).read(count) ?? 0;
   }
 

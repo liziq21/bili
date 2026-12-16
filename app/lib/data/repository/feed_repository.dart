@@ -18,6 +18,21 @@ final class const FeedLoadResult({
   /// 加载结束后该数据源下未读条目总数。
   final int unreadCount = 0,
 
+  /// 加载结束后全部来源的未读条目总数。
+  ///
+  /// 通知基线只有一个，必须用全来源总数写入；混入单来源计数会在交替刷新时
+  /// 把基线拉低，再次进入统一 Feed 时重复提醒旧投稿。
+  final int totalUnreadCount = 0,
+
+  /// 本次尝试加载的频道数。
+  final int attemptedChannelCount = 0,
+
+  /// 至少有一种能力成功返回的频道数。
+  ///
+  /// 与 [attemptedChannelCount] 一起区分「来源没有订阅」和「所有请求都失败」：
+  /// 前者无需失败态，后者不应显示成「暂无更新」。
+  final int succeededChannelCount = 0,
+
   /// 拉取失败的频道 id；非空表示这次加载不完整，下次可重试。
   final List<String> failedChannelIds = const [],
 }) {
@@ -58,9 +73,12 @@ class FeedRepository({
 
     final subscriptions = await _subscriptionsDao.getSubscriptions();
     var newEntryCount = 0;
+    var attemptedChannelCount = 0;
+    var succeededChannelCount = 0;
     final failedChannelIds = <String>{};
     for (final subscription in subscriptions) {
       if (subscription.sourceId != sourceId) continue;
+      attemptedChannelCount++;
       try {
         final result = await _loadChannel(
           sourceId: sourceId,
@@ -70,6 +88,7 @@ class FeedRepository({
           maxPagesPerChannel: maxPagesPerChannel,
         );
         newEntryCount += result.added;
+        if (result.succeeded) succeededChannelCount++;
         if (result.failed) failedChannelIds.add(subscription.originalId);
       } on Object catch (error, stackTrace) {
         // 渠道级读写失败（例如本地库异常）只标记该频道，不拖停后续订阅。
@@ -85,12 +104,15 @@ class FeedRepository({
     return FeedLoadResult(
       newEntryCount: newEntryCount,
       unreadCount: await _feedDao.getUnreadCountForSource(sourceId),
+      totalUnreadCount: await _feedDao.getUnreadCountForAllSources(),
+      attemptedChannelCount: attemptedChannelCount,
+      succeededChannelCount: succeededChannelCount,
       failedChannelIds: List.unmodifiable(failedChannelIds),
     );
   }
 
-  /// 加载单个频道，返回本次新增的条目数，以及是否有任一能力拉取失败。
-  Future<({int added, bool failed})> _loadChannel({
+  /// 加载单个频道，返回新增条目数、是否有能力失败、是否有能力成功。
+  Future<({int added, bool failed, bool succeeded})> _loadChannel({
     required String sourceId,
     required LocalSubscriptionEntity subscription,
     required UserVideosRemoteDataSource? videos,
@@ -104,6 +126,7 @@ class FeedRepository({
     );
     var added = 0;
     var failed = false;
+    var succeeded = false;
 
     // One shared request budget per channel; when both capabilities exist each
     // keeps at least one page. Videos take the odd page because they are the
@@ -141,6 +164,7 @@ class FeedRepository({
           companionOf: companionOf,
           maxPages: maxPages,
         );
+        succeeded = true;
       } on Object catch (error, stackTrace) {
         failed = true;
         _log.warning(
@@ -180,7 +204,7 @@ class FeedRepository({
       );
     }
 
-    return (added: added, failed: failed);
+    return (added: added, failed: failed, succeeded: succeeded);
   }
 
   /// 翻页直到追上 [known] 里的边界或达到 [maxPages]。

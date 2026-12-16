@@ -1242,6 +1242,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get feedTitle => '订阅动态';
 
   @override
+  String get feedFilterBySource => '按来源筛选';
+
+  @override
+  String get feedFilterAll => '全部来源';
+
+  @override
   String feedUnreadCount(int count) {
     return '$count 条未读';
   }
@@ -1264,9 +1270,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get feedEmptyDescription => '关注的频道有新内容时会显示在这里';
-
-  @override
-  String get feedUnsupportedTitle => '该数据源暂不支持订阅动态';
 
   @override
   String get feedUpdateNotificationTitle => '订阅动态有更新';

@@ -230,6 +230,7 @@ TEST_MATRIX = {
         'app/test/feature/video_bloc_test.dart',
         'app/test/l10n/compact_count_test.dart',
         'app/test/layout_breakpoints_test.dart',
+        'app/test/providers/cross_source_feed_loader_test.dart',
         'app/test/providers/media_sources_provider_test.dart',
         'app/test/routing/search_focus_controller_test.dart',
         'app/test/utils/command_test.dart',

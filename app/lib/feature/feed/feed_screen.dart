@@ -1,53 +1,34 @@
 import 'dart:async';
 
-import 'package:data/data.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../data/repository/user_data/user_data_repository.dart';
 import '../../database/app_database.dart';
 import '../../database/table/local_library.dart';
 import '../../design/design.dart';
-import '../../domain/media_source_selection.dart';
 import '../../l10n/localization_file/app_localizations.dart';
+import '../../l10n/source_name_resolver.dart';
 import '../../main.dart';
 import '../../providers/media_sources_provider.dart';
 import '../../routing/navigation_callbacks.dart';
-import '../../ui/media_source_save_feedback.dart';
-import '../../ui/media_source_selector.dart';
 import '../../ui/common/feed_status_view.dart';
 import 'feed_cubit.dart';
 import 'widgets/feed_channel_header.dart';
 import 'widgets/feed_entry_tile.dart';
 
-/// 订阅动态页：已落库的订阅条目（投稿视频与专栏文章）按频道分组，组可展开/收起。
+/// 订阅动态页：已落库的订阅条目（投稿视频与专栏文章）按「来源 + 频道」分组。
 ///
 /// 页面只读本地数据（[FeedCubit] 订阅两个 Drift 查询流），远端拉取由
-/// [FeedLoadManager] 在进入页面、分支重新可见、下拉刷新与应用栏刷新时完成，
-/// 因此这里没有「加载更多」：条目不是分页来的，是增量落库来的。
-class const FeedScreen({
-  super.key,
-  final VideoNavCallback? onVideo,
-  final bool sourceSupportsFeed = true,
-}) extends StatelessWidget {
+/// [CrossSourceFeedLoader] 在进入页面、分支重新可见、下拉刷新与应用栏刷新时
+/// 逐来源完成，因此这里没有「加载更多」：条目不是分页来的，是增量落库来的。
+///
+/// 默认展示所有来源；应用栏的筛选只在页面内收窄时间线，不改变订阅关系，
+/// 也不改变全局选中的来源。
+class const FeedScreen({super.key, final SourceVideoNavCallback? onVideo})
+    extends StatelessWidget {
   Future<void> _onRefresh(BuildContext context) =>
       context.read<FeedCubit>().refresh();
-
-  Future<void> _changeSource(BuildContext context, String sourceId) async {
-    // 写入可能重建子树，先取好 messenger 与文案；失败提示由本页负责。
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    final failureMessage = AppLocalizations.of(context)!.operationFailedRetry;
-    final result = await persistMediaSourceSelection(
-      repository: context.read<UserDataRepository?>(),
-      sourceId: sourceId,
-    );
-    if (result != MediaSourceSelectionResult.saved &&
-        messenger != null &&
-        messenger.mounted) {
-      showMediaSourceSaveFailure(messenger, failureMessage);
-    }
-  }
 
   Future<void> _onEntryTap(BuildContext context, FeedEntryEntity entry) async {
     // 先标记已读再跳转：跳转会卸载页面，await 之后再取 messenger / cubit
@@ -56,10 +37,11 @@ class const FeedScreen({
     final messenger = ScaffoldMessenger.maybeOf(context);
     final copied = AppLocalizations.of(context)!.trackCopiedToClipboard;
     if (!entry.isRead) {
-      unawaited(cubit.markEntryRead(entry.channelId, entry.entryId));
+      unawaited(cubit.markEntryRead(entry));
     }
     if (entry.entryType == FeedEntry.typeVideo) {
-      onVideo?.call(entry.entryId);
+      // 条目自带来源：统一时间线里它不一定等于全局选中的来源。
+      onVideo?.call(entry.sourceId, entry.entryId);
       return;
     }
 
@@ -80,9 +62,7 @@ class const FeedScreen({
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final colorScheme = Theme.of(context).colorScheme;
-    final sources =
-        context.read<MediaSourceCatalog?>()?.definitions ?? const [];
-    final activeSourceId = context.read<MediaSource?>()?.id;
+    final cubit = context.read<FeedCubit>();
 
     return _RefreshOnVisible(
       child: Scaffold(
@@ -91,18 +71,26 @@ class const FeedScreen({
           title: Text(l10n?.feedTitle ?? 'Subscription feed'),
           actionsPadding: $styles.appBarActionPadding,
           actions: [
-            // 订阅动态同样只展示当前来源的条目：切换入口必须在这里可见，
-            // 否则读者要先回发现页换源再回来。
-            if (sources.length > 1 && activeSourceId != null)
-              MediaSourceSelector(
-                sources: sources,
-                activeSourceId: activeSourceId,
-                onSourceChanged: (sourceId) =>
-                    unawaited(_changeSource(context, sourceId)),
-              ),
-            if (sourceSupportsFeed)
-              // 桌面端没有下拉手势，必须给一个可见的刷新入口；数据源没有
-              // feed 能力时刷新没有可加载的内容，按钮隐藏。
+            // 筛选只收窄本页时间线，不改变全局选中的来源：统一 Feed 的
+            // 来源切换不能复用「切换数据源」语义。
+            BlocBuilder<FeedCubit, FeedState>(
+              buildWhen: (previous, current) =>
+                  previous.sourceFilter != current.sourceFilter ||
+                  previous.availableSourceIds != current.availableSourceIds,
+              builder: (context, state) {
+                if (state.availableSourceIds.length < 2 &&
+                    state.sourceFilter == null) {
+                  return const SizedBox.shrink();
+                }
+                return _FeedSourceFilter(
+                  sourceIds: state.availableSourceIds,
+                  sourceFilter: state.sourceFilter,
+                  onSelected: cubit.setSourceFilter,
+                );
+              },
+            ),
+            if (cubit.canRefresh)
+              // 桌面端没有下拉手势，必须给一个可见的刷新入口。
               IconButton(
                 tooltip: l10n?.retry,
                 onPressed: () => unawaited(_onRefresh(context)),
@@ -121,14 +109,6 @@ class const FeedScreen({
               return FeedStatusView.failure(
                 title: l10n?.feedTitle ?? 'Subscription feed',
                 onRetry: () => _onRefresh(context),
-              );
-            }
-            if (!sourceSupportsFeed && state.isEmpty) {
-              return FeedStatusView(
-                icon: AppIcons.feed,
-                message:
-                    l10n?.feedUnsupportedTitle ??
-                    'This source has no subscription feed',
               );
             }
             if (state.isEmpty) {
@@ -159,19 +139,21 @@ class const FeedScreen({
                 itemCount: rows.length,
                 itemBuilder: (context, index) => switch (rows[index]) {
                   _ChannelRow(:final group) => FeedChannelHeader(
-                    key: ValueKey(group.channelId),
+                    key: ValueKey(group.key),
                     group: group,
-                    expanded: state.isExpanded(group.channelId),
+                    expanded: state.isExpanded(group.key),
+                    sourceName: state.sourceFilter == null
+                        ? _sourceName(context, group.sourceId)
+                        : null,
                     onToggle: () {
                       HapticFeedback.selectionClick();
-                      context.read<FeedCubit>().toggleChannel(group.channelId);
+                      context.read<FeedCubit>().toggleChannel(group.key);
                     },
-                    onMarkChannelRead: () => context
-                        .read<FeedCubit>()
-                        .markChannelRead(group.channelId),
+                    onMarkChannelRead: () =>
+                        context.read<FeedCubit>().markChannelRead(group),
                   ),
                   _EntryRow(:final group, :final entry) => FeedEntryTile(
-                    key: ValueKey('${group.channelId}/${entry.entryId}'),
+                    key: ValueKey('${group.key}/${entry.entryId}'),
                     entry: entry,
                     onTap: () => unawaited(_onEntryTap(context, entry)),
                   ),
@@ -184,6 +166,16 @@ class const FeedScreen({
     );
   }
 
+  /// 来源名由来源包拥有、应用只做解析；未知来源退回目录里的 fallback 名。
+  String _sourceName(BuildContext context, String sourceId) {
+    final names =
+        context.read<SourceNameResolver?>() ?? fallbackSourceNameResolver;
+    final fallback =
+        context.read<MediaSourceCatalog?>()?.find(sourceId)?.fallbackName ??
+        sourceId;
+    return names.sourceName(context, sourceId, fallback: fallback);
+  }
+
   /// 展开的分组摊平成一份行列表，收起的分组只剩头部。
   ///
   /// 用扁平列表而不是「分组 → 子列表」的嵌套结构：收起时整组条目不进树，
@@ -191,7 +183,7 @@ class const FeedScreen({
   List<_FeedRow> _rowsFor(FeedState state) => [
     for (final group in state.groups) ...[
       _ChannelRow(group),
-      if (state.isExpanded(group.channelId))
+      if (state.isExpanded(group.key))
         for (final entry in group.entries) _EntryRow(group, entry),
     ],
   ];
@@ -230,3 +222,43 @@ final class _ChannelRow(final FeedChannelGroup group) extends _FeedRow;
 
 final class _EntryRow(final FeedChannelGroup group, final FeedEntryEntity entry)
     extends _FeedRow;
+
+const _allSources = '__all__';
+
+/// 统一 Feed 的来源筛选：只收窄本页时间线，不改变全局选中的来源。
+class const _FeedSourceFilter({
+  required final List<String> sourceIds,
+  required final String? sourceFilter,
+  required final ValueChanged<String?> onSelected,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final names =
+        context.read<SourceNameResolver?>() ?? fallbackSourceNameResolver;
+    final catalog = context.read<MediaSourceCatalog?>();
+    String labelFor(String sourceId) => names.sourceName(
+      context,
+      sourceId,
+      fallback: catalog?.find(sourceId)?.fallbackName ?? sourceId,
+    );
+
+    return PopupMenuButton<String>(
+      tooltip: l10n.feedFilterBySource,
+      icon: const Icon(AppIcons.filter),
+      initialValue: sourceFilter ?? _allSources,
+      onSelected: (value) => onSelected(value == _allSources ? null : value),
+      itemBuilder: (context) => [
+        PopupMenuItem<String>(
+          value: _allSources,
+          child: Text(l10n.feedFilterAll),
+        ),
+        for (final sourceId in sourceIds)
+          PopupMenuItem<String>(
+            value: sourceId,
+            child: Text(labelFor(sourceId)),
+          ),
+      ],
+    );
+  }
+}

@@ -18,7 +18,6 @@ void main() {
     cubit = FeedCubit(
       feedDao: db.feedDao,
       subscriptionsDao: db.subscriptionsDao,
-      sourceId: 'bilibili',
     );
   });
 
@@ -27,24 +26,28 @@ void main() {
     await db.close();
   });
 
-  Future<void> addSubscription(String channelId, String name) =>
-      db.subscriptionsDao.saveSubscription(
-        LocalSubscriptionCompanion.insert(
-          sourceId: 'bilibili',
-          originalId: channelId,
-          name: name,
-        ),
-      );
+  Future<void> addSubscription(
+    String channelId,
+    String name, {
+    String sourceId = 'bilibili',
+  }) => db.subscriptionsDao.saveSubscription(
+    LocalSubscriptionCompanion.insert(
+      sourceId: sourceId,
+      originalId: channelId,
+      name: name,
+    ),
+  );
 
   Future<void> addEntry(
     String channelId,
     String entryId, {
-    required DateTime publishedAt,
+    required DateTime? publishedAt,
     bool isRead = false,
     String? creatorProfileName,
+    String sourceId = 'bilibili',
   }) => db.feedDao.upsertEntries([
     FeedEntryCompanion.insert(
-      sourceId: 'bilibili',
+      sourceId: sourceId,
       channelId: channelId,
       entryId: entryId,
       entryType: FeedEntry.typeVideo,
@@ -124,15 +127,15 @@ void main() {
       await addEntry('c2', 'v2', publishedAt: DateTime(2026, 5, 2));
       await waitFor((state) => state.groups.length == 2);
 
-      expect(cubit.state.isExpanded('c1'), isTrue);
-      expect(cubit.state.isExpanded('c2'), isTrue);
+      expect(cubit.state.isExpanded('bilibili/c1'), isTrue);
+      expect(cubit.state.isExpanded('bilibili/c2'), isTrue);
 
-      cubit.toggleChannel('c1');
-      expect(cubit.state.isExpanded('c1'), isFalse);
-      expect(cubit.state.isExpanded('c2'), isTrue);
+      cubit.toggleChannel('bilibili/c1');
+      expect(cubit.state.isExpanded('bilibili/c1'), isFalse);
+      expect(cubit.state.isExpanded('bilibili/c2'), isTrue);
 
-      cubit.toggleChannel('c1');
-      expect(cubit.state.isExpanded('c1'), isTrue);
+      cubit.toggleChannel('bilibili/c1');
+      expect(cubit.state.isExpanded('bilibili/c1'), isTrue);
     },
   );
 
@@ -140,15 +143,15 @@ void main() {
     await addSubscription('c1', 'One');
     await addEntry('c1', 'v1', publishedAt: DateTime(2026, 5, 1));
     await waitFor((state) => state.groups.isNotEmpty);
-    cubit.toggleChannel('c1');
+    cubit.toggleChannel('bilibili/c1');
 
     final updated = waitFor(
       (state) => state.groups.singleOrNull?.unreadCount == 0,
     );
-    await cubit.markChannelRead('c1');
+    await cubit.markChannelRead(cubit.state.groups.single);
     await updated;
 
-    expect(cubit.state.isExpanded('c1'), isFalse);
+    expect(cubit.state.isExpanded('bilibili/c1'), isFalse);
   });
 
   test('emits an empty state when nothing is stored', () async {
@@ -222,6 +225,122 @@ void main() {
 
     expect(feedCubit.state.groups, isNotEmpty);
     expect(feedCubit.state.hasError, isFalse);
+  });
+
+  test('merges entries from several sources into one timeline', () async {
+    await addSubscription('c1', 'Bilibili Channel');
+    await addSubscription('c2', 'YouTube Channel', sourceId: 'youtube');
+    await addEntry('c1', 'b1', publishedAt: DateTime(2026, 5, 1));
+    await addEntry(
+      'c2',
+      'y1',
+      publishedAt: DateTime(2026, 5, 3),
+      sourceId: 'youtube',
+    );
+
+    await waitFor((state) => state.groups.length == 2);
+
+    expect(cubit.state.groups.map((group) => group.sourceId), [
+      'youtube',
+      'bilibili',
+    ]);
+    expect(cubit.state.availableSourceIds, ['bilibili', 'youtube']);
+    expect(cubit.state.unreadCount, 2);
+  });
+
+  test('keeps equal channel ids from different sources apart', () async {
+    await addEntry('c1', 'b1', publishedAt: DateTime(2026, 5, 1));
+    await addEntry(
+      'c1',
+      'y1',
+      publishedAt: DateTime(2026, 5, 2),
+      sourceId: 'youtube',
+    );
+
+    await waitFor((state) => state.groups.length == 2);
+
+    expect(cubit.state.groups.map((group) => group.key), [
+      'youtube/c1',
+      'bilibili/c1',
+    ]);
+  });
+
+  test('filters to one source and returns to the full timeline', () async {
+    await addEntry('c1', 'b1', publishedAt: DateTime(2026, 5, 1));
+    await addEntry(
+      'c1',
+      'y1',
+      publishedAt: DateTime(2026, 5, 2),
+      sourceId: 'youtube',
+    );
+    await waitFor((state) => state.groups.length == 2);
+
+    cubit.setSourceFilter('youtube');
+
+    expect(cubit.state.sourceFilter, 'youtube');
+    expect(cubit.state.groups.single.entries.map((entry) => entry.entryId), [
+      'y1',
+    ]);
+    // 筛选不改订阅关系，也不清掉其它来源的可选入口。
+    expect(cubit.state.availableSourceIds, ['bilibili', 'youtube']);
+
+    cubit.setSourceFilter(null);
+
+    expect(cubit.state.sourceFilter, isNull);
+    expect(cubit.state.groups.length, 2);
+  });
+
+  test('sorts entries without a publish time after dated ones', () async {
+    await addEntry('c1', 'dated', publishedAt: DateTime(2026, 5, 1));
+    await addEntry('c2', 'undated', publishedAt: null);
+
+    await waitFor((state) => state.groups.length == 2);
+
+    expect(cubit.state.groups.map((group) => group.channelId), ['c1', 'c2']);
+  });
+
+  test('orders groups by newest entry and entries newest first', () async {
+    await addEntry('c1', 'c1-old', publishedAt: DateTime(2026, 5, 1));
+    await addEntry('c1', 'c1-new', publishedAt: DateTime(2026, 5, 3));
+    await addEntry('c2', 'c2-mid', publishedAt: DateTime(2026, 5, 2));
+
+    await waitFor((state) => state.groups.length == 2);
+
+    expect(cubit.state.groups.map((group) => group.channelId), ['c1', 'c2']);
+    expect(cubit.state.groups.first.entries.map((entry) => entry.entryId), [
+      'c1-new',
+      'c1-old',
+    ]);
+  });
+
+  test('marks a read entry by its own source', () async {
+    await addEntry('c1', 'shared', publishedAt: DateTime(2026, 5, 1));
+    await addEntry(
+      'c1',
+      'shared',
+      publishedAt: DateTime(2026, 5, 1),
+      sourceId: 'youtube',
+    );
+    await waitFor((state) => state.groups.length == 2);
+
+    final youtube = cubit.state.groups.firstWhere(
+      (group) => group.sourceId == 'youtube',
+    );
+    final updated = waitFor(
+      (state) =>
+          state.groups
+              .firstWhere((group) => group.sourceId == 'youtube')
+              .unreadCount ==
+          0,
+    );
+    await cubit.markEntryRead(youtube.entries.single);
+    await updated;
+
+    final bilibili = cubit.state.groups.firstWhere(
+      (group) => group.sourceId == 'bilibili',
+    );
+    expect(bilibili.unreadCount, 1);
+    expect(cubit.state.unreadCount, 1);
   });
 }
 

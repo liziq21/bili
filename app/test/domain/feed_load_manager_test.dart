@@ -1,10 +1,12 @@
 import 'package:app/data/repository/feed_repository.dart';
 import 'package:app/database/app_database.dart';
+import 'package:app/database/table/local_library.dart';
 import 'package:app/datastore/preferences_data_source.dart';
 import 'package:app/domain/feed_load_manager.dart';
 import 'package:app/domain/feed_update_notifier.dart';
 import 'package:data/data.dart' hide Page;
 import 'package:data/data.dart' as data show Page;
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:model/model.dart';
@@ -262,6 +264,41 @@ void main() {
     expect(result.unreadCount, 2);
   });
 
+  test('notifies with the all-source unread total', () async {
+    // Given an unread entry from another source and one fresh bilibili entry.
+    await db.feedDao.upsertEntries([
+      FeedEntryCompanion.insert(
+        sourceId: 'youtube',
+        channelId: 'yt-1',
+        entryId: 'y1',
+        entryType: FeedEntry.typeVideo,
+        title: 'YouTube video',
+        url: 'https://example.test/y1',
+        publishedAt: Value(DateTime.utc(2026, 5, 1)),
+      ),
+    ]);
+    await subscribe('creator-1');
+    final notifier = _RecordingNotifier();
+    final manager = buildManager(
+      _FakeUserVideosDataSource(
+        pagesByChannel: {
+          'creator-1': [
+            ['v1'],
+          ],
+        },
+      ),
+      notifier,
+    );
+
+    // When the single source loads.
+    final result = await manager.load(sourceId: 'bilibili');
+
+    // Then the source scope and the notification baseline differ.
+    expect(result.unreadCount, 1);
+    expect(result.totalUnreadCount, 2);
+    expect(notifier.calls.single.currentCount, 2);
+  });
+
   test('loads nothing when the source lacks channel support', () async {
     // Given a manager whose repository has no remote capability.
     final notifier = _RecordingNotifier();
@@ -281,5 +318,76 @@ void main() {
     expect(result.newEntryCount, 0);
     expect(await db.feedDao.getEntries(sourceId: 'bilibili'), isEmpty);
     expect(notifier.calls.single.currentCount, 0);
+  });
+
+  group(notifyFeedUnreadCount, () {
+    Future<int> storedBaseline() async {
+      final result = await preferences.get(
+        PreferencesKey.feedUpdateNotificationLastCount,
+      );
+      return switch (result) {
+        Success(:final success) => success,
+        Error() => -1,
+      };
+    }
+
+    test('passes the count and threshold to the notifier', () async {
+      // Given a threshold of 2 and a previous baseline of 1.
+      await preferences.set(PreferencesKey.feedUpdateNotificationThreshold, 2);
+      await preferences.set(PreferencesKey.feedUpdateNotificationLastCount, 1);
+      final notifier = _RecordingNotifier();
+
+      // When five unread entries are reported.
+      await notifyFeedUnreadCount(
+        notifier: notifier,
+        preferences: preferences,
+        unreadCount: 5,
+      );
+
+      // Then the notifier gets the full context; raising the baseline is the
+      // notifier's job because only it knows whether a notification was shown.
+      expect(notifier.calls.single.currentCount, 5);
+      expect(notifier.calls.single.threshold, 2);
+      expect(notifier.calls.single.lastNotifiedCount, 1);
+      expect(await storedBaseline(), 1);
+    });
+
+    test('keeps the baseline when the notifier fails', () async {
+      // Given an existing baseline and a notifier that fails.
+      await preferences.set(PreferencesKey.feedUpdateNotificationThreshold, 1);
+      await preferences.set(PreferencesKey.feedUpdateNotificationLastCount, 4);
+      final notifier = _RecordingNotifier(
+        result: Result.error(Exception('no permission')),
+      );
+      Object? reported;
+
+      // When nine unread entries are reported.
+      await notifyFeedUnreadCount(
+        notifier: notifier,
+        preferences: preferences,
+        unreadCount: 9,
+        onError: (error) => reported = error,
+      );
+
+      // Then the failure is reported and the baseline is untouched.
+      expect(reported, isA<Exception>());
+      expect(await storedBaseline(), 4);
+    });
+
+    test('lowers the baseline when unread entries drop', () async {
+      // Given a baseline of seven and only two unread entries left.
+      await preferences.set(PreferencesKey.feedUpdateNotificationThreshold, 3);
+      await preferences.set(PreferencesKey.feedUpdateNotificationLastCount, 7);
+
+      // When the lower count is reported.
+      await notifyFeedUnreadCount(
+        notifier: _RecordingNotifier(),
+        preferences: preferences,
+        unreadCount: 2,
+      );
+
+      // Then the baseline follows so future growth can reach the threshold.
+      expect(await storedBaseline(), 2);
+    });
   });
 }

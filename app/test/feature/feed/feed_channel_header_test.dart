@@ -39,6 +39,7 @@ void main() {
           alignment: Alignment.topCenter,
           child: FeedChannelHeader(
             group: FeedChannelGroup(
+              sourceId: 'bilibili',
               channelId: 'c1',
               channelName: channelName,
               unreadCount: unreadCount,

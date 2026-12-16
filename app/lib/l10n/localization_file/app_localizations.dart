@@ -2327,6 +2327,18 @@ abstract class AppLocalizations {
   /// **'Subscription feed'**
   String get feedTitle;
 
+  /// Tooltip of the source filter button on the unified subscription feed
+  ///
+  /// In en, this message translates to:
+  /// **'Filter by source'**
+  String get feedFilterBySource;
+
+  /// Source filter entry that shows entries from every source
+  ///
+  /// In en, this message translates to:
+  /// **'All sources'**
+  String get feedFilterAll;
+
   /// Unread entry count badge of a channel group
   ///
   /// In en, this message translates to:
@@ -2362,12 +2374,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'New posts from channels you follow will appear here'**
   String get feedEmptyDescription;
-
-  /// Shown when the data source cannot fetch channel uploads
-  ///
-  /// In en, this message translates to:
-  /// **'This source has no subscription feed'**
-  String get feedUnsupportedTitle;
 
   /// Title of the system notification shown when the subscription feed grows past the threshold
   ///
