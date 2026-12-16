@@ -44,7 +44,6 @@ final class CrossSourceFeedLoader({
     var newEntryCount = 0;
     final loaded = <String>[];
     final failed = <String>[];
-    var attemptedChannels = 0;
     var succeededChannels = 0;
     Object? firstError;
     StackTrace? firstStackTrace;
@@ -71,7 +70,6 @@ final class CrossSourceFeedLoader({
             ? load()
             : coordinator.run(definition.id, load));
         newEntryCount += result.newEntryCount;
-        attemptedChannels += result.attemptedChannelCount;
         succeededChannels += result.succeededChannelCount;
         // 仓库把频道级失败收进 failedChannelIds 正常返回；只有所有频道都
         // 没成功时才算这个来源失败，没有订阅的来源不算失败。
@@ -118,10 +116,9 @@ final class CrossSourceFeedLoader({
           _log.warning('Feed update notification failed', error),
     );
 
-    // 无订阅的来源会正常「加载成功」，不能用它掩盖别的来源全部失败。
-    final allAttemptedChannelsFailed =
-        attemptedChannels > 0 && succeededChannels == 0;
-    if (allAttemptedChannelsFailed || (loaded.isEmpty && failed.isNotEmpty)) {
+    // 无订阅的来源会正常「加载成功」，不能用它掩盖别的来源全部失败；只要
+    // 有来源失败且没有任何频道成功，就把第一个错误交给调用方。
+    if (failed.isNotEmpty && succeededChannels == 0) {
       Error.throwWithStackTrace(firstError!, firstStackTrace!);
     }
 

@@ -279,6 +279,29 @@ void main() {
     },
   );
 
+  test(
+    'a source without subscriptions does not hide a factory failure',
+    () async {
+      // Given an empty source and a subscribed source whose factory throws.
+      await subscribe('bilibili', 'b1');
+      final catalog = MediaSourceCatalog([
+        definition('youtube', const []),
+        MediaSourceDefinition(
+          id: 'bilibili',
+          fallbackName: 'bilibili',
+          create: () => throw StateError('offline'),
+        ),
+      ]);
+
+      // When the unified feed refreshes.
+      // Then the empty source cannot turn the failure into an empty timeline.
+      await expectLater(
+        buildLoader(catalog).loadAll(),
+        throwsA(isA<StateError>()),
+      );
+    },
+  );
+
   test('rethrows when every source fails', () async {
     // Given a catalog whose only source factory throws.
     final catalog = MediaSourceCatalog([
