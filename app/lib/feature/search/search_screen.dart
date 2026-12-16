@@ -23,6 +23,22 @@ import '../../ui/media_source_selector.dart';
 import 'app_search_anchor.dart';
 import 'bloc/search_bloc.dart';
 
+/// 页首保持单行所需的最小可用宽度（1.0 字号下）。
+///
+/// 单行里搜索框的前导图标与清除按钮占掉约 136dp，1.0 字号下来源名约 120dp，
+/// 再加上选项菜单与间距，一行需要约 400dp 才既放得下来源名又留得下输入区。
+/// 320dp + 200% 字号实测：来源名占 221dp、搜索输入区为 0，来源名本身也被压到
+/// 看不见。低于这个宽度时改为两行，搜索框独占首行，来源选择器落到第二行。
+const double _singleRowHeaderMinWidth = 400;
+
+/// 单行布局里来源选择器可占用的最大宽度比例。
+///
+/// 只是安全上限：`DropdownButton` 把条目放在 `Row` 的非 flex 槽位，条目拿到无界
+/// 主轴向约束，`TextOverflow.ellipsis` 不生效，来源名会把同排搜索框挤窄。有了
+/// 上限后名称在约束内省略，完整语义仍由选中值与 Tooltip 提供。正常宽度下上限
+/// 高于名称实际宽度，不会截断。
+const double _singleRowSelectorShare = 0.35;
+
 /// 独立搜索页（底部导航第二项）
 ///
 /// 本页只负责展示搜索框与最近搜索；提交关键词后交由 [onSearch] 跳转结果页。
@@ -206,8 +222,8 @@ class _SearchScreenState() extends State<SearchScreen> {
         context.read<MediaSourceCatalog?>()?.definitions ?? const [];
     final activeSourceId = _selectedSourceId;
     return Scaffold(
-      // 搜索页不设标题栏：顶部空间留给搜索框本身。来源切换与选项菜单与搜索框
-      // 同排，一起固定在页首，不进入滚动区。
+      // 搜索页不设标题栏：顶部空间留给搜索框本身。来源切换与选项菜单固定在
+      // 页首，不进入滚动区；宽度不够时来源选择器换到第二行。
       body: SafeArea(
         // 搜索框固定在页首，不进滚动区：Android 的 Material 3 拉伸回弹会把
         // 滚动区里的内容整体拉长，搜索框跟着变高变扁，松手再缩回去。
@@ -220,25 +236,13 @@ class _SearchScreenState() extends State<SearchScreen> {
                 $styles.insets.xs,
                 0,
               ),
-              child: Row(
-                children: [
-                  Expanded(child: _searchField(context)),
-                  // 搜索结果来自当前来源：入口页就要能换源，否则只能回发现页操作。
-                  if (sources.length > 1 && activeSourceId != null) ...[
-                    SizedBox(width: $styles.insets.xs),
-                    MediaSourceSelector(
-                      sources: sources,
-                      activeSourceId: activeSourceId,
-                      onSourceChanged: (sourceId) =>
-                          unawaited(_changeSource(sourceId)),
-                    ),
-                  ],
-                  _SearchOptionsMenu(
-                    autoExpandKeyboard: _autoExpandKeyboard,
-                    onAutoExpandKeyboardChanged: (enabled) =>
-                        unawaited(_setAutoExpandKeyboard(enabled)),
-                  ),
-                ],
+              child: LayoutBuilder(
+                builder: (context, constraints) => _header(
+                  context,
+                  constraints: constraints,
+                  sources: sources,
+                  activeSourceId: activeSourceId,
+                ),
               ),
             ),
             Expanded(
@@ -254,6 +258,63 @@ class _SearchScreenState() extends State<SearchScreen> {
           ],
         ),
       ),
+    );
+  }
+
+  /// 页首：搜索框、来源选择器与选项菜单。
+  ///
+  /// 宽度够时三者同排；不够时来源选择器落到第二行，见
+  /// [_singleRowHeaderMinWidth]。判据按当前字号缩放，因为大字号下搜索框的固定
+  /// 内边距占比更高、来源名更宽。
+  Widget _header(
+    BuildContext context, {
+    required BoxConstraints constraints,
+    required List<MediaSourceDefinition> sources,
+    required String? activeSourceId,
+  }) {
+    final searchField = Expanded(child: _searchField(context));
+    final optionsMenu = _SearchOptionsMenu(
+      autoExpandKeyboard: _autoExpandKeyboard,
+      onAutoExpandKeyboardChanged: (enabled) =>
+          unawaited(_setAutoExpandKeyboard(enabled)),
+    );
+    // 搜索结果来自当前来源：入口页就要能换源，否则只能回发现页操作。
+    final showsSelector = sources.length > 1 && activeSourceId != null;
+    if (!showsSelector) {
+      return Row(children: [searchField, optionsMenu]);
+    }
+
+    MediaSourceSelector selector(double maxWidth) => MediaSourceSelector(
+      sources: sources,
+      activeSourceId: activeSourceId,
+      maxWidth: maxWidth,
+      onSourceChanged: (sourceId) => unawaited(_changeSource(sourceId)),
+    );
+
+    // 以正文字号的缩放倍数换算判据：Android 14 起的非线性字号曲线下，
+    // `scale(14)` 才是正文实际拿到的倍数。
+    final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    if (constraints.maxWidth >= _singleRowHeaderMinWidth * textScale) {
+      return Row(
+        children: [
+          searchField,
+          SizedBox(width: $styles.insets.xs),
+          selector(constraints.maxWidth * _singleRowSelectorShare),
+          optionsMenu,
+        ],
+      );
+    }
+    return Column(
+      children: [
+        Row(children: [searchField, optionsMenu]),
+        Align(
+          alignment: AlignmentDirectional.centerEnd,
+          child: Padding(
+            padding: EdgeInsets.only(top: $styles.insets.xs),
+            child: selector(constraints.maxWidth),
+          ),
+        ),
+      ],
     );
   }
 

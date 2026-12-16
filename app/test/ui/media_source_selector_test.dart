@@ -3,7 +3,7 @@ import 'package:app/l10n/localization_file/app_localizations_en.dart';
 import 'package:app/providers/media_sources_provider.dart';
 import 'package:app/ui/media_source_selector.dart';
 import 'package:data/data.dart';
-import 'package:flutter/semantics.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -74,6 +74,87 @@ void main() {
 
     final target = tester.getRect(find.byType(DropdownButton<String>));
     expect(target.height, greaterThanOrEqualTo(kMinInteractiveDimension));
+  });
+
+  group('with a width limit', () {
+    Widget buildBounded(double maxWidth) => MaterialApp(
+      locale: const Locale('zh'),
+      localizationsDelegates: const [
+        ...AppLocalizations.localizationsDelegates,
+        ...GlobalMaterialLocalizations.delegates,
+      ],
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(
+        body: Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: MediaSourceSelector(
+            sources: [
+              MediaSourceDefinition(
+                id: 'bilibili',
+                fallbackName: '哔哩哔哩哔哩哔哩',
+                create: () => const FakeMediaSource('bilibili'),
+              ),
+              MediaSourceDefinition(
+                id: 'youtube',
+                fallbackName: 'YouTube',
+                create: () => const FakeMediaSource('youtube'),
+              ),
+            ],
+            activeSourceId: 'bilibili',
+            maxWidth: maxWidth,
+            onSourceChanged: (_) {},
+          ),
+        ),
+      ),
+    );
+
+    testWidgets('ellipsizes a long name inside the limit', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(buildBounded(96));
+
+      // 名称超出上限时在约束内省略，选择器整体不越过上限。
+      expect(tester.takeException(), isNull);
+      expect(
+        tester.getRect(find.byType(MediaSourceSelector)).width,
+        lessThanOrEqualTo(96),
+      );
+      final paragraph = tester.renderObject<RenderParagraph>(
+        find.text('哔哩哔哩哔哩哔哩'),
+      );
+      expect(paragraph.didExceedMaxLines, isTrue);
+      // 截断只影响绘制：完整名称仍是选中值，读屏语义不变。
+      expect(
+        tester
+            .getSemantics(find.byType(DropdownButton<String>))
+            .getSemanticsData()
+            .label,
+        contains('哔哩哔哩哔哩哔哩'),
+      );
+    });
+
+    testWidgets('shrinks to the name when the limit is generous', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(buildBounded(280));
+      final bounded = tester.getRect(find.byType(MediaSourceSelector)).width;
+
+      // 上限高于名称宽度时按内容收缩，不占满整个上限。
+      expect(bounded, lessThan(280));
+      expect(
+        tester
+            .renderObject<RenderParagraph>(find.text('哔哩哔哩哔哩哔哩'))
+            .didExceedMaxLines,
+        isFalse,
+      );
+    });
+
+    testWidgets('keeps a 48dp tap target', (WidgetTester tester) async {
+      await tester.pumpWidget(buildBounded(96));
+
+      final target = tester.getRect(find.byType(DropdownButton<String>));
+      expect(target.height, greaterThanOrEqualTo(kMinInteractiveDimension));
+    });
   });
 
   /// 在顶栏中线 [offset] 处点击换源入口，断言菜单打开。

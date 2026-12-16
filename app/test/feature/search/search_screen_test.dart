@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:app/datastore/preferences_data_source.dart';
 import 'package:app/feature/search/search_screen.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
+import 'package:app/l10n/localization_file/app_localizations_en.dart';
+import 'package:app/l10n/localization_file/app_localizations_zh.dart';
 import 'package:app/providers/media_sources_provider.dart';
 import 'package:app/routing/search_query_draft.dart';
 import 'package:app/ui/media_source_selector.dart';
@@ -376,6 +378,8 @@ void main() {
       required FakePreferencesDataSource preferences,
       int sourceCount = 1,
       ValueChanged<String>? onSearch,
+      Locale locale = const Locale('en'),
+      UserDataRepository? userData,
     }) {
       return MultiProvider(
         providers: [
@@ -396,14 +400,14 @@ void main() {
           ),
           Provider<MediaSource>.value(value: const TestMediaSource()),
           Provider<UserDataRepository>.value(
-            value: RecordingUserDataRepository(),
+            value: userData ?? RecordingUserDataRepository(),
           ),
           Provider<PreferencesDataSource>.value(value: preferences),
         ],
         child: MaterialApp(
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          locale: const Locale('en'),
+          locale: locale,
           home: SearchScreen(onSearch: onSearch),
         ),
       );
@@ -587,9 +591,172 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // 搜索框、来源选择器与菜单同排：窄屏下不得溢出。
+      // 窄屏下搜索框、来源选择器与菜单都必须留在页首，且不得溢出。
       expect(tester.takeException(), isNull);
       expect(find.byType(MediaSourceSelector), findsOneWidget);
+    });
+  });
+
+  group('header layout at narrow widths and large text', () {
+    Future<void> pumpHeader(
+      WidgetTester tester, {
+      required Size size,
+      required double textScale,
+      Locale locale = const Locale('en'),
+      RecordingUserDataRepository? userData,
+    }) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = textScale;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            Provider<MediaSourceCatalog>.value(
+              value: MediaSourceCatalog([
+                MediaSourceDefinition(
+                  id: 'bilibili',
+                  fallbackName: 'Bilibili',
+                  create: TestMediaSource.new,
+                ),
+                MediaSourceDefinition(
+                  id: 'youtube',
+                  fallbackName: 'YouTube',
+                  create: () => const TestMediaSource(id: 'youtube'),
+                ),
+              ]),
+            ),
+            Provider<MediaSource>.value(value: const TestMediaSource()),
+            Provider<UserDataRepository>.value(
+              value: userData ?? RecordingUserDataRepository(),
+            ),
+            Provider<PreferencesDataSource>.value(
+              value: FakePreferencesDataSource(),
+            ),
+          ],
+          child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            locale: locale,
+            home: const SearchScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    /// 页首行内搜索框输入区的矩形。
+    Rect inputRect(WidgetTester tester) => tester.getRect(
+      find.descendant(
+        of: find.byType(SearchBar).first,
+        matching: find.byType(TextField),
+      ),
+    );
+
+    for (final (label, locale, l10n) in [
+      ('English', const Locale('en'), AppLocalizationsEn()),
+      ('Chinese', const Locale('zh'), AppLocalizationsZh()),
+    ]) {
+      testWidgets(
+        'keeps the search input usable at 320dp and 200% text ($label)',
+        (tester) async {
+          await pumpHeader(
+            tester,
+            size: const Size(320, 640),
+            textScale: 2,
+            locale: locale,
+          );
+
+          // #1108：来源名曾经把同排的搜索框挤到 0 宽。现在选择器换到第二行，
+          // 输入区仍有可用宽度，来源选择器完整落在屏幕内。
+          expect(tester.takeException(), isNull);
+          final bar = tester.getRect(find.byType(SearchBar).first);
+          final selector = tester.getRect(find.byType(MediaSourceSelector));
+          expect(inputRect(tester).width, greaterThan(80));
+          expect(bar.width, greaterThan(200));
+          expect(selector.top, greaterThanOrEqualTo(bar.bottom));
+          expect(selector.width, greaterThan(0));
+          expect(selector.right, lessThanOrEqualTo(320));
+        },
+      );
+
+      testWidgets('does not overflow at 320dp and 300% text ($label)', (
+        tester,
+      ) async {
+        await pumpHeader(
+          tester,
+          size: const Size(320, 640),
+          textScale: 3,
+          locale: locale,
+        );
+
+        expect(tester.takeException(), isNull);
+        final selector = tester.getRect(find.byType(MediaSourceSelector));
+        expect(selector.right, lessThanOrEqualTo(320));
+        expect(inputRect(tester).width, greaterThan(0));
+      });
+
+      testWidgets(
+        'keeps the query visible after typing at 320dp and 200% text ($label)',
+        (tester) async {
+          await pumpHeader(
+            tester,
+            size: const Size(320, 640),
+            textScale: 2,
+            locale: locale,
+          );
+
+          await tester.tap(find.byType(TextField).first);
+          await tester.pumpAndSettle();
+          await tester.enterText(find.byType(TextField).last, 'flutter');
+          await tester.pumpAndSettle();
+
+          // 清除按钮出现后输入区不能归零，否则输入的文字完全看不见。
+          expect(tester.takeException(), isNull);
+          expect(inputRect(tester).width, greaterThan(80));
+          expect(
+            find.descendant(
+              of: find.byType(SearchBar).first,
+              matching: find.byTooltip(l10n.clear),
+            ),
+            findsOneWidget,
+          );
+        },
+      );
+    }
+
+    testWidgets('keeps the source selector operable at 320dp and 200% text', (
+      tester,
+    ) async {
+      final userData = RecordingUserDataRepository();
+      await pumpHeader(
+        tester,
+        size: const Size(320, 640),
+        textScale: 2,
+        userData: userData,
+      );
+
+      await tester.tap(find.byType(DropdownButton<String>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('YouTube').last);
+      await tester.pumpAndSettle();
+
+      expect(userData.sourceIds, ['youtube']);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('keeps the single-row header at 1280dp', (tester) async {
+      await pumpHeader(tester, size: const Size(1280, 800), textScale: 1);
+
+      // 宽屏保持 #1083 的单行布局：选择器与搜索框同排，来源名完整显示。
+      final bar = tester.getRect(find.byType(SearchBar).first);
+      final selector = tester.getRect(find.byType(MediaSourceSelector));
+      expect(selector.top, lessThan(bar.bottom));
+      expect(selector.center.dy, closeTo(bar.center.dy, 8));
+      expect(find.text('Bilibili'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
   });
 }
