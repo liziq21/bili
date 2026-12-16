@@ -302,6 +302,16 @@ void main() {
       expect(records.single.level, Level.WARNING);
     });
 
+    test('warns when a chunk exceeds the buffer cap', () {
+      final records = <LogRecord>[];
+      final subscription = Logger.root.onRecord.listen(records.add);
+      addTearDown(subscription.cancel);
+
+      expect(DanmakuFrameDecoder().add(List.filled(64 * 1024 + 1, 0)), isEmpty);
+      expect(records, hasLength(1));
+      expect(records.single.level, Level.WARNING);
+    });
+
     test('stays quiet for a corrupt payload while the budget is intact', () {
       final records = <LogRecord>[];
       final subscription = Logger.root.onRecord.listen(records.add);
