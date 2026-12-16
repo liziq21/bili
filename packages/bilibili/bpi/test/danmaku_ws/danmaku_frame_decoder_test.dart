@@ -26,6 +26,10 @@ List<int> _messageFrame(String text) {
   ).encode();
 }
 
+List<int> _messageFrames(String prefix, int count) => [
+  for (var i = 0; i < count; i++) ..._messageFrame('$prefix$i'),
+];
+
 List<int> _zlibFrame(List<int> payload) {
   final compressed = ZLibCodec().encode(payload);
   return WsPacket(
@@ -134,6 +138,90 @@ void main() {
     test('drops an oversized raw chunk before buffering it', () {
       final decoder = DanmakuFrameDecoder(maxBuffer: 512);
       expect(decoder.add(List.filled(1024, 0)), isEmpty);
+      expect(decoder.add(_messageFrame('after')).single.content, 'after');
+    });
+
+    test('parses every message of a nested frame inside the budget', () {
+      var frame = _messageFrames('nested', 20);
+      for (var i = 0; i < 3; i++) {
+        frame = _zlibFrame(frame);
+      }
+      final messages = DanmakuFrameDecoder().add(frame);
+      expect(messages.map((message) => message.content), [
+        for (var i = 0; i < 20; i++) 'nested$i',
+      ]);
+    });
+
+    test('stops a single frame at the message cap', () {
+      final decoder = DanmakuFrameDecoder(maxMessages: 5);
+      final messages = decoder.add(_messageFrames('capped', 12));
+      expect(messages.map((message) => message.content), [
+        'capped0',
+        'capped1',
+        'capped2',
+        'capped3',
+        'capped4',
+      ]);
+      expect(decoder.add(_messageFrame('after')).single.content, 'after');
+    });
+
+    test('drops siblings past the decompression budget for one frame', () {
+      final inner = _messageFrames('budget', 10);
+      final sibling = _zlibFrame(inner);
+      final outerPayload = [...sibling, ...sibling, ...sibling, ...sibling];
+      final frame = _zlibFrame(outerPayload);
+      // The outer payload is charged first, so this budget admits exactly one
+      // sibling and rejects the second.
+      final decoder = DanmakuFrameDecoder(
+        maxDecompressedBytes: outerPayload.length + inner.length + 1,
+      );
+      final messages = decoder.add(frame);
+      expect(messages.map((message) => message.content), [
+        for (var i = 0; i < 10; i++) 'budget$i',
+      ]);
+      expect(decoder.add(_messageFrame('after')).single.content, 'after');
+    });
+
+    test('drops a corrupt compressed payload and keeps its siblings', () {
+      final corrupt = WsPacket(
+        packetLen: 16 + 8,
+        headerLen: 16,
+        protocolVersion: 2,
+        operation: WsOperation.message.code,
+        sequence: 1,
+        body: List.filled(8, 0xFF),
+      ).encode();
+      final frame = _zlibFrame([
+        ...corrupt,
+        ..._zlibFrame(_messageFrame('survivor')),
+      ]);
+      final messages = DanmakuFrameDecoder().add(frame);
+      expect(messages.single.content, 'survivor');
+    });
+
+    test('charges a failed decompression against the frame budget', () {
+      // The payload overflows the per-packet cap, so it yields no messages,
+      // but decoding it still costs work and must spend the frame's budget.
+      // Both packets go in unwrapped: the first attempt gets the full
+      // per-packet allowance, so only charging the failure can stop the
+      // sibling behind it.
+      final bomb = _zlibFrame(List.filled(80 * 1024, 0x20));
+      final decoder = DanmakuFrameDecoder(maxDecompressedBytes: 64 * 1024);
+      expect(
+        decoder.add([...bomb, ..._zlibFrame(_messageFrame('after bomb'))]),
+        isEmpty,
+      );
+      expect(decoder.add(_messageFrame('after')).single.content, 'after');
+    });
+
+    test('drops a frame whose compressed siblings fan out past the budget', () {
+      final sibling = _zlibFrame(_messageFrames('fan', 100));
+      final frame = _zlibFrame([for (var i = 0; i < 40; i++) ...sibling]);
+      // A small frame that would otherwise parse 4,000 messages.
+      expect(frame.length, lessThan(16 * 1024));
+      final decoder = DanmakuFrameDecoder();
+      final messages = decoder.add(frame);
+      expect(messages, hasLength(2000));
       expect(decoder.add(_messageFrame('after')).single.content, 'after');
     });
   });
