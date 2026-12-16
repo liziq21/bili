@@ -78,6 +78,35 @@ class IterUsesTest(unittest.TestCase):
         values = [value for _, value in pins.iter_uses(text.splitlines())]
         self.assertEqual(values, [PINNED])
 
+    def test_quoted_key_is_found(self):
+        text = '      "uses": owner/repo@main\n'
+        values = [value for _, value in pins.iter_uses(text.splitlines())]
+        self.assertEqual(values, ['owner/repo@main'])
+
+    def test_space_before_colon_is_found(self):
+        text = '      uses : owner/repo@main\n'
+        values = [value for _, value in pins.iter_uses(text.splitlines())]
+        self.assertEqual(values, ['owner/repo@main'])
+
+    def test_flow_mapping_step_is_found(self):
+        text = '      - { name: review, uses: owner/repo@main }\n'
+        values = [value for _, value in pins.iter_uses(text.splitlines())]
+        self.assertEqual(values, ['owner/repo@main'])
+
+    def test_flow_sequence_step_is_found(self):
+        text = '    steps: [{uses: owner/repo@main}]\n'
+        values = [value for _, value in pins.iter_uses(text.splitlines())]
+        self.assertEqual(values, ['owner/repo@main'])
+
+    def test_literal_block_scalar_body_is_skipped(self):
+        text = (
+            '      - run: |\n'
+            '          echo "uses: owner/repo@main"\n'
+            '      - uses: ' + PINNED + '\n'
+        )
+        values = [value for _, value in pins.iter_uses(text.splitlines())]
+        self.assertEqual(values, [PINNED])
+
 
 class CheckTextTest(unittest.TestCase):
     def test_pinned_workflow_is_clean(self):
@@ -158,6 +187,43 @@ class CheckTextTest(unittest.TestCase):
         problems = pins.check_text(text, 'w.yml')
         self.assertEqual(len(problems), 1)
         self.assertIn('40-character', problems[0])
+
+    def test_flow_mapping_unpinned_action_is_reported(self):
+        text = (
+            'jobs:\n'
+            '  build:\n'
+            '    steps:\n'
+            '      - { name: b, uses: owner/repo@main }\n'
+        )
+        problems = pins.check_text(text, 'w.yml')
+        self.assertEqual(len(problems), 1)
+        self.assertIn('40-character', problems[0])
+
+    def test_inline_pull_request_target_secret_to_unpinned_action_is_reported(self):
+        text = (
+            'on: pull_request_target\n'
+            'jobs:\n'
+            '  review:\n'
+            '    steps:\n'
+            '      - uses: owner/repo@main\n'
+            '        with:\n'
+            '          token: ${{ secrets.GITHUB_TOKEN }}\n'
+        )
+        problems = pins.check_text(text, 'w.yml')
+        self.assertTrue(any('pull_request_target passes a secret' in p for p in problems))
+
+    def test_flow_sequence_pull_request_target_is_detected(self):
+        text = (
+            'on: [push, pull_request_target]\n'
+            'jobs:\n'
+            '  review:\n'
+            '    steps:\n'
+            '      - uses: owner/repo@main\n'
+            '        env:\n'
+            '          TOKEN: ${{ secrets.GITHUB_TOKEN }}\n'
+        )
+        problems = pins.check_text(text, 'w.yml')
+        self.assertTrue(any('pull_request_target passes a secret' in p for p in problems))
 
 
 class MainTest(unittest.TestCase):

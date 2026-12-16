@@ -38,9 +38,16 @@ DEFAULT_WORKFLOW_FILES = tuple(
 
 _SHA_RE = re.compile(r'^[0-9a-fA-F]{40}$')
 _DOCKER_DIGEST_RE = re.compile(r'@sha256:[0-9a-fA-F]{64}$')
-_USES_RE = re.compile(r'^\s*(?:-\s+)?uses:\s*(.+?)\s*$')
-_PULL_REQUEST_TARGET_RE = re.compile(r'^\s*pull_request_target\s*:', re.MULTILINE)
-_SECRET_RE = re.compile(r'\bsecrets[.:]')
+# Block-mapping form: `uses:`, `- uses:`, `"uses":`, `uses :`.
+_USES_BLOCK_RE = re.compile(r'^\s*(?:-\s+)?["\']?uses["\']?\s*:\s*(.+?)\s*$')
+# Flow-mapping form: `- {uses: x}`, `steps: [{uses: x}]`, `{name: a, uses: x}`.
+_USES_FLOW_RE = re.compile(r'(?:^|[{,])\s*["\']?uses["\']?\s*:\s*([^,}\]]+)')
+# A `run: |` / `run: >` header opens a literal block whose body must be skipped.
+_BLOCK_SCALAR_RE = re.compile(r':\s*[|>][0-9+\-]*\s*(?:#.*)?$')
+_PULL_REQUEST_TARGET_BLOCK_RE = re.compile(r'^\s*pull_request_target\s*:', re.MULTILINE)
+_PULL_REQUEST_TARGET_INLINE_RE = re.compile(r'\bon\s*:\s*pull_request_target\b')
+_PULL_REQUEST_TARGET_FLOW_RE = re.compile(r'\bon\s*:\s*\[[^\]]*pull_request_target\b')
+_SECRET_RE = re.compile(r'\bsecrets[.:\[]')
 
 
 def _clean_value(raw: str) -> str:
@@ -52,14 +59,45 @@ def _clean_value(raw: str) -> str:
 
 
 def iter_uses(lines: list[str]) -> Iterator[tuple[int, str]]:
-    """Yield ``(line_number, value)`` for every ``uses:`` entry."""
+    """Yield ``(line_number, value)`` for every ``uses:`` entry.
+
+    Handles block and flow mappings, quoted keys, and skips literal block
+    scalars so text like ``echo "uses: x"`` inside ``run: |`` is not mistaken
+    for an action reference.
+    """
+    block_scalar_indent: int | None = None
+    seen: set[tuple[int, str]] = set()
     for line_number, line in enumerate(lines, 1):
-        match = _USES_RE.match(line)
-        if match is None:
-            continue
-        value = _clean_value(match.group(1))
-        if value:
-            yield line_number, value
+        if block_scalar_indent is not None:
+            if not line.strip():
+                continue
+            if len(line) - len(line.lstrip()) > block_scalar_indent:
+                continue
+            block_scalar_indent = None
+
+        values: list[str] = []
+        block_match = _USES_BLOCK_RE.match(line)
+        if block_match is not None:
+            values.append(block_match.group(1))
+        if '{' in line or '[' in line:
+            values.extend(match.group(1) for match in _USES_FLOW_RE.finditer(line))
+
+        for raw in values:
+            value = _clean_value(raw)
+            if value and (line_number, value) not in seen:
+                seen.add((line_number, value))
+                yield line_number, value
+
+        if _BLOCK_SCALAR_RE.search(line):
+            block_scalar_indent = len(line) - len(line.lstrip())
+
+
+def is_pull_request_target(text: str) -> bool:
+    return (
+        _PULL_REQUEST_TARGET_BLOCK_RE.search(text) is not None
+        or _PULL_REQUEST_TARGET_INLINE_RE.search(text) is not None
+        or _PULL_REQUEST_TARGET_FLOW_RE.search(text) is not None
+    )
 
 
 def iter_step_blocks(lines: list[str]) -> list[tuple[int, int]]:
@@ -120,14 +158,14 @@ def _block_lines(line_number: int, blocks: list[tuple[int, int]], lines: list[st
 def check_text(text: str, path: str) -> list[str]:
     lines = text.splitlines()
     blocks = iter_step_blocks(lines)
-    is_pull_request_target = _PULL_REQUEST_TARGET_RE.search(text) is not None
+    on_pull_request_target = is_pull_request_target(text)
     problems: list[str] = []
     for line_number, value in iter_uses(lines):
         is_pinned, reason = classify(value)
         if is_pinned:
             continue
         problems.append(f'{path}:{line_number}: {reason}')
-        if is_pull_request_target:
+        if on_pull_request_target:
             step_text = '\n'.join(_block_lines(line_number, blocks, lines))
             if _SECRET_RE.search(step_text):
                 problems.append(
