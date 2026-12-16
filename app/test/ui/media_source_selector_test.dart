@@ -76,25 +76,32 @@ void main() {
     expect(target.height, greaterThanOrEqualTo(kMinInteractiveDimension));
   });
 
-  testWidgets('opens the menu from taps near the top and bottom edges', (
+  /// 在顶栏中线 [offset] 处点击换源入口，断言菜单打开。
+  ///
+  /// 56dp 高的顶栏中线上下 20dp 落在 48dp 命中区内，但落在旧 24dp 命中区
+  /// （中线 ±12dp）外，因此这个位置能区分「整块可点」和「只有文字行可点」。
+  Future<void> expectMenuOpensAt(WidgetTester tester, double offset) async {
+    await tester.pumpWidget(buildSelector((_) {}));
+    final x = tester.getCenter(find.byType(DropdownButton<String>)).dx;
+    final y = tester.getCenter(find.byType(AppBar)).dy + offset;
+    expect(find.text('YouTube'), findsNothing);
+
+    await tester.tapAt(Offset(x, y));
+    await tester.pumpAndSettle();
+
+    expect(find.text('YouTube'), findsOneWidget);
+  }
+
+  testWidgets('opens the menu from a tap above the text line', (
     WidgetTester tester,
   ) async {
-    String? changed;
-    await tester.pumpWidget(buildSelector((sourceId) => changed = sourceId));
+    await expectMenuOpensAt(tester, -20);
+  });
 
-    final target = tester.getRect(find.byType(DropdownButton<String>));
-    // 命中区必须覆盖整个高度，而不是只有中间的文字行：距上下边缘 2dp 也要
-    // 打开菜单。菜单打开时「YouTube」同时存在于按钮与菜单项里。
-    for (final dy in [target.top + 2, target.bottom - 2]) {
-      await tester.tapAt(Offset(target.center.dx, dy));
-      await tester.pumpAndSettle();
-      expect(find.text('YouTube'), findsNWidgets(2));
-
-      await tester.tap(find.text('YouTube').last);
-      await tester.pumpAndSettle();
-      expect(find.text('YouTube'), findsOneWidget);
-    }
-    expect(changed, 'youtube');
+  testWidgets('opens the menu from a tap below the text line', (
+    WidgetTester tester,
+  ) async {
+    await expectMenuOpensAt(tester, 20);
   });
 
   testWidgets('opens the menu and switches source from the screen reader', (

@@ -34,34 +34,46 @@ class const MediaSourceSelector({
       child: Semantics(
         label: semanticLabel,
         hint: l10n?.switchVideoMediaSource ?? 'Switch video and media source',
-        child: DropdownButtonHideUnderline(
-          child: DropdownButton<String>(
-            value: activeSourceId,
-            isDense: true,
-            icon: Icon(AppIcons.dropDown, color: colorScheme.onSurfaceVariant),
-            items: [
-              for (final source in sources)
-                DropdownMenuItem<String>(
-                  value: source.id,
-                  child: Text(
-                    names.sourceName(
-                      context,
-                      source.id,
-                      fallback: source.fallbackName,
-                    ),
-                    overflow: TextOverflow.ellipsis,
-                    style: $styles.text.title2.copyWith(
-                      fontWeight: FontWeight.bold,
-                      color: colorScheme.onSurface,
+        // `isDense` 把 `DropdownButton` 压到文字行高（默认 24dp），它内部的
+        // `InkWell` 就是命中区，所以换源入口比旁边的 48dp 菜单按钮难点中得多。
+        // 这里把高度下限抬到 48dp；大字号下 `_denseButtonHeight` 更高时仍按内容
+        // 增高，不会被裁掉。
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(
+            minHeight: kMinInteractiveDimension,
+          ),
+          child: DropdownButtonHideUnderline(
+            child: DropdownButton<String>(
+              value: activeSourceId,
+              isDense: true,
+              icon: Icon(
+                AppIcons.dropDown,
+                color: colorScheme.onSurfaceVariant,
+              ),
+              items: [
+                for (final source in sources)
+                  DropdownMenuItem<String>(
+                    value: source.id,
+                    child: Text(
+                      names.sourceName(
+                        context,
+                        source.id,
+                        fallback: source.fallbackName,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                      style: $styles.text.title2.copyWith(
+                        fontWeight: FontWeight.bold,
+                        color: colorScheme.onSurface,
+                      ),
                     ),
                   ),
-                ),
-            ],
-            onChanged: (newSource) {
-              if (newSource == null || newSource == activeSourceId) return;
-              HapticFeedback.selectionClick();
-              onSourceChanged(newSource);
-            },
+              ],
+              onChanged: (newSource) {
+                if (newSource == null || newSource == activeSourceId) return;
+                HapticFeedback.selectionClick();
+                onSourceChanged(newSource);
+              },
+            ),
           ),
         ),
       ),
