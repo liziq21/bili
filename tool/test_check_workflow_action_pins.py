@@ -1,0 +1,199 @@
+#!/usr/bin/env python3
+"""Unit tests for tool/check_workflow_action_pins.py.
+
+Run from the repo root:
+    python3 -m unittest discover -s tool -p 'test_*.py' -v
+"""
+
+from __future__ import annotations
+
+import io
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import check_workflow_action_pins as pins  # noqa: E402
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+PINNED = 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
+
+
+def _write(text: str) -> Path:
+    handle = tempfile.NamedTemporaryFile('w', suffix='.yml', delete=False, encoding='utf-8')
+    handle.write(text)
+    handle.close()
+    return Path(handle.name)
+
+
+class ClassifyTest(unittest.TestCase):
+    def test_full_sha_is_pinned(self):
+        self.assertEqual(pins.classify(PINNED), (True, None))
+
+    def test_short_sha_is_not_pinned(self):
+        ok, reason = pins.classify('actions/checkout@3d3c42e')
+        self.assertFalse(ok)
+        self.assertIn('40-character', reason)
+
+    def test_branch_ref_is_not_pinned(self):
+        ok, reason = pins.classify('aryanbrite/openrabbit@main')
+        self.assertFalse(ok)
+        self.assertIn('40-character', reason)
+
+    def test_tag_ref_is_not_pinned(self):
+        self.assertFalse(pins.classify('actions/checkout@v7')[0])
+
+    def test_missing_ref_is_not_pinned(self):
+        ok, reason = pins.classify('actions/checkout')
+        self.assertFalse(ok)
+        self.assertIn('no @ref', reason)
+
+    def test_local_path_is_allowed(self):
+        self.assertEqual(pins.classify('./.github/workflows/ci-format.yml'), (True, None))
+
+    def test_docker_digest_is_pinned(self):
+        digest = 'docker://alpine@sha256:' + 'a' * 64
+        self.assertEqual(pins.classify(digest), (True, None))
+
+    def test_docker_tag_is_not_pinned(self):
+        self.assertFalse(pins.classify('docker://alpine:3.20')[0])
+
+
+class IterUsesTest(unittest.TestCase):
+    def test_plain_and_list_forms_are_found(self):
+        text = 'a:\n  uses: x@' + 'a' * 40 + '\nb:\n  - uses: y@' + 'b' * 40 + '\n'
+        values = [value for _, value in pins.iter_uses(text.splitlines())]
+        self.assertEqual(values, ['x@' + 'a' * 40, 'y@' + 'b' * 40])
+
+    def test_inline_comment_is_stripped(self):
+        text = '  - uses: ' + PINNED + ' # v7\n'
+        values = [value for _, value in pins.iter_uses(text.splitlines())]
+        self.assertEqual(values, [PINNED])
+
+    def test_quoted_value_is_unwrapped(self):
+        text = '  uses: "' + PINNED + '"\n'
+        values = [value for _, value in pins.iter_uses(text.splitlines())]
+        self.assertEqual(values, [PINNED])
+
+
+class CheckTextTest(unittest.TestCase):
+    def test_pinned_workflow_is_clean(self):
+        text = (
+            'jobs:\n'
+            '  build:\n'
+            '    steps:\n'
+            f'      - uses: {PINNED} # v7\n'
+            '        with:\n'
+            '          token: ${{ secrets.GITHUB_TOKEN }}\n'
+        )
+        self.assertEqual(pins.check_text(text, 'w.yml'), [])
+
+    def test_local_reusable_workflow_is_clean(self):
+        text = 'jobs:\n  fmt:\n    uses: ./.github/workflows/ci-format.yml\n'
+        self.assertEqual(pins.check_text(text, 'w.yml'), [])
+
+    def test_unpinned_action_reports_line(self):
+        text = 'jobs:\n  build:\n    steps:\n      - uses: owner/repo@main\n'
+        problems = pins.check_text(text, 'w.yml')
+        self.assertEqual(len(problems), 1)
+        self.assertIn('w.yml:4:', problems[0])
+        self.assertIn('40-character', problems[0])
+
+    def test_pull_request_target_secret_to_unpinned_action_is_reported(self):
+        text = (
+            'on:\n'
+            '  pull_request_target:\n'
+            '    types: [opened]\n'
+            'jobs:\n'
+            '  review:\n'
+            '    steps:\n'
+            '      - uses: owner/repo@main\n'
+            '        with:\n'
+            '          token: ${{ secrets.GITHUB_TOKEN }}\n'
+        )
+        problems = pins.check_text(text, 'w.yml')
+        self.assertEqual(len(problems), 2)
+        self.assertTrue(any('pull_request_target passes a secret' in p for p in problems))
+
+    def test_pull_request_target_with_pinned_action_is_clean(self):
+        text = (
+            'on:\n'
+            '  pull_request_target:\n'
+            'jobs:\n'
+            '  review:\n'
+            '    steps:\n'
+            f'      - uses: {PINNED}\n'
+            '        with:\n'
+            '          token: ${{ secrets.GITHUB_TOKEN }}\n'
+        )
+        self.assertEqual(pins.check_text(text, 'w.yml'), [])
+
+    def test_unpinned_action_without_secret_is_only_a_pin_problem(self):
+        text = (
+            'on:\n'
+            '  push:\n'
+            'jobs:\n'
+            '  build:\n'
+            '    steps:\n'
+            '      - uses: owner/repo@main\n'
+        )
+        problems = pins.check_text(text, 'w.yml')
+        self.assertEqual(len(problems), 1)
+        self.assertIn('40-character', problems[0])
+
+    def test_secret_in_a_later_step_does_not_touch_the_unpinned_one(self):
+        text = (
+            'on:\n'
+            '  pull_request_target:\n'
+            'jobs:\n'
+            '  build:\n'
+            '    steps:\n'
+            '      - uses: owner/repo@main\n'
+            '      - name: later\n'
+            '        run: echo ${{ secrets.GITHUB_TOKEN }}\n'
+        )
+        problems = pins.check_text(text, 'w.yml')
+        self.assertEqual(len(problems), 1)
+        self.assertIn('40-character', problems[0])
+
+
+class MainTest(unittest.TestCase):
+    def test_main_fails_on_unpinned_action(self):
+        path = _write('jobs:\n  b:\n    steps:\n      - uses: owner/repo@main\n')
+        stderr = io.StringIO()
+        with redirect_stdout(io.StringIO()), redirect_stderr(stderr):
+            code = pins.main([str(path)])
+        self.assertEqual(code, 1)
+        self.assertIn('40-character', stderr.getvalue())
+        path.unlink()
+
+    def test_main_passes_on_pinned_action(self):
+        path = _write('jobs:\n  b:\n    steps:\n      - uses: ' + PINNED + '\n')
+        with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            code = pins.main([str(path)])
+        self.assertEqual(code, 0)
+        path.unlink()
+
+    def test_main_fails_on_missing_file(self):
+        with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            code = pins.main([str(REPO_ROOT / 'tool/does-not-exist.yml')])
+        self.assertEqual(code, 1)
+
+
+class RealWorkflowsTest(unittest.TestCase):
+    def test_default_set_covers_the_workflow_directory(self):
+        names = {path.name for path in pins.DEFAULT_WORKFLOW_FILES}
+        self.assertIn('ci.yml', names)
+        self.assertIn('reviewer.yml', names)
+
+    def test_committed_workflows_have_no_unpinned_actions(self):
+        with redirect_stdout(io.StringIO()) as stdout, redirect_stderr(io.StringIO()) as stderr:
+            code = pins.main([str(path) for path in pins.DEFAULT_WORKFLOW_FILES])
+        self.assertEqual(code, 0, stdout.getvalue() + stderr.getvalue())
+
+
+if __name__ == '__main__':
+    unittest.main()
