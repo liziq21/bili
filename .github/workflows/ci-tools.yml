@@ -27,6 +27,9 @@ jobs:
       - name: Check test matrix mapping
         run: python3 tool/test_matrix.py --check
 
+      - name: Check workflow action pins
+        run: python3 tool/check_workflow_action_pins.py
+
       - name: Refresh test matrix document
         run: |
           python3 tool/test_matrix.py --report
