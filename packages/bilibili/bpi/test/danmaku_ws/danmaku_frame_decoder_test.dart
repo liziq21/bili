@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:bpi/src/danmaku_ws/danmaku_frame_decoder.dart';
 import 'package:bpi/src/danmaku_ws/packet.dart';
+import 'package:logging/logging.dart';
 import 'package:test/test.dart';
 
 List<int> _messageFrame(String text) {
@@ -212,6 +213,121 @@ void main() {
         isEmpty,
       );
       expect(decoder.add(_messageFrame('after')).single.content, 'after');
+    });
+
+    test('parses a heavy but plausible burst frame', () {
+      // A busy room batches roughly a second of chat into one frame: a few
+      // hundred messages, still far below both caps.
+      final frame = _zlibFrame(_messageFrames('burst', 300));
+      expect(frame.length, lessThan(8 * 1024));
+      expect(DanmakuFrameDecoder().add(frame), hasLength(300));
+    });
+
+    test('warns once when a cap cuts a frame short', () {
+      final records = <LogRecord>[];
+      final subscription = Logger.root.onRecord.listen(records.add);
+      addTearDown(subscription.cancel);
+      final decoder = DanmakuFrameDecoder(maxMessages: 2);
+      final frame = _zlibFrame(_messageFrames('cap', 5));
+
+      expect(decoder.add(frame), hasLength(2));
+      expect(decoder.add(frame), hasLength(2));
+
+      expect(records, hasLength(1));
+      expect(records.single.level, Level.WARNING);
+      expect(records.single.loggerName, 'DanmakuFrameDecoder');
+    });
+
+    test('stays quiet when every frame fits', () {
+      final records = <LogRecord>[];
+      final subscription = Logger.root.onRecord.listen(records.add);
+      addTearDown(subscription.cancel);
+
+      DanmakuFrameDecoder().add(_zlibFrame(_messageFrame('quiet')));
+
+      expect(records, isEmpty);
+    });
+
+    test('warns when a packet outgrows the per-packet cap', () {
+      final records = <LogRecord>[];
+      final subscription = Logger.root.onRecord.listen(records.add);
+      addTearDown(subscription.cancel);
+      // 80 KiB of filler beats the 64 KiB per-packet allowance while the
+      // 256 KiB frame budget still has room.
+      final compressed = ZLibCodec().encode(List.filled(80 * 1024, 0x20));
+      final oversized = WsPacket(
+        packetLen: 16 + compressed.length,
+        headerLen: 16,
+        protocolVersion: 2,
+        operation: WsOperation.message.code,
+        sequence: 1,
+        body: compressed,
+      ).encode();
+      final decoder = DanmakuFrameDecoder();
+
+      expect(decoder.add(oversized), isEmpty);
+      expect(records, hasLength(1));
+      expect(records.single.level, Level.WARNING);
+      // Only that packet was dropped, so the next frame still parses.
+      expect(
+        decoder.add(_zlibFrame(_messageFrame('after'))).single.content,
+        'after',
+      );
+    });
+
+    test('warns when a frame nests deeper than the limit', () {
+      final records = <LogRecord>[];
+      final subscription = Logger.root.onRecord.listen(records.add);
+      addTearDown(subscription.cancel);
+      var frame = _messageFrame('too deep');
+      for (var i = 0; i < 5; i++) {
+        frame = _zlibFrame(frame);
+      }
+
+      DanmakuFrameDecoder().add(frame);
+
+      expect(records, hasLength(1));
+      expect(records.single.level, Level.WARNING);
+    });
+
+    test('warns when a packet length exceeds the buffer cap', () {
+      final records = <LogRecord>[];
+      final subscription = Logger.root.onRecord.listen(records.add);
+      addTearDown(subscription.cancel);
+      // A 16-byte header that declares 64 KiB + 1, more than the buffer allows.
+      final lying = <int>[0, 1, 0, 1, 0, 16, 0, 0, 0, 0, 0, 5, 0, 0, 0, 1];
+
+      expect(DanmakuFrameDecoder().add(lying), isEmpty);
+      expect(records, hasLength(1));
+      expect(records.single.level, Level.WARNING);
+    });
+
+    test('warns when a chunk exceeds the buffer cap', () {
+      final records = <LogRecord>[];
+      final subscription = Logger.root.onRecord.listen(records.add);
+      addTearDown(subscription.cancel);
+
+      expect(DanmakuFrameDecoder().add(List.filled(64 * 1024 + 1, 0)), isEmpty);
+      expect(records, hasLength(1));
+      expect(records.single.level, Level.WARNING);
+    });
+
+    test('stays quiet for a corrupt payload while the budget is intact', () {
+      final records = <LogRecord>[];
+      final subscription = Logger.root.onRecord.listen(records.add);
+      addTearDown(subscription.cancel);
+      final corrupt = WsPacket(
+        packetLen: 16 + 8,
+        headerLen: 16,
+        protocolVersion: 2,
+        operation: WsOperation.message.code,
+        sequence: 1,
+        body: List.filled(8, 0xFF),
+      ).encode();
+
+      DanmakuFrameDecoder().add(corrupt);
+
+      expect(records, isEmpty);
     });
 
     test('drops a frame whose compressed siblings fan out past the budget', () {
