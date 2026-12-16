@@ -715,6 +715,47 @@ void main() {
       await tester.pump();
     });
 
+    testWidgets('retry re-resolves the queue start and restores playback', (
+      tester,
+    ) async {
+      final repository = _ToggleQueueRepository();
+      final fake = FakePlatformPlayer();
+      final controller = MediaPlaybackController(fake);
+      addTearDown(controller.dispose);
+
+      await pumpPage(
+        tester,
+        repository: _FakeMediaHistoryRepository(),
+        controller: controller,
+        queue: VideoQueueRequest(videoIds: const ['BV1repo', 'BV1next']),
+        detailRepository: repository,
+      );
+
+      // 起播项失败：队列未打开，画面给出错误与重试。
+      expect(fake.openCalls, isEmpty);
+      final playerRetry = find.descendant(
+        of: find.byType(VideoPlayer),
+        matching: find.text('重试'),
+      );
+      expect(playerRetry, findsOneWidget);
+
+      // 源恢复后点 Retry：重新解析起播项并打开整条队列，而不是只剩单条流。
+      repository.failing = false;
+      await tester.tap(playerRetry);
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+
+      expect(fake.openCalls.whereType<media_kit.Playlist>(), hasLength(1));
+      expect(
+        controller.queueItems.map((item) => item.videoId).toList(),
+        containsAll(<String>['BV1repo', 'BV1next']),
+      );
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    });
+
     testWidgets('does not save the previous position under the next item', (
       tester,
     ) async {
@@ -890,7 +931,7 @@ void main() {
       final fake = FakePlatformPlayer();
       final controller = MediaPlaybackController(fake);
 
-      // 歌单两条，逐条解流全部失败：播放层队列为空，但用户请求过 2 条。
+      // 起播项解流失败：队列不会打开，只尝试了起播这一条。
       await pumpPage(
         tester,
         controller: controller,
@@ -902,8 +943,8 @@ void main() {
       final l10n = AppLocalizations.of(
         tester.element(find.byType(PlaybackQueueSheet)),
       )!;
-      expect(find.text(l10n.playbackQueueCount(2)), findsOneWidget);
-      expect(find.text(l10n.queueUnavailableItems(2)), findsOneWidget);
+      expect(find.text(l10n.playbackQueueCount(1)), findsOneWidget);
+      expect(find.text(l10n.queueUnavailableItems(1)), findsOneWidget);
       expect(find.text(l10n.queueEmpty), findsNothing);
 
       await tester.pumpWidget(const SizedBox.shrink());
@@ -1296,7 +1337,7 @@ class const _QualityQueueRepository() implements VideoDetailRepository {
   }
 }
 
-/// 指定条目取流失败，其余可播：用于验证起播项退到别的条目时的续播归属。
+/// 指定条目取流失败，其余可播：用于验证起播项失败时不会顺延到别的条目。
 class const _PartiallyReadyQueueRepository(final String failingId)
     implements VideoDetailRepository {
   @override
@@ -1325,6 +1366,42 @@ class const _PartiallyReadyQueueRepository(final String failingId)
     int? preferHeight,
     int? preferStreamId,
   }) async => id == failingId
+      ? Result.error(Exception('unavailable'))
+      : Result.success(
+          MediaStream(videoUrl: 'https://cdn.example.com/$id.m4s'),
+        );
+}
+
+/// 取流失败可开关：验证起播项失败后 Retry 会重新解析队列并恢复播放。
+final class _ToggleQueueRepository() implements VideoDetailRepository {
+  bool failing = true;
+
+  @override
+  Future<Result<VideoDetail, Exception>> getVideoDetail(String id) async =>
+      Result.error(Exception('unused'));
+
+  @override
+  Future<Result<bool, Exception>> toggleLike(String id, bool isLiked) async =>
+      Result.error(Exception('unused'));
+
+  @override
+  Future<Result<bool, Exception>> toggleFavorite(
+    String id,
+    bool isFavorite,
+  ) async => Result.error(Exception('unused'));
+
+  @override
+  Future<Result<bool, Exception>> toggleSubscribe(
+    String creatorId,
+    bool isSubscribed,
+  ) async => Result.error(Exception('unused'));
+
+  @override
+  Future<Result<MediaStream, Exception>> getMediaStream(
+    String id, {
+    int? preferHeight,
+    int? preferStreamId,
+  }) async => failing
       ? Result.error(Exception('unavailable'))
       : Result.success(
           MediaStream(videoUrl: 'https://cdn.example.com/$id.m4s'),
