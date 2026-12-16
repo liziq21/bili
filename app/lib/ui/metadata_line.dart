@@ -89,6 +89,15 @@ class const MetadataLine({
   }
 }
 
+/// 一行文字按哪一档墨迹对齐图标。
+enum _InkTier() {
+  /// 行内有汉字：墨迹更高，图标也要更高。
+  ideograph,
+
+  /// 只有数字或拉丁字母：对齐它们较低的墨迹，图标不会显得虚大。
+  latin,
+}
+
 /// 字段里图标的绘制信息。
 ///
 /// 字形墨迹既不铺满 em 框，宽度也不等于字形的步进宽度：三角形的墨迹只有
@@ -116,6 +125,9 @@ final class _Segment(
   /// 结尾做了渐隐（只影响绘制，语义标签仍是完整文字）。
   required final bool truncated,
 }) {
+  _Segment withIcon(_IconSlot? icon) =>
+      _Segment(part, text, painter: painter, icon: icon, truncated: truncated);
+
   double get iconAdvance => icon?.advance ?? 0;
 
   double get width => iconAdvance + painter.width;
@@ -178,19 +190,27 @@ class RenderMetadataLine extends RenderBox {
   static const double _iconInkLeftRatio = 0.33;
   static const double _iconInkWidthRatio = 0.46;
 
-  /// 行内是否出现汉字：决定图标要对齐的是汉字墨迹还是数字墨迹。
-  bool get _hasIdeograph =>
-      _visible.any((part) => _ideograph.hasMatch(part.text));
+  /// 本行按哪一档墨迹对齐图标：行内有汉字时取汉字档，只剩数字或拉丁字母时
+  /// 取拉丁档。
+  ///
+  /// 档位按**最终留在行里的文字**定：窄卡片丢掉中文作者名后只剩数字，图标
+  /// 就得跟着降到数字高度，否则它仍比旁边的数字高出一截。
+  _InkTier _tier = _InkTier.ideograph;
 
   static final RegExp _ideograph = RegExp(
     r'[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF]',
   );
 
-  double get _inkAboveBaseline =>
-      _hasIdeograph ? _ideographInkAboveBaseline : _latinInkAboveBaseline;
+  static _InkTier _tierOf(Iterable<String> texts) =>
+      texts.any(_ideograph.hasMatch) ? _InkTier.ideograph : _InkTier.latin;
 
-  double get _inkBelowBaseline =>
-      _hasIdeograph ? _ideographInkBelowBaseline : _latinInkBelowBaseline;
+  double get _inkAboveBaseline => _tier == _InkTier.ideograph
+      ? _ideographInkAboveBaseline
+      : _latinInkAboveBaseline;
+
+  double get _inkBelowBaseline => _tier == _InkTier.ideograph
+      ? _ideographInkBelowBaseline
+      : _latinInkBelowBaseline;
 
   double get _fontSize => _style.fontSize ?? 14;
 
@@ -333,13 +353,15 @@ class RenderMetadataLine extends RenderBox {
         style: TextStyle(
           fontFamily: icon.fontFamily,
           package: icon.fontPackage,
-          fontSize: _inkHeight / _iconInkHeightRatio,
+          // 目标墨迹高度已经按平台 scaler 缩放过了，这里直接给出最终字号：
+          // 再经一遍非线性 scaler 会把图标缩成另一个比例，与正文错开。
+          fontSize: _textScaler.scale(_inkHeight) / _iconInkHeightRatio,
           height: 1,
           color: _style.color,
         ),
       ),
       textDirection: _textDirection,
-      textScaler: _textScaler,
+      textScaler: TextScaler.noScaling,
       locale: _locale,
       maxLines: 1,
     )..layout();
@@ -403,6 +425,27 @@ class RenderMetadataLine extends RenderBox {
       total = _totalWidthOf(segments, separatorWidth);
     }
     return segments;
+  }
+
+  /// 丢掉字段后最高字形可能从汉字降到数字，按最终留下的文字重排一次图标。
+  ///
+  /// 只降不升：字段只会越丢越少，重排不会把丢掉的字段再拉回来，因此不会在
+  /// 两档之间来回震荡。
+  List<_Segment> _retuneInk(List<_Segment> segments, double maxWidth) {
+    if (_tier == _InkTier.latin) return segments;
+    if (_tierOf(segments.map((segment) => segment.text)) ==
+        _InkTier.ideograph) {
+      return segments;
+    }
+    _tier = _InkTier.latin;
+    for (var i = 0; i < segments.length; i++) {
+      final segment = segments[i];
+      final icon = segment.part.icon;
+      if (icon == null) continue;
+      segment.icon?.dispose();
+      segments[i] = segment.withIcon(_buildIconSlot(icon));
+    }
+    return _fit(segments, maxWidth);
   }
 
   /// 当前还能让位的可截断字段；同分时取靠后的那个。
@@ -473,9 +516,11 @@ class RenderMetadataLine extends RenderBox {
         ? constraints.maxWidth
         : double.infinity;
     final separatorWidth = _measure(_separator);
+    _tier = _tierOf(_visible.map((part) => part.text));
     var segments = _fit([
       for (final part in _visible) _buildSegment(part),
     ], maxWidth);
+    segments = _retuneInk(segments, maxWidth);
 
     if (segments.length == 1 &&
         _totalWidthOf(segments, separatorWidth) > maxWidth) {

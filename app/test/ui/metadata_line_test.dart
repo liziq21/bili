@@ -18,6 +18,7 @@ void main() {
     required List<MetadataPart> parts,
     required double width,
     double textScale = 1,
+    TextScaler? scaler,
   }) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -28,7 +29,9 @@ void main() {
         supportedLocales: AppLocalizations.supportedLocales,
         locale: const Locale('en'),
         home: MediaQuery(
-          data: MediaQueryData(textScaler: TextScaler.linear(textScale)),
+          data: MediaQueryData(
+            textScaler: scaler ?? TextScaler.linear(textScale),
+          ),
           child: Scaffold(
             body: Center(
               child: SizedBox(
@@ -322,6 +325,54 @@ void main() {
     expect(rects.iconInk!.bottom, closeTo(rects.ink.bottom, 0.5));
   });
 
+  testWidgets('sizes the icon to the digits when every CJK field is dropped', (
+    WidgetTester tester,
+  ) async {
+    // 汉字档 0.94em 的图标只在行里真有汉字时才成立。窄到只剩播放量时，行里
+    // 只有数字，图标若还顶着汉字高度就会比旁边的数字高出一截。
+    await pumpLine(
+      tester,
+      width: 45,
+      parts: const [
+        MetadataPart('作者名字', truncatable: true, priority: 1),
+        MetadataPart('21', icon: AppIcons.playOutline, priority: 3),
+        MetadataPart('3天前', priority: 2),
+      ],
+    );
+
+    final line = renderObject(tester);
+    expect(line.renderedText, '21');
+    final rects = line.fieldRects(0);
+    expect(rects.ink.height, closeTo(_style.fontSize! * 0.76, 0.01));
+    expect(rects.iconInk!.top, closeTo(rects.ink.top, 0.5));
+    expect(rects.iconInk!.bottom, closeTo(rects.ink.bottom, 0.5));
+  });
+
+  testWidgets('keeps the icon at text height under a nonlinear text scaler', (
+    WidgetTester tester,
+  ) async {
+    // Android 14+ 的大字号缩放不是线性的：图标字号若先放大再交给 scaler，
+    // 就会与正文缩成不同比例。这里用一条「超过 12 就减半」的曲线验证图标与
+    // 正文仍然等高。
+    const scaler = _HalvingScaler(12);
+    await pumpLine(
+      tester,
+      width: 400,
+      scaler: scaler,
+      parts: const [
+        MetadataPart('1.2万', icon: AppIcons.playOutline, priority: 3),
+        MetadataPart('3天前', priority: 1),
+      ],
+    );
+
+    final rects = renderObject(tester).fieldRects(0);
+    final scaledFontSize = scaler.scale(_style.fontSize!);
+    expect(rects.ink.height, closeTo(scaledFontSize * 0.94, 0.01));
+    expect(rects.iconInk!.height, closeTo(scaledFontSize * 0.94, 0.5));
+    expect(rects.iconInk!.top, closeTo(rects.ink.top, 0.5));
+    expect(rects.iconInk!.bottom, closeTo(rects.ink.bottom, 0.5));
+  });
+
   testWidgets('skips empty fields and renders nothing when all are empty', (
     WidgetTester tester,
   ) async {
@@ -519,4 +570,14 @@ void main() {
     expect(renderObject(tester).layoutCount, greaterThan(before));
     expect(rendered(tester), 'cccc|bbbb');
   });
+}
+
+/// 大字号走减半曲线的非线性 scaler，用来复现 Android 14+ 的字号缩放。
+class const _HalvingScaler(final double threshold) extends TextScaler {
+  @override
+  double scale(double fontSize) =>
+      fontSize <= threshold ? fontSize : threshold + (fontSize - threshold) / 2;
+
+  @override
+  double get textScaleFactor => scale(14) / 14;
 }
