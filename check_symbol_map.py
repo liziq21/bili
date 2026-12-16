@@ -157,7 +157,7 @@ def main():
             print("\nRegenerating symbol map...")
             return regenerate()
         else:
-            print("\nTo update: python3 extract_symbols.py && python3 clean_symbols.py")
+            print("\nTo update: python3 check_symbol_map.py --update")
             print("Then commit symbol_index.json and symbol_map_clean.json")
             return 1
 
