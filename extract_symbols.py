@@ -1,25 +1,30 @@
 #!/usr/bin/env python3
-"""Extract Dart symbols using tree-sitter."""
+"""Extract Dart symbols using tree-sitter.
+
+Requires the grammar and the runtime:
+
+  pip install tree-sitter tree-sitter-dart
+"""
 
 import sys
+import re
 import json
-import ctypes
 import datetime
 from pathlib import Path
-from tree_sitter import Language, Parser, Query, QueryCursor
 
-# Load the Dart language from the compiled .so
-DART_SO = Path("/tmp/tree-sitter-dart/dart.so")
-if not DART_SO.exists():
-    print(f"Error: {DART_SO} not found", file=sys.stderr)
+try:
+    import tree_sitter_dart
+except ImportError:
+    print(
+        "Error: the Dart grammar is missing. Install it with:\n"
+        "  pip install tree-sitter tree-sitter-dart",
+        file=sys.stderr,
+    )
     sys.exit(1)
 
-lib = ctypes.CDLL(str(DART_SO))
-func = lib.tree_sitter_dart
-func.restype = ctypes.c_void_p
-ptr = func()
+from tree_sitter import Language, Parser, Query, QueryCursor
 
-DART_LANGUAGE = Language(ptr)
+DART_LANGUAGE = Language(tree_sitter_dart.language())
 parser = Parser(DART_LANGUAGE)
 
 # Query for definitions (classes, methods, functions, etc.)
@@ -64,14 +69,32 @@ REFS_QUERIES = [
 ]
 
 
+# Dart 3.13 writes ``class const Foo(...)``. The pip grammar predates it and
+# reports ``const`` as the class name, so recover the real name from the line.
+CLASS_MODIFIERS = {"const", "final", "base", "sealed", "abstract", "interface"}
+CLASS_NAME_RE = re.compile(
+    r"\bclass\s+(?:(?:const|final|base|sealed|abstract|interface)\s+)*([A-Za-z_$][\w$]*)"
+)
+
+
+def _class_name(source: bytes, line_index: int):
+    lines = source.split(b"\n")
+    if line_index >= len(lines):
+        return None
+    match = CLASS_NAME_RE.search(lines[line_index].decode("utf-8", "replace"))
+    return match.group(1) if match else None
+
+
 def extract_symbols(filepath: Path) -> dict:
     """Extract definitions and references from a Dart file."""
     try:
-        content = filepath.read_text(encoding="utf-8")
+        # tree-sitter reports byte offsets, so slice the bytes, not the decoded text:
+        # a Chinese comment earlier in the file would shift every later character.
+        source = filepath.read_bytes()
     except Exception as e:
         return {"error": str(e), "file": str(filepath)}
 
-    tree = parser.parse(bytes(content, "utf-8"))
+    tree = parser.parse(source)
     root = tree.root_node
 
     defs = []
@@ -84,7 +107,9 @@ def extract_symbols(filepath: Path) -> dict:
         for capture_name, nodes in captures.items():
             if capture_name == "name":
                 for node in nodes:
-                    name = content[node.start_byte:node.end_byte]
+                    name = source[node.start_byte:node.end_byte].decode("utf-8", "replace")
+                    if name in CLASS_MODIFIERS:
+                        name = _class_name(source, node.start_point[0]) or name
                     defs.append({
                         "type": def_type,
                         "name": name,
@@ -100,7 +125,7 @@ def extract_symbols(filepath: Path) -> dict:
         for capture_name, nodes in captures.items():
             if capture_name == "name":
                 for node in nodes:
-                    name = content[node.start_byte:node.end_byte]
+                    name = source[node.start_byte:node.end_byte].decode("utf-8", "replace")
                     refs.append({
                         "type": ref_type,
                         "name": name,
@@ -129,7 +154,7 @@ def extract_symbols(filepath: Path) -> dict:
                                 continue
                             elif second_child.children[0].type == "argument_part":
                                 # This is a simple function call
-                                name = content[node.start_byte:node.end_byte]
+                                name = source[node.start_byte:node.end_byte].decode("utf-8", "replace")
                                 refs.append({
                                     "type": "reference.call",
                                     "name": name,
@@ -163,7 +188,7 @@ def main():
 
     # Output as JSON
     output = {
-        "generated_at": datetime.datetime.utcnow().isoformat() + "Z",
+        "generated_at": datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00", "Z"),
         "total_files": len(all_symbols),
         "symbols": all_symbols,
     }
