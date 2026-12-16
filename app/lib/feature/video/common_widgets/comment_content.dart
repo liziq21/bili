@@ -69,8 +69,20 @@ class const InlineCommentEmote({
   Widget build(BuildContext context) {
     final size =
         MediaQuery.textScalerOf(context).scale(style.fontSize ?? 13) * 1.5;
+    // An emote is painted at text size, so decoding the CDN original keeps a
+    // bitmap many times larger than the pixels actually drawn (#1107). Cap the
+    // decode at the painted physical size, which follows the text scaler so
+    // enlarged text still gets enough pixels to stay sharp.
+    final decodeSize = (size * MediaQuery.devicePixelRatioOf(context)).ceil();
     return Image(
-      image: CachedNetworkImageProvider(url),
+      image: ResizeImage(
+        CachedNetworkImageProvider(url),
+        width: decodeSize,
+        height: decodeSize,
+        // `fit` bounds both sides without squashing a non-square emote into
+        // the square slot the text flow reserves for it.
+        policy: ResizeImagePolicy.fit,
+      ),
       width: size,
       height: size,
       fit: BoxFit.contain,

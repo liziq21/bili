@@ -1105,14 +1105,11 @@ void main() {
       // A token the platform did not map is not an emote: keep it as text.
       expect(find.textContaining('[doge]', findRichText: true), findsOneWidget);
 
-      final emoteImage = tester.widget<Image>(
-        find.byWidgetPredicate(
-          (widget) =>
-              widget is Image && widget.image is CachedNetworkImageProvider,
-        ),
-      );
+      final emoteImage = _emoteImage(tester);
       expect(
-        (emoteImage.image as CachedNetworkImageProvider).url,
+        ((emoteImage.image as ResizeImage).imageProvider
+                as CachedNetworkImageProvider)
+            .url,
         'https://example.com/emote.png',
       );
     });
@@ -1157,15 +1154,62 @@ void main() {
       await tester.pump();
       await tester.pump();
 
-      final emoteImage = tester.widget<Image>(
-        find.byWidgetPredicate(
-          (widget) =>
-              widget is Image && widget.image is CachedNetworkImageProvider,
-        ),
-      );
+      final emoteImage = _emoteImage(tester);
       // 13pt body * 1.5 * 2x ambient scale.
       expect(emoteImage.width, 39);
       expect(emoteImage.height, 39);
+    });
+  });
+
+  testWidgets('caps the decoded emote bitmap at the painted physical size', (
+    tester,
+  ) async {
+    final bloc = VideoCommentBloc(repository: _EmoteVideoCommentRepository());
+    addTearDown(bloc.close);
+
+    await mockNetworkImagesFor(() async {
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: const [
+            ...AppLocalizations.localizationsDelegates,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('en'),
+          theme: appThemeData(AppColors(BrandPalette.of(Brightness.light))),
+          home: Builder(
+            builder: (context) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                textScaler: const TextScaler.linear(2),
+                devicePixelRatio: 2,
+              ),
+              child: AppScaffold(
+                child: Material(
+                  child: SizedBox(
+                    height: 600,
+                    child: BlocProvider.value(
+                      value: bloc,
+                      child: const VideoCommentsView(),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      bloc.add(const LoadVideoComments('video'));
+      await tester.pump();
+      await tester.pump();
+
+      final emoteImage = _emoteImage(tester);
+      final resize = emoteImage.image as ResizeImage;
+      // 13pt body * 1.5 * 2x ambient scale paints 39 logical px, so 78 physical
+      // px at 2x device pixel ratio is all the bitmap needs to stay sharp.
+      expect(resize.width, 78);
+      expect(resize.height, 78);
+      // A square cap with `fit` bounds a non-square emote without distorting it.
+      expect(resize.policy, ResizeImagePolicy.fit);
     });
   });
 
@@ -1281,3 +1325,14 @@ void main() {
     expect(scrollable.position.maxScrollExtent, greaterThan(0));
   });
 }
+
+/// The inline emote image, whose decode is bounded by a [ResizeImage].
+Image _emoteImage(WidgetTester tester) => tester.widget<Image>(
+  find.byWidgetPredicate(
+    (widget) => switch (widget) {
+      Image(image: ResizeImage(imageProvider: CachedNetworkImageProvider())) =>
+        true,
+      _ => false,
+    },
+  ),
+);
