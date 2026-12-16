@@ -67,13 +67,21 @@ class const InlineCommentEmote({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final size =
-        MediaQuery.textScalerOf(context).scale(style.fontSize ?? 13) * 1.5;
+    final fontSize = style.fontSize ?? 13;
+    final textScaler = MediaQuery.textScalerOf(context);
+    final size = textScaler.scale(fontSize) * 1.5;
     // An emote is painted at text size, so decoding the CDN original keeps a
     // bitmap many times larger than the pixels actually drawn (#1107). Cap the
     // decode at the painted physical size, which follows the text scaler so
     // enlarged text still gets enough pixels to stay sharp.
-    final decodeSize = (size * MediaQuery.devicePixelRatioOf(context)).ceil();
+    //
+    // The `WidgetSpan` this widget sits in wraps its child in a scale transform
+    // derived from the same text scaler, so the painted box is `size` times that
+    // factor again. Capping at `size` alone would under-size every emote on a
+    // scaled text setting.
+    final paintedSize = size * (textScaler.scale(fontSize) / fontSize);
+    final decodeSize = (paintedSize * MediaQuery.devicePixelRatioOf(context))
+        .ceil();
     return Image(
       image: ResizeImage(
         CachedNetworkImageProvider(url),

@@ -1204,10 +1204,17 @@ void main() {
 
       final emoteImage = _emoteImage(tester);
       final resize = emoteImage.image as ResizeImage;
-      // 13pt body * 1.5 * 2x ambient scale paints 39 logical px, so 78 physical
-      // px at 2x device pixel ratio is all the bitmap needs to stay sharp.
-      expect(resize.width, 78);
-      expect(resize.height, 78);
+      // The WidgetSpan wraps the image in a scale transform, so the box that is
+      // actually painted is larger than the image's laid-out size.
+      final paintedBox =
+          tester.renderObject<RenderBox>(find.byType(Image)).parent!
+              as RenderBox;
+      // 13pt body * 1.5 * 2x ambient scale lays out 39 logical px, and the
+      // span's transform paints it at 78.
+      expect(paintedBox.size.width, 78);
+      // 78 logical px at 2x device pixel ratio is all the bitmap needs.
+      expect(resize.width, (paintedBox.size.width * 2).ceil());
+      expect(resize.height, resize.width);
       // A square cap with `fit` bounds a non-square emote without distorting it.
       expect(resize.policy, ResizeImagePolicy.fit);
     });
