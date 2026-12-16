@@ -266,54 +266,59 @@ class _SearchScreenState() extends State<SearchScreen> {
   /// 宽度够时三者同排；不够时来源选择器落到第二行，见
   /// [_singleRowHeaderMinWidth]。判据按当前字号缩放，因为大字号下搜索框的固定
   /// 内边距占比更高、来源名更宽。
+  ///
+  /// 两种布局共用同一层 `Column > Row`，搜索框始终是 `Row` 的第 0 个子项：
+  /// 宽度越过断点时它的 element 不会被卸载，输入框的焦点与选区不跟着丢。
   Widget _header(
     BuildContext context, {
     required BoxConstraints constraints,
     required List<MediaSourceDefinition> sources,
     required String? activeSourceId,
   }) {
-    final searchField = Expanded(child: _searchField(context));
-    final optionsMenu = _SearchOptionsMenu(
-      autoExpandKeyboard: _autoExpandKeyboard,
-      onAutoExpandKeyboardChanged: (enabled) =>
-          unawaited(_setAutoExpandKeyboard(enabled)),
-    );
     // 搜索结果来自当前来源：入口页就要能换源，否则只能回发现页操作。
-    final showsSelector = sources.length > 1 && activeSourceId != null;
-    if (!showsSelector) {
-      return Row(children: [searchField, optionsMenu]);
-    }
-
-    MediaSourceSelector selector(double maxWidth) => MediaSourceSelector(
-      sources: sources,
-      activeSourceId: activeSourceId,
-      maxWidth: maxWidth,
-      onSourceChanged: (sourceId) => unawaited(_changeSource(sourceId)),
-    );
-
+    final sourceId = sources.length > 1 ? activeSourceId : null;
     // 以正文字号的缩放倍数换算判据：Android 14 起的非线性字号曲线下，
     // `scale(14)` 才是正文实际拿到的倍数。
     final textScale = MediaQuery.textScalerOf(context).scale(14) / 14;
-    if (constraints.maxWidth >= _singleRowHeaderMinWidth * textScale) {
-      return Row(
-        children: [
-          searchField,
-          SizedBox(width: $styles.insets.xs),
-          selector(constraints.maxWidth * _singleRowSelectorShare),
-          optionsMenu,
-        ],
-      );
-    }
+    final singleRow =
+        constraints.maxWidth >= _singleRowHeaderMinWidth * textScale;
+
+    MediaSourceSelector selector(String activeId, double maxWidth) =>
+        MediaSourceSelector(
+          sources: sources,
+          activeSourceId: activeId,
+          maxWidth: maxWidth,
+          onSourceChanged: (changed) => unawaited(_changeSource(changed)),
+        );
+
     return Column(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Row(children: [searchField, optionsMenu]),
-        Align(
-          alignment: AlignmentDirectional.centerEnd,
-          child: Padding(
-            padding: EdgeInsets.only(top: $styles.insets.xs),
-            child: selector(constraints.maxWidth),
-          ),
+        Row(
+          children: [
+            Expanded(child: _searchField(context)),
+            if (sourceId != null && singleRow) ...[
+              SizedBox(width: $styles.insets.xs),
+              selector(
+                sourceId,
+                constraints.maxWidth * _singleRowSelectorShare,
+              ),
+            ],
+            _SearchOptionsMenu(
+              autoExpandKeyboard: _autoExpandKeyboard,
+              onAutoExpandKeyboardChanged: (enabled) =>
+                  unawaited(_setAutoExpandKeyboard(enabled)),
+            ),
+          ],
         ),
+        if (sourceId != null && !singleRow)
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: Padding(
+              padding: EdgeInsets.only(top: $styles.insets.xs),
+              child: selector(sourceId, constraints.maxWidth),
+            ),
+          ),
       ],
     );
   }

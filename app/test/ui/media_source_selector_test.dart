@@ -149,6 +149,28 @@ void main() {
       );
     });
 
+    testWidgets('keeps the full name readable in the menu', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(buildBounded(96));
+
+      // 按钮按预算截断，菜单按最宽名称定宽：选择列表里的来源名仍然完整，
+      // 否则同名开头的来源在窄屏 + 大字号下分不出来。
+      final buttonName = tester.renderObject<RenderParagraph>(
+        find.text('哔哩哔哩哔哩哔哩'),
+      );
+      expect(buttonName.didExceedMaxLines, isTrue);
+
+      await tester.tap(find.byType(DropdownButton<String>));
+      await tester.pumpAndSettle();
+
+      final menuName = tester.renderObject<RenderParagraph>(
+        find.text('哔哩哔哩哔哩哔哩').last,
+      );
+      expect(menuName.didExceedMaxLines, isFalse);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('keeps a 48dp tap target', (WidgetTester tester) async {
       await tester.pumpWidget(buildBounded(96));
 

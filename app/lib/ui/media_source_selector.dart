@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -35,6 +37,14 @@ class const MediaSourceSelector({
 
     final semanticLabel = l10n?.switchDataSource ?? 'Switch source';
     final maxWidth = this.maxWidth;
+    final labelStyle = $styles.text.title2.copyWith(
+      fontWeight: FontWeight.bold,
+      color: colorScheme.onSurface,
+    );
+    final labels = [
+      for (final source in sources)
+        names.sourceName(context, source.id, fallback: source.fallbackName),
+    ];
 
     final dropdown = DropdownButtonHideUnderline(
       child: DropdownButton<String>(
@@ -43,23 +53,22 @@ class const MediaSourceSelector({
         // 展开让条目拿到有界宽度，省略才会生效；没有宽度上限的调用点保持按
         // 内容定宽，不占用顶栏剩余空间。
         isExpanded: maxWidth != null,
+        // 菜单宽度默认取按钮宽度：按钮被预算截断时菜单会跟着截断，长名称在选择
+        // 列表里就分不出来。有预算时按最宽的来源名单独定宽（超出屏幕的部分由
+        // `DropdownButton` 自己夹住）。
+        menuWidth: maxWidth == null
+            ? null
+            : _menuWidth(context, labels, labelStyle),
         icon: Icon(AppIcons.dropDown, color: colorScheme.onSurfaceVariant),
         items: [
-          for (final source in sources)
+          for (final (index, source) in sources.indexed)
             DropdownMenuItem<String>(
               value: source.id,
               child: Text(
-                names.sourceName(
-                  context,
-                  source.id,
-                  fallback: source.fallbackName,
-                ),
+                labels[index],
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: $styles.text.title2.copyWith(
-                  fontWeight: FontWeight.bold,
-                  color: colorScheme.onSurface,
-                ),
+                style: labelStyle,
               ),
             ),
         ],
@@ -98,4 +107,38 @@ class const MediaSourceSelector({
       ),
     );
   }
+
+  /// 下拉菜单的宽度：容下最宽的来源名，再加条目内边距。
+  ///
+  /// 菜单宽度默认取按钮宽度，按钮被预算截断后菜单会跟着截断。这里按文字实际
+  /// 绘制宽度定宽：菜单项在浮层里按 `DropdownButton` 的 `style`（默认
+  /// `titleMedium`）渲染，按钮本身按外层 `DefaultTextStyle` 渲染，两者字距可能
+  /// 不同，取较宽的那个，避免测量值比实际布局少几十个百分之一 em 而仍然截断。
+  static double _menuWidth(
+    BuildContext context,
+    List<String> labels,
+    TextStyle style,
+  ) {
+    final theme = Theme.of(context);
+    final menuStyle = (theme.textTheme.titleMedium ?? style).merge(style);
+    final buttonStyle = DefaultTextStyle.of(context).style.merge(style);
+    final painter = TextPainter(
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    );
+    var widest = 0.0;
+    for (final candidate in [menuStyle, buttonStyle]) {
+      for (final label in labels) {
+        painter.text = TextSpan(text: label, style: candidate);
+        painter.layout();
+        widest = math.max(widest, painter.width);
+      }
+    }
+    painter.dispose();
+    return widest.ceilToDouble() + _menuItemHorizontalPadding;
+  }
+
+  /// `DropdownButton` 给每个菜单项的左右内边距之和（其内部 `_kMenuItemPadding`）。
+  static const double _menuItemHorizontalPadding = 32;
 }

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:app/datastore/preferences_data_source.dart';
+import 'package:app/feature/search/app_search_anchor.dart';
 import 'package:app/feature/search/search_screen.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:app/l10n/localization_file/app_localizations_en.dart';
@@ -746,6 +747,33 @@ void main() {
       expect(userData.sourceIds, ['youtube']);
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets(
+      'keeps the search field mounted when the header switches layout',
+      (tester) async {
+        await pumpHeader(tester, size: const Size(320, 640), textScale: 1);
+
+        // 320dp 走两行布局。
+        final narrowBar = tester.getRect(find.byType(SearchBar).first);
+        final narrowSelector = tester.getRect(find.byType(MediaSourceSelector));
+        expect(narrowSelector.top, greaterThanOrEqualTo(narrowBar.bottom));
+        final anchorState = tester.state(find.byType(AppSearchAnchor));
+
+        // 越过断点后改回单行：搜索框的 element 必须被复用而不是重建，否则输入框
+        // 的焦点与选区会在旋转、窗口缩放时丢掉。
+        tester.view.physicalSize = const Size(1280, 800);
+        await tester.pumpAndSettle();
+
+        final wideBar = tester.getRect(find.byType(SearchBar).first);
+        final wideSelector = tester.getRect(find.byType(MediaSourceSelector));
+        expect(wideSelector.top, lessThan(wideBar.bottom));
+        expect(
+          identical(tester.state(find.byType(AppSearchAnchor)), anchorState),
+          isTrue,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
 
     testWidgets('keeps the single-row header at 1280dp', (tester) async {
       await pumpHeader(tester, size: const Size(1280, 800), textScale: 1);
