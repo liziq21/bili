@@ -15,6 +15,10 @@ import 'packet.dart';
 /// into many compressed siblings could still multiply them. Every [add] call
 /// therefore also has a cumulative decompression budget and a message cap;
 /// crossing either one drops the rest of that frame.
+///
+/// Every drop a cap causes is logged once, so a report of missing danmaku can
+/// be traced to the decoder instead of staying a guess. A corrupt payload is
+/// dropped without that report: it is not a cap hit.
 class DanmakuFrameDecoder({
   final int maxBuffer = 64 * 1024,
   final int maxDepth = 3,
@@ -79,8 +83,12 @@ class DanmakuFrameDecoder({
     while (!_exhausted) {
       if (buffer.length < 16) return buffer;
       final packetLen = _readU32(buffer, 0);
-      // A bad length would otherwise pin every later frame behind it.
-      if (packetLen < 16 || packetLen > maxBuffer) return [];
+      if (packetLen < 16 || packetLen > maxBuffer) {
+        // A bad length would otherwise pin every later frame behind it. A
+        // short length is malformed input; only the cap is a truncation.
+        if (packetLen > maxBuffer) _warnTruncation();
+        return [];
+      }
       if (packetLen > buffer.length) return buffer;
       final (packet, rest) = WsPacket.split(buffer);
       buffer = rest;
@@ -95,7 +103,10 @@ class DanmakuFrameDecoder({
     List<DanmakuMessage> messages,
   ) {
     if (packet.protocolVersion == 2) {
-      if (depth >= maxDepth) return;
+      if (depth >= maxDepth) {
+        _warnTruncation();
+        return;
+      }
       final decompressed = _decompress(packet.body);
       if (decompressed.isNotEmpty) {
         _drain(decompressed, depth + 1, messages);
@@ -122,15 +133,28 @@ class DanmakuFrameDecoder({
     final allowance = _remainingBytes < maxBuffer ? _remainingBytes : maxBuffer;
     if (allowance <= 0) {
       _exhausted = true;
+      _warnTruncation();
       return const [];
     }
     try {
       final decoded = BoundedZlib.decode(body, maxBytes: allowance);
       _remainingBytes -= decoded.length;
       return decoded;
-    } on Object {
+    } on ZlibOutputTooLarge {
+      // The packet outgrew its allowance: the per-packet cap while the frame
+      // budget still has room, the frame budget once the allowance is reduced.
       _remainingBytes -= allowance;
       if (allowance < maxBuffer) _exhausted = true;
+      _warnTruncation();
+      return const [];
+    } on Object {
+      // Corrupt payloads are charged like any other failed attempt, but they
+      // are only a truncation when the reduced allowance ended the frame.
+      _remainingBytes -= allowance;
+      if (allowance < maxBuffer) {
+        _exhausted = true;
+        _warnTruncation();
+      }
       return const [];
     }
   }
