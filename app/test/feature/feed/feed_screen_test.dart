@@ -294,7 +294,7 @@ void main() {
   testWidgets('tapping an entry marks it read and forwards its id', (
     tester,
   ) async {
-    final opened = <String>[];
+    final opened = <(String, String)>[];
     await addSubscription(tester, 'c1', 'Channel One');
     await addEntry(
       tester,
@@ -310,7 +310,9 @@ void main() {
         child: MaterialApp(
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          home: FeedScreen(onVideo: opened.add),
+          home: FeedScreen(
+            onVideo: (sourceId, videoId) => opened.add((sourceId, videoId)),
+          ),
         ),
       ),
     );
@@ -319,15 +321,58 @@ void main() {
     await tester.tap(find.text('Playable video'));
     await tester.pump();
 
-    expect(opened, ['v1']);
+    expect(opened, [('bilibili', 'v1')]);
     await settleUntil(tester, () => cubit.state.groups.single.unreadCount == 0);
     expect(cubit.state.groups.single.unreadCount, 0);
+  });
+
+  testWidgets('opens a video with its own source, not the selected one', (
+    tester,
+  ) async {
+    final opened = <(String, String)>[];
+    await addSubscription(tester, 'b1', 'Bili channel');
+    await addSubscription(tester, 'y1', 'YouTube channel', sourceId: 'youtube');
+    await addEntry(
+      tester,
+      'b1',
+      'v1',
+      title: 'Bili video',
+      publishedAt: DateTime(2026, 5, 1),
+    );
+    await addEntry(
+      tester,
+      'y1',
+      'y2',
+      title: 'YouTube video',
+      publishedAt: DateTime(2026, 5, 2),
+      sourceId: 'youtube',
+    );
+
+    await tester.pumpWidget(
+      BlocProvider<FeedCubit>.value(
+        value: cubit,
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: FeedScreen(
+            onVideo: (sourceId, videoId) => opened.add((sourceId, videoId)),
+          ),
+        ),
+      ),
+    );
+    await settleUntil(tester, () => cubit.state.groups.length == 2);
+
+    await tester.tap(find.text('YouTube video'));
+    await tester.pump();
+
+    // 全局选中来源与条目来源无关：回调必须带上条目自己的来源。
+    expect(opened, [('youtube', 'y2')]);
   });
 
   testWidgets('tapping an article copies its link instead of navigating', (
     tester,
   ) async {
-    final opened = <String>[];
+    final opened = <(String, String)>[];
     await addSubscription(tester, 'c1', 'Channel One');
     await addEntry(
       tester,
@@ -355,7 +400,9 @@ void main() {
         child: MaterialApp(
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          home: FeedScreen(onVideo: opened.add),
+          home: FeedScreen(
+            onVideo: (sourceId, videoId) => opened.add((sourceId, videoId)),
+          ),
         ),
       ),
     );

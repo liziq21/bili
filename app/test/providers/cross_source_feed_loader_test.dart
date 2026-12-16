@@ -212,4 +212,22 @@ void main() {
     expect(result.newEntryCount, 1);
     expect(closed, unorderedEquals(['bilibili', 'noop']));
   });
+
+  test('rethrows when every source fails', () async {
+    // Given a catalog whose only source factory throws.
+    final catalog = MediaSourceCatalog([
+      MediaSourceDefinition(
+        id: 'bilibili',
+        fallbackName: 'bilibili',
+        create: () => throw StateError('offline'),
+      ),
+    ]);
+
+    // When the unified feed refreshes.
+    // Then the caller can show a failure instead of an empty timeline.
+    await expectLater(
+      buildLoader(catalog).loadAll(),
+      throwsA(isA<StateError>()),
+    );
+  });
 }

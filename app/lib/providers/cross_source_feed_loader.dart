@@ -26,11 +26,10 @@ final class const CrossSourceFeedLoadResult({
 /// 来源之间独立执行：一个来源抛错只记入
 /// [CrossSourceFeedLoadResult.failedSourceIds]，不阻塞其他来源，也不清空本地
 /// 已有条目。拉取复用 [FeedRepository] 的增量逻辑，本类只负责遍历来源、
-/// 隔离失败和合并未读计数。
-///
-/// 来源实例按需创建并在加载结束后关闭：能力实例（分页 continuation、直播
-/// 弹幕流等）只服务本次加载，不跨刷新持有。共享的 HTTP client 由来源包
-/// 注入，关闭来源不会关闭它。
+/// 隔离失败和合并未读计数。所有来源都失败时把第一个错误抛给调用方，让空
+/// 时间线显示失败而不是「暂无更新」。来源实例按需创建并在加载结束后关闭：
+/// 能力实例（分页 continuation、直播弹幕流等）只服务本次加载，不跨刷新持有。
+/// 共享的 HTTP client 由来源包注入，关闭来源不会关闭它。
 final class CrossSourceFeedLoader({
   required final MediaSourceCatalog catalog,
   required final FeedDao feedDao,
@@ -45,6 +44,8 @@ final class CrossSourceFeedLoader({
     var newEntryCount = 0;
     final loaded = <String>[];
     final failed = <String>[];
+    Object? firstError;
+    StackTrace? firstStackTrace;
 
     for (final definition in catalog.definitions) {
       MediaSource? source;
@@ -70,6 +71,8 @@ final class CrossSourceFeedLoader({
         newEntryCount += result.newEntryCount;
         loaded.add(definition.id);
       } on Object catch (error, stackTrace) {
+        firstError ??= error;
+        firstStackTrace ??= stackTrace;
         _log.warning(
           'Failed to load feed for ${definition.id}',
           error,
@@ -97,6 +100,10 @@ final class CrossSourceFeedLoader({
       onError: (error) =>
           _log.warning('Feed update notification failed', error),
     );
+
+    if (loaded.isEmpty && failed.isNotEmpty) {
+      Error.throwWithStackTrace(firstError!, firstStackTrace!);
+    }
 
     return CrossSourceFeedLoadResult(
       newEntryCount: newEntryCount,

@@ -43,6 +43,12 @@ typedef MediaLibraryVideoNavCallback = void Function(
   String videoId,
 );
 
+/// 视频导航回调（跨来源时间线专用，需显式 sourceId）
+///
+/// 统一 Feed 里条目的来源不一定等于全局选中的来源，回调必须带上条目自己的
+/// 来源，否则视频 id 会被交给错误的来源解析。
+typedef SourceVideoNavCallback = void Function(String sourceId, String videoId);
+
 /// 播放本地播放列表的回调（媒体库专用）。
 ///
 /// [videoIds] 是已按播放列表顺序排好的条目，[startIndex] 是用户要求起播的

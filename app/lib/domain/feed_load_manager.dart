@@ -70,7 +70,9 @@ class FeedLoadManager({
     if (result.newEntryCount > 0) {
       _log.info('Loaded ${result.newEntryCount} new feed entries');
     }
-    await _notifyIfNeeded(result.unreadCount);
+    // 通知基线是全来源共用的：单来源加载也写入全来源未读总数，否则交替
+    // 刷新时会把基线拉低，重复提醒旧投稿。
+    await _notifyIfNeeded(result.totalUnreadCount);
     return result;
   }
 

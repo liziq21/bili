@@ -322,9 +322,10 @@ Widget _buildHome(BuildContext context) {
 
 /// 订阅动态分支
 ///
-/// 统一 Feed 不再依赖当前选中的来源：`FeedCubit` 读取全部来源的本地条目，
-/// 刷新时由 [CrossSourceFeedLoader] 逐来源拉取增量。`_ScopedSourceBuilder`
-/// 仍然保留，因为 `onVideo` 等导航回调在调用时从作用域读取 [MediaSource]。
+/// 统一 Feed 不依赖当前选中的来源：`FeedCubit` 读取全部来源的本地条目，
+/// 刷新时由 [CrossSourceFeedLoader] 逐来源拉取增量。条目跳转按条目自带的
+/// `sourceId` 打开，因此 [_ScopedSourceBuilder] 在这里只保留「无可用来源」
+/// 守卫，不参与加载或筛选。
 Widget _buildFeed(BuildContext context) {
   return _ScopedSourceBuilder(
     keyPrefix: 'feed',
@@ -343,7 +344,10 @@ Widget _buildFeed(BuildContext context) {
             coordinator: context.read<FeedLoadCoordinator?>(),
           ).loadAll,
         ),
-        child: FeedScreen(onVideo: context.defaultNavigateToVideo),
+        child: FeedScreen(
+          onVideo: (sourceId, videoId) =>
+              context.navigateToVideo(videoId, source: sourceId),
+        ),
       );
     },
   );

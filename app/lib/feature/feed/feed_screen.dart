@@ -25,7 +25,7 @@ import 'widgets/feed_entry_tile.dart';
 ///
 /// 默认展示所有来源；应用栏的筛选只在页面内收窄时间线，不改变订阅关系，
 /// 也不改变全局选中的来源。
-class const FeedScreen({super.key, final VideoNavCallback? onVideo})
+class const FeedScreen({super.key, final SourceVideoNavCallback? onVideo})
     extends StatelessWidget {
   Future<void> _onRefresh(BuildContext context) =>
       context.read<FeedCubit>().refresh();
@@ -40,7 +40,8 @@ class const FeedScreen({super.key, final VideoNavCallback? onVideo})
       unawaited(cubit.markEntryRead(entry));
     }
     if (entry.entryType == FeedEntry.typeVideo) {
-      onVideo?.call(entry.entryId);
+      // 条目自带来源：统一时间线里它不一定等于全局选中的来源。
+      onVideo?.call(entry.sourceId, entry.entryId);
       return;
     }
 
@@ -232,7 +233,7 @@ class const _FeedSourceFilter({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
+    final l10n = AppLocalizations.of(context)!;
     final names =
         context.read<SourceNameResolver?>() ?? fallbackSourceNameResolver;
     final catalog = context.read<MediaSourceCatalog?>();
@@ -243,14 +244,14 @@ class const _FeedSourceFilter({
     );
 
     return PopupMenuButton<String>(
-      tooltip: l10n?.feedFilterBySource ?? 'Filter by source',
+      tooltip: l10n.feedFilterBySource,
       icon: const Icon(AppIcons.filter),
       initialValue: sourceFilter ?? _allSources,
       onSelected: (value) => onSelected(value == _allSources ? null : value),
       itemBuilder: (context) => [
         PopupMenuItem<String>(
           value: _allSources,
-          child: Text(l10n?.feedFilterAll ?? 'All sources'),
+          child: Text(l10n.feedFilterAll),
         ),
         for (final sourceId in sourceIds)
           PopupMenuItem<String>(

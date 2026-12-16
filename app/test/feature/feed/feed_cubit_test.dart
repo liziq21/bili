@@ -299,6 +299,20 @@ void main() {
     expect(cubit.state.groups.map((group) => group.channelId), ['c1', 'c2']);
   });
 
+  test('orders groups by newest entry and entries newest first', () async {
+    await addEntry('c1', 'c1-old', publishedAt: DateTime(2026, 5, 1));
+    await addEntry('c1', 'c1-new', publishedAt: DateTime(2026, 5, 3));
+    await addEntry('c2', 'c2-mid', publishedAt: DateTime(2026, 5, 2));
+
+    await waitFor((state) => state.groups.length == 2);
+
+    expect(cubit.state.groups.map((group) => group.channelId), ['c1', 'c2']);
+    expect(cubit.state.groups.first.entries.map((entry) => entry.entryId), [
+      'c1-new',
+      'c1-old',
+    ]);
+  });
+
   test('marks a read entry by its own source', () async {
     await addEntry('c1', 'shared', publishedAt: DateTime(2026, 5, 1));
     await addEntry(

@@ -18,6 +18,12 @@ final class const FeedLoadResult({
   /// 加载结束后该数据源下未读条目总数。
   final int unreadCount = 0,
 
+  /// 加载结束后全部来源的未读条目总数。
+  ///
+  /// 通知基线只有一个，必须用全来源总数写入；混入单来源计数会在交替刷新时
+  /// 把基线拉低，再次进入统一 Feed 时重复提醒旧投稿。
+  final int totalUnreadCount = 0,
+
   /// 拉取失败的频道 id；非空表示这次加载不完整，下次可重试。
   final List<String> failedChannelIds = const [],
 }) {
@@ -85,6 +91,7 @@ class FeedRepository({
     return FeedLoadResult(
       newEntryCount: newEntryCount,
       unreadCount: await _feedDao.getUnreadCountForSource(sourceId),
+      totalUnreadCount: await _feedDao.getUnreadCountForAllSources(),
       failedChannelIds: List.unmodifiable(failedChannelIds),
     );
   }
