@@ -1,0 +1,215 @@
+import 'package:app/database/app_database.dart';
+import 'package:app/datastore/preferences_data_source.dart';
+import 'package:app/domain/feed_update_notifier.dart';
+import 'package:app/providers/cross_source_feed_loader.dart';
+import 'package:app/providers/media_sources_provider.dart';
+import 'package:data/data.dart' hide Page;
+import 'package:data/data.dart' as data show Page;
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:model/model.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+
+final class _RecordingNotifier() implements FeedUpdateNotifier {
+  final calls = <({int currentCount, int threshold, int lastNotifiedCount})>[];
+
+  @override
+  bool get isSupported => true;
+
+  @override
+  Stream<void> get feedOpened => const Stream.empty();
+
+  @override
+  Future<Result<void, Exception>> initialize() async =>
+      const Result.success(null);
+
+  @override
+  Future<Result<bool, Exception>> requestPermission() async =>
+      const Result.success(true);
+
+  @override
+  Future<Result<int, Exception>> notifyIfThresholdReached({
+    required int currentCount,
+    required int threshold,
+    required int lastNotifiedCount,
+  }) async {
+    calls.add((
+      currentCount: currentCount,
+      threshold: threshold,
+      lastNotifiedCount: lastNotifiedCount,
+    ));
+    return Result.success(lastNotifiedCount);
+  }
+
+  @override
+  Future<void> dispose() async {}
+}
+
+final class _FakeVideos({
+  @override required final String sourceId,
+  required final List<String> videoIds,
+}) implements UserVideosRemoteDataSource {
+  @override
+  Future<Result<data.Page<VideoModel>, Exception>> fetchUserVideos({
+    required String channelId,
+    int page = 1,
+    int pageSize = 30,
+  }) async {
+    if (page > 1) return Result.error(Exception('no more pages'));
+    return Result.success(
+      data.Page<VideoModel>(
+        number: 1,
+        totalPages: 1,
+        data: [
+          for (final id in videoIds)
+            VideoModel(id: id, title: id, url: 'https://example.test/$id'),
+        ],
+      ),
+    );
+  }
+}
+
+final class _FakeSource(
+  @override final String id,
+  @override final SourceCapabilities capabilities, {
+  final void Function()? onClose,
+}) extends MediaSource {
+  @override
+  Future<void> close() async => onClose?.call();
+}
+
+void main() {
+  late AppDatabase db;
+  late PreferencesDataSource preferences;
+  late _RecordingNotifier notifier;
+
+  setUp(() {
+    db = AppDatabase(NativeDatabase.memory());
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty();
+    preferences = PreferencesDataSource(
+      sharedPreferences: SharedPreferencesAsync(),
+    );
+    notifier = _RecordingNotifier();
+  });
+
+  tearDown(() async {
+    preferences.dispose();
+    await db.close();
+  });
+
+  Future<void> subscribe(String sourceId, String channelId) =>
+      db.subscriptionsDao.saveSubscription(
+        LocalSubscriptionCompanion.insert(
+          sourceId: sourceId,
+          originalId: channelId,
+          name: channelId,
+        ),
+      );
+
+  CrossSourceFeedLoader buildLoader(MediaSourceCatalog catalog) =>
+      CrossSourceFeedLoader(
+        catalog: catalog,
+        feedDao: db.feedDao,
+        subscriptionsDao: db.subscriptionsDao,
+        notifier: notifier,
+        preferences: preferences,
+      );
+
+  MediaSourceDefinition definition(
+    String id,
+    List<String> videoIds, {
+    List<String>? closed,
+  }) => MediaSourceDefinition(
+    id: id,
+    fallbackName: id,
+    create: () => _FakeSource(
+      id,
+      SourceCapabilities(
+        channel: ChannelCapabilities(
+          videos: _FakeVideos(sourceId: id, videoIds: videoIds),
+        ),
+      ),
+      onClose: closed == null ? null : () => closed.add(id),
+    ),
+  );
+
+  test('loads every feed-capable source and merges the counts', () async {
+    // Given two subscribed sources that each return one new entry.
+    await subscribe('bilibili', 'b1');
+    await subscribe('youtube', 'y1');
+    final closed = <String>[];
+    final catalog = MediaSourceCatalog([
+      definition('bilibili', ['v1'], closed: closed),
+      definition('youtube', ['v2'], closed: closed),
+    ]);
+
+    // When the unified feed refreshes.
+    final result = await buildLoader(catalog).loadAll();
+
+    // Then both sources land in one pass, one notification covers the total.
+    expect(result.loadedSourceIds, ['bilibili', 'youtube']);
+    expect(result.failedSourceIds, isEmpty);
+    expect(result.newEntryCount, 2);
+    expect(result.unreadCount, 2);
+    expect(await db.feedDao.getEntries(), hasLength(2));
+    expect(notifier.calls, hasLength(1));
+    expect(notifier.calls.single.currentCount, 2);
+    expect(closed, unorderedEquals(['bilibili', 'youtube']));
+  });
+
+  test('repeated loads do not duplicate entries', () async {
+    // Given a subscribed source that keeps returning the same entry.
+    await subscribe('bilibili', 'b1');
+    final loader = buildLoader(
+      MediaSourceCatalog([
+        definition('bilibili', ['v1']),
+      ]),
+    );
+
+    // When the feed refreshes twice.
+    final first = await loader.loadAll();
+    final second = await loader.loadAll();
+
+    // Then only the first pass inserts, and the total stays stable.
+    expect(first.newEntryCount, 1);
+    expect(second.newEntryCount, 0);
+    expect(await db.feedDao.getEntries(), hasLength(1));
+    expect(second.unreadCount, 1);
+  });
+
+  test('isolates a source that fails to create and closes the rest', () async {
+    // Given one healthy source, one whose factory throws, and one without
+    // feed capabilities.
+    await subscribe('bilibili', 'b1');
+    final closed = <String>[];
+    final catalog = MediaSourceCatalog([
+      definition('bilibili', ['v1'], closed: closed),
+      MediaSourceDefinition(
+        id: 'youtube',
+        fallbackName: 'youtube',
+        create: () => throw StateError('boom'),
+      ),
+      MediaSourceDefinition(
+        id: 'noop',
+        fallbackName: 'noop',
+        create: () => _FakeSource(
+          'noop',
+          const SourceCapabilities(),
+          onClose: () => closed.add('noop'),
+        ),
+      ),
+    ]);
+
+    // When the unified feed refreshes.
+    final result = await buildLoader(catalog).loadAll();
+
+    // Then the healthy source still loads and every created source is closed.
+    expect(result.loadedSourceIds, ['bilibili']);
+    expect(result.failedSourceIds, ['youtube']);
+    expect(result.newEntryCount, 1);
+    expect(closed, unorderedEquals(['bilibili', 'noop']));
+  });
+}

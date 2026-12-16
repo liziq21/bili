@@ -13,34 +13,37 @@ import 'feed_state.dart';
 
 export 'feed_state.dart';
 
-/// 订阅动态页的数据源：把已落库的 `feed_entry` 按频道分组。
+/// 订阅动态页的数据源：把已落库的 `feed_entry` 按「来源 + 频道」分组。
 ///
-/// 条目只来自本地库，网络拉取由 [FeedLoadManager] 在进入页面、分支重新可见、
-/// 下拉刷新与应用栏刷新时完成。两个 Drift 查询流合流后重算分组，因此新条目
-/// 落库、标记已读、退订都会让页面自己更新，不需要页面手动刷新。
+/// 默认读取所有来源的条目，不要求用户先选择一个来源；[sourceId] 只是初始
+/// 筛选条件，页面可以在不改动订阅关系的前提下切换全来源/单来源。两个 Drift
+/// 查询流合流后重算分组，因此新条目落库、标记已读、退订都会让页面自己更新。
 class FeedCubit({
   required final FeedDao feedDao,
   required final SubscriptionsDao subscriptionsDao,
-  required final String sourceId,
+  final String? sourceId,
   final FeedLoadManager? feedLoadManager,
+  final Future<void> Function()? refreshFeed,
 }) extends Cubit<FeedState> {
   this
     : _feedDao = feedDao,
       _subscriptionsDao = subscriptionsDao,
       _sourceId = sourceId,
       _feedLoadManager = feedLoadManager,
-      super(const FeedState()) {
+      _refreshFeed = refreshFeed,
+      super(FeedState(sourceFilter: sourceId)) {
     _watch();
     // 进入订阅动态页即拉一次增量：桌面端没有下拉手势入口，只靠启动时
-    // 的一次拉取会让新关注频道的投稿一直空着。FeedLoadManager 对并发触发
-    // 去重，与启动加载撞在一起也不会重复请求。
+    // 的一次拉取会让新关注频道的投稿一直空着。加载入口对并发触发去重，
+    // 与启动加载撞在一起也不会重复请求。
     unawaited(refresh());
   }
 
   final FeedDao _feedDao;
   final SubscriptionsDao _subscriptionsDao;
-  final String _sourceId;
+  final String? _sourceId;
   final FeedLoadManager? _feedLoadManager;
+  final Future<void> Function()? _refreshFeed;
   final _log = Logger('FeedCubit');
 
   // 订阅在 [close] 中取消，生命周期与 cubit 相同。
@@ -50,16 +53,27 @@ class FeedCubit({
   bool _isRefreshing = false;
   bool _refreshFailed = false;
 
+  List<FeedEntryEntity> _entries = const [];
+  List<LocalSubscriptionEntity> _subscriptions = const [];
+
+  /// 是否有可用的刷新入口。
+  bool get canRefresh =>
+      _refreshFeed != null || (_feedLoadManager != null && _sourceId != null);
+
   /// 合流后重算分组，而不是各自增量维护：两个流谁先到都不影响结果。
   void _watch() {
     _subscription = _feedDao
-        .watchEntries(sourceId: _sourceId)
+        .watchEntries()
         .combineLatest(
           _subscriptionsDao.watchSubscriptions(),
           (entries, subscriptions) => (entries, subscriptions),
         )
         .listen(
-          (snapshot) => _emitGroups(snapshot.$1, snapshot.$2),
+          (snapshot) {
+            _entries = snapshot.$1;
+            _subscriptions = snapshot.$2;
+            _emitGroups();
+          },
           onError: (Object error, StackTrace stackTrace) {
             if (_isClosing || isClosed) return;
             _log.warning(
@@ -67,56 +81,48 @@ class FeedCubit({
               error,
               stackTrace,
             );
-            emit(FeedState(isLoading: false, error: error));
+            emit(state.copyWith(isLoading: false, error: error));
           },
         );
   }
 
-  void _emitGroups(
-    List<FeedEntryEntity> entries,
-    List<LocalSubscriptionEntity> subscriptions,
-  ) {
+  void _emitGroups() {
     if (_isClosing || isClosed) return;
 
+    // 订阅名按「来源 + 频道」索引：不同来源可以有相同的频道 id。
     final names = {
-      for (final subscription in subscriptions)
-        if (subscription.sourceId == _sourceId)
-          subscription.originalId: subscription,
+      for (final subscription in _subscriptions)
+        '${subscription.sourceId}/${subscription.originalId}': subscription,
     };
 
+    final availableSourceIds = {
+      for (final entry in _entries) entry.sourceId,
+    }.toList()..sort();
+
+    final filter = state.sourceFilter;
     final grouped = <String, List<FeedEntryEntity>>{};
-    for (final entry in entries) {
-      grouped.putIfAbsent(entry.channelId, () => []).add(entry);
+    for (final entry in _entries) {
+      if (filter != null && entry.sourceId != filter) continue;
+      grouped
+          .putIfAbsent('${entry.sourceId}/${entry.channelId}', () => [])
+          .add(entry);
     }
 
-    final groups =
-        [
-          for (final MapEntry(key: channelId, value: channelEntries)
-              in grouped.entries)
-            FeedChannelGroup(
-              channelId: channelId,
-              channelName:
-                  names[channelId]?.name ??
-                  channelEntries.first.creatorProfileName ??
-                  channelId,
-              thumbnailUrl: names[channelId]?.thumbnailUrl,
-              entries: List.unmodifiable(channelEntries),
-              unreadCount: channelEntries.where((e) => !e.isRead).length,
-            ),
-        ]..sort((a, b) {
-          final order = switch ((
-            a.entries.first.publishedAt,
-            b.entries.first.publishedAt,
-          )) {
-            (final DateTime aTime, final DateTime bTime) => bTime.compareTo(
-              aTime,
-            ),
-            (final DateTime _, null) => -1,
-            (null, final DateTime _) => 1,
-            (null, null) => 0,
-          };
-          return order == 0 ? a.channelName.compareTo(b.channelName) : order;
-        });
+    final groups = [
+      for (final MapEntry(key: groupKey, value: channelEntries)
+          in grouped.entries)
+        FeedChannelGroup(
+          sourceId: channelEntries.first.sourceId,
+          channelId: channelEntries.first.channelId,
+          channelName:
+              names[groupKey]?.name ??
+              channelEntries.first.creatorProfileName ??
+              channelEntries.first.channelId,
+          thumbnailUrl: names[groupKey]?.thumbnailUrl,
+          entries: List.unmodifiable(channelEntries),
+          unreadCount: channelEntries.where((e) => !e.isRead).length,
+        ),
+    ]..sort(_compareGroups);
 
     final keepRefreshError = _refreshFailed && groups.isEmpty;
     emit(
@@ -126,8 +132,38 @@ class FeedCubit({
         // 空 feed 的刷新失败要留在 state 里，不能被后续本地快照清掉。
         clearError: !keepRefreshError,
         groups: List.unmodifiable(groups),
+        availableSourceIds: List.unmodifiable(availableSourceIds),
       ),
     );
+  }
+
+  /// 跨来源默认按发布时间倒序；时间缺失的条目排在最后，再按来源与频道名
+  /// 稳定排序，避免同一时间戳下顺序抖动。
+  int _compareGroups(FeedChannelGroup a, FeedChannelGroup b) {
+    final order = switch ((
+      a.entries.first.publishedAt,
+      b.entries.first.publishedAt,
+    )) {
+      (final DateTime aTime, final DateTime bTime) => bTime.compareTo(aTime),
+      (final DateTime _, null) => -1,
+      (null, final DateTime _) => 1,
+      (null, null) => 0,
+    };
+    if (order != 0) return order;
+    final bySource = a.sourceId.compareTo(b.sourceId);
+    return bySource != 0 ? bySource : a.channelName.compareTo(b.channelName);
+  }
+
+  /// 切换来源筛选；null 表示回到全来源时间线。只改展示，不动订阅关系。
+  void setSourceFilter(String? sourceId) {
+    if (state.sourceFilter == sourceId) return;
+    emit(
+      state.copyWith(
+        sourceFilter: sourceId,
+        clearSourceFilter: sourceId == null,
+      ),
+    );
+    _emitGroups();
   }
 
   /// 拉取一次订阅增量。失败不回滚已展示的分组：本地条目仍然有效。
@@ -135,22 +171,31 @@ class FeedCubit({
   /// 空 feed 的加载失败会写入 [FeedState.error]，让页面显示失败态而不是
   /// 误导性的「暂无更新」；已有缓存时只记日志，不把内容替换成错误页。
   Future<void> refresh() async {
+    final refreshFeed = _refreshFeed;
     final manager = _feedLoadManager;
-    if (manager == null || _isRefreshing) return;
+    final sourceId = _sourceId;
+    if ((refreshFeed == null && (manager == null || sourceId == null)) ||
+        _isRefreshing) {
+      return;
+    }
     _isRefreshing = true;
     _refreshFailed = false;
     if (state.groups.isEmpty) {
       emit(state.copyWith(isLoading: true, clearError: true));
     }
     try {
-      await manager.load(sourceId: _sourceId);
+      if (refreshFeed != null) {
+        await refreshFeed();
+      } else {
+        await manager!.load(sourceId: sourceId!);
+      }
     } on Object catch (error, stackTrace) {
       _isRefreshing = false;
       _refreshFailed = true;
       _log.warning('Failed to refresh subscription feed', error, stackTrace);
       if (_isClosing || isClosed) return;
       if (state.groups.isEmpty) {
-        emit(FeedState(isLoading: false, error: error));
+        emit(state.copyWith(isLoading: false, error: error));
       }
       return;
     }
@@ -162,17 +207,17 @@ class FeedCubit({
     }
   }
 
-  void toggleChannel(String channelId) {
+  void toggleChannel(String groupKey) {
     final collapsed = {...state.collapsedChannelIds};
-    if (!collapsed.remove(channelId)) collapsed.add(channelId);
+    if (!collapsed.remove(groupKey)) collapsed.add(groupKey);
     emit(state.copyWith(collapsedChannelIds: collapsed));
   }
 
-  Future<void> markEntryRead(String channelId, String entryId) =>
-      _feedDao.markAsRead(_sourceId, channelId, entryId);
+  Future<void> markEntryRead(FeedEntryEntity entry) =>
+      _feedDao.markAsRead(entry.sourceId, entry.channelId, entry.entryId);
 
-  Future<void> markChannelRead(String channelId) =>
-      _feedDao.markAllRead(_sourceId, channelId);
+  Future<void> markChannelRead(FeedChannelGroup group) =>
+      _feedDao.markAllRead(group.sourceId, group.channelId);
 
   @override
   Future<void> close() async {

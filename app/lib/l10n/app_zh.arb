@@ -1896,6 +1896,14 @@
   "@feedTitle": {
     "description": "App bar title of the subscription feed"
   },
+  "feedFilterBySource": "按来源筛选",
+  "@feedFilterBySource": {
+    "description": "统一订阅 Feed 上来源筛选按钮的提示"
+  },
+  "feedFilterAll": "全部来源",
+  "@feedFilterAll": {
+    "description": "来源筛选中展示所有来源条目的选项"
+  },
   "feedUnreadCount": "{count} 条未读",
   "@feedUnreadCount": {
     "description": "Unread entry count badge of a channel group",
@@ -1940,10 +1948,6 @@
   "feedEmptyDescription": "关注的频道有新内容时会显示在这里",
   "@feedEmptyDescription": {
     "description": "Empty state description of the subscription feed"
-  },
-  "feedUnsupportedTitle": "该数据源暂不支持订阅动态",
-  "@feedUnsupportedTitle": {
-    "description": "Shown when the data source cannot fetch channel uploads"
   },
   "feedUpdateNotificationTitle": "订阅动态有更新",
   "@feedUpdateNotificationTitle": {

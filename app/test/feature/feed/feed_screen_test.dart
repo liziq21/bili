@@ -9,7 +9,6 @@ import 'package:app/feature/feed/widgets/feed_channel_header.dart';
 import 'package:app/feature/feed/widgets/feed_entry_tile.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:app/providers/media_sources_provider.dart';
-import 'package:app/ui/media_source_selector.dart';
 import 'package:drift/drift.dart' hide isNotNull, isNull;
 import 'package:drift/native.dart';
 import 'package:flutter/services.dart';
@@ -29,7 +28,6 @@ void main() {
     cubit = FeedCubit(
       feedDao: db.feedDao,
       subscriptionsDao: db.subscriptionsDao,
-      sourceId: 'bilibili',
     );
   });
 
@@ -49,12 +47,13 @@ void main() {
   Future<void> addSubscription(
     WidgetTester tester,
     String channelId,
-    String name,
-  ) => io(
+    String name, {
+    String sourceId = 'bilibili',
+  }) => io(
     tester,
     () => db.subscriptionsDao.saveSubscription(
       LocalSubscriptionCompanion.insert(
-        sourceId: 'bilibili',
+        sourceId: sourceId,
         originalId: channelId,
         name: name,
       ),
@@ -69,11 +68,12 @@ void main() {
     required DateTime publishedAt,
     bool isRead = false,
     String entryType = FeedEntry.typeVideo,
+    String sourceId = 'bilibili',
   }) => io(
     tester,
     () => db.feedDao.upsertEntries([
       FeedEntryCompanion.insert(
-        sourceId: 'bilibili',
+        sourceId: sourceId,
         channelId: channelId,
         entryId: entryId,
         entryType: entryType,
@@ -87,10 +87,7 @@ void main() {
 
   Future<void> pumpFeed(
     WidgetTester tester, {
-    bool sourceSupportsFeed = true,
     List<MediaSourceDefinition>? sources,
-    MediaSource? activeSource,
-    UserDataRepository? userData,
   }) async {
     final app = BlocProvider<FeedCubit>.value(
       value: cubit,
@@ -99,22 +96,14 @@ void main() {
         // Flutter 自身的 MaterialApp 不提供 fork 的 MaterialLocalizations。
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: FeedScreen(sourceSupportsFeed: sourceSupportsFeed),
+        home: const FeedScreen(),
       ),
     );
     await tester.pumpWidget(
       sources == null
           ? app
-          : MultiProvider(
-              providers: [
-                Provider<MediaSourceCatalog>.value(
-                  value: MediaSourceCatalog(sources),
-                ),
-                if (activeSource != null)
-                  Provider<MediaSource>.value(value: activeSource),
-                if (userData != null)
-                  Provider<UserDataRepository>.value(value: userData),
-              ],
+          : Provider<MediaSourceCatalog>.value(
+              value: MediaSourceCatalog(sources),
               child: app,
             ),
     );
@@ -171,44 +160,27 @@ void main() {
     expect(find.text('Second channel video'), findsOneWidget);
   });
 
-  testWidgets('switches source from the feed app bar when several exist', (
-    tester,
-  ) async {
-    final userData = RecordingUserDataRepository();
-    await pumpFeed(
-      tester,
-      sources: [
-        MediaSourceDefinition(
-          id: 'bilibili',
-          fallbackName: 'Bilibili',
-          create: TestMediaSource.new,
-        ),
-        MediaSourceDefinition(
-          id: 'youtube',
-          fallbackName: 'YouTube',
-          create: () => const TestMediaSource(id: 'youtube'),
-        ),
-      ],
-      activeSource: const TestMediaSource(),
-      userData: userData,
-    );
-
-    expect(find.byType(MediaSourceSelector), findsOneWidget);
-
-    await tester.tap(find.byType(DropdownButton<String>));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.tap(find.text('YouTube').last);
-    // 切换源会让 feed 重新加载，加载动画永远不会 settle；这里只验证回调。
-    await tester.pump();
-
-    expect(userData.sourceIds, ['youtube']);
-  });
-
   testWidgets(
-    'reports a failed source preference write from the feed app bar',
+    'filters the unified feed by source without switching the global source',
     (tester) async {
-      final userData = RecordingUserDataRepository(failOnSetSource: true);
+      await addSubscription(tester, 'c1', 'Channel One');
+      await addSubscription(tester, 'c2', 'Channel Two', sourceId: 'youtube');
+      await addEntry(
+        tester,
+        'c1',
+        'v1',
+        title: 'Bilibili video',
+        publishedAt: DateTime(2026, 5, 1),
+      );
+      await addEntry(
+        tester,
+        'c2',
+        'v2',
+        title: 'YouTube video',
+        publishedAt: DateTime(2026, 5, 2),
+        sourceId: 'youtube',
+      );
+
       await pumpFeed(
         tester,
         sources: [
@@ -223,24 +195,36 @@ void main() {
             create: () => const TestMediaSource(id: 'youtube'),
           ),
         ],
-        activeSource: const TestMediaSource(),
-        userData: userData,
       );
+      await settleUntil(tester, () => cubit.state.groups.length == 2);
 
-      await tester.tap(find.byType(DropdownButton<String>));
+      // 全来源时间线：两个来源的条目同时可见，并按发布时间倒序。
+      expect(find.text('Bilibili video'), findsOneWidget);
+      expect(find.text('YouTube video'), findsOneWidget);
+      expect(cubit.state.groups.map((group) => group.sourceId), [
+        'youtube',
+        'bilibili',
+      ]);
+
+      await tester.tap(find.byIcon(AppIcons.filter));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       await tester.tap(find.text('YouTube').last);
       await tester.pump();
+
+      expect(cubit.state.sourceFilter, 'youtube');
+      expect(find.text('YouTube video'), findsOneWidget);
+      expect(find.text('Bilibili video'), findsNothing);
+
+      await tester.tap(find.byIcon(AppIcons.filter));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.text(l10nOf(tester).feedFilterAll).last);
       await tester.pump();
 
-      expect(userData.sourceIds, ['youtube']);
-      // 持久化 helper 不再负责提示，由订阅动态页在失败时展示。
-      expect(find.text(l10nOf(tester).operationFailedRetry), findsOneWidget);
-      // 换源会触发永不 settle 的加载动画，不能用 pumpAndSettle；只推进到
-      // SnackBar 自动消失，避免测试结束时残留计时器。
-      await tester.pump(const Duration(seconds: 4));
-      await tester.pump(const Duration(seconds: 1));
+      expect(cubit.state.sourceFilter, isNull);
+      expect(find.text('Bilibili video'), findsOneWidget);
+      expect(find.text('YouTube video'), findsOneWidget);
     },
   );
 
@@ -260,16 +244,16 @@ void main() {
     await settleUntil(tester, () => cubit.state.groups.isNotEmpty);
 
     expect(find.text('Collapsible video'), findsOneWidget);
-    expect(cubit.state.isExpanded('c1'), isTrue);
+    expect(cubit.state.isExpanded('bilibili/c1'), isTrue);
 
     await tester.tap(find.text('Channel One'));
     await tester.pumpAndSettle();
-    expect(cubit.state.isExpanded('c1'), isFalse);
+    expect(cubit.state.isExpanded('bilibili/c1'), isFalse);
     expect(find.text('Collapsible video'), findsNothing);
 
     await tester.tap(find.text('Channel One'));
     await tester.pumpAndSettle();
-    expect(cubit.state.isExpanded('c1'), isTrue);
+    expect(cubit.state.isExpanded('bilibili/c1'), isTrue);
     expect(find.text('Collapsible video'), findsOneWidget);
   });
 
@@ -300,7 +284,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // 扁平行列表的下标会随收起整体前移：另一组条目必须仍然渲染在正确位置。
-    expect(cubit.state.isExpanded('c2'), isFalse);
+    expect(cubit.state.isExpanded('bilibili/c2'), isFalse);
     expect(find.text('Still visible video'), findsNothing);
     expect(find.text('Collapsed video'), findsOneWidget);
     expect(find.text('Channel One'), findsOneWidget);
@@ -416,7 +400,7 @@ void main() {
     );
     expect(find.byTooltip(l10n.feedMarkAllRead), findsOneWidget);
 
-    await io(tester, () => cubit.markChannelRead('c1'));
+    await io(tester, () => cubit.markChannelRead(cubit.state.groups.single));
     await settleUntil(tester, () => cubit.state.groups.single.unreadCount == 0);
 
     expect(find.byType(UnreadBadge), findsNothing);
@@ -455,16 +439,6 @@ void main() {
     final l10n = l10nOf(tester);
     expect(find.text(l10n.feedEmptyTitle), findsOneWidget);
     expect(find.text(l10n.feedEmptyDescription), findsOneWidget);
-  });
-
-  testWidgets('renders the unsupported state without channel capability', (
-    tester,
-  ) async {
-    await pumpFeed(tester, sourceSupportsFeed: false);
-    await settle(tester);
-
-    expect(find.text(l10nOf(tester).feedUnsupportedTitle), findsOneWidget);
-    expect(find.byIcon(AppIcons.refresh), findsNothing);
   });
 
   testWidgets('refreshes when the retained branch becomes visible again', (

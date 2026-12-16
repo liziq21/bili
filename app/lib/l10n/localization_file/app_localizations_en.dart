@@ -1317,6 +1317,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get feedTitle => 'Subscription feed';
 
   @override
+  String get feedFilterBySource => 'Filter by source';
+
+  @override
+  String get feedFilterAll => 'All sources';
+
+  @override
   String feedUnreadCount(int count) {
     return '$count unread';
   }
@@ -1340,9 +1346,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get feedEmptyDescription =>
       'New posts from channels you follow will appear here';
-
-  @override
-  String get feedUnsupportedTitle => 'This source has no subscription feed';
 
   @override
   String get feedUpdateNotificationTitle => 'New feed items';

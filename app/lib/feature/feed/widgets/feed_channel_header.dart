@@ -16,6 +16,9 @@ class const FeedChannelHeader({
   required final bool expanded,
   required final VoidCallback onToggle,
   required final VoidCallback onMarkChannelRead,
+
+  /// 全来源时间线下显示来源名；单来源筛选时为空，避免重复信息。
+  final String? sourceName,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -67,13 +70,32 @@ class const FeedChannelHeader({
                           ),
                         ),
                         Expanded(
-                          child: Text(
-                            group.channelName,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: $styles.text.title2.copyWith(
-                              color: colorScheme.onSurface,
-                            ),
+                          child: Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  group.channelName,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: $styles.text.title2.copyWith(
+                                    color: colorScheme.onSurface,
+                                  ),
+                                ),
+                              ),
+                              if (sourceName case final sourceName?) ...[
+                                SizedBox(width: $styles.insets.xs),
+                                Flexible(
+                                  child: Text(
+                                    sourceName,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: $styles.text.bodySmall.copyWith(
+                                      color: colorScheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
                           ),
                         ),
                       ],

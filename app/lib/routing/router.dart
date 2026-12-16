@@ -14,6 +14,7 @@ import '../data/repository/search_suggest_repository.dart';
 import '../data/repository/video_detail_repository.dart';
 import '../datastore/preferences_data_source.dart';
 import '../domain/feed_load_manager.dart';
+import '../domain/feed_update_notifier.dart';
 import '../feature/feed/feed_cubit.dart';
 import '../feature/feed/feed_screen.dart';
 import '../feature/home/bloc/home_bloc.dart';
@@ -24,6 +25,7 @@ import '../feature/not_found/no_media_source_screen.dart';
 import '../feature/notification/feed_notification_listener.dart';
 import '../feature/search/bloc/search_bloc.dart';
 import '../feature/search/bloc/search_result_bloc.dart';
+import '../providers/cross_source_feed_loader.dart';
 import '../providers/feed_title_provider.dart';
 import '../providers/service_source_providers.dart';
 import '../providers/media_sources_provider.dart';
@@ -320,29 +322,28 @@ Widget _buildHome(BuildContext context) {
 
 /// 订阅动态分支
 ///
-/// 与首页共用 [_ScopedSourceBuilder]：两个分支都从 [AppBloc] 的
-/// `userData.sourceId` 解析源目录。`FeedCubit` 直接读 [FeedDao] 与
-/// [SubscriptionsDao]（顶层 provider 注入），不依赖数据源实例；只有刷新时
-/// 用到的 [FeedLoadManager] 是可选能力，数据源不提供频道投稿时页面显示
-/// 「该数据源暂不支持订阅动态」。
+/// 统一 Feed 不再依赖当前选中的来源：`FeedCubit` 读取全部来源的本地条目，
+/// 刷新时由 [CrossSourceFeedLoader] 逐来源拉取增量。`_ScopedSourceBuilder`
+/// 仍然保留，因为 `onVideo` 等导航回调在调用时从作用域读取 [MediaSource]。
 Widget _buildFeed(BuildContext context) {
   return _ScopedSourceBuilder(
     keyPrefix: 'feed',
     builder: (context) {
-      final source = context.read<MediaSource>();
+      final catalog = context.read<MediaSourceCatalog>();
       return BlocProvider<FeedCubit>(
         create: (context) => FeedCubit(
           feedDao: context.read(),
           subscriptionsDao: context.read(),
-          sourceId: source.id,
-          feedLoadManager: context.read<FeedLoadManager?>(),
+          refreshFeed: CrossSourceFeedLoader(
+            catalog: catalog,
+            feedDao: context.read(),
+            subscriptionsDao: context.read(),
+            notifier: context.read<FeedUpdateNotifier>(),
+            preferences: context.read<PreferencesDataSource>(),
+            coordinator: context.read<FeedLoadCoordinator?>(),
+          ).loadAll,
         ),
-        child: FeedScreen(
-          onVideo: context.defaultNavigateToVideo,
-          sourceSupportsFeed:
-              source.capabilities.channel.videos != null ||
-              source.capabilities.channel.articles != null,
-        ),
+        child: FeedScreen(onVideo: context.defaultNavigateToVideo),
       );
     },
   );

@@ -74,40 +74,61 @@ class FeedLoadManager({
     return result;
   }
 
-  Future<void> _notifyIfNeeded(int unreadCount) async {
-    final threshold = await _readInt(
-      PreferencesKey.feedUpdateNotificationThreshold,
-    );
-    final lastCount = await _readInt(
-      PreferencesKey.feedUpdateNotificationLastCount,
-    );
-    final notified = await _notifier.notifyIfThresholdReached(
-      currentCount: unreadCount,
-      threshold: threshold,
-      lastNotifiedCount: lastCount,
-    );
-    final baseline = switch (notified) {
-      Success(:final success) => success,
-      Error(:final error) => () {
-        _log.warning('Feed update notification failed', error);
-        return lastCount;
-      }(),
-    };
-    // 未读数回落到已通知基线以下（用户读过或退订）时同步下调基线，
-    // 否则之后的增长永远够不到阈值，再也不会提醒。
-    if (unreadCount < baseline) {
-      await _preferences.set(
-        PreferencesKey.feedUpdateNotificationLastCount,
-        unreadCount,
-      );
-    }
-  }
+  Future<void> _notifyIfNeeded(int unreadCount) => notifyFeedUnreadCount(
+    notifier: _notifier,
+    preferences: _preferences,
+    unreadCount: unreadCount,
+    onError: (error) => _log.warning('Feed update notification failed', error),
+  );
+}
 
-  Future<int> _readInt(PreferencesKey<int> key) async {
-    final result = await _preferences.get(key);
-    return switch (result) {
-      Success(:final success) => success,
-      Error() => key.defaultValue,
-    };
+/// 按阈值发一次订阅更新通知，并把已通知基线维护在偏好里。
+///
+/// 单来源加载与跨来源统一加载共用：统一加载用全来源未读总数调用一次，
+/// 不按来源各发一次。
+Future<void> notifyFeedUnreadCount({
+  required FeedUpdateNotifier notifier,
+  required PreferencesDataSource preferences,
+  required int unreadCount,
+  void Function(Object error)? onError,
+}) async {
+  final threshold = await _readInt(
+    preferences,
+    PreferencesKey.feedUpdateNotificationThreshold,
+  );
+  final lastCount = await _readInt(
+    preferences,
+    PreferencesKey.feedUpdateNotificationLastCount,
+  );
+  final notified = await notifier.notifyIfThresholdReached(
+    currentCount: unreadCount,
+    threshold: threshold,
+    lastNotifiedCount: lastCount,
+  );
+  final baseline = switch (notified) {
+    Success(:final success) => success,
+    Error(:final error) => () {
+      onError?.call(error);
+      return lastCount;
+    }(),
+  };
+  // 未读数回落到已通知基线以下（用户读过或退订）时同步下调基线，
+  // 否则之后的增长永远够不到阈值，再也不会提醒。
+  if (unreadCount < baseline) {
+    await preferences.set(
+      PreferencesKey.feedUpdateNotificationLastCount,
+      unreadCount,
+    );
   }
+}
+
+Future<int> _readInt(
+  PreferencesDataSource preferences,
+  PreferencesKey<int> key,
+) async {
+  final result = await preferences.get(key);
+  return switch (result) {
+    Success(:final success) => success,
+    Error() => key.defaultValue,
+  };
 }
