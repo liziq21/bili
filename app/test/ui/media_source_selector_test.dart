@@ -67,6 +67,43 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets('keeps a 48dp tap target in the app bar', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(buildSelector((_) {}));
+
+    final target = tester.getRect(find.byType(DropdownButton<String>));
+    expect(target.height, greaterThanOrEqualTo(kMinInteractiveDimension));
+  });
+
+  /// 在顶栏中线 [offset] 处点击换源入口，断言菜单打开。
+  ///
+  /// 56dp 高的顶栏中线上下 20dp 落在 48dp 命中区内，但落在旧 24dp 命中区
+  /// （中线 ±12dp）外，因此这个位置能区分「整块可点」和「只有文字行可点」。
+  Future<void> expectMenuOpensAt(WidgetTester tester, double offset) async {
+    await tester.pumpWidget(buildSelector((_) {}));
+    final x = tester.getCenter(find.byType(DropdownButton<String>)).dx;
+    final y = tester.getCenter(find.byType(AppBar)).dy + offset;
+    expect(find.text('YouTube'), findsNothing);
+
+    await tester.tapAt(Offset(x, y));
+    await tester.pumpAndSettle();
+
+    expect(find.text('YouTube'), findsOneWidget);
+  }
+
+  testWidgets('opens the menu from a tap above the text line', (
+    WidgetTester tester,
+  ) async {
+    await expectMenuOpensAt(tester, -20);
+  });
+
+  testWidgets('opens the menu from a tap below the text line', (
+    WidgetTester tester,
+  ) async {
+    await expectMenuOpensAt(tester, 20);
+  });
+
   testWidgets('opens the menu and switches source from the screen reader', (
     WidgetTester tester,
   ) async {

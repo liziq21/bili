@@ -85,6 +85,16 @@ void main() {
     expect(selector.center.dy, moreOrLessEquals(tabs.center.dy, epsilon: 0.5));
   });
 
+  testWidgets('keeps the source selector tappable at 48dp', (
+    WidgetTester tester,
+  ) async {
+    await pumpHome(tester);
+
+    // #1109：顶栏里的换源入口与设置按钮（48dp）同排，命中高度不能只有 24dp。
+    final selector = tester.getRect(find.byType(DropdownButton<String>));
+    expect(selector.height, greaterThanOrEqualTo(kMinInteractiveDimension));
+  });
+
   testWidgets('keeps the actions on screen when there are many tabs', (
     WidgetTester tester,
   ) async {
