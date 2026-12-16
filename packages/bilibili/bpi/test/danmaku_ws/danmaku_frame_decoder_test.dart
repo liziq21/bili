@@ -202,13 +202,15 @@ void main() {
     test('charges a failed decompression against the frame budget', () {
       // The payload overflows the per-packet cap, so it yields no messages,
       // but decoding it still costs work and must spend the frame's budget.
+      // Both packets go in unwrapped: the first attempt gets the full
+      // per-packet allowance, so only charging the failure can stop the
+      // sibling behind it.
       final bomb = _zlibFrame(List.filled(80 * 1024, 0x20));
-      final frame = _zlibFrame([
-        ...bomb,
-        ..._zlibFrame(_messageFrame('after bomb')),
-      ]);
       final decoder = DanmakuFrameDecoder(maxDecompressedBytes: 64 * 1024);
-      expect(decoder.add(frame), isEmpty);
+      expect(
+        decoder.add([...bomb, ..._zlibFrame(_messageFrame('after bomb'))]),
+        isEmpty,
+      );
       expect(decoder.add(_messageFrame('after')).single.content, 'after');
     });
 

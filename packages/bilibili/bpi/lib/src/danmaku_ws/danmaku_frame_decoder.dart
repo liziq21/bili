@@ -85,9 +85,10 @@ class DanmakuFrameDecoder({
   /// Decompresses [body] while charging the output to this call's budget.
   ///
   /// The attempt is charged in full even when it fails: an aborting decode has
-  /// already produced output, and the abort path cannot report how much. Once
-  /// the budget no longer covers a full per-packet decode, the frame ends
-  /// instead of paying for more attempts.
+  /// already produced output, and the abort path cannot report how much. A
+  /// reduced allowance still admits packets that fit inside it; a failed
+  /// attempt against a reduced allowance is what ends the frame, because the
+  /// frame budget, not the per-packet cap, is then the binding limit.
   List<int> _decompress(List<int> body) {
     final allowance = _remainingBytes < maxBuffer ? _remainingBytes : maxBuffer;
     if (allowance <= 0) {
@@ -100,8 +101,6 @@ class DanmakuFrameDecoder({
       return decoded;
     } on Object {
       _remainingBytes -= allowance;
-      // A short allowance means the frame budget, not the per-packet cap, is
-      // what the payload ran into.
       if (allowance < maxBuffer) _exhausted = true;
       return const [];
     }
