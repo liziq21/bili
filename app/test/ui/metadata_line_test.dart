@@ -292,6 +292,9 @@ void main() {
     // 行距，按行框居中会让图标浮在数字上方，看起来像指向数字的箭头。
     expect(rects.icon!.center.dy, closeTo(rects.cap.center.dy, 0.5));
     expect(rects.icon!.height, greaterThan(rects.text.height * 0.6));
+    // 图标与正文同号：`height: 1` 让行框高度正好是字号。放大到 1.1 倍会让
+    // 图标顶端高出数字一截，整行读起来像图标比文字大一号（#1118）。
+    expect(rects.icon!.height, closeTo(_style.fontSize!, 0.01));
   });
 
   testWidgets('keeps the icon aligned with scaled text', (
@@ -309,6 +312,8 @@ void main() {
     // 字体放大后 cap height 也要跟着放大，否则图标会按未缩放的数字高度
     // 居中，在大字号下重新偏到数字上方。
     expect(rects.icon!.center.dy, closeTo(rects.cap.center.dy, 0.5));
+    // 图标随系统字号一起缩放，与放大后的正文保持同号。
+    expect(rects.icon!.height, closeTo(_style.fontSize! * 2, 0.01));
   });
 
   testWidgets('skips empty fields and renders nothing when all are empty', (
