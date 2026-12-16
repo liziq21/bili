@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""CI gate: verify symbol map is up to date with changed files.
+"""Verify the symbol map covers the Dart files changed against a base ref.
 
-Usage:
-  - In CI: python3 check_symbol_map.py (uses CI_BASE_REF env var, defaults to origin/main)
-  - Local: python3 check_symbol_map.py --base origin/main
+Run this locally after touching a file the extractor indexes:
+
+  python3 check_symbol_map.py --base origin/main
 
 The script checks if the committed symbol_index.json covers all Dart files
 changed in the current branch vs base. If not, fails with exit code 1.
@@ -20,7 +20,8 @@ import subprocess
 import argparse
 from pathlib import Path
 
-SYMBOL_INDEX = Path("/workspace/bili/symbol_index.json")
+REPO_ROOT = Path(__file__).resolve().parent
+SYMBOL_INDEX = REPO_ROOT / "symbol_index.json"
 
 # `--end-of-options` already stops git from reading the value as an option; this
 # additionally keeps out whitespace, control characters, revision ranges, and
@@ -49,19 +50,19 @@ def get_changed_files(base: str) -> list[str]:
         # This works correctly whether HEAD is ahead or behind base
         merge_base = subprocess.run(
             ["git", "merge-base", "--end-of-options", base, "HEAD"],
-            capture_output=True, text=True, cwd="/workspace/bili"
+            capture_output=True, text=True, cwd=REPO_ROOT
         ).stdout.strip()
         
         if not merge_base:
             # Fallback: direct diff (may show reverse if behind)
             result = subprocess.run(
                 ["git", "diff", "--name-only", "--end-of-options", f"{base}..HEAD"],
-                capture_output=True, text=True, cwd="/workspace/bili"
+                capture_output=True, text=True, cwd=REPO_ROOT
             )
         else:
             result = subprocess.run(
                 ["git", "diff", "--name-only", "--end-of-options", f"{merge_base}..HEAD"],
-                capture_output=True, text=True, cwd="/workspace/bili"
+                capture_output=True, text=True, cwd=REPO_ROOT
             )
         
         files = [f for f in result.stdout.strip().split("\n") if f and f.endswith(".dart")]
@@ -86,12 +87,10 @@ def check_symbol_map_freshness(changed_files: list[str]) -> tuple[bool, list[str
         for loc in locations:
             indexed_files.add(loc["file"])
 
+    root_prefix = str(REPO_ROOT) + "/"
     missing = []
     for f in changed_files:
-        # Normalize path (remove workspace prefix if present)
-        rel = f
-        if rel.startswith("/workspace/bili/"):
-            rel = rel[len("/workspace/bili/"):]
+        rel = f.replace(root_prefix, "")
         if rel not in indexed_files:
             missing.append(rel)
 
@@ -128,8 +127,8 @@ def main():
             print(f"  {f}")
         if args.update:
             print("\nRegenerating symbol map...")
-            subprocess.run([sys.executable, "extract_symbols.py"], cwd="/workspace/bili")
-            subprocess.run([sys.executable, "clean_symbols.py"], cwd="/workspace/bili")
+            subprocess.run([sys.executable, "extract_symbols.py"], cwd=REPO_ROOT)
+            subprocess.run([sys.executable, "clean_symbols.py"], cwd=REPO_ROOT)
             print("Done. Re-run check to verify.")
             return 0
         else:

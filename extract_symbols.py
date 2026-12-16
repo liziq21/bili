@@ -145,7 +145,7 @@ def extract_symbols(filepath: Path) -> dict:
 
 
 def main():
-    root = Path("/workspace/bili")
+    root = Path(__file__).resolve().parent
     dart_files = list(root.glob("app/lib/**/*.dart")) + \
                  list(root.glob("app/test/**/*.dart")) + \
                  list(root.glob("packages/**/lib/**/*.dart"))

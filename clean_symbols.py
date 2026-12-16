@@ -69,10 +69,10 @@ def clean_symbols(raw: dict) -> dict:
 def build_index(cleaned: dict) -> dict:
     """Build inverted index: symbol_name -> list of locations."""
     index = defaultdict(list)
+    root_prefix = str(Path(__file__).resolve().parent) + "/"
 
     for entry in cleaned["symbols"]:
-        file_path = entry["file"]
-        rel_path = file_path.replace("/workspace/bili/", "")
+        rel_path = entry["file"].replace(root_prefix, "")
 
         for d in entry["definitions"]:
             index[d["name"]].append({
@@ -90,16 +90,17 @@ def build_index(cleaned: dict) -> dict:
 
 
 def main():
-    raw = load_raw_map(Path("/workspace/bili/symbol_map.json"))
+    root = Path(__file__).resolve().parent
+    raw = load_raw_map(root / "symbol_map.json")
     cleaned = clean_symbols(raw)
 
     # Save cleaned map
-    with open("/workspace/bili/symbol_map_clean.json", "w") as f:
+    with open(root / "symbol_map_clean.json", "w") as f:
         json.dump(cleaned, f, ensure_ascii=False)
 
     # Build and save index
     index = build_index(cleaned)
-    with open("/workspace/bili/symbol_index.json", "w") as f:
+    with open(root / "symbol_index.json", "w") as f:
         json.dump({
             "generated_at": cleaned["generated_at"],
             "total_symbols": len(index),
