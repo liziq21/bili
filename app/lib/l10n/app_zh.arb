@@ -855,7 +855,7 @@
   "@justNow": {
     "description": "Relative time - within the last minute"
   },
-  "minutesAgo": "{p1} 分钟前",
+  "minutesAgo": "{p1}分钟前",
   "@minutesAgo": {
     "description": "Relative time - minutes ago; {p1} is the number of minutes",
     "placeholders": {
@@ -866,7 +866,7 @@
       }
     }
   },
-  "hoursAgo": "{p1} 小时前",
+  "hoursAgo": "{p1}小时前",
   "@hoursAgo": {
     "description": "Relative time - hours ago; {p1} is the number of hours",
     "placeholders": {
@@ -877,7 +877,7 @@
       }
     }
   },
-  "daysAgo": "{p1} 天前",
+  "daysAgo": "{p1}天前",
   "@daysAgo": {
     "description": "Relative time - days ago; {p1} is the number of days",
     "placeholders": {
@@ -1406,7 +1406,7 @@
       }
     }
   },
-  "yearsAgoCompact": "{p1} 年前",
+  "yearsAgoCompact": "{p1}年前",
   "@yearsAgoCompact": {
     "description": "Relative time - years ago; {p1} is the number of years",
     "placeholders": {
@@ -1417,7 +1417,7 @@
       }
     }
   },
-  "monthsAgoCompact": "{p1} 个月前",
+  "monthsAgoCompact": "{p1}个月前",
   "@monthsAgoCompact": {
     "description": "Relative time - months ago; {p1} is the number of months",
     "placeholders": {

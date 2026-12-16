@@ -1274,7 +1274,7 @@ void main() {
       // then: every segment shows the API value, not sample copy
       expect(find.text('12.3万 播放'), findsOneWidget);
       expect(find.text('2.4万 弹幕'), findsOneWidget);
-      expect(find.text('3 天前'), findsOneWidget);
+      expect(find.text('3天前'), findsOneWidget);
       expect(find.text('原创'), findsOneWidget);
       expect(find.text('4940 粉丝'), findsOneWidget);
     });

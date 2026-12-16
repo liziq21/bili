@@ -278,9 +278,10 @@ class RenderMetadataLine extends RenderBox {
         style: TextStyle(
           fontFamily: icon.fontFamily,
           package: icon.fontPackage,
-          // 略大于正文，让空心图标在小字号下仍有清晰轮廓；不要按整行行高
-          // 放大，否则它会在数字旁显得比数字本身高一头。
-          fontSize: (_style.fontSize ?? 14) * 1.1,
+          // 与正文同号：MaterialIcons 的墨迹约为 0.9em，同号时图标的视觉
+          // 高度与相邻汉字相当。放大到 1.1em 会让图标顶端高出数字一截，
+          // 整行读起来像「图标比文字大一号」（#1118）。
+          fontSize: _style.fontSize ?? 14,
           height: 1,
           color: _style.color,
         ),

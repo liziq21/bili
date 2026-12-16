@@ -811,7 +811,9 @@ void main() {
       //
       // 宽度比改版前小得多：没有头像地址的卡片不再画占位头像，文字区从
       // 卡片左边直接开始，同样的字段排得下的宽度整体下移了约 40 到 44。
-      await pumpCard(tester, width: 120);
+      // 图标改回与正文同号后又窄了一点（#1118），「播放量 + 时间」放得下的
+      // 门槛降到 115 左右，这里取 110 才仍然只剩播放量。
+      await pumpCard(tester, width: 110);
 
       final line = metadataLine(tester);
       expect(line.renderedText, viewsLabel);
@@ -855,7 +857,9 @@ void main() {
       WidgetTester tester,
     ) async {
       final handle = tester.ensureSemantics();
-      await pumpCard(tester, width: 240);
+      // 图标变窄后整行在 240 宽已不再截断（#1118），这里收窄到仍然截断的
+      // 宽度，语义标签里仍须是完整字段。
+      await pumpCard(tester, width: 210);
 
       expect(metadataLine(tester).textWasTruncated, isTrue);
       // 卡片的语义标签由完整字段拼成，截断只影响绘制。

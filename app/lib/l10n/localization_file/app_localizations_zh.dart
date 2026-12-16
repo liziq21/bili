@@ -584,17 +584,17 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String minutesAgo(int p1) {
-    return '$p1 分钟前';
+    return '$p1分钟前';
   }
 
   @override
   String hoursAgo(int p1) {
-    return '$p1 小时前';
+    return '$p1小时前';
   }
 
   @override
   String daysAgo(int p1) {
-    return '$p1 天前';
+    return '$p1天前';
   }
 
   @override
@@ -935,12 +935,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String yearsAgoCompact(int p1) {
-    return '$p1 年前';
+    return '$p1年前';
   }
 
   @override
   String monthsAgoCompact(int p1) {
-    return '$p1 个月前';
+    return '$p1个月前';
   }
 
   @override
