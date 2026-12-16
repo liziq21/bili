@@ -76,10 +76,12 @@ class const InlineCommentEmote({
     // enlarged text still gets enough pixels to stay sharp.
     //
     // The `WidgetSpan` this widget sits in wraps its child in a scale transform
-    // derived from the same text scaler, so the painted box is `size` times that
-    // factor again. Capping at `size` alone would under-size every emote on a
-    // scaled text setting.
-    final paintedSize = size * (textScaler.scale(fontSize) / fontSize);
+    // whose factor comes from the paragraph's font size (this span sets no style
+    // of its own), so the painted box is `size` times that factor again.
+    final paragraphFontSize =
+        DefaultTextStyle.of(context).style.fontSize ?? kDefaultFontSize;
+    final paintedSize =
+        size * (textScaler.scale(paragraphFontSize) / paragraphFontSize);
     final decodeSize = (paintedSize * MediaQuery.devicePixelRatioOf(context))
         .ceil();
     return Image(
