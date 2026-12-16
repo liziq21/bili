@@ -479,11 +479,20 @@ void main() {
     required VideoCommentBloc? bloc,
     Size size = const Size(800, 600),
     double textScale = 1,
+    TextScaler? textScaler,
+    double devicePixelRatio = 1,
+    TextStyle? paragraphStyle,
   }) async {
-    tester.view.physicalSize = size;
-    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = size * devicePixelRatio;
+    tester.view.devicePixelRatio = devicePixelRatio;
     addTearDown(tester.view.reset);
     final view = const VideoCommentsView();
+    Widget content = bloc == null
+        ? view
+        : BlocProvider.value(value: bloc, child: view);
+    if (paragraphStyle != null) {
+      content = DefaultTextStyle(style: paragraphStyle, child: content);
+    }
     await tester.pumpWidget(
       MaterialApp(
         localizationsDelegates: const [
@@ -495,15 +504,10 @@ void main() {
         theme: appThemeData(AppColors(BrandPalette.of(Brightness.light))),
         home: Builder(
           builder: (context) => MediaQuery(
-            data: MediaQuery.of(context)
-                .copyWith(textScaler: TextScaler.linear(textScale)),
-            child: AppScaffold(
-              child: Material(
-                child: bloc == null
-                    ? view
-                    : BlocProvider.value(value: bloc, child: view),
-              ),
-            ),
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: textScaler ?? TextScaler.linear(textScale)),
+            child: AppScaffold(child: Material(child: content)),
           ),
         ),
       ),
@@ -1072,28 +1076,7 @@ void main() {
     addTearDown(bloc.close);
 
     await mockNetworkImagesFor(() async {
-      await tester.pumpWidget(
-        MaterialApp(
-          localizationsDelegates: const [
-            ...AppLocalizations.localizationsDelegates,
-            ...GlobalMaterialLocalizations.delegates,
-          ],
-          supportedLocales: AppLocalizations.supportedLocales,
-          locale: const Locale('en'),
-          theme: appThemeData(AppColors(BrandPalette.of(Brightness.light))),
-          home: AppScaffold(
-            child: Material(
-              child: SizedBox(
-                height: 600,
-                child: BlocProvider.value(
-                  value: bloc,
-                  child: const VideoCommentsView(),
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
+      await pumpComments(tester, bloc: bloc);
       bloc.add(const LoadVideoComments('video'));
       await tester.pump();
       await tester.pump();
@@ -1105,14 +1088,11 @@ void main() {
       // A token the platform did not map is not an emote: keep it as text.
       expect(find.textContaining('[doge]', findRichText: true), findsOneWidget);
 
-      final emoteImage = tester.widget<Image>(
-        find.byWidgetPredicate(
-          (widget) =>
-              widget is Image && widget.image is CachedNetworkImageProvider,
-        ),
-      );
+      final emoteImage = _emoteImage(tester);
       expect(
-        (emoteImage.image as CachedNetworkImageProvider).url,
+        ((emoteImage.image as ResizeImage).imageProvider
+                as CachedNetworkImageProvider)
+            .url,
         'https://example.com/emote.png',
       );
     });
@@ -1125,47 +1105,87 @@ void main() {
     addTearDown(bloc.close);
 
     await mockNetworkImagesFor(() async {
-      await tester.pumpWidget(
-        MaterialApp(
-          localizationsDelegates: const [
-            ...AppLocalizations.localizationsDelegates,
-            ...GlobalMaterialLocalizations.delegates,
-          ],
-          supportedLocales: AppLocalizations.supportedLocales,
-          locale: const Locale('en'),
-          theme: appThemeData(AppColors(BrandPalette.of(Brightness.light))),
-          home: Builder(
-            builder: (context) => MediaQuery(
-              data: MediaQuery.of(context)
-                  .copyWith(textScaler: const TextScaler.linear(2)),
-              child: AppScaffold(
-                child: Material(
-                  child: SizedBox(
-                    height: 600,
-                    child: BlocProvider.value(
-                      value: bloc,
-                      child: const VideoCommentsView(),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
+      await pumpComments(
+        tester,
+        bloc: bloc,
+        textScaler: const TextScaler.linear(2),
+        devicePixelRatio: 2,
       );
       bloc.add(const LoadVideoComments('video'));
       await tester.pump();
       await tester.pump();
 
-      final emoteImage = tester.widget<Image>(
-        find.byWidgetPredicate(
-          (widget) =>
-              widget is Image && widget.image is CachedNetworkImageProvider,
-        ),
-      );
+      final emoteImage = _emoteImage(tester);
       // 13pt body * 1.5 * 2x ambient scale.
       expect(emoteImage.width, 39);
       expect(emoteImage.height, 39);
+    });
+  });
+
+  testWidgets('caps the decoded emote bitmap at the painted physical size', (
+    tester,
+  ) async {
+    final bloc = VideoCommentBloc(repository: _EmoteVideoCommentRepository());
+    addTearDown(bloc.close);
+
+    await mockNetworkImagesFor(() async {
+      await pumpComments(
+        tester,
+        bloc: bloc,
+        textScaler: const TextScaler.linear(2),
+        devicePixelRatio: 2,
+      );
+      bloc.add(const LoadVideoComments('video'));
+      await tester.pump();
+      await tester.pump();
+
+      final emoteImage = _emoteImage(tester);
+      final resize = emoteImage.image as ResizeImage;
+      // The WidgetSpan wraps the image in a scale transform, so the box that is
+      // actually painted is larger than the image's laid-out size.
+      final paintedBox =
+          tester.renderObject<RenderBox>(find.byType(Image)).parent!
+              as RenderBox;
+      // 13pt body * 1.5 * 2x ambient scale lays out 39 logical px, and the
+      // span's transform paints it at 78.
+      expect(paintedBox.size.width, 78);
+      // 78 logical px at 2x device pixel ratio is all the bitmap needs.
+      expect(resize.width, (paintedBox.size.width * 2).ceil());
+      expect(resize.height, resize.width);
+      // A square cap with `fit` bounds a non-square emote without distorting it.
+      expect(resize.policy, ResizeImagePolicy.fit);
+    });
+  });
+
+  testWidgets('caps the decode from the paragraph font size under non-linear '
+      'text scaling', (tester) async {
+    final bloc = VideoCommentBloc(repository: _EmoteVideoCommentRepository());
+    addTearDown(bloc.close);
+
+    await mockNetworkImagesFor(() async {
+      await pumpComments(
+        tester,
+        bloc: bloc,
+        textScaler: const _SquareTextScaler(),
+        devicePixelRatio: 2,
+        // The paragraph's font size drives the span's scale factor, and here it
+        // differs from the emote's 13pt body size.
+        paragraphStyle: const TextStyle(fontSize: 20),
+      );
+      bloc.add(const LoadVideoComments('video'));
+      await tester.pump();
+      await tester.pump();
+
+      final emoteImage = _emoteImage(tester);
+      final resize = emoteImage.image as ResizeImage;
+      final paintedBox =
+          tester.renderObject<RenderBox>(find.byType(Image)).parent!
+              as RenderBox;
+      // The emote lays out at 13 * 1.5 = 19.5 logical px and the span paints it
+      // at 20/13 of that, the factor this scaler gives the paragraph's 20pt.
+      expect(paintedBox.size.width, 30);
+      expect(resize.width, (paintedBox.size.width * 2).ceil());
+      expect(resize.height, resize.width);
     });
   });
 
@@ -1280,4 +1300,25 @@ void main() {
     );
     expect(scrollable.position.maxScrollExtent, greaterThan(0));
   });
+}
+
+/// The inline emote image, whose decode is bounded by a [ResizeImage].
+Image _emoteImage(WidgetTester tester) => tester.widget<Image>(
+  find.byWidgetPredicate(
+    (widget) => switch (widget) {
+      Image(image: ResizeImage(imageProvider: CachedNetworkImageProvider())) =>
+        true,
+      _ => false,
+    },
+  ),
+);
+
+/// A convex scaler: a larger font size scales up more, so the paragraph's font
+/// size, not the emote's, decides the span's paint scale.
+final class const _SquareTextScaler() extends TextScaler {
+  @override
+  double scale(double fontSize) => fontSize * fontSize / 13;
+
+  @override
+  double get textScaleFactor => 1;
 }
