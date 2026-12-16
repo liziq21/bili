@@ -562,6 +562,21 @@ void main() {
       expect(queries, ['flutter']);
     });
 
+    testWidgets('keeps a 48dp tap target on the source selector', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        buildSearch(preferences: FakePreferencesDataSource(), sourceCount: 2),
+      );
+      await tester.pumpAndSettle();
+
+      // #1109：页首行的来源切换入口与搜索框、选项菜单同排，命中区不能只有
+      // 文字行那么高；56dp 高的搜索框足够容纳 48dp 的按钮。
+      final target = tester.getRect(find.byType(DropdownButton<String>));
+      expect(target.height, greaterThanOrEqualTo(kMinInteractiveDimension));
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('lays out the header on a narrow screen', (tester) async {
       tester.view.physicalSize = const Size(320, 640);
       tester.view.devicePixelRatio = 1;

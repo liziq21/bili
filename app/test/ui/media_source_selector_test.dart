@@ -67,6 +67,36 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets('keeps a 48dp tap target in the app bar', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(buildSelector((_) {}));
+
+    final target = tester.getRect(find.byType(DropdownButton<String>));
+    expect(target.height, greaterThanOrEqualTo(kMinInteractiveDimension));
+  });
+
+  testWidgets('opens the menu from taps near the top and bottom edges', (
+    WidgetTester tester,
+  ) async {
+    String? changed;
+    await tester.pumpWidget(buildSelector((sourceId) => changed = sourceId));
+
+    final target = tester.getRect(find.byType(DropdownButton<String>));
+    // 命中区必须覆盖整个高度，而不是只有中间的文字行：距上下边缘 2dp 也要
+    // 打开菜单。菜单打开时「YouTube」同时存在于按钮与菜单项里。
+    for (final dy in [target.top + 2, target.bottom - 2]) {
+      await tester.tapAt(Offset(target.center.dx, dy));
+      await tester.pumpAndSettle();
+      expect(find.text('YouTube'), findsNWidgets(2));
+
+      await tester.tap(find.text('YouTube').last);
+      await tester.pumpAndSettle();
+      expect(find.text('YouTube'), findsOneWidget);
+    }
+    expect(changed, 'youtube');
+  });
+
   testWidgets('opens the menu and switches source from the screen reader', (
     WidgetTester tester,
   ) async {
