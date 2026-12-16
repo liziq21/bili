@@ -69,8 +69,8 @@ class VideoScreenState() extends State<VideoScreen> {
 
   /// 实际打开播放队列时使用的起播条目（原请求下标）。
   ///
-  /// 请求的起播项解流失败时会顺延到后面第一个可播条目；预取可能随后把原起播项
-  /// 补回来，但播放器已经按顺延项打开了，发布结果必须沿用这个下标。
+  /// 等于 [VideoQueueRequest.startIndex]；预取从它的下一条开始，发布结果时
+  /// 也按它排列顺序。起播项解流失败时保持 null，队列不会打开。
   int? _queueActualStart;
 
   /// 渐进式预取的代际：页面退出或换视频时自增，让在途预取停止发新请求。
@@ -137,8 +137,8 @@ class VideoScreenState() extends State<VideoScreen> {
   /// 进度初始化：有播放队列时先解析起播条目，其余条目留给打开后预取。
   ///
   /// 整队解析曾是首帧的串行前置：50 条要等 100 次来源调用才开始播。这里只
-  /// 等起播条目（失效时顺延到下一个可播条目），拿到就放行画面，其余条目在
-  /// 队列打开后由 [_prefetchQueueAsync] 逐条补入。
+  /// 等起播条目，拿到就放行画面，其余条目在队列打开后由 [_prefetchQueueAsync]
+  /// 逐条补入。
   Future<void> _initializeProgressAsync() async {
     final preferences = _preferences;
     if (preferences != null) {
@@ -150,11 +150,11 @@ class VideoScreenState() extends State<VideoScreen> {
     await _resolveQueueStartAsync(queue);
   }
 
-  /// 解析出第一个可播的起播条目，先把播放器放出来。
+  /// 解析请求的起播条目，先把播放器放出来。
   ///
-  /// 从请求的起播位置向后找，找不到再回头找前面的条目（与原整队解析「起播项
-  /// 失效时退到第一个可播条目」的行为一致）。只解析到第一个成功为止，其余
-  /// 条目留给预取。
+  /// 只解析这一条：它失效时停在错误态，由播放器的 Retry 重新解析，不顺延到
+  /// 别的条目。顺延会让页面详情、评论与弹幕仍属于路由 id 那条，而画面在放
+  /// 另一条，界面自相矛盾（#1096）。其余条目留给预取。
   Future<void> _resolveQueueStartAsync(VideoQueueRequest queue) async {
     final sourceId = _sourceId;
     if (sourceId == null) return;
@@ -182,25 +182,12 @@ class VideoScreenState() extends State<VideoScreen> {
       return;
     }
     final start = queue.startIndex.clamp(0, ids.length - 1).toInt();
-    final order = <int>[
-      for (var index = start; index < ids.length; index++) index,
-      for (var index = 0; index < start; index++) index,
-    ];
     int? startPos;
-    var attempted = 0;
-    for (final index in order) {
-      attempted++;
-      final result = await repository.getMediaStream(ids[index]);
-      if (!mounted || generation != _queuePrefetchGeneration) return;
-      switch (result) {
-        case Success(:final success):
-          _resolvedQueueStreams[index] = success;
-          startPos = index;
-        case Error():
-          // 跳过失效条目；起播位置按实际进入队列的条目重新折算。
-          break;
-      }
-      if (startPos != null) break;
+    final result = await repository.getMediaStream(ids[start]);
+    if (!mounted || generation != _queuePrefetchGeneration) return;
+    if (result case Success(:final success)) {
+      _resolvedQueueStreams[start] = success;
+      startPos = start;
     }
     if (!mounted || generation != _queuePrefetchGeneration) return;
     _queueActualStart = startPos;
@@ -220,10 +207,22 @@ class VideoScreenState() extends State<VideoScreen> {
         items: items,
         // 部分结果只有一条，起播下标恒为 0。
         startIndex: 0,
-        requestedCount: attempted,
+        // 这次只尝试了起播这一条：失败时按 1 条上报，不把未尝试的条目
+        // 算成「无法加载」。
+        requestedCount: 1,
         error: error,
       ),
     );
+  }
+
+  /// 起播项失败后的 Retry：重新解析起播条目，成功则恢复整条播放队列。
+  ///
+  /// 播放器的 Retry 还会重放单条流；只重放单条流会让用户停在起播视频上，
+  /// 队列与预取都不会恢复（#1096）。
+  Future<void> _retryQueueStart() async {
+    final queue = widget.queue;
+    if (queue == null) return;
+    await _resolveQueueStartAsync(queue);
   }
 
   /// 队列打开后逐条解析其余条目，按播放顺序追加到播放层。
@@ -614,6 +613,7 @@ class VideoScreenState() extends State<VideoScreen> {
             onVideoDetail: _onVideoDetail,
             onAddToPlaylist: widget.onAddToPlaylist,
             surfaceBuilder: widget.surfaceBuilder,
+            onRetryQueue: widget.queue == null ? null : _retryQueueStart,
           ),
         ),
       ),
@@ -659,6 +659,9 @@ class const _VideoContent({
   final ValueChanged<VideoModel?>? onVideoDetail,
   final AddVideoToPlaylistCallback? onAddToPlaylist,
   final Widget Function(MediaPlaybackController controller)? surfaceBuilder,
+
+  /// 起播项解流失败后重新解析队列的入口；没有队列请求时为 null。
+  final VoidCallback? onRetryQueue,
 }) extends StatefulWidget {
   @override
   State<_VideoContent> createState() => _VideoContentState();
@@ -783,8 +786,13 @@ class _VideoContentState() extends State<_VideoContent> {
       controller: widget.playbackController,
       fullscreen: _fullscreen,
       onToggleFullscreen: _toggleFullscreen,
-      onRetry: () =>
-          context.read<VideoBloc>().add(LoadMediaStream(widget.videoId)),
+      onRetry: () {
+        // 起播项失败时队列从未打开：只重放单条流会让用户停在起播视频上，
+        // 队列与预取都不会恢复。重新解析队列，成功则恢复整条播放队列。
+        final queue = widget.queue;
+        if (queue != null && queue.items.isEmpty) widget.onRetryQueue?.call();
+        context.read<VideoBloc>().add(LoadMediaStream(widget.videoId));
+      },
       onMinimize: _minimize,
       onExit: _exitOnTimerEnd,
       queue: widget.queue,

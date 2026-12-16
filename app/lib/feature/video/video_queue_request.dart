@@ -5,8 +5,8 @@ import 'package:meta/meta.dart';
 /// 进入视频页时要打开的播放队列。
 ///
 /// 由本地播放列表的「播放全部」入口传入：[videoIds] 按播放列表顺序排列，
-/// [startIndex] 是用户点中的起播位置。视频页负责把每条 id 解析成可播地址、
-/// 逐条跳过解析失败的条目，再把能播的部分交给播放层。
+/// [startIndex] 是用户点中的起播位置。视频页负责把起播条目解析成可播地址，
+/// 成功后再把队列交给播放层；起播项失败时停在错误态，不顺延到别的条目。
 @immutable
 class const VideoQueueRequest({
   required final List<String> videoIds,
