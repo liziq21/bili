@@ -274,27 +274,33 @@ void main() {
     expect(renderObject(tester).textWasTruncated, isFalse);
   });
 
-  testWidgets('aligns a field icon with the text it introduces', (
+  testWidgets('stretches a field icon to the tallest glyph in the row', (
     WidgetTester tester,
   ) async {
     await pumpLine(
       tester,
       width: 200,
       parts: const [
-        MetadataPart('21', icon: AppIcons.play, priority: 3),
-        MetadataPart('4d', priority: 1),
+        MetadataPart('1.2万', icon: AppIcons.playOutline, priority: 3),
+        MetadataPart('3天前', priority: 1),
       ],
     );
 
     final rects = renderObject(tester).fieldRects(0);
-    expect(rects.icon, isNotNull);
-    // 图标对准数字的大写字高区域中心，而不是整行行框中心：行框含下伸部与
-    // 行距，按行框居中会让图标浮在数字上方，看起来像指向数字的箭头。
-    expect(rects.icon!.center.dy, closeTo(rects.cap.center.dy, 0.5));
-    expect(rects.icon!.height, greaterThan(rects.text.height * 0.6));
-    // 图标与正文同号：`height: 1` 让行框高度正好是字号。放大到 1.1 倍会让
-    // 图标顶端高出数字一截，整行读起来像图标比文字大一号（#1118）。
-    expect(rects.icon!.height, closeTo(_style.fontSize!, 0.01));
+    final iconInk = rects.iconInk;
+    expect(iconInk, isNotNull);
+    // 汉字墨迹比数字高：图标要跟这一行最高的字形齐平，否则旁边的汉字会让
+    // 它显得小一号。墨迹带跨在基线上，上下各 0.85em / 0.09em。
+    expect(rects.ink.height, closeTo(_style.fontSize! * 0.94, 0.01));
+    // 上下边界都重合。只对齐底边、让顶端冒出一截（或反之）就是 #1118 里
+    // 「上面高出一些、底部却对齐」的错位。容差取半像素：测试字体的 em 框
+    // 按整像素取整，图标墨迹可能因此比正文墨迹带矮零点几像素。
+    expect(iconInk!.top, closeTo(rects.ink.top, 0.5));
+    expect(iconInk.bottom, closeTo(rects.ink.bottom, 0.5));
+    expect(iconInk.height, closeTo(rects.ink.height, 0.5));
+    // 墨迹落在字段起点与正文之间，图标没有被推到分隔符或正文上。
+    expect(iconInk.left, greaterThanOrEqualTo(0));
+    expect(iconInk.right, lessThanOrEqualTo(rects.text.left));
   });
 
   testWidgets('keeps the icon aligned with scaled text', (
@@ -304,16 +310,16 @@ void main() {
       tester,
       width: 200,
       textScale: 2,
-      parts: const [MetadataPart('21', icon: AppIcons.play, priority: 3)],
+      parts: const [
+        MetadataPart('21', icon: AppIcons.playOutline, priority: 3),
+      ],
     );
 
     final rects = renderObject(tester).fieldRects(0);
-    expect(rects.icon, isNotNull);
-    // 字体放大后 cap height 也要跟着放大，否则图标会按未缩放的数字高度
-    // 居中，在大字号下重新偏到数字上方。
-    expect(rects.icon!.center.dy, closeTo(rects.cap.center.dy, 0.5));
-    // 图标随系统字号一起缩放，与放大后的正文保持同号。
-    expect(rects.icon!.height, closeTo(_style.fontSize! * 2, 0.01));
+    // 没有汉字时对齐的是数字墨迹（0.75em + 0.01em），同样要随字号缩放。
+    expect(rects.ink.height, closeTo(_style.fontSize! * 2 * 0.76, 0.01));
+    expect(rects.iconInk!.top, closeTo(rects.ink.top, 0.5));
+    expect(rects.iconInk!.bottom, closeTo(rects.ink.bottom, 0.5));
   });
 
   testWidgets('skips empty fields and renders nothing when all are empty', (

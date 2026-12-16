@@ -131,7 +131,7 @@ class const VideoCard({
       metadataParts: [
         MetadataPart(creatorName, priority: 2, truncatable: true),
         if (formattedViews.isNotEmpty)
-          MetadataPart(formattedViews, icon: AppIcons.playCircle, priority: 3),
+          MetadataPart(formattedViews, icon: AppIcons.playOutline, priority: 3),
         if (displayDate.isNotEmpty) MetadataPart(displayDate, priority: 1),
       ],
     );

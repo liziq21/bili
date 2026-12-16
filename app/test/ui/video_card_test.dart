@@ -811,9 +811,9 @@ void main() {
       //
       // 宽度比改版前小得多：没有头像地址的卡片不再画占位头像，文字区从
       // 卡片左边直接开始，同样的字段排得下的宽度整体下移了约 40 到 44。
-      // 图标改回与正文同号后又窄了一点（#1118），「播放量 + 时间」放得下的
-      // 门槛降到 115 左右，这里取 110 才仍然只剩播放量。
-      await pumpCard(tester, width: 110);
+      // 播放图标按墨迹宽度占位（比字形步进窄）后，「播放量 + 时间」放得下
+      // 的门槛降到 102 左右，这里取 96 才仍然只剩播放量。
+      await pumpCard(tester, width: 96);
 
       final line = metadataLine(tester);
       expect(line.renderedText, viewsLabel);
@@ -825,8 +825,9 @@ void main() {
     testWidgets('keeps the date and the view count, giving up the creator', (
       WidgetTester tester,
     ) async {
-      // 名字再长也不该挤掉时间：先丢名字，剩下的两个数字才完整。
-      await pumpCard(tester, width: 140);
+      // 名字再长也不该挤掉时间：先丢名字，剩下的两个数字才完整。140 起作者名
+      // 已经能截出两个字，取 120 才是「名字整段让位」的那一档。
+      await pumpCard(tester, width: 120);
 
       final line = metadataLine(tester);
       expect(line.renderedText, '$viewsLabel$gap$dateText');
@@ -900,7 +901,7 @@ void main() {
         ),
       );
       final views = line.parts.singleWhere((part) => part.icon != null);
-      expect(views.icon, AppIcons.playCircle);
+      expect(views.icon, AppIcons.playOutline);
       expect(views.text, viewsLabel);
       // 图标取代了「观看」二字，语义仍由卡片整体标签补齐。
       expect(metadataLine(tester).renderedText, isNot(contains('观看')));
