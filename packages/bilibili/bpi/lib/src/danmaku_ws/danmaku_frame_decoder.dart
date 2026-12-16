@@ -1,3 +1,5 @@
+import 'package:logging/logging.dart';
+
 import '../utils/bounded_zlib.dart';
 import 'danmaku_message.dart';
 import 'packet.dart';
@@ -19,27 +21,54 @@ class DanmakuFrameDecoder({
   final int maxDecompressedBytes = 256 * 1024,
   final int maxMessages = 2000,
 }) {
+  static final _log = Logger('DanmakuFrameDecoder');
+
   List<int> _buffer = [];
   int _remainingBytes = 0;
   bool _exhausted = false;
+  bool _truncationReported = false;
 
   /// Feeds [data] into the decoder and returns the messages it completes.
+  ///
+  /// Each call is expected to carry one WebSocket message, so the caps are per
+  /// call rather than per logical frame: one message is capped at [maxBuffer]
+  /// of input and [maxDecompressedBytes] of output, which bounds how much work
+  /// a single message can trigger.
   List<DanmakuMessage> add(List<int> data) {
     final messages = <DanmakuMessage>[];
     _remainingBytes = maxDecompressedBytes;
     _exhausted = false;
     if (data.length > maxBuffer || _buffer.length + data.length > maxBuffer) {
       _buffer = [];
+      _warnTruncation();
       return messages;
     }
     _buffer.addAll(data);
     final rest = _drain(_buffer, 0, messages);
-    _buffer = _exhausted ? <int>[] : rest;
+    if (_exhausted) {
+      _buffer = <int>[];
+      _warnTruncation();
+    } else {
+      _buffer = rest;
+    }
     return messages;
   }
 
   /// Drops any partially buffered frame.
   void reset() => _buffer = [];
+
+  /// Reports the first cap hit on this decoder.
+  ///
+  /// A field report of missing danmaku needs to be traceable to the caps, but
+  /// a hostile stream can hit them on every message, so only the first hit is
+  /// logged.
+  void _warnTruncation() {
+    if (_truncationReported) return;
+    _truncationReported = true;
+    _log.warning(
+      'Dropped part of a danmaku frame because a decoder cap was reached',
+    );
+  }
 
   /// Parses complete packets from [buffer] and returns the unconsumed bytes.
   ///

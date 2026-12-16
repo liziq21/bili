@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:bpi/src/danmaku_ws/danmaku_frame_decoder.dart';
 import 'package:bpi/src/danmaku_ws/packet.dart';
+import 'package:logging/logging.dart';
 import 'package:test/test.dart';
 
 List<int> _messageFrame(String text) {
@@ -212,6 +213,39 @@ void main() {
         isEmpty,
       );
       expect(decoder.add(_messageFrame('after')).single.content, 'after');
+    });
+
+    test('parses a heavy but plausible burst frame', () {
+      // A busy room batches roughly a second of chat into one frame: a few
+      // hundred messages, still far below both caps.
+      final frame = _zlibFrame(_messageFrames('burst', 300));
+      expect(frame.length, lessThan(8 * 1024));
+      expect(DanmakuFrameDecoder().add(frame), hasLength(300));
+    });
+
+    test('warns once when a cap cuts a frame short', () {
+      final records = <LogRecord>[];
+      final subscription = Logger.root.onRecord.listen(records.add);
+      addTearDown(subscription.cancel);
+      final decoder = DanmakuFrameDecoder(maxMessages: 2);
+      final frame = _zlibFrame(_messageFrames('cap', 5));
+
+      expect(decoder.add(frame), hasLength(2));
+      expect(decoder.add(frame), hasLength(2));
+
+      expect(records, hasLength(1));
+      expect(records.single.level, Level.WARNING);
+      expect(records.single.loggerName, 'DanmakuFrameDecoder');
+    });
+
+    test('stays quiet when every frame fits', () {
+      final records = <LogRecord>[];
+      final subscription = Logger.root.onRecord.listen(records.add);
+      addTearDown(subscription.cancel);
+
+      DanmakuFrameDecoder().add(_zlibFrame(_messageFrame('quiet')));
+
+      expect(records, isEmpty);
     });
 
     test('drops a frame whose compressed siblings fan out past the budget', () {
