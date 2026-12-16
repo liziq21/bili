@@ -22,12 +22,17 @@ def load_raw_map(path: Path) -> dict:
         return json.load(f)
 
 
+def relative_to_checkout(path: str) -> str:
+    """Strip this checkout's root, so the generated artifacts survive a move."""
+    return path.replace(str(Path(__file__).resolve().parent) + "/", "")
+
+
 def clean_symbols(raw: dict) -> dict:
     """Clean definitions and references."""
     cleaned_symbols = []
 
     for entry in raw["symbols"]:
-        file_path = entry["file"]
+        file_path = relative_to_checkout(entry["file"])
 
         # Deduplicate definitions by (name, line, col)
         defs_seen = set()
@@ -69,10 +74,9 @@ def clean_symbols(raw: dict) -> dict:
 def build_index(cleaned: dict) -> dict:
     """Build inverted index: symbol_name -> list of locations."""
     index = defaultdict(list)
-    root_prefix = str(Path(__file__).resolve().parent) + "/"
 
     for entry in cleaned["symbols"]:
-        rel_path = entry["file"].replace(root_prefix, "")
+        rel_path = entry["file"]
 
         for d in entry["definitions"]:
             index[d["name"]].append({
