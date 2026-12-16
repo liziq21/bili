@@ -249,6 +249,36 @@ void main() {
     );
   });
 
+  test(
+    'a source without subscriptions does not mask another failure',
+    () async {
+      // Given an empty source and a subscribed source whose request fails.
+      await subscribe('bilibili', 'b1');
+      final catalog = MediaSourceCatalog([
+        definition('youtube', const []),
+        MediaSourceDefinition(
+          id: 'bilibili',
+          fallbackName: 'bilibili',
+          create: () => _FakeSource(
+            'bilibili',
+            SourceCapabilities(
+              channel: ChannelCapabilities(
+                videos: _FailingVideos(sourceId: 'bilibili'),
+              ),
+            ),
+          ),
+        ),
+      ]);
+
+      // When the unified feed refreshes.
+      // Then the empty source cannot turn the failure into an empty timeline.
+      await expectLater(
+        buildLoader(catalog).loadAll(),
+        throwsA(isA<StateError>()),
+      );
+    },
+  );
+
   test('rethrows when every source fails', () async {
     // Given a catalog whose only source factory throws.
     final catalog = MediaSourceCatalog([
