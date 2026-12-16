@@ -687,7 +687,7 @@ void main() {
       expect(repository.upsertCalls, isEmpty);
     });
 
-    testWidgets('does not apply the route progress to a fallback start item', (
+    testWidgets('does not advance to another item when the start item fails', (
       tester,
     ) async {
       final repository = _FakeMediaHistoryRepository(savedProgress: 42);
@@ -706,7 +706,9 @@ void main() {
       expect(repository.findProgressCalls, [
         (sourceId: 'test', videoId: 'BV1repo'),
       ]);
-      // 起播项退到 BV1next：42 秒属于 BV1repo，不能套到别的视频上。
+      // 起播项 BV1repo 不可播时停在错误态，不顺延到 BV1next：画面、详情、
+      // 评论与弹幕因此始终属于同一条，42 秒也不会套到别的视频上（#1096）。
+      expect(fake.openCalls, isEmpty);
       expect(fake.seekCalls, isEmpty);
 
       await tester.pumpWidget(const SizedBox.shrink());

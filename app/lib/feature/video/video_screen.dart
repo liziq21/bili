@@ -137,8 +137,8 @@ class VideoScreenState() extends State<VideoScreen> {
   /// 进度初始化：有播放队列时先解析起播条目，其余条目留给打开后预取。
   ///
   /// 整队解析曾是首帧的串行前置：50 条要等 100 次来源调用才开始播。这里只
-  /// 等起播条目（失效时顺延到下一个可播条目），拿到就放行画面，其余条目在
-  /// 队列打开后由 [_prefetchQueueAsync] 逐条补入。
+  /// 等起播条目，拿到就放行画面，其余条目在队列打开后由 [_prefetchQueueAsync]
+  /// 逐条补入。
   Future<void> _initializeProgressAsync() async {
     final preferences = _preferences;
     if (preferences != null) {
@@ -150,11 +150,11 @@ class VideoScreenState() extends State<VideoScreen> {
     await _resolveQueueStartAsync(queue);
   }
 
-  /// 解析出第一个可播的起播条目，先把播放器放出来。
+  /// 解析请求的起播条目，先把播放器放出来。
   ///
-  /// 从请求的起播位置向后找，找不到再回头找前面的条目（与原整队解析「起播项
-  /// 失效时退到第一个可播条目」的行为一致）。只解析到第一个成功为止，其余
-  /// 条目留给预取。
+  /// 只解析这一条：它失效时停在错误态，由播放器的 Retry 重新解析，不顺延到
+  /// 别的条目。顺延会让页面详情、评论与弹幕仍属于路由 id 那条，而画面在放
+  /// 另一条，界面自相矛盾（#1096）。其余条目留给预取。
   Future<void> _resolveQueueStartAsync(VideoQueueRequest queue) async {
     final sourceId = _sourceId;
     if (sourceId == null) return;
@@ -182,25 +182,12 @@ class VideoScreenState() extends State<VideoScreen> {
       return;
     }
     final start = queue.startIndex.clamp(0, ids.length - 1).toInt();
-    final order = <int>[
-      for (var index = start; index < ids.length; index++) index,
-      for (var index = 0; index < start; index++) index,
-    ];
     int? startPos;
-    var attempted = 0;
-    for (final index in order) {
-      attempted++;
-      final result = await repository.getMediaStream(ids[index]);
-      if (!mounted || generation != _queuePrefetchGeneration) return;
-      switch (result) {
-        case Success(:final success):
-          _resolvedQueueStreams[index] = success;
-          startPos = index;
-        case Error():
-          // 跳过失效条目；起播位置按实际进入队列的条目重新折算。
-          break;
-      }
-      if (startPos != null) break;
+    final result = await repository.getMediaStream(ids[start]);
+    if (!mounted || generation != _queuePrefetchGeneration) return;
+    if (result case Success(:final success)) {
+      _resolvedQueueStreams[start] = success;
+      startPos = start;
     }
     if (!mounted || generation != _queuePrefetchGeneration) return;
     _queueActualStart = startPos;
@@ -220,7 +207,9 @@ class VideoScreenState() extends State<VideoScreen> {
         items: items,
         // 部分结果只有一条，起播下标恒为 0。
         startIndex: 0,
-        requestedCount: attempted,
+        // 起播项失败时队列不会打开：按用户请求的总条数上报，队列面板仍能
+        // 显示「请求了 N 条、0 条可播」。
+        requestedCount: items.isEmpty ? ids.length : 1,
         error: error,
       ),
     );
