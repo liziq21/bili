@@ -74,6 +74,35 @@ class ExtractSymbolsTest(unittest.TestCase):
 
         self.assertEqual(map_["symbols"][0]["file"], "app/lib/sample.dart")
 
+    def test_class_const_keeps_the_class_name(self) -> None:
+        # given a Dart 3.13 `class const` declaration, whose grammar node names
+        # the `const` modifier instead of the class
+        map_ = self._extract(
+            "class const TestMediaSource({\n"
+            "  final String id;\n"
+            "});\n"
+        )
+
+        # then the index records the class, not the modifier
+        names = [d["name"] for d in map_["symbols"][0]["definitions"]]
+        self.assertIn("TestMediaSource", names)
+        self.assertNotIn("const", names)
+
+    def test_class_const_with_a_named_constructor_keeps_the_class_name(self) -> None:
+        # given a real file written `class const FeedCapabilities._({...})`; the
+        # mis-parse that names the modifier only shows up with the whole file as
+        # context, so a snippet does not reproduce it
+        fixture = REPO_ROOT / "packages/data/lib/src/source_capabilities.dart"
+        if not fixture.exists():
+            self.skipTest(f"{fixture} moved")
+        map_ = self._extract(fixture.read_text(encoding="utf-8"))
+
+        # then the class is recorded under its name and no definition is named
+        # after a modifier
+        names = [d["name"] for d in map_["symbols"][0]["definitions"]]
+        self.assertIn("FeedCapabilities", names)
+        self.assertNotIn("const", names)
+
 
 if __name__ == "__main__":
     unittest.main()

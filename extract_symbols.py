@@ -7,6 +7,7 @@ Requires the grammar and the runtime:
 """
 
 import sys
+import re
 import json
 import datetime
 from pathlib import Path
@@ -68,6 +69,22 @@ REFS_QUERIES = [
 ]
 
 
+# Dart 3.13 writes ``class const Foo(...)``. The pip grammar predates it and
+# reports ``const`` as the class name, so recover the real name from the line.
+CLASS_MODIFIERS = {"const", "final", "base", "sealed", "abstract", "interface"}
+CLASS_NAME_RE = re.compile(
+    r"\bclass\s+(?:(?:const|final|base|sealed|abstract|interface)\s+)*([A-Za-z_$][\w$]*)"
+)
+
+
+def _class_name(source: bytes, line_index: int):
+    lines = source.split(b"\n")
+    if line_index >= len(lines):
+        return None
+    match = CLASS_NAME_RE.search(lines[line_index].decode("utf-8", "replace"))
+    return match.group(1) if match else None
+
+
 def extract_symbols(filepath: Path) -> dict:
     """Extract definitions and references from a Dart file."""
     try:
@@ -91,6 +108,8 @@ def extract_symbols(filepath: Path) -> dict:
             if capture_name == "name":
                 for node in nodes:
                     name = source[node.start_byte:node.end_byte].decode("utf-8", "replace")
+                    if name in CLASS_MODIFIERS:
+                        name = _class_name(source, node.start_point[0]) or name
                     defs.append({
                         "type": def_type,
                         "name": name,
@@ -169,7 +188,7 @@ def main():
 
     # Output as JSON
     output = {
-        "generated_at": datetime.datetime.now(datetime.UTC).isoformat().replace("+00:00", "Z"),
+        "generated_at": datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00", "Z"),
         "total_files": len(all_symbols),
         "symbols": all_symbols,
     }

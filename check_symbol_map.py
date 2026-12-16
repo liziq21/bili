@@ -9,8 +9,8 @@ The script checks if the committed symbol_index.json covers all Dart files
 changed in the current branch vs base. If not, fails with exit code 1.
 
 To update the symbol map:
-  python3 extract_symbols.py && python3 clean_symbols.py
-  git add symbol_index.json symbol_map_clean.json
+  python3 check_symbol_map.py --update
+  git add symbol_map.json symbol_map_clean.json symbol_index.json
 """
 
 import sys
