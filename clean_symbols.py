@@ -22,12 +22,17 @@ def load_raw_map(path: Path) -> dict:
         return json.load(f)
 
 
+def relative_to_checkout(path: str) -> str:
+    """Strip this checkout's root, so the generated artifacts survive a move."""
+    return path.replace(str(Path(__file__).resolve().parent) + "/", "")
+
+
 def clean_symbols(raw: dict) -> dict:
     """Clean definitions and references."""
     cleaned_symbols = []
 
     for entry in raw["symbols"]:
-        file_path = entry["file"]
+        file_path = relative_to_checkout(entry["file"])
 
         # Deduplicate definitions by (name, line, col)
         defs_seen = set()
@@ -71,8 +76,7 @@ def build_index(cleaned: dict) -> dict:
     index = defaultdict(list)
 
     for entry in cleaned["symbols"]:
-        file_path = entry["file"]
-        rel_path = file_path.replace("/workspace/bili/", "")
+        rel_path = entry["file"]
 
         for d in entry["definitions"]:
             index[d["name"]].append({
@@ -90,16 +94,17 @@ def build_index(cleaned: dict) -> dict:
 
 
 def main():
-    raw = load_raw_map(Path("/workspace/bili/symbol_map.json"))
+    root = Path(__file__).resolve().parent
+    raw = load_raw_map(root / "symbol_map.json")
     cleaned = clean_symbols(raw)
 
     # Save cleaned map
-    with open("/workspace/bili/symbol_map_clean.json", "w") as f:
+    with open(root / "symbol_map_clean.json", "w") as f:
         json.dump(cleaned, f, ensure_ascii=False)
 
     # Build and save index
     index = build_index(cleaned)
-    with open("/workspace/bili/symbol_index.json", "w") as f:
+    with open(root / "symbol_index.json", "w") as f:
         json.dump({
             "generated_at": cleaned["generated_at"],
             "total_symbols": len(index),

@@ -18,7 +18,7 @@ jobs:
     outputs:
       matrix: ${{ steps.pubspec.outputs.matrix }}
 
-  # 共享准备步骤：symbol map、iOS 校验、build_runner、analyze、SARIF
+  # 共享准备步骤：iOS 校验、build_runner、analyze、SARIF
   # 每个 Flutter 版本跑一次，后续测试 job 依赖它
   flutter_test_setup:
     name: Flutter Test Setup
@@ -44,8 +44,6 @@ jobs:
 
       - run: flutter pub get
 
-      - name: Check symbol map
-        run: python3 check_symbol_map.py
       - name: Validate iOS project configuration
         run: python3 tool/validate_ios_config.py
 

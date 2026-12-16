@@ -145,7 +145,7 @@ def extract_symbols(filepath: Path) -> dict:
 
 
 def main():
-    root = Path("/workspace/bili")
+    root = Path(__file__).resolve().parent
     dart_files = list(root.glob("app/lib/**/*.dart")) + \
                  list(root.glob("app/test/**/*.dart")) + \
                  list(root.glob("packages/**/lib/**/*.dart"))
@@ -158,6 +158,7 @@ def main():
             print(f"Processing {i}/{len(dart_files)}...", file=sys.stderr)
         result = extract_symbols(f)
         if "error" not in result:
+            result["file"] = str(f.relative_to(root))
             all_symbols.append(result)
 
     # Output as JSON

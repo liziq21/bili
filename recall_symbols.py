@@ -6,7 +6,7 @@ import json
 import argparse
 from pathlib import Path
 
-INDEX_PATH = Path("/workspace/bili/symbol_index.json")
+INDEX_PATH = Path(__file__).resolve().parent / "symbol_index.json"
 
 
 def load_index() -> dict:
