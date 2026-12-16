@@ -16,9 +16,10 @@ import 'packet.dart';
 /// therefore also has a cumulative decompression budget and a message cap;
 /// crossing either one drops the rest of that frame.
 ///
-/// Every drop a cap causes is logged once, so a report of missing danmaku can
-/// be traced to the decoder instead of staying a guess. A corrupt payload is
-/// dropped without that report: it is not a cap hit.
+/// Each decoder logs only its first cap hit, so a stream that keeps hitting
+/// the caps cannot flood the log. A corrupt payload is dropped without that
+/// report unless charging the failed attempt against a reduced allowance is
+/// what ends the frame.
 class DanmakuFrameDecoder({
   final int maxBuffer = 64 * 1024,
   final int maxDepth = 3,
