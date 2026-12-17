@@ -76,8 +76,13 @@ class FeedEntryDetailCubit({
   }
 
   /// 本地查询流报错时页面停在最后一帧已知状态，不让异常冒成未捕获错误。
-  void _onStreamError(Object error, StackTrace stackTrace) =>
-      _log.warning('Local read failed for $_entryId', error, stackTrace);
+  /// 首帧就失败时还没有「已知状态」，按条目不可用收尾，否则页面会一直转圈。
+  void _onStreamError(Object error, StackTrace stackTrace) {
+    _log.warning('Local read failed for $_entryId', error, stackTrace);
+    if (state.entry == null && !isClosed) {
+      emit(state.copyWith(missing: true));
+    }
+  }
 
   Future<void> _markRead() async {
     try {

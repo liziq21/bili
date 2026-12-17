@@ -1,5 +1,6 @@
 import 'package:app/data/repository/local_library_repository.dart';
 import 'package:app/database/app_database.dart';
+import 'package:app/database/dao/feed_dao.dart';
 import 'package:app/database/table/local_library.dart';
 import 'package:app/feature/feed/feed_entry_detail_cubit.dart';
 import 'package:data/data.dart';
@@ -23,6 +24,16 @@ final class _FailingLibrary(AppDatabase db) extends LocalLibraryRepository {
     required VideoModel video,
     required bool bookmarked,
   }) async => throw StateError('bookmark write failed');
+}
+
+/// 条目查询必然失败的 DAO：验证首帧失败不会让页面一直停在加载态。
+final class _FailingFeedDao(super.db) extends FeedDao {
+  @override
+  Stream<FeedEntryEntity?> watchEntry(
+    String sourceId,
+    String channelId,
+    String entryId,
+  ) => Stream<FeedEntryEntity?>.error(StateError('query failed'));
 }
 
 void main() {
@@ -70,8 +81,9 @@ void main() {
     String channelId = 'c1',
     String entryId = 'cv1',
     LocalLibraryRepository? repository,
+    FeedDao? feedDao,
   }) => FeedEntryDetailCubit(
-    feedDao: db.feedDao,
+    feedDao: feedDao ?? db.feedDao,
     library: repository ?? library,
     sourceId: sourceId,
     channelId: channelId,
@@ -132,6 +144,22 @@ void main() {
       // Then it shows that source's entry, not the first match.
       expect(cubit.state.entry!.title, 'YouTube article');
     });
+
+    test(
+      'treats a first-frame query failure as an unavailable entry',
+      () async {
+        // Given a local read that fails before any entry arrives.
+        final cubit = build(feedDao: _FailingFeedDao(db));
+        addTearDown(cubit.close);
+
+        // When the subscription errors.
+        await waitFor(() => cubit.state.missing);
+
+        // Then the page leaves the loading state instead of spinning forever.
+        expect(cubit.state.loading, isFalse);
+        expect(cubit.state.entry, isNull);
+      },
+    );
 
     test('reports a missing entry instead of hanging on loading', () async {
       // Given no local entry at all (cleaned up or a stale deep link).
