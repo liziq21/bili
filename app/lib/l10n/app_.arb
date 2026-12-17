@@ -2115,5 +2115,61 @@
   "autoExpandSearchKeyboard": "Auto-expand keyboard",
   "@autoExpandSearchKeyboard": {
     "description": "Search options menu - toggle that focuses the search field and opens the keyboard when the search page is entered"
+  },
+  "feedRefreshInProgress": "Refreshing",
+  "@feedRefreshInProgress": {
+    "description": "Feed refresh status strip - a foreground refresh is running"
+  },
+  "feedRefreshUpToDate": "Already up to date",
+  "@feedRefreshUpToDate": {
+    "description": "Feed refresh status strip - the refresh finished with nothing new"
+  },
+  "feedRefreshUpdated": "{count, plural, =1{1 new item} other{{count} new items}}",
+  "@feedRefreshUpdated": {
+    "description": "Feed refresh status strip - the refresh added new entries",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "3",
+        "description": "How many new entries the refresh added"
+      }
+    }
+  },
+  "feedRefreshPartialFailure": "{count, plural, =1{1 source failed to refresh} other{{count} sources failed to refresh}}",
+  "@feedRefreshPartialFailure": {
+    "description": "Feed refresh status strip - how many sources failed during the last refresh",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "1",
+        "description": "How many sources failed to refresh"
+      }
+    }
+  },
+  "feedRefreshLastUpdated": "Last updated {time}",
+  "@feedRefreshLastUpdated": {
+    "description": "Feed refresh status strip - when the feed last gained new content",
+    "placeholders": {
+      "time": {
+        "type": "String",
+        "example": "5 minutes ago",
+        "description": "Relative time of the last successful refresh, already formatted"
+      }
+    }
+  },
+  "feedRefreshRetrySource": "Retry {source}",
+  "@feedRefreshRetrySource": {
+    "description": "Feed refresh status strip - retry button for one failed source",
+    "placeholders": {
+      "source": {
+        "type": "String",
+        "example": "Bilibili",
+        "description": "Display name of the source to retry"
+      }
+    }
+  },
+  "feedRefreshRetryFailed": "Still couldn't refresh. Try again later.",
+  "@feedRefreshRetryFailed": {
+    "description": "Snack bar shown when retrying a failed source fails again"
   }
 }

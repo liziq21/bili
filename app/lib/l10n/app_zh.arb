@@ -2115,5 +2115,61 @@
   "autoExpandSearchKeyboard": "自动展开键盘",
   "@autoExpandSearchKeyboard": {
     "description": "Search options menu - toggle that focuses the search field and opens the keyboard when the search page is entered"
+  },
+  "feedRefreshInProgress": "正在刷新",
+  "@feedRefreshInProgress": {
+    "description": "Feed refresh status strip - a foreground refresh is running"
+  },
+  "feedRefreshUpToDate": "已是最新",
+  "@feedRefreshUpToDate": {
+    "description": "Feed refresh status strip - the refresh finished with nothing new"
+  },
+  "feedRefreshUpdated": "{count, plural, =1{1 条新内容} other{{count} 条新内容}}",
+  "@feedRefreshUpdated": {
+    "description": "Feed refresh status strip - the refresh added new entries",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "3",
+        "description": "How many new entries the refresh added"
+      }
+    }
+  },
+  "feedRefreshPartialFailure": "{count, plural, =1{1 个来源刷新失败} other{{count} 个来源刷新失败}}",
+  "@feedRefreshPartialFailure": {
+    "description": "Feed refresh status strip - how many sources failed during the last refresh",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "1",
+        "description": "How many sources failed to refresh"
+      }
+    }
+  },
+  "feedRefreshLastUpdated": "上次更新 {time}",
+  "@feedRefreshLastUpdated": {
+    "description": "Feed refresh status strip - when the feed last gained new content",
+    "placeholders": {
+      "time": {
+        "type": "String",
+        "example": "5 minutes ago",
+        "description": "Relative time of the last successful refresh, already formatted"
+      }
+    }
+  },
+  "feedRefreshRetrySource": "重试 {source}",
+  "@feedRefreshRetrySource": {
+    "description": "Feed refresh status strip - retry button for one failed source",
+    "placeholders": {
+      "source": {
+        "type": "String",
+        "example": "Bilibili",
+        "description": "Display name of the source to retry"
+      }
+    }
+  },
+  "feedRefreshRetryFailed": "仍然刷新失败，请稍后再试。",
+  "@feedRefreshRetryFailed": {
+    "description": "Snack bar shown when retrying a failed source fails again"
   }
 }

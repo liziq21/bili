@@ -8,6 +8,7 @@ import '../../database/app_database.dart';
 import '../../database/dao/feed_dao.dart';
 import '../../database/dao/subscriptions_dao.dart';
 import '../../domain/feed_load_manager.dart';
+import '../../domain/feed_refresh_report.dart';
 
 import 'feed_state.dart';
 
@@ -23,16 +24,20 @@ class FeedCubit({
   required final SubscriptionsDao subscriptionsDao,
   final String? sourceId,
   final FeedLoadManager? feedLoadManager,
-  final Future<void> Function()? refreshFeed,
+
+  /// 统一 Feed 的跨来源刷新入口：返回逐来源结果，供页面区分「有更新 /
+  /// 无更新 / 部分失败」并单独重试失败来源。
+  final FeedRefresher? refresher,
 }) extends Cubit<FeedState> {
   this
     : _feedDao = feedDao,
       _subscriptionsDao = subscriptionsDao,
       _sourceId = sourceId,
       _feedLoadManager = feedLoadManager,
-      _refreshFeed = refreshFeed,
+      _refresher = refresher,
       super(FeedState(sourceFilter: sourceId)) {
     _watch();
+    unawaited(_readLastRefreshAt());
     // 进入订阅动态页即拉一次增量：桌面端没有下拉手势入口，只靠启动时
     // 的一次拉取会让新关注频道的投稿一直空着。加载入口对并发触发去重，
     // 与启动加载撞在一起也不会重复请求。
@@ -43,7 +48,7 @@ class FeedCubit({
   final SubscriptionsDao _subscriptionsDao;
   final String? _sourceId;
   final FeedLoadManager? _feedLoadManager;
-  final Future<void> Function()? _refreshFeed;
+  final FeedRefresher? _refresher;
   final _log = Logger('FeedCubit');
 
   // 订阅在 [close] 中取消，生命周期与 cubit 相同。
@@ -52,13 +57,23 @@ class FeedCubit({
   bool _isClosing = false;
   bool _isRefreshing = false;
   bool _refreshFailed = false;
+  Future<void>? _inFlightRefresh;
 
   List<FeedEntryEntity> _entries = const [];
   List<LocalSubscriptionEntity> _subscriptions = const [];
 
   /// 是否有可用的刷新入口。
   bool get canRefresh =>
-      _refreshFeed != null || (_feedLoadManager != null && _sourceId != null);
+      _refresher != null || (_feedLoadManager != null && _sourceId != null);
+
+  /// 读取上次成功更新的时刻：持久化值在冷启动后仍要能显示。
+  Future<void> _readLastRefreshAt() async {
+    final refresher = _refresher;
+    if (refresher == null) return;
+    final lastSuccessAt = await refresher.lastSuccessAt();
+    if (lastSuccessAt == null || isClosed || _isClosing) return;
+    emit(state.copyWith(lastRefreshAt: lastSuccessAt));
+  }
 
   /// 合流后重算分组，而不是各自增量维护：两个流谁先到都不影响结果。
   void _watch() {
@@ -188,25 +203,50 @@ class FeedCubit({
   ///
   /// 空 feed 的加载失败会写入 [FeedState.error]，让页面显示失败态而不是
   /// 误导性的「暂无更新」；已有缓存时只记日志，不把内容替换成错误页。
-  Future<void> refresh() async {
-    final refreshFeed = _refreshFeed;
+  /// 并发触发复用同一个进行中的刷新，不会打出两轮请求。
+  Future<void> refresh() {
+    final existing = _inFlightRefresh;
+    if (existing != null) return existing;
+    if (!canRefresh) return Future<void>.value();
+    final future = _refresh();
+    _inFlightRefresh = future;
+    return future.whenComplete(() => _inFlightRefresh = null);
+  }
+
+  Future<void> _refresh() async {
+    final refresher = _refresher;
     final manager = _feedLoadManager;
     final sourceId = _sourceId;
-    if ((refreshFeed == null && (manager == null || sourceId == null)) ||
-        _isRefreshing) {
-      return;
-    }
     _isRefreshing = true;
     _refreshFailed = false;
-    if (!state.hasEntries) {
-      emit(state.copyWith(isLoading: true, clearError: true));
-    }
+    // 上一轮的结果在刷新开始时清掉：让「3 个来源失败」的横幅不会停在一个
+    // 正在重试的旧结果上。
+    emit(
+      state.copyWith(
+        isLoading: !state.hasEntries,
+        clearError: true,
+        isRefreshing: true,
+        clearRefreshReport: true,
+      ),
+    );
     try {
-      if (refreshFeed != null) {
-        await refreshFeed();
-      } else {
-        await manager!.load(sourceId: sourceId!);
+      if (refresher != null) {
+        final report = await refresher.refreshAll();
+        if (_isClosing || isClosed) return;
+        _isRefreshing = false;
+        _refreshFailed = report.hasFailures;
+        emit(
+          state.copyWith(
+            isLoading: false,
+            clearError: true,
+            isRefreshing: false,
+            refreshReport: report,
+            lastRefreshAt: report.completedAt ?? state.lastRefreshAt,
+          ),
+        );
+        return;
       }
+      await manager!.load(sourceId: sourceId!);
     } on Object catch (error, stackTrace) {
       _isRefreshing = false;
       _refreshFailed = true;
@@ -214,17 +254,56 @@ class FeedCubit({
       if (_isClosing || isClosed) return;
       // 没有缓存时失败才换成错误页；已有缓存（哪怕被未读筛选藏起来）时
       // 保留缓存，只记日志。
-      if (!state.hasEntries) {
-        emit(state.copyWith(isLoading: false, error: error));
-      }
+      emit(
+        state.copyWith(
+          isLoading: false,
+          isRefreshing: false,
+          error: state.hasEntries ? null : error,
+          clearError: state.hasEntries,
+        ),
+      );
       return;
     }
     _isRefreshing = false;
     _refreshFailed = false;
     if (_isClosing || isClosed) return;
-    if (state.isLoading || state.hasError) {
-      emit(state.copyWith(isLoading: false, clearError: true));
+    emit(
+      state.copyWith(isLoading: false, isRefreshing: false, clearError: true),
+    );
+  }
+
+  /// 单独重试一个刷新失败的来源。
+  ///
+  /// 只替换该来源在报告里的结果，其余来源仍是上一轮全量的结果：把一次重试
+  /// 说成「全部刚更新」会掩盖还没恢复的来源。
+  Future<void> retrySource(String sourceId) async {
+    final refresher = _refresher;
+    if (refresher == null || _isClosing || isClosed) return;
+    if (state.retryingSourceIds.contains(sourceId)) return;
+    emit(
+      state.copyWith(retryingSourceIds: {...state.retryingSourceIds, sourceId}),
+    );
+    FeedSourceRefreshOutcome? outcome;
+    try {
+      outcome = await refresher.refreshSource(sourceId);
+    } on Object catch (error, stackTrace) {
+      _log.warning('Failed to retry feed source $sourceId', error, stackTrace);
+      outcome = FeedSourceRefreshOutcome(
+        sourceId: sourceId,
+        status: FeedSourceRefreshStatus.failed,
+      );
     }
+    if (_isClosing || isClosed) return;
+    final retrying = {...state.retryingSourceIds}..remove(sourceId);
+    final report = state.refreshReport;
+    emit(
+      state.copyWith(
+        retryingSourceIds: retrying,
+        refreshReport: report?.replace(outcome),
+        // 重试成功同样是一次「拉到了东西」，时间戳跟着走；失败不动它。
+        lastRefreshAt: outcome.isFailure ? state.lastRefreshAt : DateTime.now(),
+      ),
+    );
   }
 
   void toggleChannel(String groupKey) {

@@ -2614,6 +2614,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Auto-expand keyboard'**
   String get autoExpandSearchKeyboard;
+
+  /// Feed refresh status strip - a foreground refresh is running
+  ///
+  /// In en, this message translates to:
+  /// **'Refreshing'**
+  String get feedRefreshInProgress;
+
+  /// Feed refresh status strip - the refresh finished with nothing new
+  ///
+  /// In en, this message translates to:
+  /// **'Already up to date'**
+  String get feedRefreshUpToDate;
+
+  /// Feed refresh status strip - the refresh added new entries
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 new item} other{{count} new items}}'**
+  String feedRefreshUpdated(int count);
+
+  /// Feed refresh status strip - how many sources failed during the last refresh
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 source failed to refresh} other{{count} sources failed to refresh}}'**
+  String feedRefreshPartialFailure(int count);
+
+  /// Feed refresh status strip - when the feed last gained new content
+  ///
+  /// In en, this message translates to:
+  /// **'Last updated {time}'**
+  String feedRefreshLastUpdated(String time);
+
+  /// Feed refresh status strip - retry button for one failed source
+  ///
+  /// In en, this message translates to:
+  /// **'Retry {source}'**
+  String feedRefreshRetrySource(String source);
+
+  /// Snack bar shown when retrying a failed source fails again
+  ///
+  /// In en, this message translates to:
+  /// **'Still couldn\'t refresh. Try again later.'**
+  String get feedRefreshRetryFailed;
 }
 
 class _AppLocalizationsDelegate

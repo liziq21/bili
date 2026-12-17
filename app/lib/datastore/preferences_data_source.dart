@@ -321,6 +321,15 @@ class const PreferencesKey<T>._(final String name, final T defaultValue) {
     0,
   );
 
+  /// 上一次有来源成功刷新的时刻（epoch 毫秒），0 表示从未成功刷新。
+  ///
+  /// 只在来源真的发出过请求并成功时写入：没有订阅或来源不支持都不算一次
+  /// 成功的更新，否则「上次更新」会停在用户其实没拉到任何东西的时刻。
+  static const feedLastRefreshAt = PreferencesKey<int>._(
+    'FEED_LAST_REFRESH_AT',
+    0,
+  );
+
   // Dart 3.13 type patterns (`switch (T)`) only match non-nullable types:
   // Dart 3.13 type patterns (`switch (T)`) only match non-nullable types:
   // `const (String?)` is a compile error, and `T.toString()` for nullable

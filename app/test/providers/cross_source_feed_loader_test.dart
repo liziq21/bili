@@ -1,5 +1,6 @@
 import 'package:app/database/app_database.dart';
 import 'package:app/datastore/preferences_data_source.dart';
+import 'package:app/domain/feed_refresh_report.dart';
 import 'package:app/domain/feed_update_notifier.dart';
 import 'package:app/providers/cross_source_feed_loader.dart';
 import 'package:app/providers/media_sources_provider.dart';
@@ -51,12 +52,15 @@ final class _FakeVideos({
   @override required final String sourceId,
   required final List<String> videoIds,
 }) implements UserVideosRemoteDataSource {
+  final requestedChannels = <String>[];
+
   @override
   Future<Result<data.Page<VideoModel>, Exception>> fetchUserVideos({
     required String channelId,
     int page = 1,
     int pageSize = 30,
   }) async {
+    if (page == 1) requestedChannels.add(channelId);
     if (page > 1) return Result.error(Exception('no more pages'));
     return Result.success(
       data.Page<VideoModel>(
@@ -119,6 +123,16 @@ void main() {
         ),
       );
 
+  /// 真的向来源发过请求、并且没有失败的来源。
+  List<String> loadedSources(FeedRefreshReport report) => [
+    for (final outcome in report.outcomes)
+      if (outcome.didRequest && !outcome.isFailure) outcome.sourceId,
+  ];
+
+  List<String> failedSources(FeedRefreshReport report) => [
+    for (final outcome in report.failures) outcome.sourceId,
+  ];
+
   CrossSourceFeedLoader buildLoader(MediaSourceCatalog catalog) =>
       CrossSourceFeedLoader(
         catalog: catalog,
@@ -132,6 +146,7 @@ void main() {
     String id,
     List<String> videoIds, {
     List<String>? closed,
+    _FakeVideos? videos,
   }) => MediaSourceDefinition(
     id: id,
     fallbackName: id,
@@ -139,7 +154,7 @@ void main() {
       id,
       SourceCapabilities(
         channel: ChannelCapabilities(
-          videos: _FakeVideos(sourceId: id, videoIds: videoIds),
+          videos: videos ?? _FakeVideos(sourceId: id, videoIds: videoIds),
         ),
       ),
       onClose: closed == null ? null : () => closed.add(id),
@@ -157,11 +172,11 @@ void main() {
     ]);
 
     // When the unified feed refreshes.
-    final result = await buildLoader(catalog).loadAll();
+    final result = await buildLoader(catalog).refreshAll();
 
     // Then both sources land in one pass, one notification covers the total.
-    expect(result.loadedSourceIds, ['bilibili', 'youtube']);
-    expect(result.failedSourceIds, isEmpty);
+    expect(loadedSources(result), ['bilibili', 'youtube']);
+    expect(result.failures, isEmpty);
     expect(result.newEntryCount, 2);
     expect(result.unreadCount, 2);
     expect(await db.feedDao.getEntries(), hasLength(2));
@@ -180,8 +195,8 @@ void main() {
     );
 
     // When the feed refreshes twice.
-    final first = await loader.loadAll();
-    final second = await loader.loadAll();
+    final first = await loader.refreshAll();
+    final second = await loader.refreshAll();
 
     // Then only the first pass inserts, and the total stays stable.
     expect(first.newEntryCount, 1);
@@ -214,11 +229,11 @@ void main() {
     ]);
 
     // When the unified feed refreshes.
-    final result = await buildLoader(catalog).loadAll();
+    final result = await buildLoader(catalog).refreshAll();
 
     // Then the healthy source still loads and every created source is closed.
-    expect(result.loadedSourceIds, ['bilibili']);
-    expect(result.failedSourceIds, ['youtube']);
+    expect(loadedSources(result), ['bilibili']);
+    expect(failedSources(result), ['youtube']);
     expect(result.newEntryCount, 1);
     expect(closed, unorderedEquals(['bilibili', 'noop']));
   });
@@ -244,7 +259,7 @@ void main() {
     // When the unified feed refreshes.
     // Then the caller sees a failure instead of an empty timeline.
     await expectLater(
-      buildLoader(catalog).loadAll(),
+      buildLoader(catalog).refreshAll(),
       throwsA(isA<StateError>()),
     );
   });
@@ -273,7 +288,7 @@ void main() {
       // When the unified feed refreshes.
       // Then the empty source cannot turn the failure into an empty timeline.
       await expectLater(
-        buildLoader(catalog).loadAll(),
+        buildLoader(catalog).refreshAll(),
         throwsA(isA<StateError>()),
       );
     },
@@ -296,7 +311,7 @@ void main() {
       // When the unified feed refreshes.
       // Then the empty source cannot turn the failure into an empty timeline.
       await expectLater(
-        buildLoader(catalog).loadAll(),
+        buildLoader(catalog).refreshAll(),
         throwsA(isA<StateError>()),
       );
     },
@@ -315,8 +330,70 @@ void main() {
     // When the unified feed refreshes.
     // Then the caller can show a failure instead of an empty timeline.
     await expectLater(
-      buildLoader(catalog).loadAll(),
+      buildLoader(catalog).refreshAll(),
       throwsA(isA<StateError>()),
     );
+  });
+
+  test('records the last successful update time for later visits', () async {
+    // Given a subscribed source that returns one entry.
+    await subscribe('bilibili', 'b1');
+    final loader = buildLoader(
+      MediaSourceCatalog([
+        definition('bilibili', ['v1']),
+      ]),
+    );
+
+    // When the feed refreshes.
+    final report = await loader.refreshAll();
+
+    // Then the completed time is persisted for the next cold start. Storage is
+    // epoch milliseconds, so compare at that precision.
+    final stored = await loader.lastSuccessAt();
+    expect(
+      stored?.millisecondsSinceEpoch,
+      report.completedAt?.millisecondsSinceEpoch,
+    );
+  });
+
+  test('keeps the last success time when a refresh fails entirely', () async {
+    // Given a catalog whose only source factory throws.
+    final loader = buildLoader(
+      MediaSourceCatalog([
+        MediaSourceDefinition(
+          id: 'bilibili',
+          fallbackName: 'bilibili',
+          create: () => throw StateError('offline'),
+        ),
+      ]),
+    );
+
+    // When the refresh fails.
+    await expectLater(loader.refreshAll(), throwsA(isA<StateError>()));
+
+    // Then nothing claims a successful update happened.
+    expect(await loader.lastSuccessAt(), isNull);
+  });
+
+  test('refreshes a single source without touching the others', () async {
+    // Given two subscribed sources.
+    await subscribe('bilibili', 'b1');
+    await subscribe('youtube', 'y1');
+    final bilibili = _FakeVideos(sourceId: 'bilibili', videoIds: const ['v1']);
+    final youtube = _FakeVideos(sourceId: 'youtube', videoIds: const ['v2']);
+    final loader = buildLoader(
+      MediaSourceCatalog([
+        definition('bilibili', const [], videos: bilibili),
+        definition('youtube', const [], videos: youtube),
+      ]),
+    );
+
+    // When only one source is retried.
+    final outcome = await loader.refreshSource('youtube');
+
+    // Then only that source is asked for entries.
+    expect(outcome.status, FeedSourceRefreshStatus.updated);
+    expect(youtube.requestedChannels, ['y1']);
+    expect(bilibili.requestedChannels, isEmpty);
   });
 }

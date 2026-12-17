@@ -54,6 +54,16 @@ class FeedRepository({
   final UserVideosRemoteDataSource? videoDataSource,
   final UserArticlesRemoteDataSource? articleDataSource,
   final int pageSize = 30,
+
+  /// 日常增量的单频道翻页上限：正常情况下第一页就会撞上本地边界，这个值
+  /// 只兜住长时间没打开应用时积压的多页更新。
+  final int maxPagesPerChannel = 3,
+
+  /// 首次补齐（该频道本地一条都没有）的单频道翻页上限。
+  ///
+  /// 新订阅的频道要从头攒出一屏内容，用日常增量的小预算会只落十几条；
+  /// 但这个值也不能无上限：首次订阅十个频道就等于几十个请求。
+  final int backfillPagesPerChannel = 5,
 }) {
   final UserVideosRemoteDataSource? _videoDataSource = videoDataSource;
   final UserArticlesRemoteDataSource? _articleDataSource = articleDataSource;
@@ -65,7 +75,7 @@ class FeedRepository({
   /// 在启动路径上打出长串请求。
   Future<FeedLoadResult> loadIncremental({
     required String sourceId,
-    int maxPagesPerChannel = 3,
+    int? maxPagesPerChannel,
   }) async {
     final videos = _videoDataSource;
     final articles = _articleDataSource;
@@ -85,7 +95,9 @@ class FeedRepository({
           subscription: subscription,
           videos: videos,
           articles: articles,
-          maxPagesPerChannel: maxPagesPerChannel,
+          maxPagesPerChannel: maxPagesPerChannel ?? this.maxPagesPerChannel,
+          // 显式传入的预算同时压住首次补齐：调用方说了最多几页就是几页。
+          backfillPages: maxPagesPerChannel ?? backfillPagesPerChannel,
         );
         newEntryCount += result.added;
         if (result.succeeded) succeededChannelCount++;
@@ -118,12 +130,20 @@ class FeedRepository({
     required UserVideosRemoteDataSource? videos,
     required UserArticlesRemoteDataSource? articles,
     required int maxPagesPerChannel,
+    required int backfillPages,
   }) async {
     final channelId = subscription.originalId;
     final known = await _feedDao.getEntryIds(
       sourceId: sourceId,
       channelId: channelId,
     );
+    // 本地一条都没有说明这是首次补齐：给更大的翻页预算，让新订阅的频道
+    // 一次就能填满一屏，而不是靠用户反复刷新慢慢攒。
+    final pageBudget = known.isEmpty
+        ? (backfillPages > maxPagesPerChannel
+              ? backfillPages
+              : maxPagesPerChannel)
+        : maxPagesPerChannel;
     var added = 0;
     var failed = false;
     var succeeded = false;
@@ -133,9 +153,9 @@ class FeedRepository({
     // primary feed content.
     final capabilityCount =
         (videos == null ? 0 : 1) + (articles == null ? 0 : 1);
-    final totalPageBudget = maxPagesPerChannel < capabilityCount
+    final totalPageBudget = pageBudget < capabilityCount
         ? capabilityCount
-        : maxPagesPerChannel;
+        : pageBudget;
     var videoPageBudget = 0;
     var articlePageBudget = 0;
     if (videos != null && articles != null) {

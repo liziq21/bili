@@ -3,6 +3,7 @@ import 'package:app/database/app_database.dart';
 import 'package:app/database/table/local_library.dart';
 import 'package:app/design/design.dart';
 import 'package:app/domain/feed_load_manager.dart';
+import 'package:app/domain/feed_refresh_report.dart';
 import 'package:app/feature/feed/feed_cubit.dart';
 import 'package:app/feature/feed/feed_screen.dart';
 import 'package:app/feature/feed/widgets/feed_channel_header.dart';
@@ -92,9 +93,10 @@ void main() {
     List<MediaSourceDefinition>? sources,
     SourceVideoNavCallback? onVideo,
     ValueChanged<FeedEntryEntity>? onOpenEntry,
+    FeedCubit? target,
   }) async {
     final app = BlocProvider<FeedCubit>.value(
-      value: cubit,
+      value: target ?? cubit,
       child: MaterialApp(
         // material_ui fork 的 MaterialApp 要配 fork 的本地化代理：
         // Flutter 自身的 MaterialApp 不提供 fork 的 MaterialLocalizations。
@@ -918,7 +920,7 @@ void main() {
     final refreshCubit = FeedCubit(
       feedDao: db.feedDao,
       subscriptionsDao: db.subscriptionsDao,
-      refreshFeed: () async {},
+      refresher: _NoopRefresher(),
     );
     addTearDown(refreshCubit.close);
 
@@ -1056,6 +1058,97 @@ void main() {
       20,
     );
   });
+  testWidgets('refreshes once when the app returns to the foreground', (
+    tester,
+  ) async {
+    // Given a feed page whose first refresh has already run.
+    final refresher = _CountingRefresher();
+    final feedCubit = FeedCubit(
+      feedDao: db.feedDao,
+      subscriptionsDao: db.subscriptionsDao,
+      refresher: refresher,
+    );
+    addTearDown(feedCubit.close);
+    await pumpFeed(tester, target: feedCubit);
+    await settleUntil(tester, () => refresher.calls == 1);
+
+    // When the app comes back to the foreground.
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await settleUntil(tester, () => refresher.calls == 2);
+
+    // Then exactly one extra check ran on resume, and nothing polls after it:
+    // ten minutes of clock time add no further request.
+    expect(refresher.calls, 2);
+    await tester.pump(const Duration(minutes: 10));
+    expect(refresher.calls, 2);
+  });
+
+  testWidgets('shows which source failed and retries only that source', (
+    tester,
+  ) async {
+    // Given a refresh that left one source failing.
+    final refresher = _CountingRefresher(
+      report: const FeedRefreshReport(
+        outcomes: [
+          FeedSourceRefreshOutcome(
+            sourceId: 'bilibili',
+            status: FeedSourceRefreshStatus.noUpdate,
+          ),
+          FeedSourceRefreshOutcome(
+            sourceId: 'youtube',
+            status: FeedSourceRefreshStatus.failed,
+          ),
+        ],
+      ),
+    );
+    final feedCubit = FeedCubit(
+      feedDao: db.feedDao,
+      subscriptionsDao: db.subscriptionsDao,
+      refresher: refresher,
+    );
+    addTearDown(feedCubit.close);
+    await addSubscription(tester, 'c1', 'One');
+    await addEntry(
+      tester,
+      'c1',
+      'v1',
+      title: 'Cached video',
+      publishedAt: DateTime(2026, 5, 1),
+    );
+    await pumpFeed(
+      tester,
+      target: feedCubit,
+      sources: [
+        MediaSourceDefinition(
+          id: 'bilibili',
+          fallbackName: 'Bilibili',
+          create: TestMediaSource.new,
+        ),
+        MediaSourceDefinition(
+          id: 'youtube',
+          fallbackName: 'YouTube',
+          create: () => const TestMediaSource(id: 'youtube'),
+        ),
+      ],
+    );
+    final l10n = AppLocalizations.of(tester.element(find.byType(FeedScreen)))!;
+    await settleUntil(
+      tester,
+      () => find.text(l10n.feedRefreshPartialFailure(1)).evaluate().isNotEmpty,
+    );
+
+    // Then the cached entries stay visible next to the failure notice.
+    expect(find.text('Cached video'), findsOneWidget);
+
+    // When the user retries from the failed row.
+    await tester.tap(find.byTooltip(l10n.feedRefreshRetrySource('YouTube')));
+    await settleUntil(tester, () => refresher.retried.isNotEmpty);
+
+    // Then only the failed source is retried.
+    expect(refresher.retried, ['youtube']);
+    expect(refresher.calls, 1);
+  });
 }
 
 final class _RecordingFeedLoadManager() implements FeedLoadManager {
@@ -1066,4 +1159,47 @@ final class _RecordingFeedLoadManager() implements FeedLoadManager {
     loadedSourceIds.add(sourceId);
     return const FeedLoadResult();
   }
+}
+
+/// 只让页面具备刷新入口的最小刷新器：状态条与刷新按钮的布局用例不关心
+/// 刷新结果，返回一份「没有任何来源」的报告即可。
+final class _NoopRefresher() implements FeedRefresher {
+  @override
+  Future<FeedRefreshReport> refreshAll() async => const FeedRefreshReport();
+
+  @override
+  Future<FeedSourceRefreshOutcome> refreshSource(String sourceId) async =>
+      FeedSourceRefreshOutcome(
+        sourceId: sourceId,
+        status: FeedSourceRefreshStatus.noSubscriptions,
+      );
+
+  @override
+  Future<DateTime?> lastSuccessAt() async => null;
+}
+
+/// 记录调用次数的刷新器：报告可定制，重试结果固定为「没有新条目」。
+final class _CountingRefresher({
+  final FeedRefreshReport report = const FeedRefreshReport(),
+}) implements FeedRefresher {
+  int calls = 0;
+  final retried = <String>[];
+
+  @override
+  Future<FeedRefreshReport> refreshAll() async {
+    calls += 1;
+    return report;
+  }
+
+  @override
+  Future<FeedSourceRefreshOutcome> refreshSource(String sourceId) async {
+    retried.add(sourceId);
+    return FeedSourceRefreshOutcome(
+      sourceId: sourceId,
+      status: FeedSourceRefreshStatus.noUpdate,
+    );
+  }
+
+  @override
+  Future<DateTime?> lastSuccessAt() async => null;
 }

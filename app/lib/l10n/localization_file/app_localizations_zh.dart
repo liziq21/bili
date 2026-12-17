@@ -1398,4 +1398,45 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get autoExpandSearchKeyboard => '自动展开键盘';
+
+  @override
+  String get feedRefreshInProgress => '正在刷新';
+
+  @override
+  String get feedRefreshUpToDate => '已是最新';
+
+  @override
+  String feedRefreshUpdated(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 条新内容',
+      one: '1 条新内容',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String feedRefreshPartialFailure(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count 个来源刷新失败',
+      one: '1 个来源刷新失败',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String feedRefreshLastUpdated(String time) {
+    return '上次更新 $time';
+  }
+
+  @override
+  String feedRefreshRetrySource(String source) {
+    return '重试 $source';
+  }
+
+  @override
+  String get feedRefreshRetryFailed => '仍然刷新失败，请稍后再试。';
 }

@@ -336,14 +336,16 @@ Widget _buildFeed(BuildContext context) {
     create: (context) => FeedCubit(
       feedDao: context.read(),
       subscriptionsDao: context.read(),
-      refreshFeed: CrossSourceFeedLoader(
+      // 刷新入口返回逐来源结果：页面据此区分有更新 / 无更新 / 部分失败，
+      // 并单独重试失败的来源。
+      refresher: CrossSourceFeedLoader(
         catalog: catalog,
         feedDao: context.read(),
         subscriptionsDao: context.read(),
         notifier: context.read<FeedUpdateNotifier>(),
         preferences: context.read<PreferencesDataSource>(),
         coordinator: context.read<FeedLoadCoordinator?>(),
-      ).loadAll,
+      ),
     ),
     child: FeedScreen(
       onVideo: (sourceId, videoId) =>

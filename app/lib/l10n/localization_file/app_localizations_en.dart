@@ -1478,4 +1478,46 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get autoExpandSearchKeyboard => 'Auto-expand keyboard';
+
+  @override
+  String get feedRefreshInProgress => 'Refreshing';
+
+  @override
+  String get feedRefreshUpToDate => 'Already up to date';
+
+  @override
+  String feedRefreshUpdated(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count new items',
+      one: '1 new item',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String feedRefreshPartialFailure(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count sources failed to refresh',
+      one: '1 source failed to refresh',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String feedRefreshLastUpdated(String time) {
+    return 'Last updated $time';
+  }
+
+  @override
+  String feedRefreshRetrySource(String source) {
+    return 'Retry $source';
+  }
+
+  @override
+  String get feedRefreshRetryFailed =>
+      'Still couldn\'t refresh. Try again later.';
 }
