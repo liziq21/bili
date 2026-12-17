@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../helpers/source_clients.dart';
+
 class _FakeSource(@override final String id) extends MediaSource {
   @override
   SourceCapabilities get capabilities => const SourceCapabilities();
@@ -15,7 +17,7 @@ void main() {
     Object? source;
     await tester.pumpWidget(
       Provider<MediaSourceCatalog>.value(
-        value: defaultMediaSourceCatalog,
+        value: createDefaultMediaSourceCatalog(testSourceClients),
         child: MaterialApp(
           home: ServiceSourceProviders(
             source: 'bilibili',
@@ -38,7 +40,7 @@ void main() {
   ) async {
     await tester.pumpWidget(
       Provider<MediaSourceCatalog>.value(
-        value: defaultMediaSourceCatalog,
+        value: createDefaultMediaSourceCatalog(testSourceClients),
         child: const MaterialApp(
           home: ServiceSourceProviders(
             source: 'unknown',

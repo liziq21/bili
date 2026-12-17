@@ -1,23 +1,15 @@
 import 'package:bilibili/bilibili.dart';
 import 'package:data/data.dart';
 import 'package:equatable/equatable.dart';
-import 'package:http/http.dart' as http;
 import 'package:flutter/widgets.dart';
 import 'package:provider/provider.dart';
 import 'package:youtube/youtube.dart';
 
 import '../data/model/media_source_definition.dart';
+import 'source_clients.dart';
 
 export '../data/model/media_source_definition.dart';
-
-/// Configures the clients used by subsequently created source instances.
-void configureMediaSourceClients({
-  required http.Client biliClient,
-  required http.Client youtubeClient,
-}) {
-  Bili.client = biliClient;
-  YouTube.client = youtubeClient;
-}
+export 'source_clients.dart';
 
 /// The application-owned catalog of available media sources.
 ///
@@ -260,19 +252,24 @@ final defaultSourceLocalizationRegistry = SourceLocalizationRegistry(
 final sourceLocalizationsDelegates =
     defaultSourceLocalizationRegistry.delegates;
 
-/// Default source factories; each route scope owns its created instance.
-final defaultMediaSourceCatalog = MediaSourceCatalog([
-  MediaSourceDefinition(
-    id: 'bilibili',
-    fallbackName: 'Bilibili',
-    create: Bili.new,
-  ),
-  MediaSourceDefinition(
-    id: 'youtube',
-    fallbackName: 'YouTube',
-    create: YouTube.new,
-  ),
-]);
+/// Default source factories bound to the clients the app root owns.
+///
+/// Each definition closes over the client of its own source, so a created
+/// source instance receives its transport through the constructor instead of
+/// reading a mutable global. Call once at startup, after [SourceClients] exist.
+MediaSourceCatalog createDefaultMediaSourceCatalog(SourceClients clients) =>
+    MediaSourceCatalog([
+      MediaSourceDefinition(
+        id: 'bilibili',
+        fallbackName: 'Bilibili',
+        create: () => Bili(client: clients.bilibili),
+      ),
+      MediaSourceDefinition(
+        id: 'youtube',
+        fallbackName: 'YouTube',
+        create: () => YouTube(httpClient: clients.youtube),
+      ),
+    ]);
 
 /// Convenience access to the immutable source catalog registered in context.
 extension MediaSourceCatalogContextX on BuildContext {

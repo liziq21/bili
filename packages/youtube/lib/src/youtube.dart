@@ -12,13 +12,16 @@ import 'data/source/youtube_user_videos_remote_data_source.dart';
 import 'data/source/youtube_video_comment_remote_data_source.dart';
 import 'data/source/youtube_video_detail_remote_data_source.dart';
 
-class YouTube({YoutubeService? youtubeService, http.Client? httpClient})
-    implements MediaSource {
+class YouTube({
+  /// HTTP client owned by the app root; [close] does not close it.
+  required http.Client httpClient,
+
+  /// A pre-assembled service for tests; production builds one from [httpClient].
+  YoutubeService? youtubeService,
+}) implements MediaSource {
   this
     : _youtubeService =
-          youtubeService ?? YoutubeService(httpClient: httpClient ?? client);
-
-  static http.Client? client;
+          youtubeService ?? YoutubeService(httpClient: httpClient);
 
   final YoutubeService _youtubeService;
 

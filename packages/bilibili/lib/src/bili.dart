@@ -22,8 +22,11 @@ import 'data/source/search/bili_live_room_search_remote_data_source.dart';
 import 'data/source/search/bili_search_suggest_remote_data_source.dart';
 import 'data/source/search/bili_video_search_remote_data_source.dart';
 
-class Bili() implements MediaSource {
-  static Client? client;
+class Bili({
+  /// 应用组合根拥有并注入的 HTTP 客户端。
+  ///
+  /// 来源不拥有它，[close] 只关闭自己创建的网络层，不会关闭这个客户端。
+  required final Client client,
 
   /// 直播流地址探测所用的客户端工厂。
   ///
@@ -32,8 +35,8 @@ class Bili() implements MediaSource {
   /// 响应，`toBytes()` 永不结束，于是每个候选都在探测超时后被判为不可用，
   /// 直播间在 debug 下 100% 加载失败且重试不可能成功（#664）。探测只需要
   /// 首批字节，用不带缓冲的裸客户端即可。
-  static Client Function() probeClientFactory = Client.new;
-
+  final Client Function() probeClientFactory = Client.new,
+}) implements MediaSource {
   /// 播放地址请求时携带的浏览器标识。
   ///
   /// B站 CDN 对裸 `Mozilla/5.0` 的请求会拒绝，故此处用带完整平台与版本

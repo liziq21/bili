@@ -47,10 +47,18 @@
   的运行时可用状态，不改变 app 的功能范围；app 必须通过中立接口处理可用与不可用状态，
   不得按服务源名称分支。
 
-## 3. 源目录
+## 3. 源目录与客户端注入
 
 - 根 Provider 注入的是 `MediaSourceCatalog`，不是活跃的 `List<MediaSource>` 实例。
-- 源目录只保存工厂；创建工厂之前不得创建网络客户端。
+- 应用根用 `createSourceClients()` 创建一次 `SourceClients`（每个来源一个
+  `http.Client`），再由 `createDefaultMediaSourceCatalog(clients)` 把对应客户端
+  绑定到各来源工厂。来源实例只通过构造参数接收客户端，不读取任何可变全局字段。
+- 源目录只保存工厂；调用工厂之前不得发起请求，来源也不得自行创建客户端。
+- 客户端由应用根拥有：来源 `close()` 只关闭自己创建的网络层，不关闭注入的客户端；
+  同一来源的多个路由作用域共享该来源的客户端。
+- 调试日志客户端、直播流探测客户端等差异通过显式依赖保留：前者由
+  `createSourceClients()` 按构建模式包装，后者是来源的构造参数
+  （`probeClientFactory`），不退回共享客户端。
 - 源 ID 必须唯一、非空，并在边界处规范化为去空格的小写字符串。
 - 源目录为空是合法状态。解析没有可用源时返回 `null`，不得用空字符串表示无源。
 - 持久化 source ID 是可回退输入：无效或未设置时使用目录首项；目录为空时返回
@@ -63,6 +71,7 @@
 - `ServiceSourceProviders` 根据规范化 source ID 从目录找到定义，并创建一个新的源实例。
 - 该实例及其派生 Repository 只属于当前作用域；作用域销毁时必须调用源的 `close()`
   且只能调用一次。
+- 作用域不创建、不关闭 HTTP 客户端；客户端由应用根注入来源工厂。
 - 同一作用域中的所有 Repository 必须由同一个源实例的 `capabilities` bundle 创建。
 - 源作用域不得嵌套：`ServiceSourceProviders` 在子树中检测到外层源实例时必须抛出 `StateError`，不得继承外层作用域的数据源能力或回退到外层 Repository。
 - Repository 不拥有也不关闭源实例。
@@ -111,4 +120,5 @@ DanmakuRemoteDataSource                -> DanmakuRepository
 - 显式无效 source 不回退到其他源；
 - source 切换会使用包含 source ID 的 key 创建新作用域。
 
-测试使用 fake source 和 fake capability，不访问真实网络。
+测试使用 fake source 和 fake capability，不访问真实网络。需要真实来源时通过
+`SourceClients` 注入 fake 客户端；不得修改全局静态客户端或依赖测试执行顺序。

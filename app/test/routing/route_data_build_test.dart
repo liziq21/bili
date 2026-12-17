@@ -4,11 +4,12 @@ import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:app/providers/media_sources_provider.dart';
 import 'package:app/routing/router.dart';
 import 'package:app/routing/routes.dart';
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+
+import '../helpers/source_clients.dart';
 
 /// 钉住各 typed route data 在「source 缺省」场景下的行为：每个 route 的 build
 /// 都读 context 解析 source，缺省时回落到目录首项而不是崩溃。route data 类是
@@ -54,7 +55,7 @@ void main() {
               devicePixelRatio: 1.0,
             ),
             child: Provider<MediaSourceCatalog>.value(
-              value: defaultMediaSourceCatalog,
+              value: createDefaultMediaSourceCatalog(testSourceClients),
               child: MaterialApp(
                 localizationsDelegates: const [
                   ...AppLocalizations.localizationsDelegates,
@@ -91,7 +92,7 @@ void main() {
         Widget? built;
         await tester.pumpWidget(
           Provider<MediaSourceCatalog>.value(
-            value: defaultMediaSourceCatalog,
+            value: createDefaultMediaSourceCatalog(testSourceClients),
             child: MaterialApp(
               localizationsDelegates: const [
                 ...AppLocalizations.localizationsDelegates,
@@ -133,7 +134,7 @@ void main() {
       Widget? built;
       await tester.pumpWidget(
         Provider<MediaSourceCatalog>.value(
-          value: defaultMediaSourceCatalog,
+          value: createDefaultMediaSourceCatalog(testSourceClients),
           child: MaterialApp(
             localizationsDelegates: const [
               ...AppLocalizations.localizationsDelegates,
@@ -185,7 +186,7 @@ void main() {
       (tester) async {
         await tester.pumpWidget(
           Provider<MediaSourceCatalog>.value(
-            value: defaultMediaSourceCatalog,
+            value: createDefaultMediaSourceCatalog(testSourceClients),
             child: MaterialApp(
               localizationsDelegates: const [
                 ...AppLocalizations.localizationsDelegates,
@@ -217,7 +218,7 @@ void main() {
       (tester) async {
         await tester.pumpWidget(
           Provider<MediaSourceCatalog>.value(
-            value: defaultMediaSourceCatalog,
+            value: createDefaultMediaSourceCatalog(testSourceClients),
             child: MaterialApp(
               localizationsDelegates: const [
                 ...AppLocalizations.localizationsDelegates,

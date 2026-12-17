@@ -9,6 +9,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:youtube/youtube.dart';
 
+import '../helpers/source_clients.dart';
+
 /// A neutral option no source package owns, used to prove unknown options fall
 /// back to their neutral label instead of borrowing a source translation.
 class const _ForeignOption(@override final String label)
@@ -181,7 +183,9 @@ void main() {
     });
 
     test('default registrations cover every default catalog source', () {
-      for (final definition in defaultMediaSourceCatalog.definitions) {
+      for (final definition in createDefaultMediaSourceCatalog(
+        testSourceClients,
+      ).definitions) {
         final adapter = defaultSourceLocalizationRegistry.adapterFor(
           definition.id,
         );
