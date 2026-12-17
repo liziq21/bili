@@ -1,5 +1,6 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+
+import '../../utils/platfrom_info.dart';
 
 /// 订阅更新通知的通道。
 const feedUpdatesChannelId = 'feed_updates';
@@ -65,8 +66,7 @@ final class AndroidNotificationPresenter() implements NotificationPresenter {
   final _plugin = FlutterLocalNotificationsPlugin();
 
   @override
-  bool get isSupported =>
-      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+  bool get isSupported => PlatformInfo.isAndroid;
 
   AndroidFlutterLocalNotificationsPlugin? get _android => _plugin
       .resolvePlatformSpecificImplementation<
