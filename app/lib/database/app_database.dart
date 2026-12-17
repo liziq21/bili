@@ -59,7 +59,7 @@ class AppDatabase([QueryExecutor? queryExecutor]) extends _$AppDatabase {
   this : super(queryExecutor ?? _openConnection());
 
   @override
-  int get schemaVersion => 9;
+  int get schemaVersion => 10;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -112,6 +112,12 @@ class AppDatabase([QueryExecutor? queryExecutor]) extends _$AppDatabase {
       }
       if (from < 9) {
         await m.addColumn(creatorProfile, creatorProfile.profileUrl);
+      }
+      if (from >= 6 && from < 10) {
+        // 统一 Feed 的摘要列：v6 已存在的表要补空列，已有条目与已读状态不变。
+        // v6 之前的库由上面的 createTable 建表，建的就是当前定义（已含该列），
+        // 再补一次会撞上 duplicate column。
+        await m.addColumn(feedEntry, feedEntry.summary);
       }
     },
   );

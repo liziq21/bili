@@ -1904,6 +1904,22 @@
   "@feedFilterAll": {
     "description": "Source filter entry that shows entries from every source"
   },
+  "feedEntryTypeVideo": "Video",
+  "@feedEntryTypeVideo": {
+    "description": "Feed entry type label - video content"
+  },
+  "feedEntryTypeArticle": "Article",
+  "@feedEntryTypeArticle": {
+    "description": "Feed entry type label - article content"
+  },
+  "feedEntryTypePost": "Post",
+  "@feedEntryTypePost": {
+    "description": "Feed entry type label - image and text post content"
+  },
+  "feedEntryTypeLink": "Link",
+  "@feedEntryTypeLink": {
+    "description": "Feed entry type label - unsupported type degraded to a copyable link"
+  },
   "feedUnreadCount": "{count} unread",
   "@feedUnreadCount": {
     "description": "Unread entry count badge of a channel group",

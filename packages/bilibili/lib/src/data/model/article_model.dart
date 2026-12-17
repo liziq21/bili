@@ -23,6 +23,10 @@ extension NetworkBiliUserArticleItemX on NetworkBiliUserArticleItem {
         _ => cvId,
       },
       url: 'https://www.bilibili.com/read/$cvId',
+      summary: switch (summary?.trim()) {
+        final value? when value.isNotEmpty => value,
+        _ => null,
+      },
       thumbnailUrl: normalizeBiliUrl(bannerUrl) ?? thumbnail,
       publishedAt: timestamp == null
           ? null

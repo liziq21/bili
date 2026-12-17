@@ -5373,6 +5373,17 @@ class $FeedEntryTable extends FeedEntry
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _summaryMeta = const VerificationMeta(
+    'summary',
+  );
+  @override
+  late final GeneratedColumn<String> summary = GeneratedColumn<String>(
+    'summary',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _urlMeta = const VerificationMeta('url');
   @override
   late final GeneratedColumn<String> url = GeneratedColumn<String>(
@@ -5459,6 +5470,7 @@ class $FeedEntryTable extends FeedEntry
     entryId,
     entryType,
     title,
+    summary,
     url,
     thumbnailUrl,
     creatorProfileId,
@@ -5524,6 +5536,12 @@ class $FeedEntryTable extends FeedEntry
       );
     } else if (isInserting) {
       context.missing(_titleMeta);
+    }
+    if (data.containsKey('summary')) {
+      context.handle(
+        _summaryMeta,
+        summary.isAcceptableOrUnknown(data['summary']!, _summaryMeta),
+      );
     }
     if (data.containsKey('url')) {
       context.handle(
@@ -5618,6 +5636,10 @@ class $FeedEntryTable extends FeedEntry
         DriftSqlType.string,
         data['${effectivePrefix}title'],
       )!,
+      summary: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}summary'],
+      ),
       url: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}url'],
@@ -5659,15 +5681,27 @@ class FeedEntryEntity extends DataClass implements Insertable<FeedEntryEntity> {
   final int internalId;
   final String sourceId;
   final String channelId;
+
+  /// Platform-local original id (for example a video bvid or an article `cv`
+  /// id); not unique across sources or channels.
   final String entryId;
+
+  /// Stable content type: one of [typeVideo], [typeArticle], [typePost].
   final String entryType;
   final String title;
+
+  /// Platform-provided plain-text excerpt; null when the platform has none.
+  final String? summary;
   final String url;
   final String? thumbnailUrl;
   final String? creatorProfileId;
   final String? creatorProfileName;
+
+  /// Publication time on the platform; null when the platform omits it.
   final DateTime? publishedAt;
   final bool isRead;
+
+  /// Local fetch time; ordering, incremental boundaries and pruning only.
   final DateTime insertedAt;
   const FeedEntryEntity({
     required this.internalId,
@@ -5676,6 +5710,7 @@ class FeedEntryEntity extends DataClass implements Insertable<FeedEntryEntity> {
     required this.entryId,
     required this.entryType,
     required this.title,
+    this.summary,
     required this.url,
     this.thumbnailUrl,
     this.creatorProfileId,
@@ -5693,6 +5728,9 @@ class FeedEntryEntity extends DataClass implements Insertable<FeedEntryEntity> {
     map['entry_id'] = Variable<String>(entryId);
     map['entry_type'] = Variable<String>(entryType);
     map['title'] = Variable<String>(title);
+    if (!nullToAbsent || summary != null) {
+      map['summary'] = Variable<String>(summary);
+    }
     map['url'] = Variable<String>(url);
     if (!nullToAbsent || thumbnailUrl != null) {
       map['thumbnail_url'] = Variable<String>(thumbnailUrl);
@@ -5719,6 +5757,9 @@ class FeedEntryEntity extends DataClass implements Insertable<FeedEntryEntity> {
       entryId: Value(entryId),
       entryType: Value(entryType),
       title: Value(title),
+      summary: summary == null && nullToAbsent
+          ? const Value.absent()
+          : Value(summary),
       url: Value(url),
       thumbnailUrl: thumbnailUrl == null && nullToAbsent
           ? const Value.absent()
@@ -5749,6 +5790,7 @@ class FeedEntryEntity extends DataClass implements Insertable<FeedEntryEntity> {
       entryId: serializer.fromJson<String>(json['entryId']),
       entryType: serializer.fromJson<String>(json['entryType']),
       title: serializer.fromJson<String>(json['title']),
+      summary: serializer.fromJson<String?>(json['summary']),
       url: serializer.fromJson<String>(json['url']),
       thumbnailUrl: serializer.fromJson<String?>(json['thumbnailUrl']),
       creatorProfileId: serializer.fromJson<String?>(json['creatorProfileId']),
@@ -5770,6 +5812,7 @@ class FeedEntryEntity extends DataClass implements Insertable<FeedEntryEntity> {
       'entryId': serializer.toJson<String>(entryId),
       'entryType': serializer.toJson<String>(entryType),
       'title': serializer.toJson<String>(title),
+      'summary': serializer.toJson<String?>(summary),
       'url': serializer.toJson<String>(url),
       'thumbnailUrl': serializer.toJson<String?>(thumbnailUrl),
       'creatorProfileId': serializer.toJson<String?>(creatorProfileId),
@@ -5787,6 +5830,7 @@ class FeedEntryEntity extends DataClass implements Insertable<FeedEntryEntity> {
     String? entryId,
     String? entryType,
     String? title,
+    Value<String?> summary = const Value.absent(),
     String? url,
     Value<String?> thumbnailUrl = const Value.absent(),
     Value<String?> creatorProfileId = const Value.absent(),
@@ -5801,6 +5845,7 @@ class FeedEntryEntity extends DataClass implements Insertable<FeedEntryEntity> {
     entryId: entryId ?? this.entryId,
     entryType: entryType ?? this.entryType,
     title: title ?? this.title,
+    summary: summary.present ? summary.value : this.summary,
     url: url ?? this.url,
     thumbnailUrl: thumbnailUrl.present ? thumbnailUrl.value : this.thumbnailUrl,
     creatorProfileId: creatorProfileId.present
@@ -5823,6 +5868,7 @@ class FeedEntryEntity extends DataClass implements Insertable<FeedEntryEntity> {
       entryId: data.entryId.present ? data.entryId.value : this.entryId,
       entryType: data.entryType.present ? data.entryType.value : this.entryType,
       title: data.title.present ? data.title.value : this.title,
+      summary: data.summary.present ? data.summary.value : this.summary,
       url: data.url.present ? data.url.value : this.url,
       thumbnailUrl: data.thumbnailUrl.present
           ? data.thumbnailUrl.value
@@ -5852,6 +5898,7 @@ class FeedEntryEntity extends DataClass implements Insertable<FeedEntryEntity> {
           ..write('entryId: $entryId, ')
           ..write('entryType: $entryType, ')
           ..write('title: $title, ')
+          ..write('summary: $summary, ')
           ..write('url: $url, ')
           ..write('thumbnailUrl: $thumbnailUrl, ')
           ..write('creatorProfileId: $creatorProfileId, ')
@@ -5871,6 +5918,7 @@ class FeedEntryEntity extends DataClass implements Insertable<FeedEntryEntity> {
     entryId,
     entryType,
     title,
+    summary,
     url,
     thumbnailUrl,
     creatorProfileId,
@@ -5889,6 +5937,7 @@ class FeedEntryEntity extends DataClass implements Insertable<FeedEntryEntity> {
           other.entryId == this.entryId &&
           other.entryType == this.entryType &&
           other.title == this.title &&
+          other.summary == this.summary &&
           other.url == this.url &&
           other.thumbnailUrl == this.thumbnailUrl &&
           other.creatorProfileId == this.creatorProfileId &&
@@ -5905,6 +5954,7 @@ class FeedEntryCompanion extends UpdateCompanion<FeedEntryEntity> {
   final Value<String> entryId;
   final Value<String> entryType;
   final Value<String> title;
+  final Value<String?> summary;
   final Value<String> url;
   final Value<String?> thumbnailUrl;
   final Value<String?> creatorProfileId;
@@ -5919,6 +5969,7 @@ class FeedEntryCompanion extends UpdateCompanion<FeedEntryEntity> {
     this.entryId = const Value.absent(),
     this.entryType = const Value.absent(),
     this.title = const Value.absent(),
+    this.summary = const Value.absent(),
     this.url = const Value.absent(),
     this.thumbnailUrl = const Value.absent(),
     this.creatorProfileId = const Value.absent(),
@@ -5934,6 +5985,7 @@ class FeedEntryCompanion extends UpdateCompanion<FeedEntryEntity> {
     required String entryId,
     required String entryType,
     required String title,
+    this.summary = const Value.absent(),
     required String url,
     this.thumbnailUrl = const Value.absent(),
     this.creatorProfileId = const Value.absent(),
@@ -5954,6 +6006,7 @@ class FeedEntryCompanion extends UpdateCompanion<FeedEntryEntity> {
     Expression<String>? entryId,
     Expression<String>? entryType,
     Expression<String>? title,
+    Expression<String>? summary,
     Expression<String>? url,
     Expression<String>? thumbnailUrl,
     Expression<String>? creatorProfileId,
@@ -5969,6 +6022,7 @@ class FeedEntryCompanion extends UpdateCompanion<FeedEntryEntity> {
       if (entryId != null) 'entry_id': entryId,
       if (entryType != null) 'entry_type': entryType,
       if (title != null) 'title': title,
+      if (summary != null) 'summary': summary,
       if (url != null) 'url': url,
       if (thumbnailUrl != null) 'thumbnail_url': thumbnailUrl,
       if (creatorProfileId != null) 'creator_profile_id': creatorProfileId,
@@ -5987,6 +6041,7 @@ class FeedEntryCompanion extends UpdateCompanion<FeedEntryEntity> {
     Value<String>? entryId,
     Value<String>? entryType,
     Value<String>? title,
+    Value<String?>? summary,
     Value<String>? url,
     Value<String?>? thumbnailUrl,
     Value<String?>? creatorProfileId,
@@ -6002,6 +6057,7 @@ class FeedEntryCompanion extends UpdateCompanion<FeedEntryEntity> {
       entryId: entryId ?? this.entryId,
       entryType: entryType ?? this.entryType,
       title: title ?? this.title,
+      summary: summary ?? this.summary,
       url: url ?? this.url,
       thumbnailUrl: thumbnailUrl ?? this.thumbnailUrl,
       creatorProfileId: creatorProfileId ?? this.creatorProfileId,
@@ -6032,6 +6088,9 @@ class FeedEntryCompanion extends UpdateCompanion<FeedEntryEntity> {
     }
     if (title.present) {
       map['title'] = Variable<String>(title.value);
+    }
+    if (summary.present) {
+      map['summary'] = Variable<String>(summary.value);
     }
     if (url.present) {
       map['url'] = Variable<String>(url.value);
@@ -6066,6 +6125,7 @@ class FeedEntryCompanion extends UpdateCompanion<FeedEntryEntity> {
           ..write('entryId: $entryId, ')
           ..write('entryType: $entryType, ')
           ..write('title: $title, ')
+          ..write('summary: $summary, ')
           ..write('url: $url, ')
           ..write('thumbnailUrl: $thumbnailUrl, ')
           ..write('creatorProfileId: $creatorProfileId, ')
@@ -10111,6 +10171,7 @@ typedef $$FeedEntryTableCreateCompanionBuilder = FeedEntryCompanion Function({
   required String entryId,
   required String entryType,
   required String title,
+  Value<String?> summary,
   required String url,
   Value<String?> thumbnailUrl,
   Value<String?> creatorProfileId,
@@ -10126,6 +10187,7 @@ typedef $$FeedEntryTableUpdateCompanionBuilder = FeedEntryCompanion Function({
   Value<String> entryId,
   Value<String> entryType,
   Value<String> title,
+  Value<String?> summary,
   Value<String> url,
   Value<String?> thumbnailUrl,
   Value<String?> creatorProfileId,
@@ -10171,6 +10233,11 @@ class $$FeedEntryTableFilterComposer
 
   ColumnFilters<String> get title => $composableBuilder(
     column: $table.title,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get summary => $composableBuilder(
+    column: $table.summary,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -10249,6 +10316,11 @@ class $$FeedEntryTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get summary => $composableBuilder(
+    column: $table.summary,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get url => $composableBuilder(
     column: $table.url,
     builder: (column) => ColumnOrderings(column),
@@ -10313,6 +10385,9 @@ class $$FeedEntryTableAnnotationComposer
 
   GeneratedColumn<String> get title =>
       $composableBuilder(column: $table.title, builder: (column) => column);
+
+  GeneratedColumn<String> get summary =>
+      $composableBuilder(column: $table.summary, builder: (column) => column);
 
   GeneratedColumn<String> get url =>
       $composableBuilder(column: $table.url, builder: (column) => column);
@@ -10383,6 +10458,7 @@ class $$FeedEntryTableTableManager
                 Value<String> entryId = const Value.absent(),
                 Value<String> entryType = const Value.absent(),
                 Value<String> title = const Value.absent(),
+                Value<String?> summary = const Value.absent(),
                 Value<String> url = const Value.absent(),
                 Value<String?> thumbnailUrl = const Value.absent(),
                 Value<String?> creatorProfileId = const Value.absent(),
@@ -10397,6 +10473,7 @@ class $$FeedEntryTableTableManager
                 entryId: entryId,
                 entryType: entryType,
                 title: title,
+                summary: summary,
                 url: url,
                 thumbnailUrl: thumbnailUrl,
                 creatorProfileId: creatorProfileId,
@@ -10413,6 +10490,7 @@ class $$FeedEntryTableTableManager
                 required String entryId,
                 required String entryType,
                 required String title,
+                Value<String?> summary = const Value.absent(),
                 required String url,
                 Value<String?> thumbnailUrl = const Value.absent(),
                 Value<String?> creatorProfileId = const Value.absent(),
@@ -10427,6 +10505,7 @@ class $$FeedEntryTableTableManager
                 entryId: entryId,
                 entryType: entryType,
                 title: title,
+                summary: summary,
                 url: url,
                 thumbnailUrl: thumbnailUrl,
                 creatorProfileId: creatorProfileId,

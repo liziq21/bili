@@ -9,6 +9,8 @@ import 'package:app/feature/feed/widgets/feed_channel_header.dart';
 import 'package:app/feature/feed/widgets/feed_entry_tile.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:app/providers/media_sources_provider.dart';
+import 'package:app/routing/navigation_callbacks.dart';
+import 'package:app/ui/metadata_line.dart';
 import 'package:drift/drift.dart' hide isNotNull, isNull;
 import 'package:drift/native.dart';
 import 'package:flutter/services.dart';
@@ -88,6 +90,7 @@ void main() {
   Future<void> pumpFeed(
     WidgetTester tester, {
     List<MediaSourceDefinition>? sources,
+    SourceVideoNavCallback? onVideo,
   }) async {
     final app = BlocProvider<FeedCubit>.value(
       value: cubit,
@@ -96,7 +99,7 @@ void main() {
         // Flutter 自身的 MaterialApp 不提供 fork 的 MaterialLocalizations。
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: const FeedScreen(),
+        home: FeedScreen(onVideo: onVideo),
       ),
     );
     await tester.pumpWidget(
@@ -130,6 +133,21 @@ void main() {
 
   AppLocalizations l10nOf(WidgetTester tester) =>
       AppLocalizations.of(tester.element(find.byType(FeedScreen)))!;
+
+  /// 拦截剪贴板调用：文章/图文条目没有应用内阅读页，只能复制原始链接。
+  List<MethodCall> mockClipboard() {
+    final calls = <MethodCall>[];
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') calls.add(call);
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    return calls;
+  }
 
   testWidgets('renders one section per channel with its entries', (
     tester,
@@ -304,17 +322,9 @@ void main() {
       publishedAt: DateTime(2026, 5, 1),
     );
 
-    await tester.pumpWidget(
-      BlocProvider<FeedCubit>.value(
-        value: cubit,
-        child: MaterialApp(
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: FeedScreen(
-            onVideo: (sourceId, videoId) => opened.add((sourceId, videoId)),
-          ),
-        ),
-      ),
+    await pumpFeed(
+      tester,
+      onVideo: (sourceId, videoId) => opened.add((sourceId, videoId)),
     );
     await settleUntil(tester, () => cubit.state.groups.isNotEmpty);
 
@@ -348,17 +358,9 @@ void main() {
       sourceId: 'youtube',
     );
 
-    await tester.pumpWidget(
-      BlocProvider<FeedCubit>.value(
-        value: cubit,
-        child: MaterialApp(
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: FeedScreen(
-            onVideo: (sourceId, videoId) => opened.add((sourceId, videoId)),
-          ),
-        ),
-      ),
+    await pumpFeed(
+      tester,
+      onVideo: (sourceId, videoId) => opened.add((sourceId, videoId)),
     );
     await settleUntil(tester, () => cubit.state.groups.length == 2);
 
@@ -383,28 +385,11 @@ void main() {
       entryType: FeedEntry.typeArticle,
     );
 
-    final clipboardCalls = <MethodCall>[];
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
-      if (call.method == 'Clipboard.setData') clipboardCalls.add(call);
-      return null;
-    });
-    addTearDown(
-      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
-    );
+    final clipboardCalls = mockClipboard();
 
-    await tester.pumpWidget(
-      BlocProvider<FeedCubit>.value(
-        value: cubit,
-        child: MaterialApp(
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: FeedScreen(
-            onVideo: (sourceId, videoId) => opened.add((sourceId, videoId)),
-          ),
-        ),
-      ),
+    await pumpFeed(
+      tester,
+      onVideo: (sourceId, videoId) => opened.add((sourceId, videoId)),
     );
     await settleUntil(tester, () => cubit.state.groups.isNotEmpty);
 
@@ -417,6 +402,78 @@ void main() {
     expect(
       (clipboardCalls.single.arguments as Map<Object?, Object?>)['text'],
       'https://example.com/cv1',
+    );
+    await settleUntil(tester, () => cubit.state.groups.single.unreadCount == 0);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('renders videos and articles in one timeline by type', (
+    tester,
+  ) async {
+    await addSubscription(tester, 'c1', 'Channel One');
+    await addEntry(
+      tester,
+      'c1',
+      'v1',
+      title: 'Mixed video',
+      publishedAt: DateTime(2026, 5, 1),
+    );
+    await addEntry(
+      tester,
+      'c1',
+      'cv1',
+      title: 'Mixed article',
+      publishedAt: DateTime(2026, 5, 2),
+      entryType: FeedEntry.typeArticle,
+    );
+
+    await pumpFeed(tester);
+    await settleUntil(tester, () => cubit.state.groups.isNotEmpty);
+
+    // 同一频道的时间线里，两种类型各自带自己的标签，不会都显示成视频。
+    final l10n = l10nOf(tester);
+    expect(find.text('Mixed video'), findsOneWidget);
+    expect(find.text('Mixed article'), findsOneWidget);
+    final labels = tester
+        .widgetList<MetadataLine>(find.byType(MetadataLine))
+        .map((line) => line.parts.first.text);
+    expect(
+      labels,
+      containsAll([l10n.feedEntryTypeVideo, l10n.feedEntryTypeArticle]),
+    );
+  });
+
+  testWidgets('tapping a post copies its link instead of navigating', (
+    tester,
+  ) async {
+    final opened = <(String, String)>[];
+    await addSubscription(tester, 'c1', 'Channel One');
+    await addEntry(
+      tester,
+      'c1',
+      'post-1',
+      title: 'Post entry',
+      publishedAt: DateTime(2026, 5, 1),
+      entryType: FeedEntry.typePost,
+    );
+
+    final clipboardCalls = mockClipboard();
+
+    await pumpFeed(
+      tester,
+      onVideo: (sourceId, videoId) => opened.add((sourceId, videoId)),
+    );
+    await settleUntil(tester, () => cubit.state.groups.isNotEmpty);
+
+    await tester.tap(find.text('Post entry'));
+    await tester.pump();
+
+    // 图文没有应用内浏览页：只复制链接，不按视频打开。
+    expect(opened, isEmpty);
+    expect(clipboardCalls, hasLength(1));
+    expect(
+      (clipboardCalls.single.arguments as Map<Object?, Object?>)['text'],
+      'https://example.com/post-1',
     );
     await settleUntil(tester, () => cubit.state.groups.single.unreadCount == 0);
     await tester.pump(const Duration(seconds: 5));

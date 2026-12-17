@@ -3,6 +3,7 @@ import 'package:app/database/app_database.dart';
 import 'package:app/database/table/local_library.dart';
 import 'package:data/data.dart' hide Page;
 import 'package:data/data.dart' as data show Page;
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
@@ -11,6 +12,8 @@ import 'package:model/model.dart';
 /// 按频道返回固定分页的 fake 数据源，记录每次请求的页号。
 final class _FakeUserVideosDataSource({
   required final Map<String, List<List<String>>> pagesByChannel,
+  final Map<String, String> summariesById = const {},
+  final Map<String, DateTime?> datesById = const {},
   final Set<String> failingChannels = const {},
   final Set<int> failingPages = const {},
 }) implements UserVideosRemoteDataSource {
@@ -43,7 +46,10 @@ final class _FakeUserVideosDataSource({
               id: id,
               title: 'Video $id',
               url: 'https://www.bilibili.com/video/$id',
-              uploadDate: DateTime.utc(2026, 11, 1),
+              uploadDate: datesById.containsKey(id)
+                  ? datesById[id]
+                  : DateTime.utc(2026, 11, 1),
+              desc: summariesById[id],
             ),
         ],
       ),
@@ -54,6 +60,7 @@ final class _FakeUserVideosDataSource({
 /// 按频道返回固定分页的 fake 专栏数据源，记录每次请求的页号。
 final class _FakeUserArticlesDataSource({
   required final Map<String, List<List<String>>> pagesByChannel,
+  final Map<String, String> summariesById = const {},
   final Set<String> failingChannels = const {},
 }) implements UserArticlesRemoteDataSource {
   final requestedPages = <String, List<int>>{};
@@ -85,6 +92,7 @@ final class _FakeUserArticlesDataSource({
               id: id,
               title: 'Article $id',
               url: 'https://www.bilibili.com/read/$id',
+              summary: summariesById[id],
               publishedAt: DateTime.utc(2026, 11, 1),
             ),
         ],
@@ -394,6 +402,192 @@ void main() {
     expect(entries['cv1']!.title, 'Article cv1');
     expect(entries['cv1']!.creatorProfileName, 'Channel One');
     expect(entries['cv1']!.publishedAt, DateTime.utc(2026, 11, 1));
+  });
+
+  test('stores the platform summary for videos and articles', () async {
+    // Given a channel whose videos and articles both carry an excerpt.
+    await subscribe('creator-1', name: 'Channel One');
+    repository = buildRepository(
+      _FakeUserVideosDataSource(
+        pagesByChannel: {
+          'creator-1': [
+            ['v1'],
+          ],
+        },
+        summariesById: {'v1': '  Video description  '},
+      ),
+      articles: _FakeUserArticlesDataSource(
+        pagesByChannel: {
+          'creator-1': [
+            ['cv1'],
+          ],
+        },
+        summariesById: {'cv1': 'Article summary'},
+      ),
+    );
+
+    // When the feed is loaded.
+    await repository.loadIncremental(sourceId: 'bilibili');
+
+    // Then each entry keeps its own excerpt, trimmed of surrounding blanks.
+    final entries = {
+      for (final entry in await db.feedDao.getEntries(sourceId: 'bilibili'))
+        entry.entryId: entry,
+    };
+    expect(entries['v1']!.summary, 'Video description');
+    expect(entries['cv1']!.summary, 'Article summary');
+  });
+
+  test('keeps the publication time apart from the local fetch time', () async {
+    // Given a channel whose video has a platform publication date.
+    await subscribe('creator-1');
+    repository = buildRepository(
+      _FakeUserVideosDataSource(
+        pagesByChannel: {
+          'creator-1': [
+            ['v1'],
+          ],
+        },
+      ),
+    );
+    final beforeLoad = DateTime.now().subtract(const Duration(seconds: 1));
+
+    // When the entry is stored.
+    await repository.loadIncremental(sourceId: 'bilibili');
+
+    // Then the publication time comes from the platform and the fetch time is
+    // the local insert timestamp, not the same value.
+    final entry = (await db.feedDao.getEntries(sourceId: 'bilibili')).single;
+    expect(entry.publishedAt, DateTime.utc(2026, 11, 1));
+    expect(entry.insertedAt.isAfter(beforeLoad), isTrue);
+    expect(entry.insertedAt, isNot(entry.publishedAt));
+  });
+
+  test(
+    'backfills the summary of an entry stored before the column existed',
+    () async {
+      // Given a v9-era row with no summary that the user already read.
+      await subscribe('creator-1', name: 'Channel One');
+      await db.feedDao.upsertEntries([
+        FeedEntryCompanion.insert(
+          sourceId: 'bilibili',
+          channelId: 'creator-1',
+          entryId: 'v1',
+          entryType: FeedEntry.typeVideo,
+          title: 'Old title',
+          url: 'https://www.bilibili.com/video/v1',
+          publishedAt: Value(DateTime.utc(2026, 11, 1)),
+        ),
+      ]);
+      await db.feedDao.markAsRead('bilibili', 'creator-1', 'v1');
+      final storedAt = (await db.feedDao.getEntries(sourceId: 'bilibili'))
+          .single
+          .insertedAt;
+      repository = buildRepository(
+        _FakeUserVideosDataSource(
+          pagesByChannel: {
+            'creator-1': [
+              ['v1'],
+            ],
+          },
+          summariesById: {'v1': 'Backfilled description'},
+        ),
+      );
+
+      // When the feed refreshes.
+      final result = await repository.loadIncremental(sourceId: 'bilibili');
+
+      // Then the known entry gets its metadata refreshed without counting as
+      // new, and its read state and first-insert time survive.
+      final entry = (await db.feedDao.getEntries(sourceId: 'bilibili')).single;
+      expect(result.newEntryCount, 0);
+      expect(entry.summary, 'Backfilled description');
+      expect(entry.title, 'Video v1');
+      expect(entry.isRead, isTrue);
+      expect(entry.insertedAt, storedAt);
+    },
+  );
+
+  test(
+    'keeps the stored publication time when a date is re-estimated',
+    () async {
+      // Given a channel whose video was stored with the first estimate.
+      await subscribe('creator-1');
+      repository = buildRepository(
+        _FakeUserVideosDataSource(
+          pagesByChannel: {
+            'creator-1': [
+              ['v1'],
+            ],
+          },
+          datesById: {'v1': DateTime.utc(2026, 11, 1)},
+        ),
+      );
+      await repository.loadIncremental(sourceId: 'bilibili');
+
+      // When a later refresh re-estimates the relative date, then omits it.
+      repository = buildRepository(
+        _FakeUserVideosDataSource(
+          pagesByChannel: {
+            'creator-1': [
+              ['v1'],
+            ],
+          },
+          datesById: {'v1': DateTime.utc(2026, 11, 1, 1)},
+        ),
+      );
+      await repository.loadIncremental(sourceId: 'bilibili');
+      repository = buildRepository(
+        _FakeUserVideosDataSource(
+          pagesByChannel: {
+            'creator-1': [
+              ['v1'],
+            ],
+          },
+          datesById: {'v1': null},
+        ),
+      );
+      final result = await repository.loadIncremental(sourceId: 'bilibili');
+
+      // Then the timeline keeps the first estimate instead of jumping around.
+      final entry = (await db.feedDao.getEntries(sourceId: 'bilibili')).single;
+      expect(result.newEntryCount, 0);
+      expect(entry.publishedAt, DateTime.utc(2026, 11, 1));
+    },
+  );
+
+  test('backfills a publication time missing from the first load', () async {
+    // Given a video stored without a date because the source omitted it.
+    await subscribe('creator-1');
+    repository = buildRepository(
+      _FakeUserVideosDataSource(
+        pagesByChannel: {
+          'creator-1': [
+            ['v1'],
+          ],
+        },
+        datesById: {'v1': null},
+      ),
+    );
+    await repository.loadIncremental(sourceId: 'bilibili');
+
+    // When a later refresh supplies the date.
+    repository = buildRepository(
+      _FakeUserVideosDataSource(
+        pagesByChannel: {
+          'creator-1': [
+            ['v1'],
+          ],
+        },
+        datesById: {'v1': DateTime.utc(2026, 11, 2)},
+      ),
+    );
+    final result = await repository.loadIncremental(sourceId: 'bilibili');
+
+    // Then the missing date is filled without counting a new entry.
+    final entry = (await db.feedDao.getEntries(sourceId: 'bilibili')).single;
+    expect(result.newEntryCount, 0);
+    expect(entry.publishedAt, DateTime.utc(2026, 11, 2));
   });
 
   test('reports no success when every channel request fails', () async {

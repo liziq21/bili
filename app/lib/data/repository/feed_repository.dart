@@ -234,12 +234,20 @@ class FeedRepository({
           for (final item in items)
             if (!known.contains(idOf(item))) item,
         ];
-        // 整页都已在库里：说明已经追上上次加载的边界，停止翻页。
-        if (fresh.isEmpty) break;
-
+        final alreadyKnown = [
+          for (final item in items)
+            if (known.contains(idOf(item))) item,
+        ];
+        // 已知条目也要重写元数据：v10 之前落库的条目没有摘要，只写新条目会让
+        // 它们永远缺摘要；平台改过的标题或封面同理。重写不算新增、不参与
+        // 分页边界与失败回滚，已读状态与首次入库时间保持不变。
         await _feedDao.upsertEntries([
+          for (final item in alreadyKnown) companionOf(item),
           for (final item in fresh) companionOf(item),
         ]);
+        // 整页都已在库里：说明已经追上上次加载的边界。上面的元数据刷新保留，
+        // 然后停止翻页。
+        if (fresh.isEmpty) break;
         final freshIds = [for (final item in fresh) idOf(item)];
         insertedIds.addAll(freshIds);
         known.addAll(freshIds);
@@ -259,6 +267,13 @@ class FeedRepository({
     return insertedIds.length;
   }
 
+  /// 摘要只保留平台给出的非空文本；空白摘要按「没有摘要」处理，避免卡片上
+  /// 出现一条只剩空白的行。
+  String? _summaryOrNull(String? summary) => switch (summary?.trim()) {
+    final value? when value.isNotEmpty => value,
+    _ => null,
+  };
+
   FeedEntryCompanion _videoCompanion(
     String sourceId,
     String channelId,
@@ -270,6 +285,7 @@ class FeedRepository({
     entryId: video.id,
     entryType: FeedEntry.typeVideo,
     title: video.title,
+    summary: Value(_summaryOrNull(video.desc)),
     url: video.url,
     thumbnailUrl: Value(video.thumbnailUrl),
     creatorProfileId: Value(video.creatorProfileId ?? channelId),
@@ -288,6 +304,7 @@ class FeedRepository({
     entryId: article.id,
     entryType: FeedEntry.typeArticle,
     title: article.title,
+    summary: Value(_summaryOrNull(article.summary)),
     url: article.url,
     thumbnailUrl: Value(article.thumbnailUrl),
     creatorProfileId: Value(article.creatorProfileId ?? channelId),

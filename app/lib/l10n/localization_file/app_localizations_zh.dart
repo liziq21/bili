@@ -1248,6 +1248,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get feedFilterAll => '全部来源';
 
   @override
+  String get feedEntryTypeVideo => '视频';
+
+  @override
+  String get feedEntryTypeArticle => '文章';
+
+  @override
+  String get feedEntryTypePost => '图文';
+
+  @override
+  String get feedEntryTypeLink => '链接';
+
+  @override
   String feedUnreadCount(int count) {
     return '$count 条未读';
   }

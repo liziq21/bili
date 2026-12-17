@@ -2339,6 +2339,30 @@ abstract class AppLocalizations {
   /// **'All sources'**
   String get feedFilterAll;
 
+  /// Feed entry type label - video content
+  ///
+  /// In en, this message translates to:
+  /// **'Video'**
+  String get feedEntryTypeVideo;
+
+  /// Feed entry type label - article content
+  ///
+  /// In en, this message translates to:
+  /// **'Article'**
+  String get feedEntryTypeArticle;
+
+  /// Feed entry type label - image and text post content
+  ///
+  /// In en, this message translates to:
+  /// **'Post'**
+  String get feedEntryTypePost;
+
+  /// Feed entry type label - unsupported type degraded to a copyable link
+  ///
+  /// In en, this message translates to:
+  /// **'Link'**
+  String get feedEntryTypeLink;
+
   /// Unread entry count badge of a channel group
   ///
   /// In en, this message translates to:

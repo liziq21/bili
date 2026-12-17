@@ -184,6 +184,81 @@ void main() {
       expect(await dao.getEntries(sourceId: 'youtube'), hasLength(1));
     });
 
+    test(
+      'stores a summary and refreshes it without touching read state',
+      () async {
+        await dao.upsertEntries([
+          _entry(entryId: 'video-1', summary: 'First summary'),
+        ]);
+        await dao.markAsRead('bilibili', 'creator-1', 'video-1');
+
+        await dao.upsertEntries([
+          _entry(entryId: 'video-1', summary: 'Updated summary'),
+        ]);
+
+        final entry = (await dao.getEntries(sourceId: 'bilibili')).single;
+        expect(entry.summary, 'Updated summary');
+        expect(entry.isRead, isTrue);
+      },
+    );
+
+    test(
+      'keeps the first publication time when an entry is re-upserted',
+      () async {
+        // Given an entry stored with the platform date.
+        await dao.upsertEntries([
+          _entry(entryId: 'video-1', publishedAt: DateTime.utc(2026, 5, 1)),
+        ]);
+
+        // When a later fetch re-estimates the date and then omits it entirely.
+        await dao.upsertEntries([
+          _entry(entryId: 'video-1', publishedAt: DateTime.utc(2026, 5, 2)),
+        ]);
+        await dao.upsertEntries([_entry(entryId: 'video-1')]);
+
+        // Then the stored publication time is the first one, not the estimate.
+        expect(
+          (await dao.getEntries(sourceId: 'bilibili')).single.publishedAt,
+          DateTime.utc(2026, 5, 1),
+        );
+      },
+    );
+
+    test(
+      'backfills a missing publication time once and never overwrites it',
+      () async {
+        // Given an entry stored without a platform date.
+        await dao.upsertEntries([_entry(entryId: 'video-1')]);
+
+        // When a later fetch provides the date, then re-estimates it.
+        await dao.upsertEntries([
+          _entry(entryId: 'video-1', publishedAt: DateTime.utc(2026, 5, 1)),
+        ]);
+        final backfilled = (await dao.getEntries(sourceId: 'bilibili')).single;
+        expect(backfilled.publishedAt, DateTime.utc(2026, 5, 1));
+
+        await dao.upsertEntries([
+          _entry(entryId: 'video-1', publishedAt: DateTime.utc(2026, 5, 2)),
+        ]);
+        final stored = (await dao.getEntries(sourceId: 'bilibili')).single;
+        expect(stored.publishedAt, DateTime.utc(2026, 5, 1));
+      },
+    );
+
+    test('keeps equal entry ids from different sources apart', () async {
+      await dao.upsertEntries([
+        _entry(entryId: 'video-1'),
+        _entry(entryId: 'video-1', sourceId: 'youtube'),
+      ]);
+
+      final entries = await dao.getEntries();
+      expect(entries, hasLength(2));
+      expect(entries.map((entry) => entry.sourceId).toSet(), {
+        'bilibili',
+        'youtube',
+      });
+    });
+
     test('rejects blank identities and unsupported entry types', () async {
       await expectLater(
         dao.upsertEntries([_entry(entryId: 'blank-channel', channelId: '   ')]),
@@ -204,6 +279,7 @@ FeedEntryCompanion _entry({
   required String entryId,
   String entryType = FeedEntry.typeVideo,
   String? title,
+  String? summary,
   String? thumbnailUrl,
   DateTime? publishedAt,
 }) => FeedEntryCompanion.insert(
@@ -213,6 +289,7 @@ FeedEntryCompanion _entry({
   entryType: entryType,
   title: title ?? entryId,
   url: 'https://example.test/$entryId',
+  summary: Value(summary),
   thumbnailUrl: Value(thumbnailUrl),
   publishedAt: Value(publishedAt),
 );

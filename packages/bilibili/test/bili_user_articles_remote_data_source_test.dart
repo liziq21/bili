@@ -93,6 +93,7 @@ void main() {
       expect(first.id, 'cv53109096');
       expect(first.title, '剧情活动预告');
       expect(first.url, 'https://www.bilibili.com/read/cv53109096');
+      expect(first.summary, startsWith('9月29日维护更新后'));
       expect(first.thumbnailUrl, startsWith('https://'));
       expect(
         first.publishedAt,
@@ -126,6 +127,7 @@ void main() {
     expect(page.data.single.id, 'cv42');
     expect(page.data.single.title, 'cv42');
     expect(page.data.single.url, 'https://www.bilibili.com/read/cv42');
+    expect(page.data.single.summary, isNull);
   });
 
   test(

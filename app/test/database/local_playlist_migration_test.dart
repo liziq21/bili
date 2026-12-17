@@ -11,13 +11,45 @@ void main() {
       final db = AppDatabase(NativeDatabase.memory());
       addTearDown(db.close);
 
-      expect(db.schemaVersion, 9);
-      expect(await _pragmaInt(db, 'user_version'), 9);
+      expect(db.schemaVersion, 10);
+      expect(await _pragmaInt(db, 'user_version'), 10);
       expect(await _pragmaInt(db, 'foreign_keys'), 1);
       await _expectPlaylistItemOrderIndex(db);
       await _expectFeedEntryIndex(db);
     },
   );
+
+  test('adds the feed summary column without losing stored entries', () async {
+    final db = _openLegacyMemory(
+      schema: _v9Schema,
+      version: 9,
+      seed: (raw) {
+        raw.execute('''
+          INSERT INTO feed_entry (
+            internal_id, source_id, channel_id, entry_id, entry_type, title,
+            url, published_at, is_read, inserted_at
+          ) VALUES (1, 'source-a', 'creator-1', 'video-1', 'video',
+            'Legacy video', 'https://example.test/video-1',
+            '2025-01-02T03:04:05.000Z', 1, '2025-01-03T04:05:06.000Z')
+        ''');
+      },
+    );
+    addTearDown(db.close);
+
+    // v10 新增摘要列；老条目本身、发布时间与已读状态都必须原样保留。
+    expect(await _pragmaInt(db, 'user_version'), 10);
+    final columns = await db
+        .customSelect('PRAGMA table_info(feed_entry)')
+        .get();
+    expect(columns.map((row) => row.read<String>('name')), contains('summary'));
+
+    final entry = (await db.feedDao.getEntries(sourceId: 'source-a')).single;
+    expect(entry.entryId, 'video-1');
+    expect(entry.title, 'Legacy video');
+    expect(entry.publishedAt, DateTime.parse('2025-01-02T03:04:05.000Z'));
+    expect(entry.isRead, isTrue);
+    expect(entry.summary, isNull);
+  });
 
   test('migrates v4 playlists and local-library data without loss', () async {
     final db = _openLegacyMemory(
@@ -27,7 +59,7 @@ void main() {
     );
     addTearDown(db.close);
 
-    expect(await _pragmaInt(db, 'user_version'), 9);
+    expect(await _pragmaInt(db, 'user_version'), 10);
     expect(await _pragmaInt(db, 'foreign_keys'), 1);
     await _expectPlaylistItemOrderIndex(db);
     await _expectFeedEntryIndex(db);
@@ -223,7 +255,7 @@ void main() {
 
       final first = _open(raw);
       try {
-        expect(await _pragmaInt(first, 'user_version'), 9);
+        expect(await _pragmaInt(first, 'user_version'), 10);
         await _expectPlaylistItemOrderIndex(first);
         await _expectFeedEntryIndex(first);
         expect(await first.bookmarksDao.getBookmarks(), hasLength(1));
@@ -233,7 +265,7 @@ void main() {
 
       final reopened = _open(raw);
       try {
-        expect(await _pragmaInt(reopened, 'user_version'), 9);
+        expect(await _pragmaInt(reopened, 'user_version'), 10);
         await _expectPlaylistItemOrderIndex(reopened);
         await _expectFeedEntryIndex(reopened);
         expect(await reopened.playlistsDao.getPlaylists(), hasLength(1));
@@ -276,7 +308,7 @@ void main() {
     );
     addTearDown(db.close);
 
-    expect(await _pragmaInt(db, 'user_version'), 9);
+    expect(await _pragmaInt(db, 'user_version'), 10);
     await _expectPlaylistItemOrderIndex(db);
     await _expectFeedEntryIndex(db);
     expect((await db.playlistsDao.getPlaylists()).single.name, 'v3 queue');
@@ -320,11 +352,11 @@ void main() {
     expect(history, hasLength(1));
     expect(history.single.media.originalId, 'legacy-video');
     expect(history.single.history.progressSeconds, BigInt.from(42));
-    expect(migrated.schemaVersion, 9);
+    expect(migrated.schemaVersion, 10);
     expect(
       (await migrated.customSelect('PRAGMA user_version').getSingle())
           .read<int>('user_version'),
-      9,
+      10,
     );
 
     final playlistId = await migrated.playlistsDao.createPlaylist(
@@ -740,3 +772,25 @@ LocalPlaylistItemCompanion _playlistItem(
   url: 'https://example.test/$originalId',
   position: 0,
 );
+
+const _v9Schema = '''
+CREATE TABLE feed_entry (
+  internal_id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+  source_id TEXT NOT NULL,
+  channel_id TEXT NOT NULL,
+  entry_id TEXT NOT NULL,
+  entry_type TEXT NOT NULL,
+  title TEXT NOT NULL,
+  url TEXT NOT NULL,
+  thumbnail_url TEXT,
+  creator_profile_id TEXT,
+  creator_profile_name TEXT,
+  published_at TEXT,
+  is_read INTEGER NOT NULL DEFAULT 0 CHECK (is_read IN (0, 1)),
+  inserted_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CHECK (entry_type IN ('video', 'article', 'post')),
+  UNIQUE (source_id, channel_id, entry_id)
+);
+CREATE INDEX feed_entry_channel_time
+  ON feed_entry (source_id, channel_id, published_at);
+''';

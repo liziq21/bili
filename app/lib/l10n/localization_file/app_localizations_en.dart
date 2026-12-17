@@ -1323,6 +1323,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get feedFilterAll => 'All sources';
 
   @override
+  String get feedEntryTypeVideo => 'Video';
+
+  @override
+  String get feedEntryTypeArticle => 'Article';
+
+  @override
+  String get feedEntryTypePost => 'Post';
+
+  @override
+  String get feedEntryTypeLink => 'Link';
+
+  @override
   String feedUnreadCount(int count) {
     return '$count unread';
   }
