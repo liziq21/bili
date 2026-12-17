@@ -342,6 +342,92 @@ void main() {
     expect(bilibili.unreadCount, 1);
     expect(cubit.state.unreadCount, 1);
   });
+
+  test('filters to unread entries without changing the unread count', () async {
+    await addEntry('c1', 'unread', publishedAt: DateTime(2026, 5, 2));
+    await addEntry(
+      'c1',
+      'read',
+      publishedAt: DateTime(2026, 5, 1),
+      isRead: true,
+    );
+    await waitFor((state) => state.groups.single.entries.length == 2);
+
+    cubit.setUnreadOnly(unreadOnly: true);
+    await waitFor(
+      (state) => state.unreadOnly && state.groups.single.entries.length == 1,
+    );
+
+    expect(cubit.state.groups.single.entries.single.entryId, 'unread');
+    expect(cubit.state.unreadCount, 1);
+    expect(cubit.state.hasEntries, isTrue);
+
+    cubit.setUnreadOnly(unreadOnly: false);
+    await waitFor(
+      (state) => !state.unreadOnly && state.groups.single.entries.length == 2,
+    );
+  });
+
+  test('keeps the unread filter when an entry is marked unread', () async {
+    await addEntry(
+      'c1',
+      'read',
+      publishedAt: DateTime(2026, 5, 1),
+      isRead: true,
+    );
+    await waitFor((state) => state.groups.isNotEmpty);
+
+    cubit.setUnreadOnly(unreadOnly: true);
+    await waitFor((state) => state.unreadOnly && state.groups.isEmpty);
+    expect(cubit.state.hasEntries, isTrue);
+
+    final entry = (await db.feedDao.getEntries()).single;
+    await cubit.markEntryUnread(entry);
+
+    await waitFor(
+      (state) =>
+          state.groups.length == 1 && state.groups.first.entries.length == 1,
+    );
+    expect(cubit.state.groups.first.entries.single.isRead, isFalse);
+    expect(cubit.state.unreadCount, 1);
+  });
+
+  test('marks every source read in one call', () async {
+    await addEntry('c1', 'v1', publishedAt: DateTime(2026, 5, 1));
+    await addEntry(
+      'c2',
+      'v2',
+      publishedAt: DateTime(2026, 5, 2),
+      sourceId: 'youtube',
+    );
+    await waitFor((state) => state.unreadCount == 2);
+
+    await cubit.markAllSourcesRead();
+
+    await waitFor((state) => state.unreadCount == 0);
+    expect(cubit.state.groups, hasLength(2));
+    expect(cubit.state.groups.every((group) => !group.hasUnread), isTrue);
+  });
+
+  test('keeps the source filter while toggling the unread filter', () async {
+    await addEntry('c1', 'v1', publishedAt: DateTime(2026, 5, 1));
+    await addEntry(
+      'c2',
+      'v2',
+      publishedAt: DateTime(2026, 5, 2),
+      sourceId: 'youtube',
+    );
+    await waitFor((state) => state.groups.length == 2);
+
+    cubit.setSourceFilter('youtube');
+    await waitFor((state) => state.groups.length == 1);
+    cubit.setUnreadOnly(unreadOnly: true);
+
+    await waitFor(
+      (state) => state.unreadOnly && state.groups.single.sourceId == 'youtube',
+    );
+    expect(cubit.state.hasEntries, isTrue);
+  });
 }
 
 final class _PendingFeedLoadManager(final Completer<FeedLoadResult> completer)

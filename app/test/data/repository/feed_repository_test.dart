@@ -235,6 +235,38 @@ void main() {
     expect(await db.feedDao.getUnreadCountForSource('bilibili'), 1);
   });
 
+  test('keeps entries unread when a refresh rewrites their metadata', () async {
+    // Given a synced entry nobody has read yet.
+    await subscribe('creator-1');
+    repository = buildRepository(
+      _FakeUserVideosDataSource(
+        pagesByChannel: {
+          'creator-1': [
+            ['v1'],
+          ],
+        },
+      ),
+    );
+    await repository.loadIncremental(sourceId: 'bilibili');
+
+    // When the same entry comes back in a later refresh.
+    repository = buildRepository(
+      _FakeUserVideosDataSource(
+        pagesByChannel: {
+          'creator-1': [
+            ['v1'],
+          ],
+        },
+      ),
+    );
+    await repository.loadIncremental(sourceId: 'bilibili');
+
+    // Then the refresh did not clear the unread marker.
+    final entry = (await db.feedDao.getEntries(sourceId: 'bilibili')).single;
+    expect(entry.isRead, isFalse);
+    expect(await db.feedDao.getUnreadCountForSource('bilibili'), 1);
+  });
+
   test('reports failing channels and still loads the healthy ones', () async {
     // Given two subscriptions, one of which the remote rejects.
     await subscribe('creator-1');

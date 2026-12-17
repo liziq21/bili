@@ -2375,6 +2375,54 @@ abstract class AppLocalizations {
   /// **'Mark all as read'**
   String get feedMarkAllRead;
 
+  /// Tooltip of the app bar toggle that hides read entries
+  ///
+  /// In en, this message translates to:
+  /// **'Only unread'**
+  String get feedFilterUnreadOnly;
+
+  /// Tooltip of the unread-only toggle while the filter is on
+  ///
+  /// In en, this message translates to:
+  /// **'Show all items'**
+  String get feedShowAllEntries;
+
+  /// Entry menu action for an unread entry
+  ///
+  /// In en, this message translates to:
+  /// **'Mark as read'**
+  String get feedMarkEntryRead;
+
+  /// Entry menu action for a read entry
+  ///
+  /// In en, this message translates to:
+  /// **'Mark as unread'**
+  String get feedMarkEntryUnread;
+
+  /// Tooltip of the per-entry overflow menu
+  ///
+  /// In en, this message translates to:
+  /// **'Entry actions'**
+  String get feedEntryActions;
+
+  /// Empty state title when the unread-only filter has no matches
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing unread'**
+  String get feedNoUnreadTitle;
+
+  /// Empty state description when the unread-only filter has no matches
+  ///
+  /// In en, this message translates to:
+  /// **'Everything in this timeline is read'**
+  String get feedNoUnreadDescription;
+
+  /// App bar action that marks every entry of every source as read
+  ///
+  /// In en, this message translates to:
+  /// **'Mark everything as read'**
+  String get feedMarkAllSourcesRead;
+
   /// Tooltip that expands a collapsed channel group
   ///
   /// In en, this message translates to:

@@ -1268,6 +1268,30 @@ class AppLocalizationsZh extends AppLocalizations {
   String get feedMarkAllRead => '全部已读';
 
   @override
+  String get feedFilterUnreadOnly => '只看未读';
+
+  @override
+  String get feedShowAllEntries => '显示全部条目';
+
+  @override
+  String get feedMarkEntryRead => '标记为已读';
+
+  @override
+  String get feedMarkEntryUnread => '标记为未读';
+
+  @override
+  String get feedEntryActions => '条目操作';
+
+  @override
+  String get feedNoUnreadTitle => '没有未读内容';
+
+  @override
+  String get feedNoUnreadDescription => '这条时间线里的内容都已读';
+
+  @override
+  String get feedMarkAllSourcesRead => '全部标记为已读';
+
+  @override
   String feedExpandChannel(String channel) {
     return '展开$channel';
   }

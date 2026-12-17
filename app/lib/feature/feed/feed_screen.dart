@@ -94,6 +94,43 @@ class const FeedScreen({super.key, final SourceVideoNavCallback? onVideo})
                 );
               },
             ),
+            // 未读筛选与全来源「全部已读」：两者共用同一个状态，重建条件
+            // 只关心未读数量与筛选开关。
+            BlocBuilder<FeedCubit, FeedState>(
+              buildWhen: (previous, current) =>
+                  previous.unreadOnly != current.unreadOnly ||
+                  previous.unreadCount != current.unreadCount,
+              builder: (context, state) {
+                final unreadOnly = state.unreadOnly;
+                return Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Badge.count(
+                      count: state.unreadCount,
+                      isLabelVisible: state.unreadCount > 0,
+                      child: IconButton(
+                        isSelected: unreadOnly,
+                        tooltip: unreadOnly
+                            ? (l10n?.feedShowAllEntries ?? 'Show all items')
+                            : (l10n?.feedFilterUnreadOnly ?? 'Only unread'),
+                        onPressed: () =>
+                            cubit.setUnreadOnly(unreadOnly: !unreadOnly),
+                        icon: const Icon(AppIcons.radioUnchecked),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip:
+                          l10n?.feedMarkAllSourcesRead ??
+                          'Mark everything as read',
+                      onPressed: state.unreadCount == 0
+                          ? null
+                          : () => unawaited(cubit.markAllSourcesRead()),
+                      icon: const Icon(AppIcons.markAllRead),
+                    ),
+                  ],
+                );
+              },
+            ),
             if (cubit.canRefresh)
               // 桌面端没有下拉手势，必须给一个可见的刷新入口。
               IconButton(
@@ -117,6 +154,9 @@ class const FeedScreen({super.key, final SourceVideoNavCallback? onVideo})
               );
             }
             if (state.isEmpty) {
+              // 未读筛选下没有内容，与「整个 Feed 为空」是两种状态：前者
+              // 只说明都读完了，不提示用户去关注频道。
+              final noUnread = state.unreadOnly && state.hasEntries;
               return RefreshIndicator(
                 onRefresh: () => _onRefresh(context),
                 child: ListView(
@@ -124,10 +164,13 @@ class const FeedScreen({super.key, final SourceVideoNavCallback? onVideo})
                   children: [
                     SizedBox(height: $styles.insets.xxl),
                     FeedStatusView(
-                      icon: AppIcons.feed,
-                      message:
-                          l10n?.feedEmptyTitle ?? 'No subscription updates',
-                      description: l10n?.feedEmptyDescription,
+                      icon: noUnread ? AppIcons.markAllRead : AppIcons.feed,
+                      message: noUnread
+                          ? (l10n?.feedNoUnreadTitle ?? 'Nothing unread')
+                          : (l10n?.feedEmptyTitle ?? 'No subscription updates'),
+                      description: noUnread
+                          ? l10n?.feedNoUnreadDescription
+                          : l10n?.feedEmptyDescription,
                     ),
                   ],
                 ),
@@ -161,6 +204,11 @@ class const FeedScreen({super.key, final SourceVideoNavCallback? onVideo})
                     key: ValueKey('${group.key}/${entry.entryId}'),
                     entry: entry,
                     onTap: () => unawaited(_onEntryTap(context, entry)),
+                    onToggleRead: () => unawaited(
+                      entry.isRead
+                          ? cubit.markEntryUnread(entry)
+                          : cubit.markEntryRead(entry),
+                    ),
                   ),
                 },
               ),

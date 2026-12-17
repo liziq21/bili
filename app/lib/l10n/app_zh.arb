@@ -1935,6 +1935,38 @@
   "@feedMarkAllRead": {
     "description": "Action that marks every entry of a channel as read"
   },
+  "feedFilterUnreadOnly": "只看未读",
+  "@feedFilterUnreadOnly": {
+    "description": "Tooltip of the app bar toggle that hides read entries"
+  },
+  "feedShowAllEntries": "显示全部条目",
+  "@feedShowAllEntries": {
+    "description": "Tooltip of the unread-only toggle while the filter is on"
+  },
+  "feedMarkEntryRead": "标记为已读",
+  "@feedMarkEntryRead": {
+    "description": "Entry menu action for an unread entry"
+  },
+  "feedMarkEntryUnread": "标记为未读",
+  "@feedMarkEntryUnread": {
+    "description": "Entry menu action for a read entry"
+  },
+  "feedEntryActions": "条目操作",
+  "@feedEntryActions": {
+    "description": "Tooltip of the per-entry overflow menu"
+  },
+  "feedNoUnreadTitle": "没有未读内容",
+  "@feedNoUnreadTitle": {
+    "description": "Empty state title when the unread-only filter has no matches"
+  },
+  "feedNoUnreadDescription": "这条时间线里的内容都已读",
+  "@feedNoUnreadDescription": {
+    "description": "Empty state description when the unread-only filter has no matches"
+  },
+  "feedMarkAllSourcesRead": "全部标记为已读",
+  "@feedMarkAllSourcesRead": {
+    "description": "App bar action that marks every entry of every source as read"
+  },
   "feedExpandChannel": "展开{channel}",
   "@feedExpandChannel": {
     "description": "Tooltip that expands a collapsed channel group",

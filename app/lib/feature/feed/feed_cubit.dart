@@ -100,9 +100,16 @@ class FeedCubit({
     }.toList()..sort();
 
     final filter = state.sourceFilter;
+    final unreadOnly = state.unreadOnly;
+    final scoped = filter == null
+        ? _entries
+        : [
+            for (final entry in _entries)
+              if (entry.sourceId == filter) entry,
+          ];
     final grouped = <String, List<FeedEntryEntity>>{};
-    for (final entry in _entries) {
-      if (filter != null && entry.sourceId != filter) continue;
+    for (final entry in scoped) {
+      if (unreadOnly && entry.isRead) continue;
       grouped
           .putIfAbsent('${entry.sourceId}/${entry.channelId}', () => [])
           .add(entry);
@@ -133,6 +140,7 @@ class FeedCubit({
         clearError: !keepRefreshError,
         groups: List.unmodifiable(groups),
         availableSourceIds: List.unmodifiable(availableSourceIds),
+        hasEntries: scoped.isNotEmpty,
       ),
     );
   }
@@ -163,6 +171,13 @@ class FeedCubit({
         clearSourceFilter: sourceId == null,
       ),
     );
+    _emitGroups();
+  }
+
+  /// 只看未读 / 显示全部。只改展示，不写库、不动已读状态。
+  void setUnreadOnly({required bool unreadOnly}) {
+    if (state.unreadOnly == unreadOnly) return;
+    emit(state.copyWith(unreadOnly: unreadOnly));
     _emitGroups();
   }
 
@@ -216,8 +231,14 @@ class FeedCubit({
   Future<void> markEntryRead(FeedEntryEntity entry) =>
       _feedDao.markAsRead(entry.sourceId, entry.channelId, entry.entryId);
 
+  Future<void> markEntryUnread(FeedEntryEntity entry) =>
+      _feedDao.markAsUnread(entry.sourceId, entry.channelId, entry.entryId);
+
   Future<void> markChannelRead(FeedChannelGroup group) =>
       _feedDao.markAllRead(group.sourceId, group.channelId);
+
+  /// 全来源全部已读：统一 Feed 的批量操作覆盖所有来源。
+  Future<void> markAllSourcesRead() => _feedDao.markAllEntriesRead();
 
   @override
   Future<void> close() async {
