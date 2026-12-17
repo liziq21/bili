@@ -29,6 +29,8 @@ class VideoCommentBloc({
   int _loadGeneration = 0;
 
   /// 透出仓库的二级回复能力，供评论列表决定是否渲染「查看回复」入口。
+  // 只读能力透出，不产生状态变化；改成事件无法把能力同步给 build。
+  // ignore: avoid_public_bloc_methods
   bool get supportsReplies => _repository.supportsReplies;
 
   Future<void> _onLoadVideoComments(

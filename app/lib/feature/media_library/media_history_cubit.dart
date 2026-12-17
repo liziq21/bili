@@ -104,6 +104,8 @@ class MediaHistoryCubit({
   ///
   /// 返回是否真的删掉了：调用方据此决定提示「已移除」还是保持沉默，
   /// 失败时 [MediaHistoryState.error] 已经带上了原因，界面不需要再编一条成功提示。
+  // 返回值就是调用方要的提示依据，改成 void 会让 UI 只能靠 error 猜结果。
+  // ignore: prefer_void_public_cubit_methods
   Future<bool> removeItem(MediaHistoryItem item) async {
     if (_isClosing || isClosed) return false;
     final int deleted;
@@ -145,6 +147,7 @@ class MediaHistoryCubit({
   /// 之后若有新记录写入，[loadMore] 与监听流都从第一页重新开始。
   ///
   /// 返回是否真的清空了，语义同 [removeItem]。
+  // ignore: prefer_void_public_cubit_methods
   Future<bool> clearAll() async {
     if (_isClosing || isClosed) return false;
     try {

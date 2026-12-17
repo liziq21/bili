@@ -34,10 +34,14 @@ class SearchResultBloc<T>({
     on<FetchNextPage>(_onFetchNextPage);
   }
 
+  // 仓库筛选/排序元数据是构造期已知的只读配置，供页面首次构建选项；
+  // 放进 state 只会让每个实例复制一份相同常量。
+  // ignore: avoid_public_bloc_methods
   List<FilterGroup> get defaultFilters => searchContentsRepository.filters;
 
   final _log = Logger('SearchResultBloc');
 
+  // ignore: avoid_public_bloc_methods
   List<SortOption> get defaultSortOptions =>
       searchContentsRepository.sortOptions;
 

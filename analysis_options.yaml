@@ -70,3 +70,16 @@ dart_code_linter:
     - package:dart_code_linter/presets/recommended.yaml
   rules:
     - newline-before-return: false
+
+# 官方 bloc_lint 配置。规则由 tool/bloc_lint.dart 执行（`dart run
+# tool/bloc_lint.dart`，CI 在 ci-test.yml 的 Flutter Test Setup 里跑），
+# `dart analyze` 不识别这些规则，只把它当作未知的顶层键忽略。
+# 规则集对应 package:bloc_lint/recommended.yaml，逐条列出便于解释取舍；
+# prefer_bloc / prefer_cubit 互斥，本仓库两种都用，故都不启用。
+bloc:
+  rules:
+    - avoid_flutter_imports
+    - avoid_public_bloc_methods
+    - avoid_public_fields
+    - prefer_file_naming_conventions
+    - prefer_void_public_cubit_methods

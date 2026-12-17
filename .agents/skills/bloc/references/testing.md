@@ -13,6 +13,17 @@
 | `errors`  | `() => List<Matcher>` | Expected errors thrown                        |
 | `wait`    | `Duration`            | Wait duration before asserting (for debounce) |
 
+## When plain `test()` is the right tool
+
+`blocTest()` owns the "act, then assert the ordered state sequence" shape. Keep a plain `test()` when the behavior is not a state sequence:
+
+- pure functions, value objects, and `copyWith`/equality
+- lifecycle behavior such as `close()` cancelling timers or dropping late responses
+- `fake_async`/`Timer` cases where the test advances the clock explicitly
+- concurrency races that need hand-held `Completer`s to control arrival order
+
+Those tests may still read `bloc.stream` directly; they are not the manual ordered-sequence assertions `blocTest()` replaces.
+
 ## Cubit Test Example
 
 ```dart
@@ -101,6 +112,8 @@ void main() {
 ```
 
 ## Mocking Dependencies
+
+Prefer a hand-written fake injected through the constructor. Use `package:mocktail` only when the dependency has no fake seam; this repository's Bloc/Cubit tests inject fakes for repositories and data sources.
 
 ```dart
 import 'package:mocktail/mocktail.dart';

@@ -58,6 +58,11 @@ jobs:
           set -o pipefail
           flutter analyze --fatal-infos --fatal-warnings 2>&1 | tee flutter_analyze.txt
 
+      # 官方 BLoC 专项 lint（analysis_options.yaml 的 `bloc:` 段）。dart analyze
+      # 不识别这些规则，所以单独跑；tool/bloc_lint.dart 调用官方 Linter。
+      - name: Run bloc lint
+        run: dart run tool/bloc_lint.dart
+
       - name: Dart Analyze to SARIF
         uses: advanced-security/dart-analyzer-sarif@63edda78ee1ce2b3b5bc5b8c0418ce3128887e23 # main
         with:

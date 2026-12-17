@@ -50,6 +50,8 @@ class SearchBloc({
   int _suggestsEpoch = 0;
 
   /// 正在进行的建议请求都落地后完成；没有在途请求时为 null。
+  // 提交搜索前要 await 这个 Future，事件无法回传 Future；保留公开 getter。
+  // ignore: avoid_public_bloc_methods
   Future<void>? get pendingSuggests => _inFlightSuggests == 0
       ? null
       : (_suggestsSettled ??= Completer<void>()).future;
@@ -58,11 +60,14 @@ class SearchBloc({
   ///
   /// 事件自带当前世代，提交搜索时 [skipPendingSuggests] 一自增，所有还排在
   /// debounce 里的旧事件都会失效——不依赖提交的词与被防抖的输入是否相同。
+  // 调用方需要同步带世代地投递事件，add 一个公开事件类会重复这套约定。
+  // ignore: avoid_public_bloc_methods
   void requestSuggests(String query) =>
       add(SearchQueryChanged(query, _suggestsEpoch));
 
   /// 提交搜索时调用：作废尚未发出的建议请求。在途请求不受影响，调用方应
   /// 先 await 一次 [pendingSuggests] 再发结果请求。
+  // ignore: avoid_public_bloc_methods
   void skipPendingSuggests() => _suggestsEpoch++;
 
   // 处理最近搜索流：emit.forEach 自动接管生命周期，销毁时自动注销

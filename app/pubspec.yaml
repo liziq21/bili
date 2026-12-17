@@ -67,6 +67,9 @@ dev_dependencies:
     sdk: flutter
   flutter_driver:
     sdk: flutter
+  # 状态序列测试用官方 blocTest；普通 test() 仍用于纯函数、值对象、
+  # 生命周期和需要精细控制 Completer/Timer 的并发竞态。
+  bloc_test: ^10.0.2
   lints: ^6.0.0
   test: any
   drift_dev: ^2.30.0

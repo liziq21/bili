@@ -172,6 +172,8 @@ CI 的 Flutter 版本由根 `pubspec.yaml` 的 `environment` 约束经 `pubspec-
 
 CI 的 `Run analyze` 步骤对 push 与 PR 一律跑上面的严格档，并用 `pipefail` 保留 `flutter analyze` 的退出码；info 级问题会让检查变红。不得通过删减 `analysis_options.yaml` 规则、添加 `// ignore` 注释或改用非 fatal 档来让门禁变绿。
 
+- 官方 BLoC 专项 lint 不在 `dart analyze` 里：规则写在 `analysis_options.yaml` 的 `bloc:` 段，由 `dart run tool/bloc_lint.dart` 执行（CI 的 `Flutter Test Setup` 跑同一命令）。新增或修改 Bloc/Cubit 后跑一次；确需例外时只对具体声明写 `// ignore: <rule>` 并注明原因，不要关闭整条规则，也不要用它掩盖新问题。
+
 ### 格式
 提交代码前对本次改动的文件运行格式检查；`analysis_options.yaml` 配置了 `formatter`，默认参数见 `dart format --help -v`。
 
@@ -282,6 +284,7 @@ Flutter 自身对该层的指导见 `flutter/flutter` 仓库的 `docs/rules/rule
 - **测试位置**：单元测试覆盖领域逻辑、仓库和状态管理；widget 测试覆盖 UI；渲染回归由 Alchemist CI golden 覆盖而非断言。
 - **准备-执行-断言**：每个测试按 given / when / then 编写，一个行为一个测试。
 - **优先 fake 而非 mock**：优先使用手写 fake 和通过构造函数注入的依赖。仅当没有 fake 的接缝时才使用生成的 mock。
+- **Bloc/Cubit 状态序列测试**：用 `package:bloc_test` 的 `blocTest()` 断言有序状态序列（`app/pubspec.yaml` 已声明 dev_dependency）。纯函数、值对象与 `copyWith`、生命周期/`close` 行为、`fake_async`/`Timer` 用例、以及需要手控 `Completer` 的并发竞态仍用普通 `test()`；不要求机械迁移全部旧测试。
 - **禁止真实网络**：测试和 CI 均不得访问网络。使用录制 fixture、fake client 或 `MockClient`。
 - **Widget 测试框架**：断言缩略图实际**加载**的测试必须将其 pump 包裹在 `network_image_mock` 的 `mockNetworkImagesFor` 中——加载失败的 `CachedNetworkImage` 仍留在树中，断言组件存在证明不了任何事。只断言文字、布局或语义的测试无需 mock。`app/test/flutter_test_config.dart` 已安装假 `path_provider` 和按文件的临时根目录，测试文件中无需再次设置。
 - **Widget 测试外壳**：用 `material_ui` fork 的 `MaterialApp` 构建树并注册 `GlobalMaterialLocalizations.delegates`。Flutter 自身的 `MaterialApp` 不提供 fork 的 `MaterialLocalizations`，在非英文 locale 下会抛出异常。
