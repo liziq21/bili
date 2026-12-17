@@ -480,83 +480,94 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
   });
 
-  testWidgets('keeps scroll position and source filter after a detail visit', (
-    tester,
-  ) async {
-    // Given a long filtered timeline and a detail page pushed over it.
-    await addSubscription(tester, 'c1', 'Channel One');
-    await addSubscription(tester, 'c2', 'Channel Two', sourceId: 'youtube');
-    for (var index = 0; index < 12; index++) {
+  testWidgets(
+    'keeps the feed branch, scroll and filters after a detail visit',
+    (tester) async {
+      // Given a long filtered timeline and a detail page pushed over it.
+      await addSubscription(tester, 'c1', 'Channel One');
+      await addSubscription(tester, 'c2', 'Channel Two', sourceId: 'youtube');
+      for (var index = 0; index < 12; index++) {
+        await addEntry(
+          tester,
+          'c1',
+          'cv$index',
+          title: 'Article $index',
+          publishedAt: DateTime(2026, 5, 1).add(Duration(days: index)),
+          entryType: FeedEntry.typeArticle,
+        );
+      }
       await addEntry(
         tester,
-        'c1',
-        'cv$index',
-        title: 'Article $index',
-        publishedAt: DateTime(2026, 5, 1).add(Duration(days: index)),
+        'c2',
+        'cv-hidden',
+        title: 'Hidden article',
+        publishedAt: DateTime(2026, 5, 1),
         entryType: FeedEntry.typeArticle,
+        sourceId: 'youtube',
       );
-    }
-    await addEntry(
-      tester,
-      'c2',
-      'cv-hidden',
-      title: 'Hidden article',
-      publishedAt: DateTime(2026, 5, 1),
-      entryType: FeedEntry.typeArticle,
-      sourceId: 'youtube',
-    );
 
-    await tester.pumpWidget(
-      BlocProvider<FeedCubit>.value(
-        value: cubit,
-        child: MaterialApp(
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: Builder(
-            builder: (context) => FeedScreen(
-              onOpenEntry: (entry) => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (context) => Scaffold(
-                    appBar: AppBar(),
-                    body: const Center(child: Text('Detail page')),
+      await tester.pumpWidget(
+        BlocProvider<FeedCubit>.value(
+          value: cubit,
+          child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Builder(
+              builder: (context) => FeedScreen(
+                onOpenEntry: (entry) => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (context) => Scaffold(
+                      appBar: AppBar(),
+                      body: const Center(child: Text('Detail page')),
+                    ),
                   ),
                 ),
               ),
             ),
           ),
         ),
-      ),
-    );
-    await settleUntil(tester, () => cubit.state.groups.isNotEmpty);
-    cubit.setSourceFilter('bilibili');
-    await tester.pump();
-    await settleUntil(tester, () => cubit.state.sourceFilter == 'bilibili');
+      );
+      await settleUntil(tester, () => cubit.state.groups.isNotEmpty);
+      cubit
+        ..setSourceFilter('bilibili')
+        ..setUnreadOnly(unreadOnly: true);
+      await tester.pump();
+      await settleUntil(
+        tester,
+        () => cubit.state.sourceFilter == 'bilibili' && cubit.state.unreadOnly,
+      );
 
-    await tester.drag(find.byType(ListView), const Offset(0, -300));
-    await tester.pump();
-    final offsetBefore = tester
-        .state<ScrollableState>(find.byType(Scrollable).first)
-        .position
-        .pixels;
-    expect(offsetBefore, greaterThan(0));
+      await tester.drag(find.byType(ListView), const Offset(0, -300));
+      await tester.pump();
+      final feedElement = tester.element(find.byType(FeedScreen));
+      final offsetBefore = tester
+          .state<ScrollableState>(find.byType(Scrollable).first)
+          .position
+          .pixels;
+      expect(offsetBefore, greaterThan(0));
 
-    // When the detail page is pushed and popped.
-    await tester.tap(find.byType(FeedEntryTile).first);
-    await tester.pumpAndSettle();
-    expect(find.text('Detail page'), findsOneWidget);
+      // When the detail page is pushed and popped.
+      await tester.tap(find.byType(FeedEntryTile).first);
+      await tester.pumpAndSettle();
+      expect(find.text('Detail page'), findsOneWidget);
 
-    await tester.pageBack();
-    await tester.pumpAndSettle();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
 
-    // Then the feed branch was never rebuilt: scroll offset and filter hold.
-    expect(cubit.state.sourceFilter, 'bilibili');
-    expect(find.text('Hidden article'), findsNothing);
-    final offsetAfter = tester
-        .state<ScrollableState>(find.byType(Scrollable).first)
-        .position
-        .pixels;
-    expect(offsetAfter, offsetBefore);
-  });
+      // Then the feed branch was never rebuilt: same element, scroll offset and
+      // both filters still hold. A route that replaced the branch would build a
+      // new FeedScreen and reset the offset.
+      expect(tester.element(find.byType(FeedScreen)), same(feedElement));
+      expect(cubit.state.sourceFilter, 'bilibili');
+      expect(cubit.state.unreadOnly, isTrue);
+      expect(find.text('Hidden article'), findsNothing);
+      final offsetAfter = tester
+          .state<ScrollableState>(find.byType(Scrollable).first)
+          .position
+          .pixels;
+      expect(offsetAfter, offsetBefore);
+    },
+  );
 
   testWidgets('copies the link when the host provides no detail page', (
     tester,
