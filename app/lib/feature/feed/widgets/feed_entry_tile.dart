@@ -2,6 +2,7 @@ import 'package:cached_network_image_ce/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../database/app_database.dart';
+import '../../../design/app_icons.dart';
 import '../../../l10n/localization_file/app_localizations.dart';
 import '../../../main.dart';
 import '../../../ui/metadata_line.dart';
@@ -17,6 +18,9 @@ class const FeedEntryTile({
   super.key,
   required final FeedEntryEntity entry,
   required final VoidCallback onTap,
+
+  /// 手动切换这条的已读/未读；为空时不显示条目菜单。
+  final VoidCallback? onToggleRead,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -27,10 +31,30 @@ class const FeedEntryTile({
       final value? when value.isNotEmpty => value,
       _ => null,
     };
+    final onToggleRead = this.onToggleRead;
 
     return ListTile(
       onTap: onTap,
       isThreeLine: summary != null,
+      trailing: onToggleRead == null
+          ? null
+          : PopupMenuButton<_FeedEntryAction>(
+              tooltip: l10n.feedEntryActions,
+              icon: const Icon(AppIcons.moreVert),
+              onSelected: (_) => onToggleRead(),
+              // 菜单项只放文案：未读圆点是应用栏筛选开关的字形，同一屏
+              // 复用会把「筛选状态」和「标记动作」画成同一个图标（R10）。
+              itemBuilder: (context) => [
+                PopupMenuItem<_FeedEntryAction>(
+                  value: _FeedEntryAction.toggleRead,
+                  child: Text(
+                    entry.isRead
+                        ? l10n.feedMarkEntryUnread
+                        : l10n.feedMarkEntryRead,
+                  ),
+                ),
+              ],
+            ),
       leading: _thumbnail(colorScheme, kind),
       title: Text(
         entry.title,
@@ -118,4 +142,9 @@ class const FeedEntryTile({
       ),
     );
   }
+}
+
+/// 条目菜单里的动作。当前只有已读/未读切换，保留枚举是为了后续动作有稳定值。
+enum _FeedEntryAction() {
+  toggleRead,
 }

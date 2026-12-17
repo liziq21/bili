@@ -1343,6 +1343,30 @@ class AppLocalizationsEn extends AppLocalizations {
   String get feedMarkAllRead => 'Mark all as read';
 
   @override
+  String get feedFilterUnreadOnly => 'Only unread';
+
+  @override
+  String get feedShowAllEntries => 'Show all items';
+
+  @override
+  String get feedMarkEntryRead => 'Mark as read';
+
+  @override
+  String get feedMarkEntryUnread => 'Mark as unread';
+
+  @override
+  String get feedEntryActions => 'Entry actions';
+
+  @override
+  String get feedNoUnreadTitle => 'Nothing unread';
+
+  @override
+  String get feedNoUnreadDescription => 'Everything in this timeline is read';
+
+  @override
+  String get feedMarkAllSourcesRead => 'Mark everything as read';
+
+  @override
   String feedExpandChannel(String channel) {
     return 'Expand $channel';
   }

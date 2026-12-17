@@ -65,7 +65,7 @@ class const FeedScreen({super.key, final SourceVideoNavCallback? onVideo})
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
+    final l10n = AppLocalizations.of(context)!;
     final colorScheme = Theme.of(context).colorScheme;
     final cubit = context.read<FeedCubit>();
 
@@ -73,7 +73,7 @@ class const FeedScreen({super.key, final SourceVideoNavCallback? onVideo})
       child: Scaffold(
         appBar: AppBar(
           titleSpacing: $styles.insets.sm,
-          title: Text(l10n?.feedTitle ?? 'Subscription feed'),
+          title: Text(l10n.feedTitle),
           actionsPadding: $styles.appBarActionPadding,
           actions: [
             // 筛选只收窄本页时间线，不改变全局选中的来源：统一 Feed 的
@@ -94,10 +94,47 @@ class const FeedScreen({super.key, final SourceVideoNavCallback? onVideo})
                 );
               },
             ),
+            // 未读筛选与全来源「全部已读」：两者共用同一个状态，重建条件
+            // 只关心未读数量与筛选开关。
+            BlocBuilder<FeedCubit, FeedState>(
+              buildWhen: (previous, current) =>
+                  previous.unreadOnly != current.unreadOnly ||
+                  previous.totalUnreadCount != current.totalUnreadCount,
+              builder: (context, state) {
+                final unreadOnly = state.unreadOnly;
+                return Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // 角标是全局未读总数：来源筛选只收窄列表，不改变统计口径。
+                    Badge.count(
+                      count: state.totalUnreadCount,
+                      isLabelVisible: state.totalUnreadCount > 0,
+                      child: IconButton(
+                        isSelected: unreadOnly,
+                        tooltip: unreadOnly
+                            ? l10n.feedShowAllEntries
+                            : l10n.feedFilterUnreadOnly,
+                        onPressed: () =>
+                            cubit.setUnreadOnly(unreadOnly: !unreadOnly),
+                        icon: const Icon(AppIcons.unreadFilter),
+                        selectedIcon: const Icon(AppIcons.unreadFilterSelected),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: l10n.feedMarkAllSourcesRead,
+                      onPressed: state.totalUnreadCount == 0
+                          ? null
+                          : () => unawaited(cubit.markAllSourcesRead()),
+                      icon: const Icon(AppIcons.markAllRead),
+                    ),
+                  ],
+                );
+              },
+            ),
             if (cubit.canRefresh)
               // 桌面端没有下拉手势，必须给一个可见的刷新入口。
               IconButton(
-                tooltip: l10n?.retry,
+                tooltip: l10n.retry,
                 onPressed: () => unawaited(_onRefresh(context)),
                 icon: const Icon(AppIcons.refresh),
               ),
@@ -112,11 +149,14 @@ class const FeedScreen({super.key, final SourceVideoNavCallback? onVideo})
             }
             if (state.hasError) {
               return FeedStatusView.failure(
-                title: l10n?.feedTitle ?? 'Subscription feed',
+                title: l10n.feedTitle,
                 onRetry: () => _onRefresh(context),
               );
             }
             if (state.isEmpty) {
+              // 未读筛选下没有内容，与「整个 Feed 为空」是两种状态：前者
+              // 只说明都读完了，不提示用户去关注频道。
+              final noUnread = state.unreadOnly && state.hasEntries;
               return RefreshIndicator(
                 onRefresh: () => _onRefresh(context),
                 child: ListView(
@@ -124,10 +164,13 @@ class const FeedScreen({super.key, final SourceVideoNavCallback? onVideo})
                   children: [
                     SizedBox(height: $styles.insets.xxl),
                     FeedStatusView(
-                      icon: AppIcons.feed,
-                      message:
-                          l10n?.feedEmptyTitle ?? 'No subscription updates',
-                      description: l10n?.feedEmptyDescription,
+                      icon: noUnread ? AppIcons.markAllRead : AppIcons.feed,
+                      message: noUnread
+                          ? l10n.feedNoUnreadTitle
+                          : l10n.feedEmptyTitle,
+                      description: noUnread
+                          ? l10n.feedNoUnreadDescription
+                          : l10n.feedEmptyDescription,
                     ),
                   ],
                 ),
@@ -161,6 +204,11 @@ class const FeedScreen({super.key, final SourceVideoNavCallback? onVideo})
                     key: ValueKey('${group.key}/${entry.entryId}'),
                     entry: entry,
                     onTap: () => unawaited(_onEntryTap(context, entry)),
+                    onToggleRead: () => unawaited(
+                      entry.isRead
+                          ? cubit.markEntryUnread(entry)
+                          : cubit.markEntryRead(entry),
+                    ),
                   ),
                 },
               ),

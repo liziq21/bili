@@ -41,6 +41,23 @@ final class const FeedState({
   /// 当前筛选的来源；null 表示全来源时间线。
   final String? sourceFilter,
 
+  /// 只看未读：列表只保留未读条目，已读条目与随之变空的分组一起隐藏。
+  ///
+  /// 只影响展示，不写库：关掉筛选后已读条目会原样回来。
+  final bool unreadOnly = false,
+
+  /// 当前来源范围内是否存过条目，不受 [unreadOnly] 影响。
+  ///
+  /// 用来区分「整个 Feed 为空」与「未读筛选下没有内容」两种空态，
+  /// 也决定刷新时是否已经有缓存可展示。
+  final bool hasEntries = false,
+
+  /// 全来源未读总数，不受 [sourceFilter] 与 [unreadOnly] 影响。
+  ///
+  /// 应用栏角标与「全部标记为已读」的启用条件都用它：批量操作覆盖所有
+  /// 来源，不能用被来源筛选收窄的 [unreadCount] 判断。
+  final int totalUnreadCount = 0,
+
   /// 本地有内容的来源 id，供筛选入口使用；不受 [sourceFilter] 影响。
   final List<String> availableSourceIds = const [],
 
@@ -66,6 +83,9 @@ final class const FeedState({
     bool clearSourceFilter = false,
     List<String>? availableSourceIds,
     Set<String>? collapsedChannelIds,
+    bool? unreadOnly,
+    bool? hasEntries,
+    int? totalUnreadCount,
   }) => FeedState(
     isLoading: isLoading ?? this.isLoading,
     error: clearError ? null : (error ?? this.error),
@@ -75,6 +95,9 @@ final class const FeedState({
         : (sourceFilter ?? this.sourceFilter),
     availableSourceIds: availableSourceIds ?? this.availableSourceIds,
     collapsedChannelIds: collapsedChannelIds ?? this.collapsedChannelIds,
+    unreadOnly: unreadOnly ?? this.unreadOnly,
+    hasEntries: hasEntries ?? this.hasEntries,
+    totalUnreadCount: totalUnreadCount ?? this.totalUnreadCount,
   );
 
   @override
@@ -85,5 +108,8 @@ final class const FeedState({
     sourceFilter,
     availableSourceIds,
     collapsedChannelIds,
+    unreadOnly,
+    hasEntries,
+    totalUnreadCount,
   ];
 }

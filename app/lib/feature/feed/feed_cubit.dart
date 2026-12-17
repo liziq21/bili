@@ -100,9 +100,16 @@ class FeedCubit({
     }.toList()..sort();
 
     final filter = state.sourceFilter;
+    final unreadOnly = state.unreadOnly;
+    final scoped = filter == null
+        ? _entries
+        : [
+            for (final entry in _entries)
+              if (entry.sourceId == filter) entry,
+          ];
     final grouped = <String, List<FeedEntryEntity>>{};
-    for (final entry in _entries) {
-      if (filter != null && entry.sourceId != filter) continue;
+    for (final entry in scoped) {
+      if (unreadOnly && entry.isRead) continue;
       grouped
           .putIfAbsent('${entry.sourceId}/${entry.channelId}', () => [])
           .add(entry);
@@ -124,15 +131,19 @@ class FeedCubit({
         ),
     ]..sort(_compareGroups);
 
-    final keepRefreshError = _refreshFailed && groups.isEmpty;
+    // 缓存判断用来源范围内的条目数，而不是过滤后的分组数：只看未读时
+    // 全部读完也会得到空分组，那时刷新不该把页面换成整页 spinner 或错误页。
+    final keepRefreshError = _refreshFailed && scoped.isEmpty;
     emit(
       state.copyWith(
-        // 空 feed 在远端加载结束前保持 loading；已有缓存时直接展示缓存。
-        isLoading: _isRefreshing && groups.isEmpty,
+        // 没有缓存时才显示整页 loading；已有缓存时直接展示缓存。
+        isLoading: _isRefreshing && scoped.isEmpty,
         // 空 feed 的刷新失败要留在 state 里，不能被后续本地快照清掉。
         clearError: !keepRefreshError,
         groups: List.unmodifiable(groups),
         availableSourceIds: List.unmodifiable(availableSourceIds),
+        hasEntries: scoped.isNotEmpty,
+        totalUnreadCount: _entries.where((entry) => !entry.isRead).length,
       ),
     );
   }
@@ -166,6 +177,13 @@ class FeedCubit({
     _emitGroups();
   }
 
+  /// 只看未读 / 显示全部。只改展示，不写库、不动已读状态。
+  void setUnreadOnly({required bool unreadOnly}) {
+    if (state.unreadOnly == unreadOnly) return;
+    emit(state.copyWith(unreadOnly: unreadOnly));
+    _emitGroups();
+  }
+
   /// 拉取一次订阅增量。失败不回滚已展示的分组：本地条目仍然有效。
   ///
   /// 空 feed 的加载失败会写入 [FeedState.error]，让页面显示失败态而不是
@@ -180,7 +198,7 @@ class FeedCubit({
     }
     _isRefreshing = true;
     _refreshFailed = false;
-    if (state.groups.isEmpty) {
+    if (!state.hasEntries) {
       emit(state.copyWith(isLoading: true, clearError: true));
     }
     try {
@@ -194,7 +212,9 @@ class FeedCubit({
       _refreshFailed = true;
       _log.warning('Failed to refresh subscription feed', error, stackTrace);
       if (_isClosing || isClosed) return;
-      if (state.groups.isEmpty) {
+      // 没有缓存时失败才换成错误页；已有缓存（哪怕被未读筛选藏起来）时
+      // 保留缓存，只记日志。
+      if (!state.hasEntries) {
         emit(state.copyWith(isLoading: false, error: error));
       }
       return;
@@ -216,8 +236,14 @@ class FeedCubit({
   Future<void> markEntryRead(FeedEntryEntity entry) =>
       _feedDao.markAsRead(entry.sourceId, entry.channelId, entry.entryId);
 
+  Future<void> markEntryUnread(FeedEntryEntity entry) =>
+      _feedDao.markAsUnread(entry.sourceId, entry.channelId, entry.entryId);
+
   Future<void> markChannelRead(FeedChannelGroup group) =>
       _feedDao.markAllRead(group.sourceId, group.channelId);
+
+  /// 全来源全部已读：统一 Feed 的批量操作覆盖所有来源。
+  Future<void> markAllSourcesRead() => _feedDao.markAllEntriesRead();
 
   @override
   Future<void> close() async {

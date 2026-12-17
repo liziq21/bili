@@ -497,7 +497,10 @@ void main() {
     final l10n = l10nOf(tester);
     // 角标视觉上只显示数字，读屏文案由 Semantics 标签提供。
     expect(find.byType(UnreadBadge), findsOneWidget);
-    expect(find.text('1'), findsOneWidget);
+    expect(
+      find.descendant(of: find.byType(UnreadBadge), matching: find.text('1')),
+      findsOneWidget,
+    );
     expect(
       tester.widget<UnreadBadge>(find.byType(UnreadBadge)).label,
       l10n.feedUnreadCount(1),
@@ -654,6 +657,279 @@ void main() {
 
     expect(title.left, moreOrLessEquals(16));
     expect(action.right, moreOrLessEquals(400 - 16));
+  });
+
+  testWidgets('shows the total unread count in the app bar', (tester) async {
+    await addSubscription(tester, 'c1', 'Channel One');
+    await addEntry(
+      tester,
+      'c1',
+      'v1',
+      title: 'Unread video',
+      publishedAt: DateTime(2026, 5, 2),
+    );
+    await addEntry(
+      tester,
+      'c1',
+      'v2',
+      title: 'Read video',
+      publishedAt: DateTime(2026, 5, 1),
+      isRead: true,
+    );
+
+    await pumpFeed(tester);
+    await settleUntil(tester, () => cubit.state.unreadCount == 1);
+
+    expect(
+      find.descendant(of: find.byType(Badge), matching: find.text('1')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('toggles the unread filter and restores read entries', (
+    tester,
+  ) async {
+    await addSubscription(tester, 'c1', 'Channel One');
+    await addEntry(
+      tester,
+      'c1',
+      'v1',
+      title: 'Unread video',
+      publishedAt: DateTime(2026, 5, 2),
+    );
+    await addEntry(
+      tester,
+      'c1',
+      'v2',
+      title: 'Read video',
+      publishedAt: DateTime(2026, 5, 1),
+      isRead: true,
+    );
+
+    await pumpFeed(tester);
+    await settleUntil(tester, () => cubit.state.groups.isNotEmpty);
+    expect(find.text('Read video'), findsOneWidget);
+
+    await tester.tap(find.byIcon(AppIcons.unreadFilter));
+    await tester.pump();
+
+    expect(cubit.state.unreadOnly, isTrue);
+    expect(find.text('Read video'), findsNothing);
+    expect(find.text('Unread video'), findsOneWidget);
+
+    // 选中态换成实心字形，按钮仍在原位置。
+    await tester.tap(find.byIcon(AppIcons.unreadFilterSelected));
+    await tester.pump();
+
+    expect(cubit.state.unreadOnly, isFalse);
+    expect(find.text('Read video'), findsOneWidget);
+  });
+
+  testWidgets('marks a read entry unread from the entry menu', (tester) async {
+    await addSubscription(tester, 'c1', 'Channel One');
+    await addEntry(
+      tester,
+      'c1',
+      'v1',
+      title: 'Read video',
+      publishedAt: DateTime(2026, 5, 1),
+      isRead: true,
+    );
+
+    await pumpFeed(tester);
+    await settleUntil(tester, () => cubit.state.groups.isNotEmpty);
+
+    await tester.tap(find.byIcon(AppIcons.moreVert));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(l10nOf(tester).feedMarkEntryUnread));
+    await tester.pumpAndSettle();
+
+    await settleUntil(tester, () => cubit.state.unreadCount == 1);
+    expect(cubit.state.groups.single.entries.single.isRead, isFalse);
+    expect(find.byType(UnreadBadge), findsOneWidget);
+  });
+
+  testWidgets('marks every source read from the app bar', (tester) async {
+    await addSubscription(tester, 'c1', 'Bili channel');
+    await addSubscription(tester, 'c2', 'Tube channel', sourceId: 'youtube');
+    await addEntry(
+      tester,
+      'c1',
+      'v1',
+      title: 'Bili video',
+      publishedAt: DateTime(2026, 5, 1),
+    );
+    await addEntry(
+      tester,
+      'c2',
+      'v2',
+      title: 'Tube video',
+      publishedAt: DateTime(2026, 5, 2),
+      sourceId: 'youtube',
+    );
+
+    await pumpFeed(tester);
+    await settleUntil(tester, () => cubit.state.unreadCount == 2);
+    expect(find.byType(UnreadBadge), findsNWidgets(2));
+
+    await tester.tap(find.byTooltip(l10nOf(tester).feedMarkAllSourcesRead));
+    await settleUntil(tester, () => cubit.state.unreadCount == 0);
+
+    expect(find.byType(UnreadBadge), findsNothing);
+    expect(find.text('Bili video'), findsOneWidget);
+    expect(find.text('Tube video'), findsOneWidget);
+  });
+
+  testWidgets('keeps every app bar action on a narrow large-text screen', (
+    tester,
+  ) async {
+    // 4 个动作 + 标题是应用栏最挤的组合：360dp、1.3 倍字体仍不能溢出。
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+    final refreshCubit = FeedCubit(
+      feedDao: db.feedDao,
+      subscriptionsDao: db.subscriptionsDao,
+      refreshFeed: () async {},
+    );
+    addTearDown(refreshCubit.close);
+
+    await addSubscription(tester, 'c1', 'A rather long channel name');
+    await addSubscription(tester, 'c2', 'Second channel', sourceId: 'youtube');
+    await addEntry(
+      tester,
+      'c1',
+      'v1',
+      title: 'Video',
+      publishedAt: DateTime(2026, 5, 1),
+    );
+    await addEntry(
+      tester,
+      'c2',
+      'v2',
+      title: 'Second video',
+      publishedAt: DateTime(2026, 5, 2),
+      sourceId: 'youtube',
+    );
+
+    await tester.pumpWidget(
+      BlocProvider<FeedCubit>.value(
+        value: refreshCubit,
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const FeedScreen(),
+        ),
+      ),
+    );
+    await settleUntil(tester, () => refreshCubit.state.groups.isNotEmpty);
+
+    expect(tester.takeException(), isNull);
+    // 分组头部也有「全部已读」，这里只断言应用栏自己的动作仍在。
+    Finder inAppBar(IconData icon) =>
+        find.descendant(of: find.byType(AppBar), matching: find.byIcon(icon));
+    expect(inAppBar(AppIcons.filter), findsOneWidget);
+    expect(inAppBar(AppIcons.unreadFilter), findsOneWidget);
+    expect(inAppBar(AppIcons.markAllRead), findsOneWidget);
+    expect(inAppBar(AppIcons.refresh), findsOneWidget);
+  });
+
+  testWidgets('keeps the global unread count while a source filter is on', (
+    tester,
+  ) async {
+    await addSubscription(tester, 'c1', 'Bili channel');
+    await addSubscription(tester, 'c2', 'Tube channel', sourceId: 'youtube');
+    await addEntry(
+      tester,
+      'c1',
+      'v1',
+      title: 'Bili video',
+      publishedAt: DateTime(2026, 5, 1),
+    );
+    await addEntry(
+      tester,
+      'c2',
+      'v2',
+      title: 'Tube video',
+      publishedAt: DateTime(2026, 5, 2),
+      isRead: true,
+      sourceId: 'youtube',
+    );
+
+    await pumpFeed(tester);
+    await settleUntil(tester, () => cubit.state.totalUnreadCount == 1);
+
+    // 筛选到已经全部读完的来源：角标仍是全来源的 1 条。
+    cubit.setSourceFilter('youtube');
+    await tester.pump();
+    await settleUntil(tester, () => cubit.state.groups.length == 1);
+    expect(
+      find.descendant(of: find.byType(Badge), matching: find.text('1')),
+      findsOneWidget,
+    );
+
+    // 「全部标记为已读」覆盖所有来源，不能因为当前来源没有未读而禁用。
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AppBar),
+        matching: find.byIcon(AppIcons.markAllRead),
+      ),
+    );
+    await settleUntil(tester, () => cubit.state.totalUnreadCount == 0);
+
+    expect(find.byType(UnreadBadge), findsNothing);
+  });
+
+  testWidgets('shows the nothing-unread state when the filter has no matches', (
+    tester,
+  ) async {
+    await addSubscription(tester, 'c1', 'Channel One');
+    await addEntry(
+      tester,
+      'c1',
+      'v1',
+      title: 'Read video',
+      publishedAt: DateTime(2026, 5, 1),
+      isRead: true,
+    );
+
+    await pumpFeed(tester);
+    await settleUntil(tester, () => cubit.state.groups.isNotEmpty);
+
+    await tester.tap(find.byIcon(AppIcons.unreadFilter));
+    await tester.pump();
+
+    final l10n = l10nOf(tester);
+    expect(find.text(l10n.feedNoUnreadTitle), findsOneWidget);
+    expect(find.text(l10n.feedEmptyTitle), findsNothing);
+  });
+
+  testWidgets('scrolling the list keeps entries unread', (tester) async {
+    await addSubscription(tester, 'c1', 'Channel One');
+    for (var index = 0; index < 20; index++) {
+      await addEntry(
+        tester,
+        'c1',
+        'v$index',
+        title: 'Video $index',
+        publishedAt: DateTime(2026, 5, 1).add(Duration(minutes: index)),
+      );
+    }
+
+    await pumpFeed(tester);
+    await settleUntil(tester, () => cubit.state.unreadCount == 20);
+
+    await tester.drag(find.byType(ListView), const Offset(0, -600));
+    await tester.pump();
+
+    expect(cubit.state.unreadCount, 20);
+    expect(
+      await io(tester, () => db.feedDao.getUnreadCountForAllSources()),
+      20,
+    );
   });
 }
 

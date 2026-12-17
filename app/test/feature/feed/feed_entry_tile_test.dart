@@ -1,5 +1,6 @@
 import 'package:app/database/app_database.dart';
 import 'package:app/database/table/local_library.dart';
+import 'package:app/design/app_icons.dart';
 import 'package:app/design/design.dart';
 import 'package:app/feature/feed/widgets/feed_entry_tile.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
@@ -33,14 +34,19 @@ FeedEntryEntity _entry({
 
 Future<AppLocalizations> _pump(
   WidgetTester tester,
-  FeedEntryEntity entry,
-) async {
+  FeedEntryEntity entry, {
+  VoidCallback? onToggleRead,
+}) async {
   await tester.pumpWidget(
     MaterialApp(
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       home: Scaffold(
-        body: FeedEntryTile(entry: entry, onTap: () {}),
+        body: FeedEntryTile(
+          entry: entry,
+          onTap: () {},
+          onToggleRead: onToggleRead,
+        ),
       ),
     ),
   );
@@ -171,5 +177,39 @@ void main() {
 
     final title = tester.widget<Text>(find.text('Read entry'));
     expect(title.style?.fontWeight, FontWeight.normal);
+  });
+
+  testWidgets('marks an unread entry read from the entry menu', (tester) async {
+    var toggled = 0;
+    final l10n = await _pump(
+      tester,
+      _entry(isRead: false),
+      onToggleRead: () => toggled++,
+    );
+
+    await tester.tap(find.byIcon(AppIcons.moreVert));
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.feedMarkEntryRead), findsOneWidget);
+
+    await tester.tap(find.text(l10n.feedMarkEntryRead));
+    await tester.pumpAndSettle();
+
+    expect(toggled, 1);
+  });
+
+  testWidgets('offers mark-as-unread for a read entry', (tester) async {
+    final l10n = await _pump(tester, _entry(isRead: true), onToggleRead: () {});
+
+    await tester.tap(find.byIcon(AppIcons.moreVert));
+    await tester.pumpAndSettle();
+
+    expect(find.text(l10n.feedMarkEntryUnread), findsOneWidget);
+    expect(find.text(l10n.feedMarkEntryRead), findsNothing);
+  });
+
+  testWidgets('hides the entry menu when no toggle is wired', (tester) async {
+    await _pump(tester, _entry());
+
+    expect(find.byIcon(AppIcons.moreVert), findsNothing);
   });
 }

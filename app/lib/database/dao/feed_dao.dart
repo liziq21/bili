@@ -199,11 +199,35 @@ class FeedDao(super.db)
     return (await query.getSingle()).read(count) ?? 0;
   }
 
+  Future<void> markAsUnread(
+    String sourceId,
+    String channelId,
+    String entryId,
+  ) async {
+    await (update(feedEntry)..where(
+          (e) =>
+              e.sourceId.equals(sourceId) &
+              e.channelId.equals(channelId) &
+              e.entryId.equals(entryId),
+        ))
+        .write(const FeedEntryCompanion(isRead: Value(false)));
+  }
+
   Future<void> markAllRead(String sourceId, String channelId) async {
     await (update(feedEntry)..where(
           (e) => e.sourceId.equals(sourceId) & e.channelId.equals(channelId),
         ))
         .write(const FeedEntryCompanion(isRead: Value(true)));
+  }
+
+  /// 全来源全部标记已读。
+  ///
+  /// 统一 Feed 的批量操作覆盖所有来源；频道级的 [markAllRead] 仍留给分组
+  /// 头部，二者都只写 `is_read`。
+  Future<void> markAllEntriesRead() async {
+    await (update(feedEntry)..where((e) => e.isRead.equals(false))).write(
+      const FeedEntryCompanion(isRead: Value(true)),
+    );
   }
 
   Future<int> getUnreadCount(String sourceId, String channelId) async {

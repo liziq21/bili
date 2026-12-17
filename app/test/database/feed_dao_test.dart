@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:app/database/app_database.dart';
 import 'package:app/database/dao/feed_dao.dart';
 import 'package:app/database/table/local_library.dart';
@@ -259,6 +261,105 @@ void main() {
       });
     });
 
+    test('marks one entry unread again without touching the others', () async {
+      // Given two read entries in the same channel.
+      await dao.upsertEntries([
+        _entry(entryId: 'video-1', isRead: true),
+        _entry(entryId: 'video-2', isRead: true),
+      ]);
+
+      // When one of them is marked unread.
+      await dao.markAsUnread('bilibili', 'creator-1', 'video-1');
+
+      // Then only that entry flips back.
+      final entries = await dao.getEntries(sourceId: 'bilibili');
+      expect(
+        {for (final entry in entries) entry.entryId: entry.isRead},
+        {'video-1': false, 'video-2': true},
+      );
+    });
+
+    test('marks every source read in one call', () async {
+      // Given unread entries from two sources and two channels.
+      await dao.upsertEntries([
+        _entry(entryId: 'video-1'),
+        _entry(entryId: 'video-2', channelId: 'creator-2'),
+        _entry(entryId: 'video-1', sourceId: 'youtube'),
+      ]);
+
+      // When the whole feed is marked read.
+      await dao.markAllEntriesRead();
+
+      // Then every row is read and the global unread count is zero.
+      final entries = await dao.getEntries();
+      expect(entries, hasLength(3));
+      expect(entries.every((entry) => entry.isRead), isTrue);
+      expect(await dao.getUnreadCountForAllSources(), 0);
+    });
+
+    test('keeps the same entry id unread in another source', () async {
+      // Given two sources exposing the same original entry id.
+      await dao.upsertEntries([
+        _entry(entryId: 'video-1'),
+        _entry(entryId: 'video-1', sourceId: 'youtube'),
+      ]);
+
+      // When only the bilibili copy is marked read.
+      await dao.markAsRead('bilibili', 'creator-1', 'video-1');
+
+      // Then the youtube copy stays unread: identity includes the source.
+      final entries = {
+        for (final entry in await dao.getEntries())
+          entry.sourceId: entry.isRead,
+      };
+      expect(entries, {'bilibili': true, 'youtube': false});
+    });
+
+    test(
+      'keeps unread entries unread when a refresh re-upserts them',
+      () async {
+        // Given an unread entry.
+        await dao.upsertEntries([
+          _entry(entryId: 'video-1', title: 'Original'),
+        ]);
+
+        // When a remote refresh rewrites its metadata.
+        await dao.upsertEntries([_entry(entryId: 'video-1', title: 'Updated')]);
+
+        // Then the metadata changed but the read state did not.
+        final entry = (await dao.getEntries(sourceId: 'bilibili')).single;
+        expect(entry.title, 'Updated');
+        expect(entry.isRead, isFalse);
+      },
+    );
+
+    test('keeps read state after reopening the database', () async {
+      // Given a file-backed database with one read and one unread entry.
+      final directory = await Directory.systemTemp.createTemp(
+        'feed-read-state',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+      final file = File.fromUri(directory.uri.resolve('app.sqlite'));
+
+      final first = AppDatabase(NativeDatabase(file));
+      await first.feedDao.upsertEntries([
+        _entry(entryId: 'video-1', isRead: true),
+        _entry(entryId: 'video-2'),
+      ]);
+      await first.close();
+
+      // When the app reopens the same database.
+      final reopened = AppDatabase(NativeDatabase(file));
+      addTearDown(reopened.close);
+      final entries = await reopened.feedDao.getEntries(sourceId: 'bilibili');
+
+      // Then the read state survived the restart.
+      expect(
+        {for (final entry in entries) entry.entryId: entry.isRead},
+        {'video-1': true, 'video-2': false},
+      );
+    });
+
     test('rejects blank identities and unsupported entry types', () async {
       await expectLater(
         dao.upsertEntries([_entry(entryId: 'blank-channel', channelId: '   ')]),
@@ -282,6 +383,7 @@ FeedEntryCompanion _entry({
   String? summary,
   String? thumbnailUrl,
   DateTime? publishedAt,
+  bool? isRead,
 }) => FeedEntryCompanion.insert(
   sourceId: sourceId,
   channelId: channelId,
@@ -292,4 +394,5 @@ FeedEntryCompanion _entry({
   summary: Value(summary),
   thumbnailUrl: Value(thumbnailUrl),
   publishedAt: Value(publishedAt),
+  isRead: isRead == null ? const Value.absent() : Value(isRead),
 );
