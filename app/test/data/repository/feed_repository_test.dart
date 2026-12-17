@@ -556,6 +556,40 @@ void main() {
     },
   );
 
+  test('backfills a publication time missing from the first load', () async {
+    // Given a video stored without a date because the source omitted it.
+    await subscribe('creator-1');
+    repository = buildRepository(
+      _FakeUserVideosDataSource(
+        pagesByChannel: {
+          'creator-1': [
+            ['v1'],
+          ],
+        },
+        datesById: {'v1': null},
+      ),
+    );
+    await repository.loadIncremental(sourceId: 'bilibili');
+
+    // When a later refresh supplies the date.
+    repository = buildRepository(
+      _FakeUserVideosDataSource(
+        pagesByChannel: {
+          'creator-1': [
+            ['v1'],
+          ],
+        },
+        datesById: {'v1': DateTime.utc(2026, 11, 2)},
+      ),
+    );
+    final result = await repository.loadIncremental(sourceId: 'bilibili');
+
+    // Then the missing date is filled without counting a new entry.
+    final entry = (await db.feedDao.getEntries(sourceId: 'bilibili')).single;
+    expect(result.newEntryCount, 0);
+    expect(entry.publishedAt, DateTime.utc(2026, 11, 2));
+  });
+
   test('reports no success when every channel request fails', () async {
     // Given two subscriptions whose remote requests all fail.
     await subscribe('creator-1');

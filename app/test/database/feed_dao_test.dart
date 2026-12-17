@@ -224,6 +224,27 @@ void main() {
       },
     );
 
+    test(
+      'backfills a missing publication time once and never overwrites it',
+      () async {
+        // Given an entry stored without a platform date.
+        await dao.upsertEntries([_entry(entryId: 'video-1')]);
+
+        // When a later fetch provides the date, then re-estimates it.
+        await dao.upsertEntries([
+          _entry(entryId: 'video-1', publishedAt: DateTime.utc(2026, 5, 1)),
+        ]);
+        final backfilled = (await dao.getEntries(sourceId: 'bilibili')).single;
+        expect(backfilled.publishedAt, DateTime.utc(2026, 5, 1));
+
+        await dao.upsertEntries([
+          _entry(entryId: 'video-1', publishedAt: DateTime.utc(2026, 5, 2)),
+        ]);
+        final stored = (await dao.getEntries(sourceId: 'bilibili')).single;
+        expect(stored.publishedAt, DateTime.utc(2026, 5, 1));
+      },
+    );
+
     test('keeps equal entry ids from different sources apart', () async {
       await dao.upsertEntries([
         _entry(entryId: 'video-1'),

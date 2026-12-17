@@ -16,14 +16,20 @@ class FeedDao(super.db)
     }
 
     await transaction(() async {
+      final rowsWithoutDate = await _rowsWithoutPublishedAt(entries);
       for (final entry in entries) {
         final normalized = entry.copyWith(internalId: const Value.absent());
+        final identity = (
+          normalized.sourceId.value,
+          normalized.channelId.value,
+          normalized.entryId.value,
+        );
         await into(feedEntry).insert(
           normalized,
           onConflict: DoUpdate(
-            // publishedAt 刻意不在这里刷新：相对时间来源（如 YouTube）每次
-            // 抓取都会按当前时间重新估算，覆盖会让没有新投稿的频道在时间线上
-            // 前后跳动；后一次抓取缺日期时也不该把已存的时间抹掉。
+            // publishedAt 只在库里还没有值时补一次：相对时间来源（如 YouTube）
+            // 每次抓取都会重新估算，覆盖会让没有新投稿的频道在时间线上前后
+            // 跳动；后一次抓取缺日期时也不该把已存的时间抹掉。
             (_) => FeedEntryCompanion(
               entryType: normalized.entryType,
               title: normalized.title,
@@ -32,6 +38,9 @@ class FeedDao(super.db)
               thumbnailUrl: normalized.thumbnailUrl,
               creatorProfileId: normalized.creatorProfileId,
               creatorProfileName: normalized.creatorProfileName,
+              publishedAt: rowsWithoutDate.contains(identity)
+                  ? normalized.publishedAt
+                  : const Value.absent(),
             ),
             target: [
               feedEntry.sourceId,
@@ -42,6 +51,46 @@ class FeedDao(super.db)
         );
       }
     });
+  }
+
+  /// 已入库且 [FeedEntry.publishedAt] 为 null 的条目身份。
+  ///
+  /// 刷新只给这些行补发布时间，已经存过时间的行保持首次入库时的值。
+  Future<Set<(String, String, String)>> _rowsWithoutPublishedAt(
+    List<FeedEntryCompanion> entries,
+  ) async {
+    final identities = {
+      for (final entry in entries)
+        (entry.sourceId.value, entry.channelId.value, entry.entryId.value),
+    };
+    final rows =
+        await (selectOnly(feedEntry)
+              ..addColumns([
+                feedEntry.sourceId,
+                feedEntry.channelId,
+                feedEntry.entryId,
+              ])
+              ..where(
+                feedEntry.publishedAt.isNull() &
+                    feedEntry.sourceId.isIn({
+                      for (final identity in identities) identity.$1,
+                    }) &
+                    feedEntry.channelId.isIn({
+                      for (final identity in identities) identity.$2,
+                    }) &
+                    feedEntry.entryId.isIn({
+                      for (final identity in identities) identity.$3,
+                    }),
+              ))
+            .get();
+    return {
+      for (final row in rows)
+        (
+          row.read(feedEntry.sourceId)!,
+          row.read(feedEntry.channelId)!,
+          row.read(feedEntry.entryId)!,
+        ),
+    }.intersection(identities);
   }
 
   Future<List<FeedEntryEntity>> getEntries({
