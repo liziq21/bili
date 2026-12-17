@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:app/database/app_database.dart';
@@ -67,21 +68,25 @@ void main() {
     test('emits the entry again when its read marker changes', () async {
       await dao.upsertEntries([_entry(entryId: 'video-1')]);
 
-      final titles = <String?>[];
-      final reads = <bool>[];
+      // 先等未读那一帧，再写入，最后等已读那一帧：只收到一次事件就结束
+      // 说明订阅没有跟随写入，测试必须失败而不是靠事件顺序碰巧通过。
+      final unread = Completer<void>();
+      final read = Completer<void>();
       final subscription = dao
           .watchEntry('bilibili', 'creator-1', 'video-1')
           .listen((entry) {
-            titles.add(entry?.title);
-            reads.add(entry!.isRead);
+            if (entry == null) return;
+            if (!entry.isRead && !unread.isCompleted) unread.complete();
+            if (entry.isRead && !read.isCompleted) read.complete();
           });
       addTearDown(subscription.cancel);
 
+      await unread.future.timeout(const Duration(seconds: 5));
       await dao.markAsRead('bilibili', 'creator-1', 'video-1');
-      await pumpEventQueue();
+      await read.future.timeout(const Duration(seconds: 5));
 
-      expect(titles, everyElement('video-1'));
-      expect(reads.last, isTrue);
+      expect(unread.isCompleted, isTrue);
+      expect(read.isCompleted, isTrue);
     });
 
     test(
