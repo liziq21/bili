@@ -24,6 +24,7 @@ class FeedDao(super.db)
             (_) => FeedEntryCompanion(
               entryType: normalized.entryType,
               title: normalized.title,
+              summary: normalized.summary,
               url: normalized.url,
               thumbnailUrl: normalized.thumbnailUrl,
               creatorProfileId: normalized.creatorProfileId,

@@ -259,6 +259,13 @@ class FeedRepository({
     return insertedIds.length;
   }
 
+  /// 摘要只保留平台给出的非空文本；空白摘要按「没有摘要」处理，避免卡片上
+  /// 出现一条只剩空白的行。
+  String? _summaryOrNull(String? summary) => switch (summary?.trim()) {
+    final value? when value.isNotEmpty => value,
+    _ => null,
+  };
+
   FeedEntryCompanion _videoCompanion(
     String sourceId,
     String channelId,
@@ -270,6 +277,7 @@ class FeedRepository({
     entryId: video.id,
     entryType: FeedEntry.typeVideo,
     title: video.title,
+    summary: Value(_summaryOrNull(video.desc)),
     url: video.url,
     thumbnailUrl: Value(video.thumbnailUrl),
     creatorProfileId: Value(video.creatorProfileId ?? channelId),
@@ -288,6 +296,7 @@ class FeedRepository({
     entryId: article.id,
     entryType: FeedEntry.typeArticle,
     title: article.title,
+    summary: Value(_summaryOrNull(article.summary)),
     url: article.url,
     thumbnailUrl: Value(article.thumbnailUrl),
     creatorProfileId: Value(article.creatorProfileId ?? channelId),

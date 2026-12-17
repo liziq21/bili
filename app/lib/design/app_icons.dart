@@ -56,6 +56,12 @@ abstract final class AppIcons() {
   // 媒体与内容。
   static const IconData videoLibrary = Icons.video_library_rounded;
   static const IconData movie = Icons.movie_rounded;
+
+  /// 专栏/文章条目：正文类内容，与视频的播放标记区分。
+  static const IconData article = Icons.article_rounded;
+
+  /// 图文/动态条目：图片集合类内容。
+  static const IconData post = Icons.photo_library_rounded;
   static const IconData liveTv = Icons.live_tv_rounded;
   static const IconData liveFeed = Icons.sensors_rounded;
   static const IconData queue = Icons.queue_music_outlined;

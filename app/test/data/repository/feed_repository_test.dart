@@ -11,6 +11,7 @@ import 'package:model/model.dart';
 /// 按频道返回固定分页的 fake 数据源，记录每次请求的页号。
 final class _FakeUserVideosDataSource({
   required final Map<String, List<List<String>>> pagesByChannel,
+  final Map<String, String> summariesById = const {},
   final Set<String> failingChannels = const {},
   final Set<int> failingPages = const {},
 }) implements UserVideosRemoteDataSource {
@@ -44,6 +45,7 @@ final class _FakeUserVideosDataSource({
               title: 'Video $id',
               url: 'https://www.bilibili.com/video/$id',
               uploadDate: DateTime.utc(2026, 11, 1),
+              desc: summariesById[id],
             ),
         ],
       ),
@@ -54,6 +56,7 @@ final class _FakeUserVideosDataSource({
 /// 按频道返回固定分页的 fake 专栏数据源，记录每次请求的页号。
 final class _FakeUserArticlesDataSource({
   required final Map<String, List<List<String>>> pagesByChannel,
+  final Map<String, String> summariesById = const {},
   final Set<String> failingChannels = const {},
 }) implements UserArticlesRemoteDataSource {
   final requestedPages = <String, List<int>>{};
@@ -85,6 +88,7 @@ final class _FakeUserArticlesDataSource({
               id: id,
               title: 'Article $id',
               url: 'https://www.bilibili.com/read/$id',
+              summary: summariesById[id],
               publishedAt: DateTime.utc(2026, 11, 1),
             ),
         ],
@@ -394,6 +398,65 @@ void main() {
     expect(entries['cv1']!.title, 'Article cv1');
     expect(entries['cv1']!.creatorProfileName, 'Channel One');
     expect(entries['cv1']!.publishedAt, DateTime.utc(2026, 11, 1));
+  });
+
+  test('stores the platform summary for videos and articles', () async {
+    // Given a channel whose videos and articles both carry an excerpt.
+    await subscribe('creator-1', name: 'Channel One');
+    repository = buildRepository(
+      _FakeUserVideosDataSource(
+        pagesByChannel: {
+          'creator-1': [
+            ['v1'],
+          ],
+        },
+        summariesById: {'v1': '  Video description  '},
+      ),
+      articles: _FakeUserArticlesDataSource(
+        pagesByChannel: {
+          'creator-1': [
+            ['cv1'],
+          ],
+        },
+        summariesById: {'cv1': 'Article summary'},
+      ),
+    );
+
+    // When the feed is loaded.
+    await repository.loadIncremental(sourceId: 'bilibili');
+
+    // Then each entry keeps its own excerpt, trimmed of surrounding blanks.
+    final entries = {
+      for (final entry in await db.feedDao.getEntries(sourceId: 'bilibili'))
+        entry.entryId: entry,
+    };
+    expect(entries['v1']!.summary, 'Video description');
+    expect(entries['cv1']!.summary, 'Article summary');
+  });
+
+  test('keeps the publication time apart from the local fetch time', () async {
+    // Given a channel whose video has a platform publication date.
+    await subscribe('creator-1');
+    repository = buildRepository(
+      _FakeUserVideosDataSource(
+        pagesByChannel: {
+          'creator-1': [
+            ['v1'],
+          ],
+        },
+      ),
+    );
+    final beforeLoad = DateTime.now().subtract(const Duration(seconds: 1));
+
+    // When the entry is stored.
+    await repository.loadIncremental(sourceId: 'bilibili');
+
+    // Then the publication time comes from the platform and the fetch time is
+    // the local insert timestamp, not the same value.
+    final entry = (await db.feedDao.getEntries(sourceId: 'bilibili')).single;
+    expect(entry.publishedAt, DateTime.utc(2026, 11, 1));
+    expect(entry.insertedAt.isAfter(beforeLoad), isTrue);
+    expect(entry.insertedAt, isNot(entry.publishedAt));
   });
 
   test('reports no success when every channel request fails', () async {

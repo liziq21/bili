@@ -123,6 +123,16 @@ class LocalSubscription() extends Table {
 /// Stores the minimal metadata needed to display in the subscription feed,
 /// plus a read marker. The entry is scoped by [sourceId] and [channelId]
 /// to match the subscription, and deduplicated by [entryId].
+///
+/// Identity: [entryId] is the platform-local original id (a bvid, a `cv` id),
+/// so it is only unique inside one source and channel. The stable identity of a
+/// row is the (`sourceId`, `channelId`, `entryId`) tuple; never key UI state or
+/// navigation on [entryId] alone.
+///
+/// Times: [publishedAt] is when the content was published on the platform and
+/// may be absent; [insertedAt] is when this app first stored the row and is the
+/// only value used for incremental-load boundaries and pruning. Never show
+/// [insertedAt] as a publication time.
 @TableIndex(
   name: 'feed_entry_channel_time',
   columns: {#sourceId, #channelId, #publishedAt},
@@ -136,15 +146,28 @@ class FeedEntry() extends Table {
   IntColumn get internalId => integer().autoIncrement()();
   TextColumn get sourceId => text()();
   TextColumn get channelId => text()();
+
+  /// Platform-local original id (for example a video bvid or an article `cv`
+  /// id); not unique across sources or channels.
   TextColumn get entryId => text()();
-  TextColumn get entryType => text()(); // 'video' | 'article' | 'post'
+
+  /// Stable content type: one of [typeVideo], [typeArticle], [typePost].
+  TextColumn get entryType => text()();
   TextColumn get title => text()();
+
+  /// Platform-provided plain-text excerpt; null when the platform has none.
+  TextColumn get summary => text().nullable()();
   TextColumn get url => text()();
   TextColumn get thumbnailUrl => text().nullable()();
   TextColumn get creatorProfileId => text().nullable()();
   TextColumn get creatorProfileName => text().nullable()();
+
+  /// Publication time on the platform; null when the platform omits it.
   DateTimeColumn get publishedAt => dateTime().nullable()();
+
   BoolColumn get isRead => boolean().withDefault(const Constant(false))();
+
+  /// Local fetch time; ordering, incremental boundaries and pruning only.
   DateTimeColumn get insertedAt => dateTime().withDefault(currentDateAndTime)();
 
   @override

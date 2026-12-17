@@ -184,6 +184,38 @@ void main() {
       expect(await dao.getEntries(sourceId: 'youtube'), hasLength(1));
     });
 
+    test(
+      'stores a summary and refreshes it without touching read state',
+      () async {
+        await dao.upsertEntries([
+          _entry(entryId: 'video-1', summary: 'First summary'),
+        ]);
+        await dao.markAsRead('bilibili', 'creator-1', 'video-1');
+
+        await dao.upsertEntries([
+          _entry(entryId: 'video-1', summary: 'Updated summary'),
+        ]);
+
+        final entry = (await dao.getEntries(sourceId: 'bilibili')).single;
+        expect(entry.summary, 'Updated summary');
+        expect(entry.isRead, isTrue);
+      },
+    );
+
+    test('keeps equal entry ids from different sources apart', () async {
+      await dao.upsertEntries([
+        _entry(entryId: 'video-1'),
+        _entry(entryId: 'video-1', sourceId: 'youtube'),
+      ]);
+
+      final entries = await dao.getEntries();
+      expect(entries, hasLength(2));
+      expect(entries.map((entry) => entry.sourceId).toSet(), {
+        'bilibili',
+        'youtube',
+      });
+    });
+
     test('rejects blank identities and unsupported entry types', () async {
       await expectLater(
         dao.upsertEntries([_entry(entryId: 'blank-channel', channelId: '   ')]),
@@ -204,6 +236,7 @@ FeedEntryCompanion _entry({
   required String entryId,
   String entryType = FeedEntry.typeVideo,
   String? title,
+  String? summary,
   String? thumbnailUrl,
   DateTime? publishedAt,
 }) => FeedEntryCompanion.insert(
@@ -213,6 +246,7 @@ FeedEntryCompanion _entry({
   entryType: entryType,
   title: title ?? entryId,
   url: 'https://example.test/$entryId',
+  summary: Value(summary),
   thumbnailUrl: Value(thumbnailUrl),
   publishedAt: Value(publishedAt),
 );

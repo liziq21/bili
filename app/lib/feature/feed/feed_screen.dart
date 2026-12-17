@@ -5,7 +5,6 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../database/app_database.dart';
-import '../../database/table/local_library.dart';
 import '../../design/design.dart';
 import '../../l10n/localization_file/app_localizations.dart';
 import '../../l10n/source_name_resolver.dart';
@@ -14,10 +13,14 @@ import '../../providers/media_sources_provider.dart';
 import '../../routing/navigation_callbacks.dart';
 import '../../ui/common/feed_status_view.dart';
 import 'feed_cubit.dart';
+import 'feed_entry_type.dart';
 import 'widgets/feed_channel_header.dart';
 import 'widgets/feed_entry_tile.dart';
 
-/// 订阅动态页：已落库的订阅条目（投稿视频与专栏文章）按「来源 + 频道」分组。
+/// 订阅动态页：已落库的订阅条目（视频、文章、图文）按「来源 + 频道」分组。
+///
+/// 条目按各自的内容类型展示与打开：视频进入应用内播放器，文章/图文复制
+/// 原始链接；未知类型明确降级，不会被当成视频。
 ///
 /// 页面只读本地数据（[FeedCubit] 订阅两个 Drift 查询流），远端拉取由
 /// [CrossSourceFeedLoader] 在进入页面、分支重新可见、下拉刷新与应用栏刷新时
@@ -39,7 +42,9 @@ class const FeedScreen({super.key, final SourceVideoNavCallback? onVideo})
     if (!entry.isRead) {
       unawaited(cubit.markEntryRead(entry));
     }
-    if (entry.entryType == FeedEntry.typeVideo) {
+    // 只有视频有应用内消费路径；文章、图文与未知类型统一降级为复制链接，
+    // 不能把非视频 id 当视频打开。
+    if (FeedEntryKind.fromEntryType(entry.entryType).opensInApp) {
       // 条目自带来源：统一时间线里它不一定等于全局选中的来源。
       onVideo?.call(entry.sourceId, entry.entryId);
       return;

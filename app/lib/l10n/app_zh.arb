@@ -1904,6 +1904,22 @@
   "@feedFilterAll": {
     "description": "来源筛选中展示所有来源条目的选项"
   },
+  "feedEntryTypeVideo": "视频",
+  "@feedEntryTypeVideo": {
+    "description": "订阅条目类型标签 - 视频"
+  },
+  "feedEntryTypeArticle": "文章",
+  "@feedEntryTypeArticle": {
+    "description": "订阅条目类型标签 - 文章"
+  },
+  "feedEntryTypePost": "图文",
+  "@feedEntryTypePost": {
+    "description": "订阅条目类型标签 - 图文动态"
+  },
+  "feedEntryTypeLink": "链接",
+  "@feedEntryTypeLink": {
+    "description": "订阅条目类型标签 - 不支持的类型降级为可复制链接"
+  },
   "feedUnreadCount": "{count} 条未读",
   "@feedUnreadCount": {
     "description": "Unread entry count badge of a channel group",
