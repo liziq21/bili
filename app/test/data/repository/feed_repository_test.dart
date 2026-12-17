@@ -373,6 +373,37 @@ void main() {
     expect(remote.requestedPages['creator-1'], [1, 2]);
   });
 
+  test(
+    'pages further on a channel first load than on later increments',
+    () async {
+      // Given a channel with six pages of one entry each and nothing local.
+      await subscribe('creator-1');
+      final remote = _FakeUserVideosDataSource(
+        pagesByChannel: {
+          'creator-1': [
+            ['v1'],
+            ['v2'],
+            ['v3'],
+            ['v4'],
+            ['v5'],
+            ['v6'],
+          ],
+        },
+      );
+      repository = buildRepository(remote);
+
+      // When the channel is loaded for the first time, then loaded again.
+      await repository.loadIncremental(sourceId: 'bilibili');
+      final backfilled = await db.feedDao.getEntries(sourceId: 'bilibili');
+      await repository.loadIncremental(sourceId: 'bilibili');
+
+      // Then the first pass spends the backfill budget, and the second pass
+      // stops at the first page because it already knows every entry there.
+      expect(backfilled, hasLength(5));
+      expect(remote.requestedPages['creator-1'], [1, 2, 3, 4, 5, 1]);
+    },
+  );
+
   test('stores channel identity and upload date on each entry', () async {
     // Given a subscribed channel with a display name.
     await subscribe('creator-1', name: 'Channel One');
@@ -829,8 +860,11 @@ void main() {
     );
     repository = buildRepository(videos, articles: articles);
 
-    // When the feed is loaded with the default budget of three pages.
-    await repository.loadIncremental(sourceId: 'bilibili');
+    // When the feed is loaded with an explicit budget of three pages.
+    await repository.loadIncremental(
+      sourceId: 'bilibili',
+      maxPagesPerChannel: 3,
+    );
 
     // Then both capabilities get a page and the total stays within the budget.
     expect(videos.requestedPages['creator-1'], [1, 2]);

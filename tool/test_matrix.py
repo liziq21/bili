@@ -98,6 +98,7 @@ TEST_MATRIX = {
         'app/test/feature/feed/feed_channel_header_test.dart',
         'app/test/feature/feed/feed_entry_detail_screen_test.dart',
         'app/test/feature/feed/feed_entry_tile_test.dart',
+        'app/test/feature/feed/feed_refresh_status_test.dart',
         'app/test/feature/feed/feed_screen_test.dart',
         'app/test/feature/notification/feed_notification_listener_test.dart',
         'app/test/feature/home/feed_title_localization_test.dart',

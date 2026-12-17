@@ -4,6 +4,7 @@ import 'package:app/data/repository/feed_repository.dart';
 import 'package:app/database/app_database.dart';
 import 'package:app/database/table/local_library.dart';
 import 'package:app/domain/feed_load_manager.dart';
+import 'package:app/domain/feed_refresh_report.dart';
 import 'package:app/feature/feed/feed_cubit.dart';
 import 'package:drift/drift.dart' hide isNotNull, isNull;
 import 'package:drift/native.dart';
@@ -494,6 +495,199 @@ void main() {
     );
     expect(cubit.state.hasEntries, isTrue);
   });
+  test(
+    'publishes the per-source refresh report and last update time',
+    () async {
+      final refresher = _ScriptedRefresher(
+        report: FeedRefreshReport(
+          outcomes: const [
+            FeedSourceRefreshOutcome(
+              sourceId: 'bilibili',
+              status: FeedSourceRefreshStatus.updated,
+              newEntryCount: 2,
+            ),
+            FeedSourceRefreshOutcome(
+              sourceId: 'youtube',
+              status: FeedSourceRefreshStatus.noUpdate,
+            ),
+          ],
+          unreadCount: 2,
+          completedAt: DateTime(2026, 5, 1, 12),
+        ),
+      );
+      final feedCubit = FeedCubit(
+        feedDao: db.feedDao,
+        subscriptionsDao: db.subscriptionsDao,
+        refresher: refresher,
+      );
+      addTearDown(feedCubit.close);
+
+      await _waitForState(feedCubit, (state) => state.refreshReport != null);
+
+      // Then the page can tell which sources had news and which had none.
+      expect(feedCubit.state.refreshReport!.newEntryCount, 2);
+      expect(feedCubit.state.failedSources, isEmpty);
+      expect(feedCubit.state.lastRefreshAt, DateTime(2026, 5, 1, 12));
+      expect(feedCubit.state.isRefreshing, isFalse);
+    },
+  );
+
+  test('runs one refresh when several triggers land at once', () async {
+    final completer = Completer<FeedRefreshReport>();
+    final refresher = _ScriptedRefresher(pending: completer);
+    final feedCubit = FeedCubit(
+      feedDao: db.feedDao,
+      subscriptionsDao: db.subscriptionsDao,
+      refresher: refresher,
+    );
+    addTearDown(feedCubit.close);
+
+    // The constructor already started one refresh; a resume and a manual tap
+    // land while it is still in flight.
+    await pumpEventQueue();
+    final resume = feedCubit.refresh();
+    final manual = feedCubit.refresh();
+    completer.complete(const FeedRefreshReport());
+    await Future.wait([resume, manual]);
+
+    // Then the in-flight refresh is shared instead of started twice.
+    expect(refresher.refreshAllCalls, 1);
+  });
+
+  test(
+    'keeps entries and exposes failed sources on a partial failure',
+    () async {
+      await addSubscription('c1', 'One');
+      await addEntry('c1', 'v1', publishedAt: DateTime(2026, 5, 1));
+      final refresher = _ScriptedRefresher(
+        report: const FeedRefreshReport(
+          outcomes: [
+            FeedSourceRefreshOutcome(
+              sourceId: 'bilibili',
+              status: FeedSourceRefreshStatus.noUpdate,
+            ),
+            FeedSourceRefreshOutcome(
+              sourceId: 'youtube',
+              status: FeedSourceRefreshStatus.failed,
+            ),
+          ],
+        ),
+      );
+      final feedCubit = FeedCubit(
+        feedDao: db.feedDao,
+        subscriptionsDao: db.subscriptionsDao,
+        refresher: refresher,
+      );
+      addTearDown(feedCubit.close);
+
+      await _waitForState(
+        feedCubit,
+        (state) => state.refreshReport != null && state.groups.isNotEmpty,
+      );
+
+      // Then the cached timeline stays and only the failed source needs action.
+      expect(feedCubit.state.groups, isNotEmpty);
+      expect(feedCubit.state.hasError, isFalse);
+      expect(feedCubit.state.failedSources.map((outcome) => outcome.sourceId), [
+        'youtube',
+      ]);
+    },
+  );
+
+  test('retrying one source only replaces that source outcome', () async {
+    final refresher = _ScriptedRefresher(
+      report: FeedRefreshReport(
+        outcomes: const [
+          FeedSourceRefreshOutcome(
+            sourceId: 'bilibili',
+            status: FeedSourceRefreshStatus.failed,
+          ),
+          FeedSourceRefreshOutcome(
+            sourceId: 'youtube',
+            status: FeedSourceRefreshStatus.failed,
+          ),
+        ],
+        completedAt: DateTime(2026, 5, 1, 12),
+      ),
+      retried: const FeedSourceRefreshOutcome(
+        sourceId: 'youtube',
+        status: FeedSourceRefreshStatus.updated,
+        newEntryCount: 1,
+      ),
+    );
+    final feedCubit = FeedCubit(
+      feedDao: db.feedDao,
+      subscriptionsDao: db.subscriptionsDao,
+      refresher: refresher,
+    );
+    addTearDown(feedCubit.close);
+
+    await _waitForState(feedCubit, (state) => state.refreshReport != null);
+    await feedCubit.retrySource('youtube');
+
+    // Then only youtube is recovered; bilibili still shows as failed and the
+    // report keeps the time of the last full refresh.
+    expect(refresher.retriedSourceIds, ['youtube']);
+    expect(feedCubit.state.failedSources.map((outcome) => outcome.sourceId), [
+      'bilibili',
+    ]);
+    expect(
+      feedCubit.state.refreshReport!.completedAt,
+      DateTime(2026, 5, 1, 12),
+    );
+    expect(feedCubit.state.retryingSourceIds, isEmpty);
+  });
+
+  test(
+    'does not claim an update when the retried source has no channels',
+    () async {
+      final refresher = _ScriptedRefresher(
+        report: const FeedRefreshReport(
+          outcomes: [
+            FeedSourceRefreshOutcome(
+              sourceId: 'youtube',
+              status: FeedSourceRefreshStatus.failed,
+            ),
+          ],
+        ),
+        retried: const FeedSourceRefreshOutcome(
+          sourceId: 'youtube',
+          status: FeedSourceRefreshStatus.noSubscriptions,
+        ),
+        storedLastSuccessAt: DateTime(2026, 4, 30, 9),
+      );
+      final feedCubit = FeedCubit(
+        feedDao: db.feedDao,
+        subscriptionsDao: db.subscriptionsDao,
+        refresher: refresher,
+      );
+      addTearDown(feedCubit.close);
+
+      await _waitForState(feedCubit, (state) => state.refreshReport != null);
+      await feedCubit.retrySource('youtube');
+
+      // Then the source stopped failing, but no request went out, so the
+      // "last updated" stamp still points at the last real success.
+      expect(feedCubit.state.failedSources, isEmpty);
+      expect(feedCubit.state.lastRefreshAt, DateTime(2026, 4, 30, 9));
+    },
+  );
+
+  test('reads the persisted last update time when created', () async {
+    final refresher = _ScriptedRefresher(
+      storedLastSuccessAt: DateTime(2026, 4, 30, 9),
+    );
+    final feedCubit = FeedCubit(
+      feedDao: db.feedDao,
+      subscriptionsDao: db.subscriptionsDao,
+      refresher: refresher,
+    );
+    addTearDown(feedCubit.close);
+
+    await _waitForState(feedCubit, (state) => state.lastRefreshAt != null);
+
+    expect(feedCubit.state.lastRefreshAt, DateTime(2026, 4, 30, 9));
+  });
 }
 
 Future<void> _waitForState(
@@ -526,4 +720,34 @@ final class _RecordingFeedLoadManager() implements FeedLoadManager {
     loadedSourceIds.add(sourceId);
     return const FeedLoadResult();
   }
+}
+
+/// 可编排的刷新器：既能立刻返回报告，也能挂起等待测试放行。
+final class _ScriptedRefresher({
+  final FeedRefreshReport? report,
+  final Completer<FeedRefreshReport>? pending,
+  final FeedSourceRefreshOutcome? retried,
+  final DateTime? storedLastSuccessAt,
+}) implements FeedRefresher {
+  int refreshAllCalls = 0;
+  final retriedSourceIds = <String>[];
+
+  @override
+  Future<FeedRefreshReport> refreshAll() {
+    refreshAllCalls += 1;
+    return pending?.future ?? Future.value(report ?? const FeedRefreshReport());
+  }
+
+  @override
+  Future<FeedSourceRefreshOutcome> refreshSource(String sourceId) async {
+    retriedSourceIds.add(sourceId);
+    return retried ??
+        FeedSourceRefreshOutcome(
+          sourceId: sourceId,
+          status: FeedSourceRefreshStatus.noUpdate,
+        );
+  }
+
+  @override
+  Future<DateTime?> lastSuccessAt() async => storedLastSuccessAt;
 }

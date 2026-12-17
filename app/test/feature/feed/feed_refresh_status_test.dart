@@ -1,0 +1,156 @@
+import 'package:app/design/app_icons.dart';
+import 'package:app/domain/feed_refresh_report.dart';
+import 'package:app/feature/feed/feed_state.dart';
+import 'package:app/feature/feed/widgets/feed_refresh_status.dart';
+import 'package:app/l10n/localization_file/app_localizations.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+Future<AppLocalizations> _pump(
+  WidgetTester tester,
+  FeedState state, {
+  ValueChanged<String>? onRetrySource,
+}) async {
+  await tester.pumpWidget(
+    MaterialApp(
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
+      locale: const Locale('zh'),
+      home: Scaffold(
+        body: FeedRefreshStatus(
+          state: state,
+          sourceLabel: (sourceId) => switch (sourceId) {
+            'bilibili' => 'Bilibili',
+            _ => sourceId,
+          },
+          onRetrySource: onRetrySource ?? (_) {},
+        ),
+      ),
+    ),
+  );
+  return AppLocalizations.of(tester.element(find.byType(FeedRefreshStatus)))!;
+}
+
+void main() {
+  testWidgets('shows progress while a refresh is running', (tester) async {
+    // Given a refresh that has not finished yet.
+    final l10n = await _pump(tester, const FeedState(isRefreshing: true));
+
+    // Then the strip says so instead of claiming the feed is up to date.
+    expect(find.text(l10n.feedRefreshInProgress), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+  });
+
+  testWidgets('reports how many entries a refresh added', (tester) async {
+    // Given a refresh that brought two new entries.
+    final l10n = await _pump(
+      tester,
+      FeedState(
+        refreshReport: FeedRefreshReport(
+          outcomes: const [
+            FeedSourceRefreshOutcome(
+              sourceId: 'bilibili',
+              status: FeedSourceRefreshStatus.updated,
+              newEntryCount: 2,
+            ),
+          ],
+          completedAt: DateTime.now(),
+        ),
+        lastRefreshAt: DateTime.now(),
+      ),
+    );
+
+    // Then the count is visible and nothing looks broken.
+    expect(find.text(l10n.feedRefreshUpdated(2)), findsOneWidget);
+    expect(find.byIcon(AppIcons.cloudOff), findsNothing);
+  });
+
+  testWidgets('says the feed is up to date when nothing changed', (
+    tester,
+  ) async {
+    // Given a refresh with no new entries.
+    final l10n = await _pump(
+      tester,
+      FeedState(
+        refreshReport: const FeedRefreshReport(
+          outcomes: [
+            FeedSourceRefreshOutcome(
+              sourceId: 'bilibili',
+              status: FeedSourceRefreshStatus.noUpdate,
+            ),
+          ],
+        ),
+      ),
+    );
+
+    // Then the strip reads as "already up to date", not as an empty state.
+    expect(find.text(l10n.feedRefreshUpToDate), findsOneWidget);
+  });
+
+  testWidgets('lists a failed source with its own retry action', (
+    tester,
+  ) async {
+    // Given one source that failed and one that did not.
+    final retried = <String>[];
+    final l10n = await _pump(
+      tester,
+      const FeedState(
+        refreshReport: FeedRefreshReport(
+          outcomes: [
+            FeedSourceRefreshOutcome(
+              sourceId: 'bilibili',
+              status: FeedSourceRefreshStatus.noUpdate,
+            ),
+            FeedSourceRefreshOutcome(
+              sourceId: 'youtube',
+              status: FeedSourceRefreshStatus.failed,
+            ),
+          ],
+        ),
+      ),
+      onRetrySource: retried.add,
+    );
+
+    // Then only the failed source gets a row, and its retry targets it.
+    expect(find.text(l10n.feedRefreshPartialFailure(1)), findsOneWidget);
+    expect(find.text('youtube'), findsOneWidget);
+    expect(find.text('Bilibili'), findsNothing);
+
+    await tester.tap(find.byTooltip(l10n.feedRefreshRetrySource('youtube')));
+    expect(retried, ['youtube']);
+  });
+
+  testWidgets('replaces the retry icon with progress while retrying', (
+    tester,
+  ) async {
+    // Given a source whose retry is already in flight.
+    await _pump(
+      tester,
+      const FeedState(
+        refreshReport: FeedRefreshReport(
+          outcomes: [
+            FeedSourceRefreshOutcome(
+              sourceId: 'youtube',
+              status: FeedSourceRefreshStatus.failed,
+            ),
+          ],
+        ),
+        retryingSourceIds: {'youtube'},
+      ),
+    );
+
+    // Then the row shows progress and cannot be tapped twice.
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.byIcon(AppIcons.refresh), findsNothing);
+  });
+
+  testWidgets('stays out of the way before the first refresh', (tester) async {
+    // Given a feed that has not refreshed yet.
+    await _pump(tester, const FeedState());
+
+    // Then no strip is rendered at all.
+    expect(find.byType(FeedRefreshStatus), findsOneWidget);
+    expect(find.textContaining('上次更新'), findsNothing);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+  });
+}

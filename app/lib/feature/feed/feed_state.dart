@@ -2,6 +2,7 @@ import 'package:equatable/equatable.dart';
 import 'package:meta/meta.dart';
 
 import '../../database/app_database.dart';
+import '../../domain/feed_refresh_report.dart';
 
 /// 订阅动态里的一个频道分组
 ///
@@ -64,6 +65,18 @@ final class const FeedState({
   /// 用户主动收起的频道（按 [FeedChannelGroup.key]）。默认全部展开：进来就能
   /// 看到新条目，收起是省空间的手段而不是默认态。
   final Set<String> collapsedChannelIds = const {},
+
+  /// 是否有一轮全量刷新正在进行（不代表整页 loading）。
+  final bool isRefreshing = false,
+
+  /// 正在单独重试的来源，用于在失败行上显示进度而不是整页转圈。
+  final Set<String> retryingSourceIds = const {},
+
+  /// 最近一次全量刷新的逐来源结果；null 表示本次进程还没刷新过。
+  final FeedRefreshReport? refreshReport,
+
+  /// 上一次有来源成功更新的时刻（来自本地持久化），null 表示从未成功。
+  final DateTime? lastRefreshAt,
 }) extends Equatable {
   bool get hasError => error != null;
 
@@ -73,6 +86,10 @@ final class const FeedState({
       groups.fold(0, (sum, group) => sum + group.unreadCount);
 
   bool isExpanded(String groupKey) => !collapsedChannelIds.contains(groupKey);
+
+  /// 需要用户处理的来源失败；没有失败或还没刷新过时为空。
+  List<FeedSourceRefreshOutcome> get failedSources =>
+      refreshReport?.failures ?? const [];
 
   FeedState copyWith({
     bool? isLoading,
@@ -86,6 +103,11 @@ final class const FeedState({
     bool? unreadOnly,
     bool? hasEntries,
     int? totalUnreadCount,
+    bool? isRefreshing,
+    Set<String>? retryingSourceIds,
+    FeedRefreshReport? refreshReport,
+    bool clearRefreshReport = false,
+    DateTime? lastRefreshAt,
   }) => FeedState(
     isLoading: isLoading ?? this.isLoading,
     error: clearError ? null : (error ?? this.error),
@@ -98,6 +120,12 @@ final class const FeedState({
     unreadOnly: unreadOnly ?? this.unreadOnly,
     hasEntries: hasEntries ?? this.hasEntries,
     totalUnreadCount: totalUnreadCount ?? this.totalUnreadCount,
+    isRefreshing: isRefreshing ?? this.isRefreshing,
+    retryingSourceIds: retryingSourceIds ?? this.retryingSourceIds,
+    refreshReport: clearRefreshReport
+        ? null
+        : (refreshReport ?? this.refreshReport),
+    lastRefreshAt: lastRefreshAt ?? this.lastRefreshAt,
   );
 
   @override
@@ -111,5 +139,9 @@ final class const FeedState({
     unreadOnly,
     hasEntries,
     totalUnreadCount,
+    isRefreshing,
+    retryingSourceIds,
+    refreshReport,
+    lastRefreshAt,
   ];
 }

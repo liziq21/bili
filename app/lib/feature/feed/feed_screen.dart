@@ -16,6 +16,7 @@ import 'feed_cubit.dart';
 import 'feed_entry_type.dart';
 import 'widgets/feed_channel_header.dart';
 import 'widgets/feed_entry_tile.dart';
+import 'widgets/feed_refresh_status.dart';
 
 /// 订阅动态页：已落库的订阅条目（视频、文章、图文）按「来源 + 频道」分组。
 ///
@@ -144,90 +145,149 @@ class const FeedScreen({
               },
             ),
             if (cubit.canRefresh)
-              // 桌面端没有下拉手势，必须给一个可见的刷新入口。
-              IconButton(
-                tooltip: l10n.retry,
-                onPressed: () => unawaited(_onRefresh(context)),
-                icon: const Icon(AppIcons.refresh),
+              // 桌面端没有下拉手势，必须给一个可见的刷新入口；刷新进行中
+              // 换成进度并禁用，避免同一轮刷新被连点成多次请求。
+              BlocBuilder<FeedCubit, FeedState>(
+                buildWhen: (previous, current) =>
+                    previous.isRefreshing != current.isRefreshing,
+                builder: (context, state) => state.isRefreshing
+                    ? Padding(
+                        padding: EdgeInsets.all($styles.insets.sm),
+                        child: SizedBox.square(
+                          dimension: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: colorScheme.primary,
+                          ),
+                        ),
+                      )
+                    : IconButton(
+                        tooltip: l10n.retry,
+                        onPressed: () => unawaited(_onRefresh(context)),
+                        icon: const Icon(AppIcons.refresh),
+                      ),
               ),
           ],
         ),
-        body: BlocBuilder<FeedCubit, FeedState>(
-          builder: (context, state) {
-            if (state.isLoading) {
-              return Center(
-                child: CircularProgressIndicator(color: colorScheme.primary),
-              );
-            }
-            if (state.hasError) {
-              return FeedStatusView.failure(
-                title: l10n.feedTitle,
-                onRetry: () => _onRefresh(context),
-              );
-            }
-            if (state.isEmpty) {
-              // 未读筛选下没有内容，与「整个 Feed 为空」是两种状态：前者
-              // 只说明都读完了，不提示用户去关注频道。
-              final noUnread = state.unreadOnly && state.hasEntries;
-              return RefreshIndicator(
-                onRefresh: () => _onRefresh(context),
-                child: ListView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  children: [
-                    SizedBox(height: $styles.insets.xxl),
-                    FeedStatusView(
-                      icon: noUnread ? AppIcons.markAllRead : AppIcons.feed,
-                      message: noUnread
-                          ? l10n.feedNoUnreadTitle
-                          : l10n.feedEmptyTitle,
-                      description: noUnread
-                          ? l10n.feedNoUnreadDescription
-                          : l10n.feedEmptyDescription,
-                    ),
-                  ],
+        body: Column(
+          children: [
+            if (cubit.canRefresh)
+              BlocBuilder<FeedCubit, FeedState>(
+                buildWhen: (previous, current) =>
+                    previous.isRefreshing != current.isRefreshing ||
+                    previous.refreshReport != current.refreshReport ||
+                    previous.retryingSourceIds != current.retryingSourceIds ||
+                    previous.lastRefreshAt != current.lastRefreshAt,
+                builder: (context, state) => FeedRefreshStatus(
+                  state: state,
+                  sourceLabel: (sourceId) => _sourceName(context, sourceId),
+                  onRetrySource: (sourceId) =>
+                      unawaited(_onRetrySource(context, sourceId)),
                 ),
-              );
-            }
-
-            final rows = _rowsFor(state);
-
-            return RefreshIndicator(
-              onRefresh: () => _onRefresh(context),
-              child: ListView.builder(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: EdgeInsets.only(bottom: $styles.insets.lg),
-                itemCount: rows.length,
-                itemBuilder: (context, index) => switch (rows[index]) {
-                  _ChannelRow(:final group) => FeedChannelHeader(
-                    key: ValueKey(group.key),
-                    group: group,
-                    expanded: state.isExpanded(group.key),
-                    sourceName: state.sourceFilter == null
-                        ? _sourceName(context, group.sourceId)
-                        : null,
-                    onToggle: () {
-                      HapticFeedback.selectionClick();
-                      context.read<FeedCubit>().toggleChannel(group.key);
-                    },
-                    onMarkChannelRead: () =>
-                        context.read<FeedCubit>().markChannelRead(group),
-                  ),
-                  _EntryRow(:final group, :final entry) => FeedEntryTile(
-                    key: ValueKey('${group.key}/${entry.entryId}'),
-                    entry: entry,
-                    onTap: () => unawaited(_onEntryTap(context, entry)),
-                    onToggleRead: () => unawaited(
-                      entry.isRead
-                          ? cubit.markEntryUnread(entry)
-                          : cubit.markEntryRead(entry),
-                    ),
-                  ),
-                },
               ),
-            );
-          },
+            Expanded(child: _buildBody(context, cubit, colorScheme, l10n)),
+          ],
         ),
       ),
+    );
+  }
+
+  /// 单来源重试；仍然失败时给一条提示，成功则静默更新状态条。
+  Future<void> _onRetrySource(BuildContext context, String sourceId) async {
+    // 状态条可能在这一轮里重建，messenger 与文案必须在 await 之前取好。
+    final messenger = ScaffoldMessenger.of(context);
+    final l10n = AppLocalizations.of(context)!;
+    final cubit = context.read<FeedCubit>();
+    await cubit.retrySource(sourceId);
+    final stillFailing = cubit.state.failedSources.any(
+      (outcome) => outcome.sourceId == sourceId,
+    );
+    if (!stillFailing) return;
+    messenger.showSnackBar(
+      SnackBar(content: Text(l10n.feedRefreshRetryFailed)),
+    );
+  }
+
+  Widget _buildBody(
+    BuildContext context,
+    FeedCubit cubit,
+    ColorScheme colorScheme,
+    AppLocalizations l10n,
+  ) {
+    return BlocBuilder<FeedCubit, FeedState>(
+      builder: (context, state) {
+        if (state.isLoading) {
+          return Center(
+            child: CircularProgressIndicator(color: colorScheme.primary),
+          );
+        }
+        if (state.hasError) {
+          return FeedStatusView.failure(
+            title: l10n.feedTitle,
+            onRetry: () => _onRefresh(context),
+          );
+        }
+        if (state.isEmpty) {
+          // 未读筛选下没有内容，与「整个 Feed 为空」是两种状态：前者
+          // 只说明都读完了，不提示用户去关注频道。
+          final noUnread = state.unreadOnly && state.hasEntries;
+          return RefreshIndicator(
+            onRefresh: () => _onRefresh(context),
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              children: [
+                SizedBox(height: $styles.insets.xxl),
+                FeedStatusView(
+                  icon: noUnread ? AppIcons.markAllRead : AppIcons.feed,
+                  message: noUnread
+                      ? l10n.feedNoUnreadTitle
+                      : l10n.feedEmptyTitle,
+                  description: noUnread
+                      ? l10n.feedNoUnreadDescription
+                      : l10n.feedEmptyDescription,
+                ),
+              ],
+            ),
+          );
+        }
+
+        final rows = _rowsFor(state);
+
+        return RefreshIndicator(
+          onRefresh: () => _onRefresh(context),
+          child: ListView.builder(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: EdgeInsets.only(bottom: $styles.insets.lg),
+            itemCount: rows.length,
+            itemBuilder: (context, index) => switch (rows[index]) {
+              _ChannelRow(:final group) => FeedChannelHeader(
+                key: ValueKey(group.key),
+                group: group,
+                expanded: state.isExpanded(group.key),
+                sourceName: state.sourceFilter == null
+                    ? _sourceName(context, group.sourceId)
+                    : null,
+                onToggle: () {
+                  HapticFeedback.selectionClick();
+                  context.read<FeedCubit>().toggleChannel(group.key);
+                },
+                onMarkChannelRead: () =>
+                    context.read<FeedCubit>().markChannelRead(group),
+              ),
+              _EntryRow(:final group, :final entry) => FeedEntryTile(
+                key: ValueKey('${group.key}/${entry.entryId}'),
+                entry: entry,
+                onTap: () => unawaited(_onEntryTap(context, entry)),
+                onToggleRead: () => unawaited(
+                  entry.isRead
+                      ? cubit.markEntryUnread(entry)
+                      : cubit.markEntryRead(entry),
+                ),
+              ),
+            },
+          ),
+        );
+      },
     );
   }
 
@@ -263,8 +323,22 @@ class const _RefreshOnVisible({required final Widget child})
   State<_RefreshOnVisible> createState() => _RefreshOnVisibleState();
 }
 
-class _RefreshOnVisibleState() extends State<_RefreshOnVisible> {
+class _RefreshOnVisibleState()
+    extends State<_RefreshOnVisible>
+    with WidgetsBindingObserver {
   bool? _wasVisible;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
 
   @override
   void didChangeDependencies() {
@@ -274,6 +348,16 @@ class _RefreshOnVisibleState() extends State<_RefreshOnVisible> {
       unawaited(context.read<FeedCubit>().refresh());
     }
     _wasVisible = visible;
+  }
+
+  /// 回到前台时补一次检查。
+  ///
+  /// 只在这一刻拉一次，不排任何定时任务：产品边界是「前台更新 + 手动刷新」，
+  /// 后台轮询不在范围内。并发触发由 [FeedCubit.refresh] 合并成一次。
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed || !mounted) return;
+    unawaited(context.read<FeedCubit>().refresh());
   }
 
   @override

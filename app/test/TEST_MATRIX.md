@@ -7,12 +7,12 @@
 | 分类 | 文件数 |
 |------|--------|
 | unit | 128 |
-| widget | 91 |
+| widget | 92 |
 | golden | 8 |
 | contract | 20 |
 | integration | 2 |
 | performance | 0 |
-| **合计** | **249** |
+| **合计** | **250** |
 
 ## 分类定义
 
@@ -155,7 +155,7 @@
 - `packages/youtube/ypi/test/youtube_service_test.dart`
 - `packages/youtube/ypi/test/youtube_search_params_test.dart`
 
-## widget（91）
+## widget（92）
 
 - `app/test/feature/appearance_settings_screen_test.dart`
 - `app/test/player/danmaku_settings_screen_test.dart`
@@ -166,6 +166,7 @@
 - `app/test/feature/feed/feed_channel_header_test.dart`
 - `app/test/feature/feed/feed_entry_detail_screen_test.dart`
 - `app/test/feature/feed/feed_entry_tile_test.dart`
+- `app/test/feature/feed/feed_refresh_status_test.dart`
 - `app/test/feature/feed/feed_screen_test.dart`
 - `app/test/feature/notification/feed_notification_listener_test.dart`
 - `app/test/feature/home/feed_title_localization_test.dart`
