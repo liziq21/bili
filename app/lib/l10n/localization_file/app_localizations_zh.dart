@@ -1292,7 +1292,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get feedEntryNoSummary => '这条内容没有提供摘要';
 
   @override
-  String get feedEntryNoInlineContent => '应用内暂不支持阅读全文，可复制原文链接在浏览器中打开。';
+  String get feedEntryNoInlineContent => '应用内暂不支持阅读全文，可复制原文链接后打开。';
 
   @override
   String get feedEntryUnknownType => '暂不支持这类内容，可复制原文链接查看。';

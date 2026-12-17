@@ -91,6 +91,7 @@ void main() {
     WidgetTester tester, {
     List<MediaSourceDefinition>? sources,
     SourceVideoNavCallback? onVideo,
+    ValueChanged<FeedEntryEntity>? onOpenEntry,
   }) async {
     final app = BlocProvider<FeedCubit>.value(
       value: cubit,
@@ -99,7 +100,7 @@ void main() {
         // Flutter 自身的 MaterialApp 不提供 fork 的 MaterialLocalizations。
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: FeedScreen(onVideo: onVideo),
+        home: FeedScreen(onVideo: onVideo, onOpenEntry: onOpenEntry),
       ),
     );
     await tester.pumpWidget(
@@ -371,10 +372,11 @@ void main() {
     expect(opened, [('youtube', 'y2')]);
   });
 
-  testWidgets('tapping an article copies its link instead of navigating', (
+  testWidgets('tapping an article opens its detail page, not the player', (
     tester,
   ) async {
     final opened = <(String, String)>[];
+    final detailed = <FeedEntryEntity>[];
     await addSubscription(tester, 'c1', 'Channel One');
     await addEntry(
       tester,
@@ -390,19 +392,19 @@ void main() {
     await pumpFeed(
       tester,
       onVideo: (sourceId, videoId) => opened.add((sourceId, videoId)),
+      onOpenEntry: detailed.add,
     );
     await settleUntil(tester, () => cubit.state.groups.isNotEmpty);
 
     await tester.tap(find.text('Article entry'));
     await tester.pump();
 
-    // 没有应用内文章页：只复制链接，不把 cv 号当视频 id 打开。
+    // 详情页拿到三段标识，cv 号不会被当视频 id 打开，也不会被悄悄复制。
     expect(opened, isEmpty);
-    expect(clipboardCalls, hasLength(1));
-    expect(
-      (clipboardCalls.single.arguments as Map<Object?, Object?>)['text'],
-      'https://example.com/cv1',
-    );
+    expect(clipboardCalls, isEmpty);
+    expect(detailed.single.sourceId, 'bilibili');
+    expect(detailed.single.channelId, 'c1');
+    expect(detailed.single.entryId, 'cv1');
     await settleUntil(tester, () => cubit.state.groups.single.unreadCount == 0);
     await tester.pump(const Duration(seconds: 5));
   });
@@ -443,10 +445,11 @@ void main() {
     );
   });
 
-  testWidgets('tapping a post copies its link instead of navigating', (
+  testWidgets('tapping a post opens its detail page, not the player', (
     tester,
   ) async {
     final opened = <(String, String)>[];
+    final detailed = <FeedEntryEntity>[];
     await addSubscription(tester, 'c1', 'Channel One');
     await addEntry(
       tester,
@@ -462,18 +465,130 @@ void main() {
     await pumpFeed(
       tester,
       onVideo: (sourceId, videoId) => opened.add((sourceId, videoId)),
+      onOpenEntry: detailed.add,
     );
     await settleUntil(tester, () => cubit.state.groups.isNotEmpty);
 
     await tester.tap(find.text('Post entry'));
     await tester.pump();
 
-    // 图文没有应用内浏览页：只复制链接，不按视频打开。
+    // 图文走详情页，不按视频打开。
+    expect(opened, isEmpty);
+    expect(clipboardCalls, isEmpty);
+    expect(detailed.single.entryId, 'post-1');
+    await settleUntil(tester, () => cubit.state.groups.single.unreadCount == 0);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('keeps scroll position and source filter after a detail visit', (
+    tester,
+  ) async {
+    // Given a long filtered timeline and a detail page pushed over it.
+    await addSubscription(tester, 'c1', 'Channel One');
+    await addSubscription(tester, 'c2', 'Channel Two', sourceId: 'youtube');
+    for (var index = 0; index < 12; index++) {
+      await addEntry(
+        tester,
+        'c1',
+        'cv$index',
+        title: 'Article $index',
+        publishedAt: DateTime(2026, 5, 1).add(Duration(days: index)),
+        entryType: FeedEntry.typeArticle,
+      );
+    }
+    await addEntry(
+      tester,
+      'c2',
+      'cv-hidden',
+      title: 'Hidden article',
+      publishedAt: DateTime(2026, 5, 1),
+      entryType: FeedEntry.typeArticle,
+      sourceId: 'youtube',
+    );
+
+    await tester.pumpWidget(
+      BlocProvider<FeedCubit>.value(
+        value: cubit,
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Builder(
+            builder: (context) => FeedScreen(
+              onOpenEntry: (entry) => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (context) => Scaffold(
+                    appBar: AppBar(),
+                    body: const Center(child: Text('Detail page')),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await settleUntil(tester, () => cubit.state.groups.isNotEmpty);
+    cubit.setSourceFilter('bilibili');
+    await tester.pump();
+    await settleUntil(tester, () => cubit.state.sourceFilter == 'bilibili');
+
+    await tester.drag(find.byType(ListView), const Offset(0, -300));
+    await tester.pump();
+    final offsetBefore = tester
+        .state<ScrollableState>(find.byType(Scrollable).first)
+        .position
+        .pixels;
+    expect(offsetBefore, greaterThan(0));
+
+    // When the detail page is pushed and popped.
+    await tester.tap(find.byType(FeedEntryTile).first);
+    await tester.pumpAndSettle();
+    expect(find.text('Detail page'), findsOneWidget);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    // Then the feed branch was never rebuilt: scroll offset and filter hold.
+    expect(cubit.state.sourceFilter, 'bilibili');
+    expect(find.text('Hidden article'), findsNothing);
+    final offsetAfter = tester
+        .state<ScrollableState>(find.byType(Scrollable).first)
+        .position
+        .pixels;
+    expect(offsetAfter, offsetBefore);
+  });
+
+  testWidgets('copies the link when the host provides no detail page', (
+    tester,
+  ) async {
+    final opened = <(String, String)>[];
+    await addSubscription(tester, 'c1', 'Channel One');
+    await addEntry(
+      tester,
+      'c1',
+      'cv1',
+      title: 'Article entry',
+      publishedAt: DateTime(2026, 5, 1),
+      entryType: FeedEntry.typeArticle,
+    );
+
+    final clipboardCalls = mockClipboard();
+
+    await pumpFeed(
+      tester,
+      onVideo: (sourceId, videoId) => opened.add((sourceId, videoId)),
+    );
+    await settleUntil(tester, () => cubit.state.groups.isNotEmpty);
+
+    await tester.tap(find.text('Article entry'));
+    await tester.pump();
+
+    // 没有可推的详情页时点击不能落空：退回复制原文链接。
     expect(opened, isEmpty);
     expect(clipboardCalls, hasLength(1));
     expect(
       (clipboardCalls.single.arguments as Map<Object?, Object?>)['text'],
-      'https://example.com/post-1',
+      'https://example.com/cv1',
     );
     await settleUntil(tester, () => cubit.state.groups.single.unreadCount == 0);
     await tester.pump(const Duration(seconds: 5));

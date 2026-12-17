@@ -144,7 +144,9 @@ class const _EntryBody({
         SizedBox(height: $styles.insets.xs),
         Text(
           entry.title,
-          style: $styles.text.h3.copyWith(color: $styles.colors.onSurfaceStrong),
+          style: $styles.text.h3.copyWith(
+            color: $styles.colors.onSurfaceStrong,
+          ),
         ),
         SizedBox(height: $styles.insets.sm),
         if (summary != null)
@@ -176,9 +178,7 @@ class const _EntryBody({
                     ? AppIcons.bookmarkSelected
                     : AppIcons.bookmark,
               ),
-              label: Text(
-                state.bookmarked ? l10n.unfavorite : l10n.favorite,
-              ),
+              label: Text(state.bookmarked ? l10n.unfavorite : l10n.favorite),
             ),
             OutlinedButton.icon(
               onPressed: state.busy
@@ -275,8 +275,10 @@ class const _EntryBody({
   }
 }
 
-class const _Cover({required final String url, required final FeedEntryKind kind})
-    extends StatelessWidget {
+class const _Cover({
+  required final String url,
+  required final FeedEntryKind kind,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;

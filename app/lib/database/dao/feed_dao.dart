@@ -152,13 +152,14 @@ class FeedDao(super.db)
     String sourceId,
     String channelId,
     String entryId,
-  ) => (select(feedEntry)..where(
-        (e) =>
-            e.sourceId.equals(sourceId) &
-            e.channelId.equals(channelId) &
-            e.entryId.equals(entryId),
-      ))
-      .watchSingleOrNull();
+  ) =>
+      (select(feedEntry)..where(
+            (e) =>
+                e.sourceId.equals(sourceId) &
+                e.channelId.equals(channelId) &
+                e.entryId.equals(entryId),
+          ))
+          .watchSingleOrNull();
 
   Future<void> markAsRead(
     String sourceId,

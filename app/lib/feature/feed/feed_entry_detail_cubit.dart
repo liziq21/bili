@@ -7,7 +7,6 @@ import 'package:logging/logging.dart';
 import '../../data/repository/local_library_repository.dart';
 import '../../database/app_database.dart';
 import '../../database/dao/feed_dao.dart';
-
 import 'feed_entry_detail_state.dart';
 
 export 'feed_entry_detail_state.dart';
@@ -33,13 +32,18 @@ class FeedEntryDetailCubit({
       _entryId = entryId,
       super(const FeedEntryDetailState()) {
     _subscriptions = [
-      _feedDao.watchEntry(_sourceId, _channelId, _entryId).listen(_onEntry),
+      _feedDao
+          .watchEntry(_sourceId, _channelId, _entryId)
+          .listen(_onEntry, onError: _onStreamError),
       _library
           .watchBookmarked(_sourceId, _entryId)
-          .listen((bookmarked) => _emit(bookmarked: bookmarked)),
+          .listen(
+            (bookmarked) => _emit(bookmarked: bookmarked),
+            onError: _onStreamError,
+          ),
       _library
           .watchInWatchLater(_sourceId, _entryId)
-          .listen((saved) => _emit(watchLater: saved)),
+          .listen((saved) => _emit(watchLater: saved), onError: _onStreamError),
     ];
   }
 
@@ -50,8 +54,10 @@ class FeedEntryDetailCubit({
   final String _entryId;
   final _log = Logger('FeedEntryDetailCubit');
 
-  // 订阅在 [close] 中取消，生命周期与 cubit 相同。
-  // ignore: cancel_subscriptions
+  /// 自动标记已读只做一次。用户主动改回未读后，条目流的下一帧仍带着新的
+  /// 未读状态，若每帧都补标记，手动改回会被立刻撤销。
+  bool _autoReadPending = true;
+
   late final List<StreamSubscription<Object?>> _subscriptions;
 
   /// 打开详情即按统一规则标记已读：视频由 Feed 页在跳转前标记，文章/图文
@@ -63,10 +69,15 @@ class FeedEntryDetailCubit({
       return;
     }
     emit(state.copyWith(entry: entry, missing: false));
-    if (!entry.isRead) {
+    if (!entry.isRead && _autoReadPending) {
+      _autoReadPending = false;
       unawaited(_markRead());
     }
   }
+
+  /// 本地查询流报错时页面停在最后一帧已知状态，不让异常冒成未捕获错误。
+  void _onStreamError(Object error, StackTrace stackTrace) =>
+      _log.warning('Local read failed for $_entryId', error, stackTrace);
 
   Future<void> _markRead() async {
     try {
@@ -79,6 +90,7 @@ class FeedEntryDetailCubit({
 
   /// 手动改回未读：保留与 Feed 条目菜单一致的返回能力。
   Future<void> markUnread() async {
+    _autoReadPending = false;
     try {
       await _feedDao.markAsUnread(_sourceId, _channelId, _entryId);
     } on Object catch (error, stackTrace) {
@@ -95,11 +107,8 @@ class FeedEntryDetailCubit({
   );
 
   Future<void> setWatchLater(bool saved) => _write(
-    (video) => _library.setWatchLater(
-      sourceId: _sourceId,
-      video: video,
-      saved: saved,
-    ),
+    (video) =>
+        _library.setWatchLater(sourceId: _sourceId, video: video, saved: saved),
   );
 
   void clearSaveFailed() => _emit(saveFailed: false);

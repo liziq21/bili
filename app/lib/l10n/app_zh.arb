@@ -1967,7 +1967,7 @@
   "@feedEntryNoSummary": {
     "description": "Feed entry detail placeholder when the platform provided no excerpt"
   },
-  "feedEntryNoInlineContent": "应用内暂不支持阅读全文，可复制原文链接在浏览器中打开。",
+  "feedEntryNoInlineContent": "应用内暂不支持阅读全文，可复制原文链接后打开。",
   "@feedEntryNoInlineContent": {
     "description": "Feed entry detail notice for articles and posts: the app has no in-app reader"
   },
