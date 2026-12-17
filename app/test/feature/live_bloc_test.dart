@@ -25,8 +25,8 @@ class FakeLiveRoomDataSource() implements LiveRoomDetailRemoteDataSource {
   /// getLiveRoomDetail 被调用的次数，用于验证后台刷新是否真的发生。
   int detailCalls = 0;
 
-  /// getLiveRoomDetail 的返回值，测试可改（用于模拟刷新失败）。
-  Result<LiveRoomDetail, Exception> Function(int roomId)? detailHandler;
+  /// getLiveRoomDetail 的返回值，测试可改（用于模拟刷新失败或慢请求）。
+  Future<Result<LiveRoomDetail, Exception>> Function(int roomId)? detailHandler;
 
   /// getLiveRoomStream 的返回值，测试可改。
   Result<MediaStream, Exception> streamResult = Result.success(
@@ -78,6 +78,14 @@ Future<void> _pumpEventQueue(WidgetTester tester) async {
   await tester.pump();
   await tester.pumpAndSettle();
 }
+
+LiveRoomDetail _detail(int roomId, int online) => LiveRoomDetail(
+  roomId: roomId,
+  title: 'Title',
+  anchorName: 'Anchor',
+  online: online,
+  isLive: true,
+);
 
 void main() {
   testWidgets('SwitchLiveQuality requests the target qn and swaps the stream', (
@@ -278,6 +286,86 @@ void main() {
     expect(bloc.state.isSwitchingQuality, isFalse);
   });
 
+  testWidgets('A late initial stream load cannot override a quality switch', (
+    tester,
+  ) async {
+    final pendingLoad = Completer<Result<MediaStream, Exception>>();
+    final switched = MediaStream(
+      videoUrl: 'https://example.com/live_400.m3u8',
+      streamId: 400,
+      qualityLabel: 'BD',
+    );
+    final stale = MediaStream(
+      videoUrl: 'https://example.com/live_150.m3u8',
+      streamId: 150,
+      qualityLabel: 'HD',
+    );
+    final dataSource = FakeLiveRoomDataSource()
+      ..streamHandler = (roomId, preferQn) => preferQn == null
+          ? pendingLoad.future
+          : Future.value(Result.success(switched));
+    final bloc = LiveBloc(repository: AppLiveRoomRepository(dataSource));
+    addTearDown(bloc.close);
+
+    bloc.add(LoadLiveStream(21144080));
+    await _pumpEventQueue(tester);
+    expect(bloc.state.mediaStream, isNull);
+
+    bloc.add(SwitchLiveQuality(21144080, 400));
+    await _pumpEventQueue(tester);
+    expect(bloc.state.mediaStream, switched);
+    expect(bloc.state.isSwitchingQuality, isFalse);
+
+    // 初始加载比用户切档晚返回，不能把画面换回默认档。
+    pendingLoad.complete(Result.success(stale));
+    await _pumpEventQueue(tester);
+
+    expect(bloc.state.mediaStream, switched);
+    expect(bloc.state.isSwitchingQuality, isFalse);
+  });
+
+  testWidgets('A load that supersedes a switch settles the switching flag', (
+    tester,
+  ) async {
+    final pendingSwitch = Completer<Result<MediaStream, Exception>>();
+    final loaded = MediaStream(
+      videoUrl: 'https://example.com/live_150.m3u8',
+      streamId: 150,
+      qualityLabel: 'HD',
+    );
+    final stale = MediaStream(
+      videoUrl: 'https://example.com/live_400.m3u8',
+      streamId: 400,
+      qualityLabel: 'BD',
+    );
+    final dataSource = FakeLiveRoomDataSource()
+      ..streamHandler = (roomId, preferQn) => preferQn == null
+          ? Future.value(Result.success(loaded))
+          : pendingSwitch.future;
+    final bloc = LiveBloc(repository: AppLiveRoomRepository(dataSource));
+    addTearDown(bloc.close);
+
+    bloc.add(SwitchLiveQuality(21144080, 400));
+    await _pumpEventQueue(tester);
+    expect(bloc.state.isSwitchingQuality, isTrue);
+
+    bloc.add(LoadLiveStream(21144080));
+    await _pumpEventQueue(tester);
+    expect(bloc.state.mediaStream, loaded);
+    expect(
+      bloc.state.isSwitchingQuality,
+      isFalse,
+      reason: 'a full reload ends the switch progress state',
+    );
+
+    // 被取代的切档晚返回，既不能换流也不能把进行态重新打开。
+    pendingSwitch.complete(Result.success(stale));
+    await _pumpEventQueue(tester);
+
+    expect(bloc.state.mediaStream, loaded);
+    expect(bloc.state.isSwitchingQuality, isFalse);
+  });
+
   group('LiveBloc room detail refresh', () {
     // 刷新用 Timer 驱动，而 testWidgets 的 fake-async zone 在测试结束时
     // 会校验「没有待处理的 Timer」——周期 Timer 只要没被 close 取消就无法
@@ -302,7 +390,7 @@ void main() {
     test('refreshes the room detail periodically after the first load', () {
       fakeAsync((async) {
         final dataSource = FakeLiveRoomDataSource();
-        dataSource.detailHandler = (roomId) => Result.success(
+        dataSource.detailHandler = (roomId) async => Result.success(
           LiveRoomDetail(
             roomId: roomId,
             title: 'Title',
@@ -328,6 +416,134 @@ void main() {
       });
     });
 
+    test(
+      'a slow refresh is not stacked and polling resumes after it lands',
+      () {
+        fakeAsync((async) {
+          final dataSource = FakeLiveRoomDataSource();
+          final pending = <Completer<Result<LiveRoomDetail, Exception>>>[];
+          dataSource.detailHandler = (roomId) {
+            if (dataSource.detailCalls == 1) {
+              return Future.value(Result.success(_detail(roomId, 100)));
+            }
+            final completer = Completer<Result<LiveRoomDetail, Exception>>();
+            pending.add(completer);
+            return completer.future;
+          };
+          final bloc = createBloc(dataSource);
+
+          addAndFlush(async, bloc, const LoadLiveRoomDetail(21144080));
+          expect(bloc.state.roomDetail?.online, 100);
+
+          async.elapse(const Duration(seconds: 5));
+          expect(dataSource.detailCalls, 2, reason: 'the first refresh starts');
+
+          // 慢请求还没回来，后续每个间隔都不能再叠一次请求。
+          async.elapse(const Duration(seconds: 30));
+          expect(dataSource.detailCalls, 2);
+          expect(pending, hasLength(1));
+
+          pending.single.complete(Result.success(_detail(21144080, 200)));
+          async.flushMicrotasks();
+          expect(bloc.state.roomDetail?.online, 200);
+
+          async.elapse(const Duration(seconds: 5));
+          expect(
+            dataSource.detailCalls,
+            3,
+            reason: 'polling resumes once the slow refresh lands',
+          );
+          // 收尾在途请求，否则 close() 会等待未完成的事件处理器。
+          pending.last.complete(Result.success(_detail(21144080, 300)));
+          async.flushMicrotasks();
+        });
+      },
+    );
+
+    test('a late refresh cannot overwrite a newer load', () {
+      fakeAsync((async) {
+        final dataSource = FakeLiveRoomDataSource();
+        final pending = <Completer<Result<LiveRoomDetail, Exception>>>[];
+        dataSource.detailHandler = (roomId) {
+          switch (dataSource.detailCalls) {
+            case 1:
+              return Future.value(Result.success(_detail(roomId, 100)));
+            case 2:
+              final completer = Completer<Result<LiveRoomDetail, Exception>>();
+              pending.add(completer);
+              return completer.future;
+            default:
+              return Future.value(Result.success(_detail(roomId, 300)));
+          }
+        };
+        final bloc = createBloc(dataSource);
+
+        addAndFlush(async, bloc, const LoadLiveRoomDetail(21144080));
+        async.elapse(const Duration(seconds: 5));
+        expect(dataSource.detailCalls, 2, reason: 'a refresh is in flight');
+
+        // 用户在刷新未返回时重新加载：这是更新的意图。
+        addAndFlush(async, bloc, const LoadLiveRoomDetail(21144080));
+        expect(dataSource.detailCalls, 3);
+        expect(bloc.state.roomDetail?.online, 300);
+        expect(bloc.state.isLoading, isFalse);
+
+        pending.single.complete(Result.success(_detail(21144080, 200)));
+        async.flushMicrotasks();
+
+        expect(
+          bloc.state.roomDetail?.online,
+          300,
+          reason: 'the stale refresh must not overwrite the newer load',
+        );
+        expect(bloc.state.isLoading, isFalse);
+      });
+    });
+
+    test(
+      'hiding and showing while a refresh is in flight does not stack one',
+      () {
+        fakeAsync((async) {
+          final dataSource = FakeLiveRoomDataSource();
+          final pending = <Completer<Result<LiveRoomDetail, Exception>>>[];
+          dataSource.detailHandler = (roomId) {
+            if (dataSource.detailCalls == 1) {
+              return Future.value(Result.success(_detail(roomId, 100)));
+            }
+            final completer = Completer<Result<LiveRoomDetail, Exception>>();
+            pending.add(completer);
+            return completer.future;
+          };
+          final bloc = createBloc(dataSource);
+
+          addAndFlush(async, bloc, const LoadLiveRoomDetail(21144080));
+          async.elapse(const Duration(seconds: 5));
+          expect(dataSource.detailCalls, 2);
+
+          // 刷新在途时隐藏再显示：定时器恢复，但旧请求未落地前不能再发。
+          addAndFlush(async, bloc, const SetLiveVisibility(false));
+          addAndFlush(async, bloc, const SetLiveVisibility(true));
+          async.elapse(const Duration(seconds: 10));
+          expect(dataSource.detailCalls, 2);
+          expect(pending, hasLength(1));
+
+          pending.single.complete(Result.success(_detail(21144080, 200)));
+          async.flushMicrotasks();
+          expect(bloc.state.roomDetail?.online, 200);
+
+          async.elapse(const Duration(seconds: 5));
+          expect(
+            dataSource.detailCalls,
+            3,
+            reason: 'a visible page resumes polling after the request lands',
+          );
+          // 收尾在途请求，否则 close() 会等待未完成的事件处理器。
+          pending.last.complete(Result.success(_detail(21144080, 300)));
+          async.flushMicrotasks();
+        });
+      },
+    );
+
     test('a failed refresh keeps the last detail and no error state', () {
       fakeAsync((async) {
         final dataSource = FakeLiveRoomDataSource();
@@ -337,7 +553,7 @@ void main() {
         final loaded = bloc.state.roomDetail;
         expect(loaded?.online, 100);
 
-        dataSource.detailHandler = (_) =>
+        dataSource.detailHandler = (_) async =>
             Result.error(Exception('rate limited'));
         async.elapse(const Duration(seconds: 5));
 
@@ -351,7 +567,8 @@ void main() {
     test('a failed first load does not start the refresh timer', () {
       fakeAsync((async) {
         final dataSource = FakeLiveRoomDataSource();
-        dataSource.detailHandler = (_) => Result.error(Exception('offline'));
+        dataSource.detailHandler = (_) async =>
+            Result.error(Exception('offline'));
         final bloc = createBloc(dataSource);
 
         addAndFlush(async, bloc, const LoadLiveRoomDetail(21144080));
