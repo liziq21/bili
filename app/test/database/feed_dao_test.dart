@@ -202,6 +202,28 @@ void main() {
       },
     );
 
+    test(
+      'keeps the first publication time when an entry is re-upserted',
+      () async {
+        // Given an entry stored with the platform date.
+        await dao.upsertEntries([
+          _entry(entryId: 'video-1', publishedAt: DateTime.utc(2026, 5, 1)),
+        ]);
+
+        // When a later fetch re-estimates the date and then omits it entirely.
+        await dao.upsertEntries([
+          _entry(entryId: 'video-1', publishedAt: DateTime.utc(2026, 5, 2)),
+        ]);
+        await dao.upsertEntries([_entry(entryId: 'video-1')]);
+
+        // Then the stored publication time is the first one, not the estimate.
+        expect(
+          (await dao.getEntries(sourceId: 'bilibili')).single.publishedAt,
+          DateTime.utc(2026, 5, 1),
+        );
+      },
+    );
+
     test('keeps equal entry ids from different sources apart', () async {
       await dao.upsertEntries([
         _entry(entryId: 'video-1'),

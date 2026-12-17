@@ -21,6 +21,9 @@ class FeedDao(super.db)
         await into(feedEntry).insert(
           normalized,
           onConflict: DoUpdate(
+            // publishedAt 刻意不在这里刷新：相对时间来源（如 YouTube）每次
+            // 抓取都会按当前时间重新估算，覆盖会让没有新投稿的频道在时间线上
+            // 前后跳动；后一次抓取缺日期时也不该把已存的时间抹掉。
             (_) => FeedEntryCompanion(
               entryType: normalized.entryType,
               title: normalized.title,
@@ -29,7 +32,6 @@ class FeedDao(super.db)
               thumbnailUrl: normalized.thumbnailUrl,
               creatorProfileId: normalized.creatorProfileId,
               creatorProfileName: normalized.creatorProfileName,
-              publishedAt: normalized.publishedAt,
             ),
             target: [
               feedEntry.sourceId,

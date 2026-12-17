@@ -47,11 +47,10 @@ Future<AppLocalizations> _pump(
   return AppLocalizations.of(tester.element(find.byType(FeedEntryTile)))!;
 }
 
-List<String> _metadataParts(WidgetTester tester) => tester
-    .widget<MetadataLine>(find.byType(MetadataLine))
-    .parts
-    .map((part) => part.text)
-    .toList();
+RenderMetadataLine _metadata(WidgetTester tester) =>
+    tester.renderObject<RenderMetadataLine>(find.byType(MetadataLine));
+
+String _renderedMetadata(WidgetTester tester) => _metadata(tester).renderedText;
 
 void main() {
   testWidgets('renders the type, summary, author and publication date', (
@@ -68,11 +67,10 @@ void main() {
 
     expect(find.text('Entry title'), findsOneWidget);
     expect(find.text('A short summary'), findsOneWidget);
-    expect(_metadataParts(tester), [
-      l10n.feedEntryTypeVideo,
-      'Channel One',
-      l10n.daysAgo(2),
-    ]);
+    final rendered = _renderedMetadata(tester);
+    expect(rendered, contains(l10n.feedEntryTypeVideo));
+    expect(rendered, contains(l10n.daysAgo(2)));
+    expect(rendered, contains('Channel One'));
   });
 
   testWidgets('labels an article and uses the article placeholder icon', (
@@ -83,7 +81,7 @@ void main() {
       _entry(entryType: FeedEntry.typeArticle, title: 'An article'),
     );
 
-    expect(_metadataParts(tester).first, l10n.feedEntryTypeArticle);
+    expect(_renderedMetadata(tester), startsWith(l10n.feedEntryTypeArticle));
     expect(find.byIcon(AppIcons.article), findsWidgets);
     expect(find.byIcon(AppIcons.movie), findsNothing);
   });
@@ -96,7 +94,7 @@ void main() {
       _entry(entryType: FeedEntry.typePost, title: 'A post'),
     );
 
-    expect(_metadataParts(tester).first, l10n.feedEntryTypePost);
+    expect(_renderedMetadata(tester), startsWith(l10n.feedEntryTypePost));
     expect(find.byIcon(AppIcons.post), findsWidgets);
     expect(find.byIcon(AppIcons.movie), findsNothing);
   });
@@ -107,7 +105,7 @@ void main() {
       _entry(entryType: 'live', title: 'Unsupported entry'),
     );
 
-    expect(_metadataParts(tester).first, l10n.feedEntryTypeLink);
+    expect(_renderedMetadata(tester), startsWith(l10n.feedEntryTypeLink));
     expect(find.byIcon(AppIcons.openInNew), findsWidgets);
     expect(find.byIcon(AppIcons.movie), findsNothing);
   });
@@ -120,7 +118,7 @@ void main() {
     final tile = tester.widget<ListTile>(find.byType(ListTile));
     expect(tile.isThreeLine, isFalse);
     expect(find.text('Entry title'), findsOneWidget);
-    expect(_metadataParts(tester), [l10n.feedEntryTypeVideo]);
+    expect(_renderedMetadata(tester), l10n.feedEntryTypeVideo);
   });
 
   testWidgets('clamps a long title and summary to two lines', (tester) async {
@@ -162,7 +160,7 @@ void main() {
 
       // 元信息行不溢出；类型是最高优先级，宽度不够时先丢日期而不是丢类型。
       expect(tester.takeException(), isNull);
-      expect(_metadataParts(tester).first, l10n.feedEntryTypeArticle);
+      expect(_renderedMetadata(tester), startsWith(l10n.feedEntryTypeArticle));
     },
   );
 

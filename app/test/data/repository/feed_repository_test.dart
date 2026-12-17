@@ -13,6 +13,7 @@ import 'package:model/model.dart';
 final class _FakeUserVideosDataSource({
   required final Map<String, List<List<String>>> pagesByChannel,
   final Map<String, String> summariesById = const {},
+  final Map<String, DateTime?> datesById = const {},
   final Set<String> failingChannels = const {},
   final Set<int> failingPages = const {},
 }) implements UserVideosRemoteDataSource {
@@ -45,7 +46,9 @@ final class _FakeUserVideosDataSource({
               id: id,
               title: 'Video $id',
               url: 'https://www.bilibili.com/video/$id',
-              uploadDate: DateTime.utc(2026, 11, 1),
+              uploadDate: datesById.containsKey(id)
+                  ? datesById[id]
+                  : DateTime.utc(2026, 11, 1),
               desc: summariesById[id],
             ),
         ],
@@ -502,6 +505,54 @@ void main() {
       expect(entry.title, 'Video v1');
       expect(entry.isRead, isTrue);
       expect(entry.insertedAt, storedAt);
+    },
+  );
+
+  test(
+    'keeps the stored publication time when a date is re-estimated',
+    () async {
+      // Given a channel whose video was stored with the first estimate.
+      await subscribe('creator-1');
+      repository = buildRepository(
+        _FakeUserVideosDataSource(
+          pagesByChannel: {
+            'creator-1': [
+              ['v1'],
+            ],
+          },
+          datesById: {'v1': DateTime.utc(2026, 11, 1)},
+        ),
+      );
+      await repository.loadIncremental(sourceId: 'bilibili');
+
+      // When a later refresh re-estimates the relative date, then omits it.
+      repository = buildRepository(
+        _FakeUserVideosDataSource(
+          pagesByChannel: {
+            'creator-1': [
+              ['v1'],
+            ],
+          },
+          datesById: {'v1': DateTime.utc(2026, 11, 1, 1)},
+        ),
+      );
+      await repository.loadIncremental(sourceId: 'bilibili');
+      repository = buildRepository(
+        _FakeUserVideosDataSource(
+          pagesByChannel: {
+            'creator-1': [
+              ['v1'],
+            ],
+          },
+          datesById: {'v1': null},
+        ),
+      );
+      final result = await repository.loadIncremental(sourceId: 'bilibili');
+
+      // Then the timeline keeps the first estimate instead of jumping around.
+      final entry = (await db.feedDao.getEntries(sourceId: 'bilibili')).single;
+      expect(result.newEntryCount, 0);
+      expect(entry.publishedAt, DateTime.utc(2026, 11, 1));
     },
   );
 

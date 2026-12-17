@@ -65,8 +65,8 @@ class const FeedEntryTile({
 
   /// 类型 + 作者 + 发布时间。三者都可缺失，只有类型一定存在。
   ///
-  /// 复用 [MetadataLine]：宽度不够时先截断作者，再按优先级丢弃日期，类型
-  /// 标签始终保留；整行不会溢出，读屏仍能读到完整字段。
+  /// 复用 [MetadataLine]：宽度不够时先截断作者，再丢弃作者，最后才动日期，
+  /// 类型标签始终保留；整行不会溢出，读屏仍能读到完整字段。
   Widget _metadata(
     ColorScheme colorScheme,
     AppLocalizations l10n,
@@ -87,9 +87,9 @@ class const FeedEntryTile({
     return MetadataLine(
       parts: [
         MetadataPart(kind.label(l10n), icon: kind.icon, priority: 3),
+        if (date.isNotEmpty) MetadataPart(date, priority: 2),
         if (author != null)
-          MetadataPart(author, priority: 2, truncatable: true),
-        if (date.isNotEmpty) MetadataPart(date, priority: 1),
+          MetadataPart(author, priority: 1, truncatable: true),
       ],
       separator: '  ',
       style: style,
