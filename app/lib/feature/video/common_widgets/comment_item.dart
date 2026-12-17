@@ -1,16 +1,15 @@
-import 'package:cached_network_image_ce/cached_network_image.dart';
 import 'package:data/data.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:gap/gap.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../design/design.dart';
 import '../../../l10n/compact_count.dart';
 import '../../../l10n/localization_file/app_localizations.dart';
 import '../../../main.dart';
 import '../../../ui/video_card.dart';
 import '../bloc/video_comment_bloc.dart';
+import 'avatar_image.dart';
 import 'comment_content.dart';
 import 'comment_replies.dart';
 
@@ -57,7 +56,7 @@ class const CommentItem({super.key, required final int index})
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _CommentAvatar(authorAvatar: comment.authorAvatar),
+        AvatarImage(imageUrl: comment.authorAvatar, radius: 18, iconSize: 20),
         Gap($styles.insets.xs),
         Expanded(
           child: Column(
@@ -91,33 +90,6 @@ class const CommentItem({super.key, required final int index})
           ),
         ),
       ],
-    );
-  }
-}
-
-class const _CommentAvatar({required final String? authorAvatar})
-    extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final avatar = authorAvatar;
-    final hasAvatar = avatar != null && avatar.isNotEmpty;
-    return CircleAvatar(
-      radius: 18,
-      backgroundColor: $styles.colors.surfaceContainerHighest,
-      backgroundImage: hasAvatar
-          ? ResizeImage.resizeIfNeeded(
-              128,
-              128,
-              CachedNetworkImageProvider(avatar),
-            )
-          : null,
-      child: hasAvatar
-          ? null
-          : Icon(
-              AppIcons.avatarFallback,
-              color: $styles.colors.onScrim,
-              size: 20,
-            ),
     );
   }
 }
