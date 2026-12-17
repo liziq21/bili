@@ -300,8 +300,11 @@ class FeedCubit({
       state.copyWith(
         retryingSourceIds: retrying,
         refreshReport: report?.replace(outcome),
-        // 重试成功同样是一次「拉到了东西」，时间戳跟着走；失败不动它。
-        lastRefreshAt: outcome.isFailure ? state.lastRefreshAt : DateTime.now(),
+        // 只有真的发出并成功的请求才算一次更新：没有订阅或来源不支持都
+        // 没拉到东西，失败也不动时间戳。
+        lastRefreshAt: outcome.didRequest && !outcome.isFailure
+            ? DateTime.now()
+            : state.lastRefreshAt,
       ),
     );
   }

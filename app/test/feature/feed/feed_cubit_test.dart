@@ -638,6 +638,41 @@ void main() {
     expect(feedCubit.state.retryingSourceIds, isEmpty);
   });
 
+  test(
+    'does not claim an update when the retried source has no channels',
+    () async {
+      final refresher = _ScriptedRefresher(
+        report: const FeedRefreshReport(
+          outcomes: [
+            FeedSourceRefreshOutcome(
+              sourceId: 'youtube',
+              status: FeedSourceRefreshStatus.failed,
+            ),
+          ],
+        ),
+        retried: const FeedSourceRefreshOutcome(
+          sourceId: 'youtube',
+          status: FeedSourceRefreshStatus.noSubscriptions,
+        ),
+        storedLastSuccessAt: DateTime(2026, 4, 30, 9),
+      );
+      final feedCubit = FeedCubit(
+        feedDao: db.feedDao,
+        subscriptionsDao: db.subscriptionsDao,
+        refresher: refresher,
+      );
+      addTearDown(feedCubit.close);
+
+      await _waitForState(feedCubit, (state) => state.refreshReport != null);
+      await feedCubit.retrySource('youtube');
+
+      // Then the source stopped failing, but no request went out, so the
+      // "last updated" stamp still points at the last real success.
+      expect(feedCubit.state.failedSources, isEmpty);
+      expect(feedCubit.state.lastRefreshAt, DateTime(2026, 4, 30, 9));
+    },
+  );
+
   test('reads the persisted last update time when created', () async {
     final refresher = _ScriptedRefresher(
       storedLastSuccessAt: DateTime(2026, 4, 30, 9),
