@@ -70,6 +70,7 @@ GitHub Issues is the authoritative project tracking and scheduling system. Its s
 | Add a new data source, change localization boundaries, stable identifiers, or fallback order | `docs/architecture-principles.md` + `docs/adr/0001-source-module-localization.md` + `docs/adr/0002-source-architecture.md` + `docs/source-localization-migration.md` + `app/docs/source-injection.md` |
 | Design or change source capability bundles, source registration, isolation, or lifecycle | `docs/adr/0002-source-architecture.md` + `docs/architecture-principles.md` + `app/docs/source-injection.md` |
 | Add or change source-owned user-facing copy (source name, filter/sort labels, feed titles) | `docs/architecture-principles.md` + `docs/adr/0001-source-module-localization.md` + `docs/source-localization-migration.md` |
+| Add or change link resolution (open a user-provided URL, register a source's link resolver, or handle a new in-app link target) | `app/docs/source-injection.md` (§6 resolver 注册与决策顺序) + `app/lib/routing/source_link_navigation.dart` + `packages/data/lib/src/link/source_link.dart` + `app/AGENTS.md` (链接规则) |
 | Write a test (unit, widget, or golden) | Root `AGENTS.md` (Testing section) + the test's layer file |
 | Use the Dart MCP server (code navigation, analysis, pub) | `app/AGENTS.md` (Dart MCP Server section) |
 | Change CI workflows or golden baselines | `.github/workflows/ci-*.yml` + `.github/workflows/rerecord-goldens.yml` + `docs/postmortems/README.md` |
