@@ -25,6 +25,7 @@ export 'src/data/source/search/bili_live_room_search_remote_data_source.dart';
 export 'src/data/source/search/bili_search_suggest_remote_data_source.dart';
 export 'src/data/source/search/bili_video_search_remote_data_source.dart';
 export 'src/date_range.dart';
+export 'src/link/bili_link_resolver.dart';
 export 'src/extensions/bilibili_localizations_extensions.dart';
 export 'src/search/search_filter.dart';
 export 'src/search/sort.dart';

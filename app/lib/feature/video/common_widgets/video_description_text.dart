@@ -3,13 +3,11 @@ import 'dart:async';
 import 'package:data/data.dart';
 import 'package:equatable/equatable.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-import '../../../l10n/localization_file/app_localizations.dart';
 import '../../../main.dart';
-import '../../../routing/router.dart';
+import '../../../routing/source_link_navigation.dart';
 
 /// 描述文本中的片段类型。
 enum DescriptionTokenType() {
@@ -27,9 +25,6 @@ class const DescriptionToken({
   @override
   List<Object?> get props => [type, text];
 }
-
-/// 站内链接只复用当前数据源的路由；数据源 ID 是应用层的稳定契约。
-const _bilibiliSourceId = 'bilibili';
 
 final _descriptionTokenPattern = RegExp(r'(https?://[^\s]+)|(#[^#\s]+#)');
 
@@ -92,9 +87,8 @@ List<DescriptionToken> tokenizeDescription(String text) {
 
 /// 富文本描述：链接可点击、话题高亮，整段支持长按选择复制。
 ///
-/// 链接点击行为保持只读：站内视频/空间链接直接复用应用路由跳转，
-/// 其余链接复制到剪贴板并提示。项目当前没有外部浏览器依赖，因此不做
-/// 系统浏览器拉起。
+/// 链接点击走应用统一的链接入口：来源 resolver 认识的链接站内打开，其余
+/// 合法 HTTP(S) 链接交给系统浏览器。
 class const VideoDescriptionText({
   super.key,
   required final String text,
@@ -143,7 +137,7 @@ class _VideoDescriptionTextState() extends State<VideoDescriptionText> {
           spans.add(TextSpan(text: token.text));
         case DescriptionTokenType.link:
           final recognizer = TapGestureRecognizer()
-            ..onTap = () => _openLink(token.text);
+            ..onTap = () => unawaited(_openLink(token.text));
           _recognizers.add(recognizer);
           spans.add(
             TextSpan(
@@ -168,38 +162,12 @@ class _VideoDescriptionTextState() extends State<VideoDescriptionText> {
     _spans = spans;
   }
 
-  void _openLink(String rawUrl) {
-    final uri = Uri.tryParse(rawUrl);
-    final source = context.read<MediaSource?>()?.id;
-    final isBilibiliLink =
-        uri != null &&
-        (uri.host == 'bilibili.com' || uri.host.endsWith('.bilibili.com'));
-
-    // 只在当前数据源确实是 B 站时复用站内路由，避免把 BV 号交给 YouTube。
-    if (isBilibiliLink && source == _bilibiliSourceId) {
-      final bvId = RegExp(r'BV[0-9A-Za-z]+').firstMatch(uri.path);
-      if (bvId != null) {
-        context.navigateToVideo(bvId.group(0)!, source: source);
-        return;
-      }
-
-      if (uri.host == 'space.bilibili.com' && uri.pathSegments.isNotEmpty) {
-        final mid = uri.pathSegments.first;
-        if (mid.isNotEmpty) {
-          context.navigateToSpace(mid, source: source);
-          return;
-        }
-      }
-    }
-
-    unawaited(Clipboard.setData(ClipboardData(text: rawUrl)));
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    final l10n = AppLocalizations.of(context);
-    messenger?.showSnackBar(
-      SnackBar(
-        content: Text(l10n?.trackCopiedToClipboard ?? 'Copied to clipboard'),
-        duration: $styles.snackBarDuration,
-      ),
+  Future<void> _openLink(String rawUrl) async {
+    if (!mounted) return;
+    // 当前来源只是消歧提示：链接是否站内打开由来源 resolver 决定。
+    await context.openSourceLink(
+      rawUrl,
+      currentSourceId: context.read<MediaSource?>()?.id,
     );
   }
 

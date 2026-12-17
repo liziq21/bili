@@ -1,0 +1,191 @@
+import 'package:app/feature/video/bloc/video_bloc.dart';
+import 'package:app/feature/video/common_widgets/info/creator_profile_section.dart';
+import 'package:app/l10n/localization_file/app_localizations.dart';
+import 'package:app/providers/media_sources_provider.dart';
+import 'package:app/routing/source_link_navigation.dart';
+import 'package:bilibili/bilibili.dart';
+import 'package:data/data.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import '../../helpers/source_localization.dart';
+
+class _MockVideoBloc(super.initialState)
+    extends Cubit<VideoState>
+    implements VideoBloc {
+  @override
+  final Duration detailTimeout = const Duration(seconds: 30);
+
+  @override
+  void add(VideoEvent event) {}
+
+  @override
+  void on<E extends VideoEvent>(
+    EventHandler<E, VideoState> handler, {
+    EventTransformer<E>? transformer,
+  }) {}
+
+  @override
+  void onDone(VideoEvent event, [Object? error, StackTrace? stackTrace]) {}
+
+  @override
+  void onEvent(VideoEvent event) {}
+
+  @override
+  void onTransition(Transition<VideoEvent, VideoState> transition) {}
+}
+
+class const _FakeSource() extends MediaSource {
+  @override
+  String get id => 'bilibili';
+
+  @override
+  SourceCapabilities get capabilities => const SourceCapabilities();
+}
+
+final _catalog = MediaSourceCatalog([
+  MediaSourceDefinition(
+    id: 'bilibili',
+    fallbackName: 'Bilibili',
+    create: _FakeSource.new,
+    linkResolver: const BiliLinkResolver(),
+  ),
+]);
+
+final class _RecordingLauncher() implements ExternalLinkLauncher {
+  final opened = <Uri>[];
+
+  @override
+  Future<bool> openExternal(Uri uri) async {
+    opened.add(uri);
+    return true;
+  }
+}
+
+VideoDetail _detail({
+  String? profileUrl = 'https://space.bilibili.com/123456',
+}) => VideoDetail(
+  video: VideoModel(
+    id: 'BV1xx411c7mD',
+    title: 'A video',
+    url: 'https://www.bilibili.com/video/BV1xx411c7mD',
+  ),
+  creator: CreatorProfile(
+    id: '123456',
+    name: 'Creator name',
+    profileUrl: profileUrl,
+  ),
+);
+
+void main() {
+  late _RecordingLauncher launcher;
+  late GoRouter router;
+
+  Widget mount({String? profileUrl = 'https://space.bilibili.com/123456'}) {
+    launcher = _RecordingLauncher();
+    router = GoRouter(
+      initialLocation: '/',
+      routes: [
+        GoRoute(
+          path: '/',
+          builder: (context, state) => BlocProvider<VideoBloc>.value(
+            value: _MockVideoBloc(
+              VideoState(videoDetail: _detail(profileUrl: profileUrl)),
+            ),
+            child: MultiProvider(
+              providers: [
+                Provider<MediaSource>.value(value: const _FakeSource()),
+                Provider<MediaSourceCatalog>.value(value: _catalog),
+                Provider<ExternalLinkLauncher>.value(value: launcher),
+              ],
+              child: withSourceLocalizationResolvers(
+                const Scaffold(body: CreatorProfileSection()),
+              ),
+            ),
+          ),
+        ),
+        GoRoute(
+          path: '/space/:mid',
+          builder: (context, state) => Scaffold(
+            body: Text(
+              'space:${state.pathParameters['mid']}'
+              '?source=${state.uri.queryParameters['source']}',
+            ),
+          ),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+
+    return MaterialApp.router(
+      routerConfig: router,
+      locale: const Locale('zh'),
+      localizationsDelegates: const [
+        ...AppLocalizations.localizationsDelegates,
+        ...GlobalMaterialLocalizations.delegates,
+      ],
+      supportedLocales: AppLocalizations.supportedLocales,
+    );
+  }
+
+  AppLocalizations l10nOf(WidgetTester tester) =>
+      AppLocalizations.of(tester.element(find.byType(CreatorProfileSection)))!;
+
+  testWidgets('the open action navigates to the creator page in-app', (
+    tester,
+  ) async {
+    await tester.pumpWidget(mount());
+
+    await tester.tap(find.byTooltip(l10nOf(tester).openCreatorProfile));
+    await tester.pumpAndSettle();
+
+    expect(find.text('space:123456?source=bilibili'), findsOneWidget);
+    expect(launcher.opened, isEmpty);
+  });
+
+  testWidgets('tapping the identity keeps the current source', (tester) async {
+    await tester.pumpWidget(mount());
+
+    await tester.tap(find.text('Creator name'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('space:123456?source=bilibili'), findsOneWidget);
+  });
+
+  testWidgets('the copy action copies without navigating', (tester) async {
+    final clipboardCalls = <MethodCall>[];
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') clipboardCalls.add(call);
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+
+    await tester.pumpWidget(mount());
+
+    await tester.tap(find.byTooltip(l10nOf(tester).copyCreatorLink));
+    await tester.pump();
+
+    expect(
+      (clipboardCalls.single.arguments as Map<Object?, Object?>)['text'],
+      'https://space.bilibili.com/123456',
+    );
+    expect(find.textContaining('space:'), findsNothing);
+  });
+
+  testWidgets('hides both link actions when the source has no profile url', (
+    tester,
+  ) async {
+    await tester.pumpWidget(mount(profileUrl: null));
+
+    expect(find.byTooltip(l10nOf(tester).openCreatorProfile), findsNothing);
+    expect(find.byTooltip(l10nOf(tester).copyCreatorLink), findsNothing);
+  });
+}

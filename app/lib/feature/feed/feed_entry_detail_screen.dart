@@ -9,6 +9,7 @@ import '../../database/app_database.dart';
 import '../../design/app_icons.dart';
 import '../../l10n/localization_file/app_localizations.dart';
 import '../../main.dart';
+import '../../routing/source_link_navigation.dart';
 import '../../ui/common/feed_status_view.dart';
 import '../../ui/metadata_line.dart';
 import '../../ui/video_card.dart';
@@ -196,9 +197,14 @@ class const _EntryBody({
               ),
             ),
             OutlinedButton.icon(
+              onPressed: () => unawaited(_openOriginal(context, entry.url)),
+              icon: const Icon(AppIcons.openInNew),
+              label: Text(l10n.feedEntryOpenOriginal),
+            ),
+            OutlinedButton.icon(
               onPressed: () => unawaited(_copyLink(context, entry.url)),
               icon: const Icon(AppIcons.copy),
-              label: Text(l10n.feedEntryOpenOriginal),
+              label: Text(l10n.feedEntryCopyOriginal),
             ),
             if (onOpenVideo != null && kind.opensPlayer)
               FilledButton.icon(
@@ -248,6 +254,11 @@ class const _EntryBody({
         color: colorScheme.onSurfaceVariant,
       ),
     );
+  }
+
+  /// 打开原文链接：来源 resolver 认识的链接站内打开，其余交给系统浏览器。
+  Future<void> _openOriginal(BuildContext context, String url) async {
+    await context.openSourceLink(url);
   }
 
   /// 复制原文链接。链接是这个页面上唯一能到达全文的入口，复制失败必须让

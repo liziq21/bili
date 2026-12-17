@@ -276,11 +276,13 @@ MediaSourceCatalog createDefaultMediaSourceCatalog(SourceClients clients) =>
         id: 'bilibili',
         fallbackName: 'Bilibili',
         create: () => Bili(client: clients.bilibili),
+        linkResolver: const BiliLinkResolver(),
       ),
       MediaSourceDefinition(
         id: 'youtube',
         fallbackName: 'YouTube',
         create: () => YouTube(httpClient: clients.youtube),
+        linkResolver: const YoutubeLinkResolver(),
       ),
     ]);
 

@@ -322,6 +322,18 @@
   "@trackCopiedToClipboard": {
     "description": "Snackbar - content copied"
   },
+  "linkOpenFailed": "无法打开链接，请重试。",
+  "@linkOpenFailed": {
+    "description": "Snackbar when the system browser could not open a link"
+  },
+  "linkInvalid": "该链接无法打开。",
+  "@linkInvalid": {
+    "description": "Snackbar when a link is malformed, non-HTTP(S) or claimed by several sources"
+  },
+  "openCreatorProfile": "打开创作者主页",
+  "@openCreatorProfile": {
+    "description": "Video info - action that opens the creator page link"
+  },
   "settings": "设置",
   "@settings": {
     "description": "Settings entry label and settings page title"
@@ -1953,8 +1965,12 @@
   "@feedEntryUnknownType": {
     "description": "Feed entry detail notice for content types the app cannot render"
   },
-  "feedEntryOpenOriginal": "复制原文链接",
+  "feedEntryOpenOriginal": "打开原文链接",
   "@feedEntryOpenOriginal": {
+    "description": "Feed entry detail action that opens the platform link"
+  },
+  "feedEntryCopyOriginal": "复制原文链接",
+  "@feedEntryCopyOriginal": {
     "description": "Feed entry detail action that copies the platform link"
   },
   "feedEntryPlayInApp": "在应用内播放",

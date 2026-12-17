@@ -56,6 +56,8 @@ App 运行时的平台分类只有一个入口：`lib/utils/platfrom_info.dart` 
 
 不要在 Feature 或 Widget 中创建具体平台数据源、HTTP Client 或平台 wrapper。
 
+- 打开用户提供的链接（简介、主页、Feed 原文等）一律走 `context.openSourceLink`（`routing/source_link_navigation.dart`）：来源 resolver 认领的链接站内打开，其余 HTTP(S) 交给系统浏览器。不得在页面里自行判断平台域名、拼站内路由或直接调用 `url_launcher`；注册方式与 resolver 契约见 [`docs/source-injection.md`](docs/source-injection.md) §6。
+
 ## Repository 与缓存
 
 `app/lib/data/repository/` 协调远端中立能力、本地数据库和应用模型；它不是具体平台 API 的实现层。

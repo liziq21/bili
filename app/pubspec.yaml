@@ -62,6 +62,7 @@ dependencies:
   gap: ^3.0.1
   flutter_local_notifications: ^23.0.0
   characters: ^1.4.1
+  url_launcher: ^6.3.3
 dev_dependencies:
   flutter_test:
     sdk: flutter

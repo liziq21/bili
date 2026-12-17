@@ -105,7 +105,56 @@ DanmakuRemoteDataSource                -> DanmakuRepository
 - 页面级 Bloc 在 route data 或路由组装点创建，依赖由源作用域向下提供。Bloc 不得
   自己创建具体服务源。
 
-## 6. 测试要求
+## 6. 站内链接解析注册
+
+链接解析是**静态注册数据**，不是运行时能力：它只做纯计算，不需要来源实例、
+HTTP 客户端或登录态，因此写在 `MediaSourceDefinition.linkResolver`，不进
+`MediaSource.capabilities`，也不引入第二套 resolver registry。
+
+```dart
+// packages/<source>/lib/src/link/<source>_link_resolver.dart
+final class const BiliLinkResolver() implements SourceLinkResolver { ... }
+
+// app/lib/providers/media_sources_provider.dart（组合根）
+MediaSourceDefinition(
+  id: 'bilibili',
+  fallbackName: 'Bilibili',
+  create: () => Bili(client: clients.bilibili),
+  linkResolver: const BiliLinkResolver(),
+)
+```
+
+`SourceLinkResolver` 与 `SourceLinkTarget` 定义在 `packages/data`
+（`lib/src/link/source_link.dart`），来源包实现后从自己的 barrel 导出。
+
+契约：
+
+- `SourceLinkTarget? resolve(Uri uri)` 同步、无状态、可重复调用；不持有资源、
+  不需要 `close`，不发网络请求，不跟随短链重定向，不依赖 Flutter。
+- 只返回本来源的内容类型与来源内 ID（`VideoLinkTarget` / `CreatorLinkTarget` /
+  `LiveRoomLinkTarget` / `PlaylistLinkTarget`）；不返回 `sourceId`、路由路径或
+  显示文案，解析器无法把链接导向别的来源。
+- host 用精确集合 allowlist 匹配，不做后缀匹配；只接受 `http` / `https` 且
+  拒绝带 user-info 的 URL。
+- 不支持的输入返回 `null`，不抛异常；来源没有对应能力时不得伪造目标
+  （例如 YouTube 没有 Live capability，`/live/<id>` 不解析成 `LiveRoomLinkTarget`）。
+- 短链（`b23.tv` 等）需要 HTTP 重定向才能确定目标，保持外部打开。
+
+应用侧入口 `context.openSourceLink(rawLink, currentSourceId: ...)`
+（`app/lib/routing/source_link_navigation.dart`）按以下顺序决策：
+
+1. 非法 URI、非 HTTP(S)、带 user-info → 拒绝并提示，不导航。
+2. 遍历目录中所有 `linkResolver`，收集命中；单个 resolver 抛错只记录该来源 ID，
+   不阻断其他来源。
+3. 恰好一个命中 → 用注册项绑定的 source ID 走类型化路由
+   （`/video`、`/space`、`/live`、`/playlist`）。
+4. 多个来源命中 → 只有当前来源是其中之一才采用它，否则拒绝（不按注册顺序取第一个）。
+5. 没有命中 → 以 `LaunchMode.externalApplication` 交给系统浏览器；拉起失败提示用户。
+
+`currentSourceId` 只是消歧提示，不是硬限制：同一 BV 链接在 YouTube 视频页点击
+仍按注册来源站内打开。
+
+## 7. 测试要求
 
 源注入测试至少覆盖：
 
@@ -119,6 +168,15 @@ DanmakuRemoteDataSource                -> DanmakuRepository
 - `app/lib` 中 `providers/` 以外的文件不导入具体服务包；
 - 显式无效 source 不回退到其他源；
 - source 切换会使用包含 source ID 的 key 创建新作用域。
+
+链接解析测试至少覆盖：
+
+- 每个来源的 URL 形态各一条命中用例，并与来源包的 URL 构造器互相验证；
+- 仿冒 host（`notbilibili.com`、`bilibili.com.evil.example`）、非 HTTP(S) scheme
+  （`javascript:` / `file:` / `data:`）与带 user-info 的 URL 全部返回 `null`；
+- 非法或缺失的 ID 返回 `null`，来源缺少某项能力时不产生对应目标；
+- 应用侧：来源命中走站内路由、未命中走外部 launcher、launcher 失败与非法输入
+  各返回统一的 `LinkOpenResult` 并提示用户；跨来源歧义在有/无当前来源时的行为。
 
 测试使用 fake source 和 fake capability，不访问真实网络。需要真实来源时通过
 `SourceClients` 注入 fake 客户端；不得修改全局静态客户端或依赖测试执行顺序。

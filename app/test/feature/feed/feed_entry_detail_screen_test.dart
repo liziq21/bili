@@ -4,7 +4,10 @@ import 'package:app/database/table/local_library.dart';
 import 'package:app/feature/feed/feed_entry_detail_cubit.dart';
 import 'package:app/feature/feed/feed_entry_detail_screen.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
+import 'package:app/providers/media_sources_provider.dart';
+import 'package:app/routing/source_link_navigation.dart';
 import 'package:app/ui/metadata_line.dart';
+import 'package:bilibili/bilibili.dart';
 import 'package:cached_network_image_ce/cached_network_image.dart';
 import 'package:data/data.dart';
 import 'package:drift/drift.dart' hide isNotNull, isNull;
@@ -14,6 +17,34 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:network_image_mock/network_image_mock.dart';
+import 'package:provider/provider.dart';
+
+class const _NoopSource() extends MediaSource {
+  @override
+  String get id => 'bilibili';
+
+  @override
+  SourceCapabilities get capabilities => const SourceCapabilities();
+}
+
+final _catalog = MediaSourceCatalog([
+  MediaSourceDefinition(
+    id: 'bilibili',
+    fallbackName: 'Bilibili',
+    create: _NoopSource.new,
+    linkResolver: const BiliLinkResolver(),
+  ),
+]);
+
+final class _RecordingLauncher() implements ExternalLinkLauncher {
+  final opened = <Uri>[];
+
+  @override
+  Future<bool> openExternal(Uri uri) async {
+    opened.add(uri);
+    return true;
+  }
+}
 
 /// 收藏写入必然失败的资料库：验证写失败会提示，而不是静默丢掉。
 final class _FailingLibrary(AppDatabase db) extends LocalLibraryRepository {
@@ -104,6 +135,7 @@ void main() {
     ValueChanged<FeedEntryEntity>? onOpenVideo,
     VoidCallback? onBackClick,
     LocalLibraryRepository? repository,
+    _RecordingLauncher? launcher,
   }) async {
     final cubit = FeedEntryDetailCubit(
       feedDao: db.feedDao,
@@ -115,14 +147,22 @@ void main() {
     addTearDown(cubit.close);
 
     await tester.pumpWidget(
-      BlocProvider<FeedEntryDetailCubit>.value(
-        value: cubit,
-        child: MaterialApp(
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: FeedEntryDetailScreen(
-            onBackClick: onBackClick ?? () {},
-            onOpenVideo: onOpenVideo,
+      MultiProvider(
+        providers: [
+          Provider<MediaSourceCatalog>.value(value: _catalog),
+          Provider<ExternalLinkLauncher>.value(
+            value: launcher ?? _RecordingLauncher(),
+          ),
+        ],
+        child: BlocProvider<FeedEntryDetailCubit>.value(
+          value: cubit,
+          child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: FeedEntryDetailScreen(
+              onBackClick: onBackClick ?? () {},
+              onOpenVideo: onOpenVideo,
+            ),
           ),
         ),
       ),
@@ -208,6 +248,20 @@ void main() {
       expect(find.text(l10nOf(tester).feedEntryNoSummary), findsOneWidget);
     });
 
+    testWidgets('opens the original link in the browser', (tester) async {
+      // Given an article link no source resolver claims.
+      await addEntry(tester, entryId: 'cv9');
+      final launcher = _RecordingLauncher();
+
+      // When the open action is tapped.
+      await pumpDetail(tester, entryId: 'cv9', launcher: launcher);
+      await tester.tap(find.text(l10nOf(tester).feedEntryOpenOriginal));
+      await tester.pumpAndSettle();
+
+      // Then the platform link went to the external launcher.
+      expect(launcher.opened.single.toString(), 'https://example.com/cv9');
+    });
+
     testWidgets('copies the original link and confirms it', (tester) async {
       // Given an article whose full text only exists on the platform.
       await addEntry(tester, entryId: 'cv9');
@@ -216,7 +270,7 @@ void main() {
       // When the copy action is tapped.
       await pumpDetail(tester, entryId: 'cv9');
       final l10n = l10nOf(tester);
-      await tester.tap(find.text(l10n.feedEntryOpenOriginal));
+      await tester.tap(find.text(l10n.feedEntryCopyOriginal));
       await tester.pump();
 
       // Then the link is on the clipboard and the user is told.
