@@ -197,7 +197,12 @@ class const _EntryBody({
               ),
             ),
             OutlinedButton.icon(
-              onPressed: () => unawaited(_openOriginal(context, entry.url)),
+              onPressed: () => unawaited(
+                context.openSourceLink(
+                  entry.url,
+                  currentSourceId: entry.sourceId,
+                ),
+              ),
               icon: const Icon(AppIcons.openInNew),
               label: Text(l10n.feedEntryOpenOriginal),
             ),
@@ -254,11 +259,6 @@ class const _EntryBody({
         color: colorScheme.onSurfaceVariant,
       ),
     );
-  }
-
-  /// 打开原文链接：来源 resolver 认识的链接站内打开，其余交给系统浏览器。
-  Future<void> _openOriginal(BuildContext context, String url) async {
-    await context.openSourceLink(url);
   }
 
   /// 复制原文链接。链接是这个页面上唯一能到达全文的入口，复制失败必须让
