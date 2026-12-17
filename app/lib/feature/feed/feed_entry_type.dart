@@ -22,9 +22,9 @@ enum FeedEntryKind() {
     _ => .unknown,
   };
 
-  /// 是否有应用内消费路径。目前只有视频能进入播放器；文章与图文没有阅读页，
-  /// 未知类型更不能按视频处理。
-  bool get opensInApp => this == .video;
+  /// 是否进入应用内播放器。只有视频有播放路径；文章、图文与未知类型进入
+  /// 详情页，不能把非视频 id 当视频打开。
+  bool get opensPlayer => this == .video;
 
   IconData get icon => switch (this) {
     .video => AppIcons.movie,

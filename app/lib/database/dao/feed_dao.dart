@@ -144,6 +144,22 @@ class FeedDao(super.db)
     return query.watch();
   }
 
+  /// 订阅单条条目：详情页按「来源 + 频道 + 条目」三段标识读取。
+  ///
+  /// 只用 `entryId` 不够：不同来源、不同频道都可能有相同的原始 id，单条件
+  /// 查询会读到别人的内容。
+  Stream<FeedEntryEntity?> watchEntry(
+    String sourceId,
+    String channelId,
+    String entryId,
+  ) => (select(feedEntry)..where(
+        (e) =>
+            e.sourceId.equals(sourceId) &
+            e.channelId.equals(channelId) &
+            e.entryId.equals(entryId),
+      ))
+      .watchSingleOrNull();
+
   Future<void> markAsRead(
     String sourceId,
     String channelId,

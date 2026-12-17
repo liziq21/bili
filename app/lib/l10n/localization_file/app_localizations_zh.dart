@@ -1283,6 +1283,33 @@ class AppLocalizationsZh extends AppLocalizations {
   String get feedEntryActions => '条目操作';
 
   @override
+  String get feedEntryDetailTitle => '内容详情';
+
+  @override
+  String get feedEntryMissing => '这条内容已不可用';
+
+  @override
+  String get feedEntryNoSummary => '这条内容没有提供摘要';
+
+  @override
+  String get feedEntryNoInlineContent => '应用内暂不支持阅读全文，可复制原文链接在浏览器中打开。';
+
+  @override
+  String get feedEntryUnknownType => '暂不支持这类内容，可复制原文链接查看。';
+
+  @override
+  String get feedEntryOpenOriginal => '复制原文链接';
+
+  @override
+  String get feedEntryPlayInApp => '在应用内播放';
+
+  @override
+  String get feedEntrySaveFailed => '保存失败，请重试。';
+
+  @override
+  String get feedEntryCopyFailed => '复制失败，请重试。';
+
+  @override
   String get feedNoUnreadTitle => '没有未读内容';
 
   @override

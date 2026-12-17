@@ -2405,6 +2405,60 @@ abstract class AppLocalizations {
   /// **'Entry actions'**
   String get feedEntryActions;
 
+  /// Feed entry detail app bar title while the local entry loads
+  ///
+  /// In en, this message translates to:
+  /// **'Item details'**
+  String get feedEntryDetailTitle;
+
+  /// Feed entry detail state when the local entry was cleaned up
+  ///
+  /// In en, this message translates to:
+  /// **'This item is no longer available'**
+  String get feedEntryMissing;
+
+  /// Feed entry detail placeholder when the platform provided no excerpt
+  ///
+  /// In en, this message translates to:
+  /// **'No summary is available for this item'**
+  String get feedEntryNoSummary;
+
+  /// Feed entry detail notice for articles and posts: the app has no in-app reader
+  ///
+  /// In en, this message translates to:
+  /// **'Full text isn\'t available in the app. Copy the original link to read it in a browser.'**
+  String get feedEntryNoInlineContent;
+
+  /// Feed entry detail notice for content types the app cannot render
+  ///
+  /// In en, this message translates to:
+  /// **'This content type isn\'t supported in the app. Copy the original link to view it.'**
+  String get feedEntryUnknownType;
+
+  /// Feed entry detail action that copies the platform link
+  ///
+  /// In en, this message translates to:
+  /// **'Copy original link'**
+  String get feedEntryOpenOriginal;
+
+  /// Feed entry detail action that opens a video entry in the player
+  ///
+  /// In en, this message translates to:
+  /// **'Play in app'**
+  String get feedEntryPlayInApp;
+
+  /// Feed entry detail snackbar when bookmark or watch later write fails
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t save your change. Try again.'**
+  String get feedEntrySaveFailed;
+
+  /// Feed entry detail snackbar when copying the original link fails
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t copy the link. Try again.'**
+  String get feedEntryCopyFailed;
+
   /// Empty state title when the unread-only filter has no matches
   ///
   /// In en, this message translates to:

@@ -5701,7 +5701,7 @@ class FeedEntryEntity extends DataClass implements Insertable<FeedEntryEntity> {
   final DateTime? publishedAt;
   final bool isRead;
 
-  /// Local fetch time; ordering, incremental boundaries and pruning only.
+  /// Local first-insert time; unchanged by later metadata refreshes.
   final DateTime insertedAt;
   const FeedEntryEntity({
     required this.internalId,

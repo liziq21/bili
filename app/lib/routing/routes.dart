@@ -7,6 +7,13 @@ abstract final class Routes() {
   /// 底部导航的订阅动态页
   static const feed = '/$feedRelative';
   static const feedRelative = 'feed';
+
+  /// 一条 Feed 条目的详情页（文章、图文与未知类型）
+  ///
+  /// 与 [feed] 分开而不是挂成它的子路由：详情是推入的次级页面，从任意页面
+  /// （含深链）都能进入，退栈后应回到原来的上下文。
+  static const feedEntryDetail = '$feed/entry';
+
   static const search = '/$searchRelative';
   static const searchRelative = 'search';
 
