@@ -130,9 +130,10 @@ class LocalSubscription() extends Table {
 /// navigation on [entryId] alone.
 ///
 /// Times: [publishedAt] is when the content was published on the platform and
-/// may be absent; [insertedAt] is when this app first stored the row and is the
-/// only value used for incremental-load boundaries and pruning. Never show
-/// [insertedAt] as a publication time.
+/// may be absent. [insertedAt] is when this app first stored the row; metadata
+/// refreshes do not change it, and it is never shown as a publication time.
+/// Incremental loading decides its boundary from stored [entryId]s and pruning
+/// compares [publishedAt], so neither depends on [insertedAt].
 @TableIndex(
   name: 'feed_entry_channel_time',
   columns: {#sourceId, #channelId, #publishedAt},
@@ -167,7 +168,7 @@ class FeedEntry() extends Table {
 
   BoolColumn get isRead => boolean().withDefault(const Constant(false))();
 
-  /// Local fetch time; ordering, incremental boundaries and pruning only.
+  /// Local first-insert time; unchanged by later metadata refreshes.
   DateTimeColumn get insertedAt => dateTime().withDefault(currentDateAndTime)();
 
   @override

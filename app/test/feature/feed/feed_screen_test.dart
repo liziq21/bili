@@ -9,6 +9,7 @@ import 'package:app/feature/feed/widgets/feed_channel_header.dart';
 import 'package:app/feature/feed/widgets/feed_entry_tile.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:app/providers/media_sources_provider.dart';
+import 'package:app/routing/navigation_callbacks.dart';
 import 'package:drift/drift.dart' hide isNotNull, isNull;
 import 'package:drift/native.dart';
 import 'package:flutter/services.dart';
@@ -88,6 +89,7 @@ void main() {
   Future<void> pumpFeed(
     WidgetTester tester, {
     List<MediaSourceDefinition>? sources,
+    SourceVideoNavCallback? onVideo,
   }) async {
     final app = BlocProvider<FeedCubit>.value(
       value: cubit,
@@ -96,7 +98,7 @@ void main() {
         // Flutter 自身的 MaterialApp 不提供 fork 的 MaterialLocalizations。
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: const FeedScreen(),
+        home: FeedScreen(onVideo: onVideo),
       ),
     );
     await tester.pumpWidget(
@@ -319,17 +321,9 @@ void main() {
       publishedAt: DateTime(2026, 5, 1),
     );
 
-    await tester.pumpWidget(
-      BlocProvider<FeedCubit>.value(
-        value: cubit,
-        child: MaterialApp(
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: FeedScreen(
-            onVideo: (sourceId, videoId) => opened.add((sourceId, videoId)),
-          ),
-        ),
-      ),
+    await pumpFeed(
+      tester,
+      onVideo: (sourceId, videoId) => opened.add((sourceId, videoId)),
     );
     await settleUntil(tester, () => cubit.state.groups.isNotEmpty);
 
@@ -363,17 +357,9 @@ void main() {
       sourceId: 'youtube',
     );
 
-    await tester.pumpWidget(
-      BlocProvider<FeedCubit>.value(
-        value: cubit,
-        child: MaterialApp(
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: FeedScreen(
-            onVideo: (sourceId, videoId) => opened.add((sourceId, videoId)),
-          ),
-        ),
-      ),
+    await pumpFeed(
+      tester,
+      onVideo: (sourceId, videoId) => opened.add((sourceId, videoId)),
     );
     await settleUntil(tester, () => cubit.state.groups.length == 2);
 
@@ -400,17 +386,9 @@ void main() {
 
     final clipboardCalls = mockClipboard();
 
-    await tester.pumpWidget(
-      BlocProvider<FeedCubit>.value(
-        value: cubit,
-        child: MaterialApp(
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: FeedScreen(
-            onVideo: (sourceId, videoId) => opened.add((sourceId, videoId)),
-          ),
-        ),
-      ),
+    await pumpFeed(
+      tester,
+      onVideo: (sourceId, videoId) => opened.add((sourceId, videoId)),
     );
     await settleUntil(tester, () => cubit.state.groups.isNotEmpty);
 
@@ -475,17 +453,9 @@ void main() {
 
     final clipboardCalls = mockClipboard();
 
-    await tester.pumpWidget(
-      BlocProvider<FeedCubit>.value(
-        value: cubit,
-        child: MaterialApp(
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: FeedScreen(
-            onVideo: (sourceId, videoId) => opened.add((sourceId, videoId)),
-          ),
-        ),
-      ),
+    await pumpFeed(
+      tester,
+      onVideo: (sourceId, videoId) => opened.add((sourceId, videoId)),
     );
     await settleUntil(tester, () => cubit.state.groups.isNotEmpty);
 

@@ -33,10 +33,10 @@ enum FeedEntryKind() {
     .unknown => AppIcons.openInNew,
   };
 
-  String label(AppLocalizations? l10n) => switch (this) {
-    .video => l10n?.feedEntryTypeVideo ?? 'Video',
-    .article => l10n?.feedEntryTypeArticle ?? 'Article',
-    .post => l10n?.feedEntryTypePost ?? 'Post',
-    .unknown => l10n?.feedEntryTypeLink ?? 'Link',
+  String label(AppLocalizations l10n) => switch (this) {
+    .video => l10n.feedEntryTypeVideo,
+    .article => l10n.feedEntryTypeArticle,
+    .post => l10n.feedEntryTypePost,
+    .unknown => l10n.feedEntryTypeLink,
   };
 }

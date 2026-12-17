@@ -131,6 +131,33 @@ void main() {
     }
   });
 
+  testWidgets(
+    'keeps the type and date readable on a narrow large-text layout',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 800);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+      final l10n = await _pump(
+        tester,
+        _entry(
+          entryType: FeedEntry.typeArticle,
+          title: 'An article with a long title that has to wrap',
+          creatorProfileName: 'A very long creator name that has to shrink',
+          publishedAt: DateTime.now().subtract(const Duration(minutes: 59)),
+        ),
+      );
+
+      // 类型与日期换行而不是溢出；类型标签必须保持完整。
+      expect(tester.takeException(), isNull);
+      expect(find.text(l10n.feedEntryTypeArticle), findsOneWidget);
+      expect(find.text(l10n.minutesAgo(59)), findsOneWidget);
+    },
+  );
+
   testWidgets('renders a read entry with a lighter title weight', (
     tester,
   ) async {

@@ -3,6 +3,7 @@ import 'package:app/database/app_database.dart';
 import 'package:app/database/table/local_library.dart';
 import 'package:data/data.dart' hide Page;
 import 'package:data/data.dart' as data show Page;
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
@@ -458,6 +459,51 @@ void main() {
     expect(entry.insertedAt.isAfter(beforeLoad), isTrue);
     expect(entry.insertedAt, isNot(entry.publishedAt));
   });
+
+  test(
+    'backfills the summary of an entry stored before the column existed',
+    () async {
+      // Given a v9-era row with no summary that the user already read.
+      await subscribe('creator-1', name: 'Channel One');
+      await db.feedDao.upsertEntries([
+        FeedEntryCompanion.insert(
+          sourceId: 'bilibili',
+          channelId: 'creator-1',
+          entryId: 'v1',
+          entryType: FeedEntry.typeVideo,
+          title: 'Old title',
+          url: 'https://www.bilibili.com/video/v1',
+          publishedAt: Value(DateTime.utc(2026, 11, 1)),
+        ),
+      ]);
+      await db.feedDao.markAsRead('bilibili', 'creator-1', 'v1');
+      final storedAt = (await db.feedDao.getEntries(sourceId: 'bilibili'))
+          .single
+          .insertedAt;
+      repository = buildRepository(
+        _FakeUserVideosDataSource(
+          pagesByChannel: {
+            'creator-1': [
+              ['v1'],
+            ],
+          },
+          summariesById: {'v1': 'Backfilled description'},
+        ),
+      );
+
+      // When the feed refreshes.
+      final result = await repository.loadIncremental(sourceId: 'bilibili');
+
+      // Then the known entry gets its metadata refreshed without counting as
+      // new, and its read state and first-insert time survive.
+      final entry = (await db.feedDao.getEntries(sourceId: 'bilibili')).single;
+      expect(result.newEntryCount, 0);
+      expect(entry.summary, 'Backfilled description');
+      expect(entry.title, 'Video v1');
+      expect(entry.isRead, isTrue);
+      expect(entry.insertedAt, storedAt);
+    },
+  );
 
   test('reports no success when every channel request fails', () async {
     // Given two subscriptions whose remote requests all fail.

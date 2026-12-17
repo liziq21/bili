@@ -20,7 +20,7 @@ class const FeedEntryTile({
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final l10n = AppLocalizations.of(context);
+    final l10n = AppLocalizations.of(context)!;
     final kind = FeedEntryKind.fromEntryType(entry.entryType);
     final summary = switch (entry.summary?.trim()) {
       final value? when value.isNotEmpty => value,
@@ -63,9 +63,12 @@ class const FeedEntryTile({
   }
 
   /// 类型 + 作者 + 发布时间。三者都可缺失，只有类型一定存在。
+  ///
+  /// 用 [Wrap] 而不是 [Row]：窄屏或放大字号时日期换到下一行，类型标签仍然
+  /// 完整可读，而不是把标签或日期挤出卡片。
   Widget _metadata(
     ColorScheme colorScheme,
-    AppLocalizations? l10n,
+    AppLocalizations l10n,
     FeedEntryKind kind,
   ) {
     final style = $styles.text.bodySmall.copyWith(
@@ -80,26 +83,35 @@ class const FeedEntryTile({
         ? ''
         : VideoCard.formatRelativeDate(publishedAt, l10n);
 
-    return Row(
+    return Wrap(
+      spacing: $styles.insets.xs,
+      runSpacing: $styles.insets.xxs,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        Icon(kind.icon, size: 14, color: colorScheme.onSurfaceVariant),
-        SizedBox(width: $styles.insets.xxs),
-        Text(kind.label(l10n), style: style),
-        if (author != null) ...[
-          SizedBox(width: $styles.insets.xs),
-          Flexible(
-            child: Text(
-              author,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: style,
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(kind.icon, size: 14, color: colorScheme.onSurfaceVariant),
+            SizedBox(width: $styles.insets.xxs),
+            // 极端字号下标签可以省略，但不能把图标和文字挤出卡片。
+            Flexible(
+              child: Text(
+                kind.label(l10n),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: style,
+              ),
             ),
+          ],
+        ),
+        if (author != null)
+          Text(
+            author,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: style,
           ),
-        ],
-        if (date.isNotEmpty) ...[
-          SizedBox(width: $styles.insets.xs),
-          Text(date, style: style),
-        ],
+        if (date.isNotEmpty) Text(date, style: style),
       ],
     );
   }
