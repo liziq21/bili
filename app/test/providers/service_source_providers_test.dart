@@ -17,6 +17,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../helpers/source_clients.dart';
+
 class _TrackingSource() extends MediaSource {
   @override
   String get id => 'tracking';
@@ -34,7 +36,7 @@ class _TrackingSource() extends MediaSource {
 
 void main() {
   Widget buildWithCatalog(Widget child) => Provider<MediaSourceCatalog>.value(
-    value: defaultMediaSourceCatalog,
+    value: createDefaultMediaSourceCatalog(testSourceClients),
     child: MaterialApp(home: child),
   );
 

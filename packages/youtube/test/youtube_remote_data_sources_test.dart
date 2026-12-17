@@ -395,7 +395,9 @@ void main() {
     test(
       'exposes every implemented capability with the youtube source id',
       () async {
-        final youtube = YouTube();
+        final youtube = YouTube(
+          httpClient: MockClient((_) async => http.Response('', 200)),
+        );
 
         expect(youtube.capabilities.video.detail!.sourceId, 'youtube');
         expect(youtube.capabilities.video.comments!.sourceId, 'youtube');

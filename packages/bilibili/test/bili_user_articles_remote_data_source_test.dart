@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:bilibili/bilibili.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:bpi/bpi.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:model/model.dart';
@@ -174,7 +176,9 @@ void main() {
   test(
     'registers the user article capability without prior source access',
     () async {
-      final bili = Bili();
+      final bili = Bili(
+        client: MockClient((_) async => http.Response('', 200)),
+      );
       addTearDown(bili.close);
 
       expect(

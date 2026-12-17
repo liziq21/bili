@@ -12,27 +12,48 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:youtube/youtube.dart';
 
+import '../helpers/source_clients.dart';
+
 void main() {
   group('MediaSourceCatalog', () {
     test('contains source definitions without creating source instances', () {
-      expect(defaultMediaSourceCatalog.definitions.map((source) => source.id), [
-        'bilibili',
-        'youtube',
-      ]);
-      expect(defaultMediaSourceCatalog.definitions, everyElement(isNotNull));
+      expect(
+        createDefaultMediaSourceCatalog(testSourceClients).definitions
+            .map((source) => source.id),
+        ['bilibili', 'youtube'],
+      );
+      expect(
+        createDefaultMediaSourceCatalog(testSourceClients).definitions,
+        everyElement(isNotNull),
+      );
     });
 
     test('resolves canonical and case-insensitive source IDs', () {
-      expect(defaultMediaSourceCatalog.find('bilibili')?.id, 'bilibili');
-      expect(defaultMediaSourceCatalog.find(' YouTube ')?.id, 'youtube');
+      expect(
+        createDefaultMediaSourceCatalog(testSourceClients).find('bilibili')?.id,
+        'bilibili',
+      );
+      expect(
+        createDefaultMediaSourceCatalog(testSourceClients)
+            .find(' YouTube ')
+            ?.id,
+        'youtube',
+      );
     });
 
     test('falls back to the first definition for stale persisted values', () {
       expect(
-        defaultMediaSourceCatalog.resolvePersisted('removed')?.id,
+        createDefaultMediaSourceCatalog(testSourceClients)
+            .resolvePersisted('removed')
+            ?.id,
         'bilibili',
       );
-      expect(defaultMediaSourceCatalog.resolvePersisted(null)?.id, 'bilibili');
+      expect(
+        createDefaultMediaSourceCatalog(testSourceClients)
+            .resolvePersisted(null)
+            ?.id,
+        'bilibili',
+      );
     });
 
     test('returns null when an empty catalog resolves a persisted value', () {
@@ -45,7 +66,9 @@ void main() {
     test(
       'creates source instances only when a definition factory is called',
       () {
-        final definition = defaultMediaSourceCatalog.definitions.first;
+        final definition = createDefaultMediaSourceCatalog(testSourceClients)
+            .definitions
+            .first;
         final first = definition.create();
         final second = definition.create();
 

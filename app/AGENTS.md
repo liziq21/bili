@@ -36,6 +36,8 @@ bili 是只读客户端：不登录，不向平台发送评论、回复、弹幕
 必须保持以下事实：
 
 - `providers/media_sources_provider.dart` 是具体平台 wrapper 的组合入口，注册数据源定义与工厂。
+- HTTP 客户端由应用根创建并注入来源工厂（`createSourceClients` →
+  `createDefaultMediaSourceCatalog`）；来源包不得保留可变全局客户端字段。
 - 应用根级注入数据源目录/定义，不创建一个由整个应用共享的 live source 实例。
 - `ServiceSourceProviders` 为路由作用域创建并拥有数据源实例；同一作用域的 Repository 使用该实例的能力。
 - Repository 是否注入由可选 capability interface 决定，不得用 source ID / 平台名称 switch 代替能力判断。

@@ -29,7 +29,9 @@ class const _NeutralSort(
 void main() {
   group('YouTube Package Initializer Tests', () {
     test('YouTube facade creates RemoteDataSources with sourceId "youtube" and exposes sort & filter options', () {
-      final youtube = YouTube();
+      final youtube = YouTube(
+        httpClient: MockClient((_) async => http.Response('', 200)),
+      );
 
       final videoDS = youtube.capabilities.search.videos!;
       final creatorDS = youtube.capabilities.search.creatorProfiles!;
@@ -63,23 +65,23 @@ void main() {
       unawaited(youtube.close());
     });
 
-    test('YouTube respects static YouTube.client when httpClient parameter is null', () async {
-      var clientUsed = false;
-      final mockClient = MockClient((_) async {
-        clientUsed = true;
-        return http.Response('unavailable', 503);
-      });
+    test(
+      'YouTube routes every request through the injected http client',
+      () async {
+        var clientUsed = false;
+        final mockClient = MockClient((_) async {
+          clientUsed = true;
+          return http.Response('unavailable', 503);
+        });
 
-      YouTube.client = mockClient;
-      addTearDown(() => YouTube.client = null);
+        final youtube = YouTube(httpClient: mockClient);
+        final ds = youtube.capabilities.search.videos!;
+        await ds.searchVideo(const SearchQuery(query: 'test', pageKey: 1));
 
-      final youtube = YouTube();
-      final ds = youtube.capabilities.search.videos!;
-      await ds.searchVideo(const SearchQuery(query: 'test', pageKey: 1));
-
-      expect(clientUsed, isTrue);
-      await youtube.close();
-    });
+        expect(clientUsed, isTrue);
+        await youtube.close();
+      },
+    );
 
     test('Remote data sources sanitize error handling and do not leak stack traces into Result.error', () async {
       final youtube = YouTube(
@@ -301,7 +303,9 @@ void main() {
     test('every static discovery feed id has the expected localized title', () {
       final zh = lookupYoutubeLocalizations(const Locale('zh'));
       final en = lookupYoutubeLocalizations(const Locale('en'));
-      final youtube = YouTube();
+      final youtube = YouTube(
+        httpClient: MockClient((_) async => http.Response('', 200)),
+      );
       addTearDown(youtube.close);
       final expected = <String, (String, String)>{
         'live': ('直播', 'Live'),

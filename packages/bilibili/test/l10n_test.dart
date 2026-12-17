@@ -1,4 +1,6 @@
 import 'package:bilibili/bilibili.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -155,7 +157,9 @@ void main() {
     test('every static feed id has the expected localized title', () {
       final zhL10n = lookupBilibiliLocalizations(const Locale('zh'));
       final enL10n = lookupBilibiliLocalizations(const Locale('en'));
-      final bili = Bili();
+      final bili = Bili(
+        client: MockClient((_) async => http.Response('', 200)),
+      );
       addTearDown(bili.close);
       final expected = <String, (String, String)>{
         'popular': ('热门视频', 'Popular'),

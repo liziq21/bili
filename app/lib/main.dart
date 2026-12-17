@@ -24,6 +24,7 @@ export 'app_scaffold.dart' show $styles;
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   initDebugOverlayBridge();
+  final sourceClients = createSourceClients();
 
   // Resolve the platform palette before the first frame. Letting
   // `DynamicColorBuilder` fetch it later repaints the whole app from the brand
@@ -48,7 +49,7 @@ Future<void> main() async {
       child: MultiBlocProvider(
         providers: blocProviders,
         child: Provider<MediaSourceCatalog>.value(
-          value: defaultMediaSourceCatalog,
+          value: createDefaultMediaSourceCatalog(sourceClients),
           child: Provider<SearchLabelResolver>.value(
             value: searchLabelResolver,
             child: Provider<SourceNameResolver>.value(
@@ -88,6 +89,21 @@ Future<DynamicColorSchemes> _resolveStartupSchemes() async {
   );
 }
 
+/// Creates the HTTP clients owned by the app root and injected into sources.
+///
+/// Release builds keep a plain client; debug builds wrap it in [HttpLogClient]
+/// so request and response logs reach the debug overlay. Sources never close
+/// these clients, so one instance per source can serve every route scope.
+SourceClients createSourceClients() {
+  if (kReleaseMode) {
+    return SourceClients(bilibili: http.IOClient(), youtube: http.IOClient());
+  }
+  return SourceClients(
+    bilibili: HttpLogClient(App.httpBucket, http.IOClient()),
+    youtube: HttpLogClient(App.httpBucket, http.IOClient()),
+  );
+}
+
 void initDebugOverlayBridge() {
   // Security Hardening: Ensure DebugOverlay and HttpLogClient interceptors are
   // disabled in production release builds to prevent exposing internal logs,
@@ -95,10 +111,6 @@ void initDebugOverlayBridge() {
   // background screen recordings.
   if (kReleaseMode) {
     DebugOverlay.enabled = false;
-    configureMediaSourceClients(
-      biliClient: http.IOClient(),
-      youtubeClient: http.IOClient(),
-    );
     return;
   }
 
@@ -156,9 +168,4 @@ void initDebugOverlayBridge() {
       ),
     );
   });
-  // Enforce strict TLS/SSL certificate validation to protect against MitM attacks.
-  configureMediaSourceClients(
-    biliClient: HttpLogClient(App.httpBucket, http.IOClient()),
-    youtubeClient: HttpLogClient(App.httpBucket, http.IOClient()),
-  );
 }
