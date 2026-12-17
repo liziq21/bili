@@ -481,7 +481,7 @@ void main() {
   });
 
   testWidgets(
-    'keeps the feed branch, scroll and filters after a detail visit',
+    'keeps the feed branch and scroll position after a detail visit',
     (tester) async {
       // Given a long filtered timeline and a detail page pushed over it.
       await addSubscription(tester, 'c1', 'Channel One');
@@ -554,12 +554,11 @@ void main() {
       await tester.pageBack();
       await tester.pumpAndSettle();
 
-      // Then the feed branch was never rebuilt: same element, scroll offset and
-      // both filters still hold. A route that replaced the branch would build a
-      // new FeedScreen and reset the offset.
+      // Then the feed branch was never rebuilt: same element and the same
+      // scroll offset. A route that replaced the branch would build a new
+      // FeedScreen and reset the offset. 筛选状态在这里断言不了：cubit 由测试
+      // 注入，页面重建也读同一个实例；只验证渲染仍在应用来源筛选。
       expect(tester.element(find.byType(FeedScreen)), same(feedElement));
-      expect(cubit.state.sourceFilter, 'bilibili');
-      expect(cubit.state.unreadOnly, isTrue);
       expect(find.text('Hidden article'), findsNothing);
       final offsetAfter = tester
           .state<ScrollableState>(find.byType(Scrollable).first)

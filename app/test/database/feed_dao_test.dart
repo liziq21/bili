@@ -72,9 +72,11 @@ void main() {
       // 说明订阅没有跟随写入，测试必须失败而不是靠事件顺序碰巧通过。
       final unread = Completer<void>();
       final read = Completer<void>();
+      final emitted = <FeedEntryEntity?>[];
       final subscription = dao
           .watchEntry('bilibili', 'creator-1', 'video-1')
           .listen((entry) {
+            emitted.add(entry);
             if (entry == null) return;
             if (!entry.isRead && !unread.isCompleted) unread.complete();
             if (entry.isRead && !read.isCompleted) read.complete();
@@ -82,11 +84,16 @@ void main() {
       addTearDown(subscription.cancel);
 
       await unread.future.timeout(const Duration(seconds: 5));
+      expect(emitted, everyElement(isNotNull));
+      expect(emitted.first?.title, 'video-1');
+      expect(emitted.first?.isRead, isFalse);
+
       await dao.markAsRead('bilibili', 'creator-1', 'video-1');
       await read.future.timeout(const Duration(seconds: 5));
 
-      expect(unread.isCompleted, isTrue);
-      expect(read.isCompleted, isTrue);
+      // 每一条发射都是同一个条目，只有已读标记发生变化。
+      expect(emitted.map((entry) => entry?.title), everyElement('video-1'));
+      expect(emitted.last?.isRead, isTrue);
     });
 
     test(
