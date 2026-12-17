@@ -10,6 +10,7 @@ import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:app/l10n/localization_file/app_localizations_zh.dart';
 import 'package:app/ui/common/rate_limit_retry.dart';
 import 'package:app/ui/video_card.dart';
+import 'package:bilibili/bilibili.dart';
 import 'package:data/data.dart';
 import 'package:drift/drift.dart' hide isNotNull;
 import 'package:drift/native.dart';
@@ -23,10 +24,10 @@ import 'package:shared_preferences_platform_interface/in_memory_shared_preferenc
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:app/design/design.dart';
 
-class const _TestMediaSource() extends MediaSource {
-  @override
-  String get id => 'test';
+import '../../helpers/source_localization.dart';
 
+class const _TestMediaSource([@override final String id = 'test'])
+    extends MediaSource {
   @override
   SourceCapabilities get capabilities => const SourceCapabilities();
 }
@@ -176,18 +177,28 @@ void main() {
     );
     final repository = _FakeCreatorProfileRepository(Result.success(profile));
     final l10n = AppLocalizationsZh();
+    final bilibiliL10n = lookupBilibiliLocalizations(const Locale('zh'));
 
     await tester.pumpWidget(
-      RepositoryProvider<CreatorProfileRepository>.value(
-        value: repository,
-        child: const MaterialApp(
-          localizationsDelegates: [
-            ...AppLocalizations.localizationsDelegates,
-            ...GlobalMaterialLocalizations.delegates,
+      withSourceLocalizationResolvers(
+        MultiRepositoryProvider(
+          providers: [
+            RepositoryProvider<CreatorProfileRepository>.value(
+              value: repository,
+            ),
+            RepositoryProvider<MediaSource>.value(
+              value: const _TestMediaSource('bilibili'),
+            ),
           ],
-          supportedLocales: AppLocalizations.supportedLocales,
-          locale: Locale('zh'),
-          home: SpaceScreen(mid: 'creator-1'),
+          child: const MaterialApp(
+            localizationsDelegates: [
+              ...AppLocalizations.localizationsDelegates,
+              ...GlobalMaterialLocalizations.delegates,
+            ],
+            supportedLocales: AppLocalizations.supportedLocales,
+            locale: Locale('zh'),
+            home: SpaceScreen(mid: 'creator-1'),
+          ),
         ),
       ),
     );
@@ -200,7 +211,7 @@ void main() {
     expect(find.text('Builds useful videos'), findsOneWidget);
     expect(find.text(l10n.creatorLabel('@codecraft')), findsOneWidget);
     expect(
-      find.text(l10n.subscribersCount(l10n.countCompactKilo('1.2'))),
+      find.text(bilibiliL10n.followersCount(l10n.countCompactKilo('1.2'))),
       findsOneWidget,
     );
     expect(find.text(l10n.videosCount('42')), findsOneWidget);
@@ -209,7 +220,7 @@ void main() {
       'CodeCraft',
       l10n.creatorLabel('@codecraft'),
       'Builds useful videos',
-      l10n.subscribersCount(l10n.countCompactKilo('1.2')),
+      bilibiliL10n.followersCount(l10n.countCompactKilo('1.2')),
       l10n.videosCount('42'),
     ].join(l10n.commaSeparator);
 

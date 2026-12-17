@@ -32,6 +32,18 @@ void main() {
       expect(l10n.sortFansDesc, 'Followers (High to Low)');
     });
 
+    test('labels the creator audience with the source term in en and zh', () {
+      // B 站把关注者叫「粉丝」，不是 YouTube 的「订阅者」。
+      expect(
+        lookupBilibiliLocalizations(const Locale('zh')).followersCount('1.2万'),
+        '1.2万 粉丝',
+      );
+      expect(
+        lookupBilibiliLocalizations(const Locale('en')).followersCount('12K'),
+        '12K followers',
+      );
+    });
+
     test('localizes every video search sort in en and zh', () {
       final zhL10n = lookupBilibiliLocalizations(const Locale('zh'));
       final enL10n = lookupBilibiliLocalizations(const Locale('en'));

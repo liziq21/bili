@@ -165,6 +165,14 @@ void main() {
       );
     });
 
+    test('labels the creator audience as subscribers in zh and en', () {
+      final zh = lookupYoutubeLocalizations(const Locale('zh'));
+      final en = lookupYoutubeLocalizations(const Locale('en'));
+
+      expect(zh.subscribersCount('1.2万'), equals('1.2万 订阅者'));
+      expect(en.subscribersCount('12K'), equals('12K subscribers'));
+    });
+
     test('Search sort and filter options localize correctly in Chinese (zh) and English (en)', () {
       final zh = lookupYoutubeLocalizations(const Locale('zh'));
       final en = lookupYoutubeLocalizations(const Locale('en'));

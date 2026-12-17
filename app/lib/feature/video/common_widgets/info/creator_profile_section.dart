@@ -9,8 +9,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../design/design.dart';
 import '../../../../design/motion.dart';
+import '../../../../l10n/creator_audience_count_resolver.dart';
 import '../../../../l10n/localization_file/app_localizations.dart';
-import '../../../../l10n/source_labels.dart';
 import '../../../../main.dart';
 import '../../../../routing/router.dart';
 import '../../bloc/video_bloc.dart';
@@ -58,7 +58,9 @@ class const CreatorProfileSection({super.key}) extends StatelessWidget {
         children: [
           _creatorAvatar(creator, isSubscribed),
           Gap($styles.insets.xs),
-          Expanded(child: _creatorNames(creator, l10n, sourceId: sourceId)),
+          Expanded(
+            child: _creatorNames(context, creator, l10n, sourceId: sourceId),
+          ),
         ],
       ),
     );
@@ -145,6 +147,7 @@ class const CreatorProfileSection({super.key}) extends StatelessWidget {
   }
 
   Widget _creatorNames(
+    BuildContext context,
     CreatorProfile creator,
     AppLocalizations l10n, {
     required String? sourceId,
@@ -173,11 +176,13 @@ class const CreatorProfileSection({super.key}) extends StatelessWidget {
         // 不用示例数字冒充。
         if (subscribers != null)
           Text(
-            subscribersCountLabel(
-              l10n,
-              formatVideoInfoCount(subscribers, l10n),
-              sourceId: sourceId,
-            ),
+            (context.read<CreatorAudienceCountResolver?>() ??
+                    fallbackCreatorAudienceCountResolver)
+                .audienceCountLabel(
+                  context,
+                  sourceId: sourceId,
+                  count: formatVideoInfoCount(subscribers, l10n),
+                ),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: $styles.text.metaDense.copyWith(

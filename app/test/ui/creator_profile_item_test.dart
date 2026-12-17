@@ -1,13 +1,17 @@
 import 'dart:ui' show SemanticsAction;
 
 import 'package:app/design/design.dart';
+import 'package:app/l10n/creator_audience_count_resolver.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
+import 'package:app/providers/creator_audience_count_provider.dart';
+import 'package:app/providers/media_sources_provider.dart';
 import 'package:app/ui/metadata_line.dart';
 import 'package:app/ui/creator_subscribe_button.dart';
 import 'package:app/ui/search/creator_profile_item.dart';
 import 'package:data/data.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
 
 import '../flutter_test_config.dart' show clearImageCacheDuringTest;
 import '../golden/golden_font.dart';
@@ -75,21 +79,25 @@ void main() {
         subscribers: 500,
       );
 
-      Future<void> pumpWithSource(String sourceId) => tester.pumpWidget(
-        MaterialApp(
-          localizationsDelegates: const [
-            ...AppLocalizations.localizationsDelegates,
-            ...GlobalMaterialLocalizations.delegates,
-          ],
-          supportedLocales: AppLocalizations.supportedLocales,
-          locale: const Locale('en'),
-          home: Scaffold(
-            body: SizedBox(
-              width: 320,
-              height: 80,
-              child: CreatorProfileItem(
-                creatorProfile: creator,
-                sourceId: sourceId,
+      Future<void> pumpWithSource(String? sourceId) => tester.pumpWidget(
+        Provider<CreatorAudienceCountResolver>.value(
+          value: creatorAudienceCountResolver,
+          child: MaterialApp(
+            localizationsDelegates: [
+              ...AppLocalizations.localizationsDelegates,
+              ...GlobalMaterialLocalizations.delegates,
+              ...sourceLocalizationsDelegates,
+            ],
+            supportedLocales: AppLocalizations.supportedLocales,
+            locale: const Locale('en'),
+            home: Scaffold(
+              body: SizedBox(
+                width: 320,
+                height: 80,
+                child: CreatorProfileItem(
+                  creatorProfile: creator,
+                  sourceId: sourceId,
+                ),
               ),
             ),
           ),
@@ -107,6 +115,16 @@ void main() {
       await pumpWithSource('bilibili');
       expect(renderedStats(), contains('500 followers'));
       expect(renderedStats(), isNot(contains('500 subscribers')));
+
+      // 未注册来源不借用任何平台的术语，只显示数字本身。
+      await pumpWithSource('unregistered');
+      expect(renderedStats(), contains('500'));
+      expect(renderedStats(), isNot(contains('followers')));
+      expect(renderedStats(), isNot(contains('subscribers')));
+
+      await pumpWithSource(null);
+      expect(renderedStats(), contains('500'));
+      expect(renderedStats(), isNot(contains('followers')));
     },
   );
 
@@ -121,20 +139,24 @@ void main() {
       );
 
       await tester.pumpWidget(
-        const MaterialApp(
-          localizationsDelegates: [
-            ...AppLocalizations.localizationsDelegates,
-            ...GlobalMaterialLocalizations.delegates,
-          ],
-          supportedLocales: AppLocalizations.supportedLocales,
-          locale: Locale('zh'),
-          home: Scaffold(
-            body: SizedBox(
-              width: 320,
-              height: 80,
-              child: CreatorProfileItem(
-                creatorProfile: creator,
-                sourceId: 'bilibili',
+        Provider<CreatorAudienceCountResolver>.value(
+          value: creatorAudienceCountResolver,
+          child: MaterialApp(
+            localizationsDelegates: [
+              ...AppLocalizations.localizationsDelegates,
+              ...GlobalMaterialLocalizations.delegates,
+              ...sourceLocalizationsDelegates,
+            ],
+            supportedLocales: AppLocalizations.supportedLocales,
+            locale: const Locale('zh'),
+            home: const Scaffold(
+              body: SizedBox(
+                width: 320,
+                height: 80,
+                child: CreatorProfileItem(
+                  creatorProfile: creator,
+                  sourceId: 'bilibili',
+                ),
               ),
             ),
           ),

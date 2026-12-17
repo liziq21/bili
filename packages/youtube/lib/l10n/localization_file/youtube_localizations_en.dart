@@ -101,4 +101,9 @@ class YoutubeLocalizationsEn extends YoutubeLocalizations {
 
   @override
   String get feedTitlePodcasts => 'Podcasts';
+
+  @override
+  String subscribersCount(String count) {
+    return '$count subscribers';
+  }
 }

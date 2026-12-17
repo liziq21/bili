@@ -57,7 +57,8 @@ class MediaSourceCatalog(Iterable<MediaSourceDefinition> definitions)
 String normalizeMediaSourceId(String sourceId) => sourceId.trim().toLowerCase();
 
 /// An App-owned adapter that resolves the user-facing copy a source package
-/// owns: its display name, search filter/sort labels and feed titles.
+/// owns: its display name, search filter/sort labels, feed titles and creator
+/// audience-count term.
 ///
 /// Adapters live in the composition root because that is the only layer allowed
 /// to import the concrete source packages (ADR-0001 §4.3–§4.4). Every method
@@ -80,6 +81,10 @@ abstract interface class SourceLocalizationAdapter() {
   String? sortLabel(BuildContext context, SortOption option);
 
   String? feedTitle(BuildContext context, String feedId);
+
+  /// Labels an already formatted creator audience [count] with this source's
+  /// own term, or null when the source has no such copy.
+  String? audienceCountLabel(BuildContext context, String count);
 }
 
 /// The single registration entry for an integrated source.
@@ -184,6 +189,10 @@ class const BilibiliLocalizationAdapter() implements SourceLocalizationAdapter {
   @override
   String? feedTitle(BuildContext context, String feedId) =>
       _resolve(context, (l10n) => l10n.feedTitle(feedId));
+
+  @override
+  String? audienceCountLabel(BuildContext context, String count) =>
+      _resolve(context, (l10n) => l10n.followersCount(count));
 }
 
 class const YoutubeLocalizationAdapter() implements SourceLocalizationAdapter {
@@ -226,6 +235,10 @@ class const YoutubeLocalizationAdapter() implements SourceLocalizationAdapter {
   @override
   String? feedTitle(BuildContext context, String feedId) =>
       _resolve(context, (l10n) => l10n.feedTitle(feedId));
+
+  @override
+  String? audienceCountLabel(BuildContext context, String count) =>
+      _resolve(context, (l10n) => l10n.subscribersCount(count));
 }
 
 /// Every integrated source's localization registration, in one list.

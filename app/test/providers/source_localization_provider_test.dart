@@ -1,4 +1,6 @@
+import 'package:app/l10n/creator_audience_count_resolver.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
+import 'package:app/providers/creator_audience_count_provider.dart';
 import 'package:app/providers/feed_title_provider.dart';
 import 'package:app/providers/media_sources_provider.dart';
 import 'package:app/providers/search_label_provider.dart';
@@ -44,6 +46,10 @@ class _FakeAdapter(@override final String sourceId, final String label)
   @override
   String? feedTitle(BuildContext context, String feedId) =>
       '$label-feed-$feedId';
+
+  @override
+  String? audienceCountLabel(BuildContext context, String count) =>
+      '$count $label-audience';
 }
 
 /// A neutral option carrying a value a source owns, without that source's
@@ -98,6 +104,9 @@ class const _EmptyAdapter() implements SourceLocalizationAdapter {
 
   @override
   String? feedTitle(BuildContext context, String feedId) => null;
+
+  @override
+  String? audienceCountLabel(BuildContext context, String count) => null;
 }
 
 SourceLocalizationRegistry _registryOf(SourceLocalizationAdapter adapter) =>
@@ -460,6 +469,92 @@ void main() {
       // Both sources use the stable key `duration`, but each owns its copy.
       expect(VideoDurationFilter.groupKey, YoutubeFilterKey.duration);
       expect(labels, ['时长', '视频时长']);
+    });
+  });
+
+  group('audience count labels', () {
+    testWidgets('each source labels the count with its own term', (
+      tester,
+    ) async {
+      final resolved = <String, String>{};
+      for (final locale in [const Locale('en'), const Locale('zh')]) {
+        await tester.pumpWidget(
+          _host(locale, (context) {
+            for (final sourceId in ['bilibili', 'youtube']) {
+              resolved['${locale.languageCode}:$sourceId'] =
+                  creatorAudienceCountResolver.audienceCountLabel(
+                    context,
+                    sourceId: sourceId,
+                    count: '1.2K',
+                  );
+            }
+          }),
+        );
+      }
+
+      expect(resolved['en:bilibili'], '1.2K followers');
+      expect(resolved['en:youtube'], '1.2K subscribers');
+      expect(resolved['zh:bilibili'], '1.2K 粉丝');
+      expect(resolved['zh:youtube'], '1.2K 订阅者');
+    });
+
+    testWidgets('unknown, missing and copy-less sources keep the bare count', (
+      tester,
+    ) async {
+      final empty = MediaSourceCreatorAudienceCountResolver(
+        _registryOf(const _EmptyAdapter()),
+      );
+      late List<String> labels;
+
+      await tester.pumpWidget(
+        _host(const Locale('zh'), (context) {
+          labels = [
+            creatorAudienceCountResolver.audienceCountLabel(
+              context,
+              sourceId: 'unregistered',
+              count: '1.2K',
+            ),
+            creatorAudienceCountResolver.audienceCountLabel(
+              context,
+              sourceId: null,
+              count: '1.2K',
+            ),
+            empty.audienceCountLabel(context, sourceId: 'empty', count: '1.2K'),
+            const FallbackCreatorAudienceCountResolver().audienceCountLabel(
+              context,
+              sourceId: 'bilibili',
+              count: '1.2K',
+            ),
+          ];
+        }),
+      );
+
+      // 未知来源不得借用某个平台的术语，只能显示数字本身。
+      expect(labels, ['1.2K', '1.2K', '1.2K', '1.2K']);
+    });
+
+    testWidgets('a registered source never borrows another source copy', (
+      tester,
+    ) async {
+      late List<String> labels;
+
+      await tester.pumpWidget(
+        _host(const Locale('zh'), (context) {
+          labels = [
+            for (final sourceId in ['bilibili', 'youtube'])
+              creatorAudienceCountResolver.audienceCountLabel(
+                context,
+                sourceId: sourceId,
+                count: '500',
+              ),
+          ];
+        }),
+      );
+
+      expect(labels.first, contains('粉丝'));
+      expect(labels.first, isNot(contains('订阅者')));
+      expect(labels.last, contains('订阅者'));
+      expect(labels.last, isNot(contains('粉丝')));
     });
   });
 

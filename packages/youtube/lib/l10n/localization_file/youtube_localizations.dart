@@ -283,6 +283,12 @@ abstract class YoutubeLocalizations {
   /// In zh, this message translates to:
   /// **'播客'**
   String get feedTitlePodcasts;
+
+  /// Creator card - subscriber count; {count} is an already formatted count
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 订阅者'**
+  String subscribersCount(String count);
 }
 
 class _YoutubeLocalizationsDelegate
