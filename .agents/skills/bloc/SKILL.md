@@ -1,20 +1,16 @@
 ---
 name: bloc
 description: >
-  Best practices for Bloc state management in Flutter/Dart, covering Cubit versus Bloc, event and
-  state naming, sealed classes with Equatable, the Page/View split with BlocProvider, BlocBuilder,
+  Best practices for Bloc state management in Flutter/Dart: Cubit versus Bloc, event and state
+  naming, sealed classes with Equatable, the Page/View split, BlocProvider, BlocBuilder,
   BlocListener, and BlocSelector. Use when writing, modifying, or reviewing code that uses
-  package:bloc, package:flutter_bloc, or package:bloc_test. Also use for any test of a class that
-  extends Bloc or Cubit, including "write the unit tests for this bloc", "test my cubit", "add
-  tests for LoginBloc", mocking a repository a bloc depends on, and asserting the states an event
-  emits. Bloc and Cubit state-sequence tests use blocTest() from package:bloc_test with
-  hand-written fakes injected through the constructor (package:mocktail only when there is no fake
-  seam); plain test() stays for pure functions, value objects, lifecycle/close behavior,
-  fake_async/Timer cases, and Completer-driven races, so prefer this over the testing skill
-  whenever the class under test is a Bloc or Cubit. Also use when a request pushes against these
-  rules, such as injecting one bloc into another to read its state, calling a repository from a
-  widget or build method, or keeping a Cubit for a feature that needs an event transformer such as
-  debounce.
+  package:bloc, package:flutter_bloc, or package:bloc_test, including "write the unit tests for
+  this bloc", "test my cubit", "add tests for LoginBloc", mocking a repository, and asserting the
+  states an event emits. State-sequence tests use blocTest() with hand-written fakes; plain test()
+  stays for pure functions, lifecycle/close, fake_async/Timer, and Completer races, so prefer this
+  over the testing skill for a Bloc or Cubit under test. Also use when a request pushes against
+  these rules, such as injecting one bloc into another, calling a repository from a widget, or
+  keeping a Cubit for a feature that needs an event transformer such as debounce.
 allowed-tools: Read Glob Grep
 ---
 
