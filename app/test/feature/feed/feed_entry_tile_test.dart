@@ -3,6 +3,7 @@ import 'package:app/database/table/local_library.dart';
 import 'package:app/design/design.dart';
 import 'package:app/feature/feed/widgets/feed_entry_tile.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
+import 'package:app/ui/metadata_line.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -46,6 +47,12 @@ Future<AppLocalizations> _pump(
   return AppLocalizations.of(tester.element(find.byType(FeedEntryTile)))!;
 }
 
+List<String> _metadataParts(WidgetTester tester) => tester
+    .widget<MetadataLine>(find.byType(MetadataLine))
+    .parts
+    .map((part) => part.text)
+    .toList();
+
 void main() {
   testWidgets('renders the type, summary, author and publication date', (
     tester,
@@ -61,9 +68,11 @@ void main() {
 
     expect(find.text('Entry title'), findsOneWidget);
     expect(find.text('A short summary'), findsOneWidget);
-    expect(find.text(l10n.feedEntryTypeVideo), findsOneWidget);
-    expect(find.text('Channel One'), findsOneWidget);
-    expect(find.text(l10n.daysAgo(2)), findsOneWidget);
+    expect(_metadataParts(tester), [
+      l10n.feedEntryTypeVideo,
+      'Channel One',
+      l10n.daysAgo(2),
+    ]);
   });
 
   testWidgets('labels an article and uses the article placeholder icon', (
@@ -74,7 +83,7 @@ void main() {
       _entry(entryType: FeedEntry.typeArticle, title: 'An article'),
     );
 
-    expect(find.text(l10n.feedEntryTypeArticle), findsOneWidget);
+    expect(_metadataParts(tester).first, l10n.feedEntryTypeArticle);
     expect(find.byIcon(AppIcons.article), findsWidgets);
     expect(find.byIcon(AppIcons.movie), findsNothing);
   });
@@ -87,7 +96,7 @@ void main() {
       _entry(entryType: FeedEntry.typePost, title: 'A post'),
     );
 
-    expect(find.text(l10n.feedEntryTypePost), findsOneWidget);
+    expect(_metadataParts(tester).first, l10n.feedEntryTypePost);
     expect(find.byIcon(AppIcons.post), findsWidgets);
     expect(find.byIcon(AppIcons.movie), findsNothing);
   });
@@ -98,7 +107,7 @@ void main() {
       _entry(entryType: 'live', title: 'Unsupported entry'),
     );
 
-    expect(find.text(l10n.feedEntryTypeLink), findsOneWidget);
+    expect(_metadataParts(tester).first, l10n.feedEntryTypeLink);
     expect(find.byIcon(AppIcons.openInNew), findsWidgets);
     expect(find.byIcon(AppIcons.movie), findsNothing);
   });
@@ -111,7 +120,7 @@ void main() {
     final tile = tester.widget<ListTile>(find.byType(ListTile));
     expect(tile.isThreeLine, isFalse);
     expect(find.text('Entry title'), findsOneWidget);
-    expect(find.text(l10n.feedEntryTypeVideo), findsOneWidget);
+    expect(_metadataParts(tester), [l10n.feedEntryTypeVideo]);
   });
 
   testWidgets('clamps a long title and summary to two lines', (tester) async {
@@ -151,10 +160,9 @@ void main() {
         ),
       );
 
-      // 类型与日期换行而不是溢出；类型标签必须保持完整。
+      // 元信息行不溢出；类型是最高优先级，宽度不够时先丢日期而不是丢类型。
       expect(tester.takeException(), isNull);
-      expect(find.text(l10n.feedEntryTypeArticle), findsOneWidget);
-      expect(find.text(l10n.minutesAgo(59)), findsOneWidget);
+      expect(_metadataParts(tester).first, l10n.feedEntryTypeArticle);
     },
   );
 

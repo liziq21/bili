@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../database/app_database.dart';
 import '../../../l10n/localization_file/app_localizations.dart';
 import '../../../main.dart';
+import '../../../ui/metadata_line.dart';
 import '../../../ui/video_card.dart';
 import '../feed_entry_type.dart';
 
@@ -64,8 +65,8 @@ class const FeedEntryTile({
 
   /// 类型 + 作者 + 发布时间。三者都可缺失，只有类型一定存在。
   ///
-  /// 用 [Wrap] 而不是 [Row]：窄屏或放大字号时日期换到下一行，类型标签仍然
-  /// 完整可读，而不是把标签或日期挤出卡片。
+  /// 复用 [MetadataLine]：宽度不够时先截断作者，再按优先级丢弃日期，类型
+  /// 标签始终保留；整行不会溢出，读屏仍能读到完整字段。
   Widget _metadata(
     ColorScheme colorScheme,
     AppLocalizations l10n,
@@ -83,36 +84,15 @@ class const FeedEntryTile({
         ? ''
         : VideoCard.formatRelativeDate(publishedAt, l10n);
 
-    return Wrap(
-      spacing: $styles.insets.xs,
-      runSpacing: $styles.insets.xxs,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(kind.icon, size: 14, color: colorScheme.onSurfaceVariant),
-            SizedBox(width: $styles.insets.xxs),
-            // 极端字号下标签可以省略，但不能把图标和文字挤出卡片。
-            Flexible(
-              child: Text(
-                kind.label(l10n),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: style,
-              ),
-            ),
-          ],
-        ),
+    return MetadataLine(
+      parts: [
+        MetadataPart(kind.label(l10n), icon: kind.icon, priority: 3),
         if (author != null)
-          Text(
-            author,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: style,
-          ),
-        if (date.isNotEmpty) Text(date, style: style),
+          MetadataPart(author, priority: 2, truncatable: true),
+        if (date.isNotEmpty) MetadataPart(date, priority: 1),
       ],
+      separator: '  ',
+      style: style,
     );
   }
 

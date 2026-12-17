@@ -10,6 +10,7 @@ import 'package:app/feature/feed/widgets/feed_entry_tile.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:app/providers/media_sources_provider.dart';
 import 'package:app/routing/navigation_callbacks.dart';
+import 'package:app/ui/metadata_line.dart';
 import 'package:drift/drift.dart' hide isNotNull, isNull;
 import 'package:drift/native.dart';
 import 'package:flutter/services.dart';
@@ -433,8 +434,13 @@ void main() {
     final l10n = l10nOf(tester);
     expect(find.text('Mixed video'), findsOneWidget);
     expect(find.text('Mixed article'), findsOneWidget);
-    expect(find.text(l10n.feedEntryTypeVideo), findsOneWidget);
-    expect(find.text(l10n.feedEntryTypeArticle), findsOneWidget);
+    final labels = tester
+        .widgetList<MetadataLine>(find.byType(MetadataLine))
+        .map((line) => line.parts.first.text);
+    expect(
+      labels,
+      containsAll([l10n.feedEntryTypeVideo, l10n.feedEntryTypeArticle]),
+    );
   });
 
   testWidgets('tapping a post copies its link instead of navigating', (
