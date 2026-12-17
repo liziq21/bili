@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 import '../l10n/localization_file/app_localizations.dart';
 import '../app_bloc.dart';
 import '../app_scaffold.dart';
+import '../data/repository/local_library_repository.dart';
 import '../data/repository/search_contents_repository.dart';
 import '../data/repository/search_suggest_repository.dart';
 import '../data/repository/video_detail_repository.dart';
@@ -16,6 +17,8 @@ import '../datastore/preferences_data_source.dart';
 import '../domain/feed_load_manager.dart';
 import '../domain/feed_update_notifier.dart';
 import '../feature/feed/feed_cubit.dart';
+import '../feature/feed/feed_entry_detail_cubit.dart';
+import '../feature/feed/feed_entry_detail_screen.dart';
 import '../feature/feed/feed_screen.dart';
 import '../feature/home/bloc/home_bloc.dart';
 import '../feature/media_library/media_history_cubit.dart';
@@ -55,6 +58,7 @@ import '../feature/video/video_screen.dart';
 import '../feature/video/video_queue_request.dart';
 import '../player/danmaku/danmaku_settings_screen.dart';
 
+part 'route_data/feed_entry_detail_route_data.dart';
 part 'route_data/live_route_data.dart';
 part 'route_data/not_found_route_data.dart';
 part 'route_data/playlist_route_data.dart';
@@ -344,6 +348,13 @@ Widget _buildFeed(BuildContext context) {
     child: FeedScreen(
       onVideo: (sourceId, videoId) =>
           context.navigateToVideo(videoId, source: sourceId),
+      // 文章、图文与未知类型进入详情页：三段标识都写进路由，详情页自己订阅
+      // 条目，深链与前进后退也能还原。
+      onOpenEntry: (entry) => FeedEntryDetailRouteData(
+        source: entry.sourceId,
+        channel: entry.channelId,
+        entry: entry.entryId,
+      ).push(context),
     ),
   );
 }

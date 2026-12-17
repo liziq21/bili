@@ -1955,6 +1955,42 @@
   "@feedEntryActions": {
     "description": "Tooltip of the per-entry overflow menu"
   },
+  "feedEntryDetailTitle": "内容详情",
+  "@feedEntryDetailTitle": {
+    "description": "Feed entry detail app bar title while the local entry loads"
+  },
+  "feedEntryMissing": "这条内容已不可用",
+  "@feedEntryMissing": {
+    "description": "Feed entry detail state when the local entry was cleaned up"
+  },
+  "feedEntryNoSummary": "这条内容没有提供摘要",
+  "@feedEntryNoSummary": {
+    "description": "Feed entry detail placeholder when the platform provided no excerpt"
+  },
+  "feedEntryNoInlineContent": "应用内暂不支持阅读全文，可复制原文链接后打开。",
+  "@feedEntryNoInlineContent": {
+    "description": "Feed entry detail notice for articles and posts: the app has no in-app reader"
+  },
+  "feedEntryUnknownType": "暂不支持这类内容，可复制原文链接查看。",
+  "@feedEntryUnknownType": {
+    "description": "Feed entry detail notice for content types the app cannot render"
+  },
+  "feedEntryOpenOriginal": "复制原文链接",
+  "@feedEntryOpenOriginal": {
+    "description": "Feed entry detail action that copies the platform link"
+  },
+  "feedEntryPlayInApp": "在应用内播放",
+  "@feedEntryPlayInApp": {
+    "description": "Feed entry detail action that opens a video entry in the player"
+  },
+  "feedEntrySaveFailed": "保存失败，请重试。",
+  "@feedEntrySaveFailed": {
+    "description": "Feed entry detail snackbar when bookmark or watch later write fails"
+  },
+  "feedEntryCopyFailed": "复制失败，请重试。",
+  "@feedEntryCopyFailed": {
+    "description": "Feed entry detail snackbar when copying the original link fails"
+  },
   "feedNoUnreadTitle": "没有未读内容",
   "@feedNoUnreadTitle": {
     "description": "Empty state title when the unread-only filter has no matches"

@@ -99,6 +99,21 @@ class LocalLibraryRepository({
     );
   }
 
+  /// Whether the video is bookmarked, as a live stream.
+  ///
+  /// Symmetric with [watchInWatchLater]: keeps source matching in the data layer
+  /// so callers never read a Drift entity.
+  Stream<bool> watchBookmarked(String sourceId, String originalId) {
+    final key = _mediaKey(sourceId, originalId);
+    return watchBookmarks().map(
+      (entries) => entries.any(
+        (entry) =>
+            entry.sourceId == key.sourceId &&
+            entry.originalId == key.originalId,
+      ),
+    );
+  }
+
   Future<bool> isSubscribed(String sourceId, String originalId) async {
     final key = _mediaKey(sourceId, originalId);
     return _subscriptionsDao.isSubscribed(key.sourceId, key.originalId);

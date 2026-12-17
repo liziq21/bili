@@ -19,8 +19,9 @@ import 'widgets/feed_entry_tile.dart';
 
 /// 订阅动态页：已落库的订阅条目（视频、文章、图文）按「来源 + 频道」分组。
 ///
-/// 条目按各自的内容类型展示与打开：视频进入应用内播放器，文章/图文复制
-/// 原始链接；未知类型明确降级，不会被当成视频。
+/// 条目按各自的内容类型展示与打开：视频进入应用内播放器，文章、图文与未知
+/// 类型进入详情页（详情页负责展示摘要与原文链接并说明应用内能力边界），
+/// 不会被当成视频。
 ///
 /// 页面只读本地数据（[FeedCubit] 订阅两个 Drift 查询流），远端拉取由
 /// [CrossSourceFeedLoader] 在进入页面、分支重新可见、下拉刷新与应用栏刷新时
@@ -28,30 +29,41 @@ import 'widgets/feed_entry_tile.dart';
 ///
 /// 默认展示所有来源；应用栏的筛选只在页面内收窄时间线，不改变订阅关系，
 /// 也不改变全局选中的来源。
-class const FeedScreen({super.key, final SourceVideoNavCallback? onVideo})
-    extends StatelessWidget {
+class const FeedScreen({
+  super.key,
+  final SourceVideoNavCallback? onVideo,
+
+  /// 打开非视频条目的详情页。为空时退回复制原文链接，点击不会落空。
+  final ValueChanged<FeedEntryEntity>? onOpenEntry,
+}) extends StatelessWidget {
   Future<void> _onRefresh(BuildContext context) =>
       context.read<FeedCubit>().refresh();
 
   Future<void> _onEntryTap(BuildContext context, FeedEntryEntity entry) async {
     // 先标记已读再跳转：跳转会卸载页面，await 之后再取 messenger / cubit
-    // 就晚了。标记失败不影响播放。
+    // 就晚了。标记失败不影响打开。
     final cubit = context.read<FeedCubit>();
     final messenger = ScaffoldMessenger.maybeOf(context);
     final copied = AppLocalizations.of(context)!.trackCopiedToClipboard;
     if (!entry.isRead) {
       unawaited(cubit.markEntryRead(entry));
     }
-    // 只有视频有应用内消费路径；文章、图文与未知类型统一降级为复制链接，
-    // 不能把非视频 id 当视频打开。
-    if (FeedEntryKind.fromEntryType(entry.entryType).opensInApp) {
+    // 只有视频有播放路径；文章、图文与未知类型进入详情页，不能把非视频 id
+    // 当视频打开。
+    if (FeedEntryKind.fromEntryType(entry.entryType).opensPlayer) {
       // 条目自带来源：统一时间线里它不一定等于全局选中的来源。
       onVideo?.call(entry.sourceId, entry.entryId);
       return;
     }
 
-    // 专栏/动态没有应用内阅读页；与简介里的站外链接一致，复制链接交给用户，
-    // 不在只读客户端里拉外部浏览器。写入失败时不提示成功。
+    final onOpenEntry = this.onOpenEntry;
+    if (onOpenEntry != null) {
+      onOpenEntry(entry);
+      return;
+    }
+
+    // 没有详情页可推（例如只装配了播放回调的宿主）：与简介里的站外链接一致，
+    // 复制链接交给用户，不在只读客户端里拉外部浏览器。写入失败时不提示成功。
     try {
       await Clipboard.setData(ClipboardData(text: entry.url));
     } on Object {

@@ -26,17 +26,17 @@ void main() {
       final kind = FeedEntryKind.fromEntryType('live');
 
       expect(kind, FeedEntryKind.unknown);
-      expect(kind.opensInApp, isFalse);
+      expect(kind.opensPlayer, isFalse);
       expect(kind.icon, AppIcons.openInNew);
       expect(kind.label(AppLocalizationsEn()), 'Link');
       expect(kind.label(AppLocalizationsZh()), '链接');
     });
 
-    test('only video entries open inside the app', () {
-      expect(FeedEntryKind.video.opensInApp, isTrue);
-      expect(FeedEntryKind.article.opensInApp, isFalse);
-      expect(FeedEntryKind.post.opensInApp, isFalse);
-      expect(FeedEntryKind.unknown.opensInApp, isFalse);
+    test('only video entries open the player', () {
+      expect(FeedEntryKind.video.opensPlayer, isTrue);
+      expect(FeedEntryKind.article.opensPlayer, isFalse);
+      expect(FeedEntryKind.post.opensPlayer, isFalse);
+      expect(FeedEntryKind.unknown.opensPlayer, isFalse);
     });
 
     test('gives each kind a distinct icon and localized label', () {

@@ -1358,6 +1358,35 @@ class AppLocalizationsEn extends AppLocalizations {
   String get feedEntryActions => 'Entry actions';
 
   @override
+  String get feedEntryDetailTitle => 'Item details';
+
+  @override
+  String get feedEntryMissing => 'This item is no longer available';
+
+  @override
+  String get feedEntryNoSummary => 'No summary is available for this item';
+
+  @override
+  String get feedEntryNoInlineContent =>
+      'Full text isn\'t available in the app. Copy the original link to read it in a browser.';
+
+  @override
+  String get feedEntryUnknownType =>
+      'This content type isn\'t supported in the app. Copy the original link to view it.';
+
+  @override
+  String get feedEntryOpenOriginal => 'Copy original link';
+
+  @override
+  String get feedEntryPlayInApp => 'Play in app';
+
+  @override
+  String get feedEntrySaveFailed => 'Couldn\'t save your change. Try again.';
+
+  @override
+  String get feedEntryCopyFailed => 'Couldn\'t copy the link. Try again.';
+
+  @override
   String get feedNoUnreadTitle => 'Nothing unread';
 
   @override

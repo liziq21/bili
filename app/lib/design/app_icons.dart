@@ -44,6 +44,7 @@ abstract final class AppIcons() {
 
   // 状态与反馈。
   static const IconData error = Icons.error_outline_rounded;
+  static const IconData info = Icons.info_outline_rounded;
   static const IconData searchOff = Icons.search_off_rounded;
   static const IconData cloudOff = Icons.cloud_off_rounded;
   static const IconData inbox = Icons.inbox_rounded;

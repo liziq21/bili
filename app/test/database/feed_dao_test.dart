@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:app/database/app_database.dart';
 import 'package:app/database/dao/feed_dao.dart';
 import 'package:app/database/table/local_library.dart';
-import 'package:drift/drift.dart' hide isNotNull;
+import 'package:drift/drift.dart' hide isNotNull, isNull;
 import 'package:drift/native.dart';
 import 'package:test/test.dart';
 
@@ -40,6 +40,48 @@ void main() {
       expect(entries.single.title, 'Updated');
       expect(entries.single.thumbnailUrl, 'https://img.test/updated.jpg');
       expect(entries.single.isRead, isTrue);
+    });
+
+    test('watches one entry by source, channel and entry id', () async {
+      await dao.upsertEntries([
+        _entry(entryId: 'shared', title: 'Bilibili entry'),
+        _entry(entryId: 'shared', sourceId: 'youtube', title: 'YouTube entry'),
+      ]);
+
+      // 三段标识都参与匹配：只给 entryId 会同时命中两个来源。
+      final bilibili = await dao
+          .watchEntry('bilibili', 'creator-1', 'shared')
+          .first;
+      final youtube = await dao
+          .watchEntry('youtube', 'creator-1', 'shared')
+          .first;
+
+      expect(bilibili?.title, 'Bilibili entry');
+      expect(youtube?.title, 'YouTube entry');
+      expect(
+        await dao.watchEntry('bilibili', 'creator-2', 'shared').first,
+        isNull,
+      );
+    });
+
+    test('emits the entry again when its read marker changes', () async {
+      await dao.upsertEntries([_entry(entryId: 'video-1')]);
+
+      final titles = <String?>[];
+      final reads = <bool>[];
+      final subscription = dao
+          .watchEntry('bilibili', 'creator-1', 'video-1')
+          .listen((entry) {
+            titles.add(entry?.title);
+            reads.add(entry!.isRead);
+          });
+      addTearDown(subscription.cancel);
+
+      await dao.markAsRead('bilibili', 'creator-1', 'video-1');
+      await pumpEventQueue();
+
+      expect(titles, everyElement('video-1'));
+      expect(reads.last, isTrue);
     });
 
     test(

@@ -7,6 +7,7 @@ part of 'router.dart';
 // **************************************************************************
 
 List<RouteBase> get $appRoutes => [
+  $feedEntryDetailRouteData,
   $liveRouteData,
   $notFoundRouteData,
   $playlistRouteData,
@@ -14,6 +15,46 @@ List<RouteBase> get $appRoutes => [
   $spaceRouteData,
   $videoRouteData,
 ];
+
+RouteBase get $feedEntryDetailRouteData => GoRouteData.$route(
+  path: '/feed/entry',
+  hasOverriddenOnExit: false,
+  factory: $FeedEntryDetailRouteData._fromState,
+);
+
+mixin $FeedEntryDetailRouteData on GoRouteData {
+  static FeedEntryDetailRouteData _fromState(GoRouterState state) =>
+      FeedEntryDetailRouteData(
+        source: state.uri.queryParameters['source']!,
+        channel: state.uri.queryParameters['channel']!,
+        entry: state.uri.queryParameters['entry']!,
+      );
+
+  FeedEntryDetailRouteData get _self => this as FeedEntryDetailRouteData;
+
+  @override
+  String get location => GoRouteData.$location(
+    '/feed/entry',
+    queryParams: {
+      'source': _self.source,
+      'channel': _self.channel,
+      'entry': _self.entry,
+    },
+  );
+
+  @override
+  void go(BuildContext context) => context.go(location);
+
+  @override
+  Future<T?> push<T>(BuildContext context) => context.push<T>(location);
+
+  @override
+  void pushReplacement(BuildContext context) =>
+      context.pushReplacement(location);
+
+  @override
+  void replace(BuildContext context) => context.replace(location);
+}
 
 RouteBase get $liveRouteData => GoRouteData.$route(
   path: '/live/:roomId',
