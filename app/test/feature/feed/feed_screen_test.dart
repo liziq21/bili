@@ -710,14 +710,15 @@ void main() {
     await settleUntil(tester, () => cubit.state.groups.isNotEmpty);
     expect(find.text('Read video'), findsOneWidget);
 
-    await tester.tap(find.byIcon(AppIcons.radioUnchecked));
+    await tester.tap(find.byIcon(AppIcons.unreadFilter));
     await tester.pump();
 
     expect(cubit.state.unreadOnly, isTrue);
     expect(find.text('Read video'), findsNothing);
     expect(find.text('Unread video'), findsOneWidget);
 
-    await tester.tap(find.byIcon(AppIcons.radioUnchecked));
+    // 选中态换成实心字形，按钮仍在原位置。
+    await tester.tap(find.byIcon(AppIcons.unreadFilterSelected));
     await tester.pump();
 
     expect(cubit.state.unreadOnly, isFalse);
@@ -831,9 +832,55 @@ void main() {
     Finder inAppBar(IconData icon) =>
         find.descendant(of: find.byType(AppBar), matching: find.byIcon(icon));
     expect(inAppBar(AppIcons.filter), findsOneWidget);
-    expect(inAppBar(AppIcons.radioUnchecked), findsOneWidget);
+    expect(inAppBar(AppIcons.unreadFilter), findsOneWidget);
     expect(inAppBar(AppIcons.markAllRead), findsOneWidget);
     expect(inAppBar(AppIcons.refresh), findsOneWidget);
+  });
+
+  testWidgets('keeps the global unread count while a source filter is on', (
+    tester,
+  ) async {
+    await addSubscription(tester, 'c1', 'Bili channel');
+    await addSubscription(tester, 'c2', 'Tube channel', sourceId: 'youtube');
+    await addEntry(
+      tester,
+      'c1',
+      'v1',
+      title: 'Bili video',
+      publishedAt: DateTime(2026, 5, 1),
+    );
+    await addEntry(
+      tester,
+      'c2',
+      'v2',
+      title: 'Tube video',
+      publishedAt: DateTime(2026, 5, 2),
+      isRead: true,
+      sourceId: 'youtube',
+    );
+
+    await pumpFeed(tester);
+    await settleUntil(tester, () => cubit.state.totalUnreadCount == 1);
+
+    // 筛选到已经全部读完的来源：角标仍是全来源的 1 条。
+    cubit.setSourceFilter('youtube');
+    await tester.pump();
+    await settleUntil(tester, () => cubit.state.groups.length == 1);
+    expect(
+      find.descendant(of: find.byType(Badge), matching: find.text('1')),
+      findsOneWidget,
+    );
+
+    // 「全部标记为已读」覆盖所有来源，不能因为当前来源没有未读而禁用。
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AppBar),
+        matching: find.byIcon(AppIcons.markAllRead),
+      ),
+    );
+    await settleUntil(tester, () => cubit.state.totalUnreadCount == 0);
+
+    expect(find.byType(UnreadBadge), findsNothing);
   });
 
   testWidgets('shows the nothing-unread state when the filter has no matches', (
@@ -852,7 +899,7 @@ void main() {
     await pumpFeed(tester);
     await settleUntil(tester, () => cubit.state.groups.isNotEmpty);
 
-    await tester.tap(find.byIcon(AppIcons.radioUnchecked));
+    await tester.tap(find.byIcon(AppIcons.unreadFilter));
     await tester.pump();
 
     final l10n = l10nOf(tester);

@@ -409,6 +409,72 @@ void main() {
     expect(cubit.state.groups.every((group) => !group.hasUnread), isTrue);
   });
 
+  test('counts unread entries across sources regardless of filters', () async {
+    await addEntry('c1', 'v1', publishedAt: DateTime(2026, 5, 1));
+    await addEntry(
+      'c2',
+      'v2',
+      publishedAt: DateTime(2026, 5, 2),
+      sourceId: 'youtube',
+    );
+    await waitFor((state) => state.totalUnreadCount == 2);
+
+    cubit.setSourceFilter('youtube');
+    await waitFor((state) => state.groups.length == 1);
+
+    // 分组未读数跟着来源筛选收窄，全局统计不跟着变。
+    expect(cubit.state.unreadCount, 1);
+    expect(cubit.state.totalUnreadCount, 2);
+  });
+
+  test('keeps the nothing-unread state while an empty filter loads', () async {
+    // Given a cached entry that is already read and the unread filter on.
+    await addEntry('c1', 'v1', publishedAt: DateTime(2026, 5, 1), isRead: true);
+    final pending = Completer<FeedLoadResult>();
+    final loading = FeedCubit(
+      feedDao: db.feedDao,
+      subscriptionsDao: db.subscriptionsDao,
+      sourceId: 'bilibili',
+      feedLoadManager: _PendingFeedLoadManager(pending),
+    );
+    addTearDown(loading.close);
+    await _waitForState(loading, (state) => state.hasEntries);
+    loading.setUnreadOnly(unreadOnly: true);
+    await _waitForState(
+      loading,
+      (state) => state.unreadOnly && state.groups.isEmpty,
+    );
+
+    // Then the cached entries keep the page out of the full-page spinner.
+    expect(loading.state.isLoading, isFalse);
+
+    pending.complete(const FeedLoadResult());
+  });
+
+  test('keeps the nothing-unread state when a refresh fails', () async {
+    // Given a cached entry that is already read and the unread filter on.
+    await addEntry('c1', 'v1', publishedAt: DateTime(2026, 5, 1), isRead: true);
+    final pending = Completer<FeedLoadResult>();
+    final loading = FeedCubit(
+      feedDao: db.feedDao,
+      subscriptionsDao: db.subscriptionsDao,
+      sourceId: 'bilibili',
+      feedLoadManager: _PendingFeedLoadManager(pending),
+    );
+    addTearDown(loading.close);
+    await _waitForState(loading, (state) => state.hasEntries);
+    loading.setUnreadOnly(unreadOnly: true);
+    await _waitForState(loading, (state) => state.groups.isEmpty);
+
+    // When the refresh fails.
+    pending.completeError(StateError('offline'));
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+
+    // Then the cached state stays visible instead of the error page.
+    expect(loading.state.hasError, isFalse);
+    expect(loading.state.isLoading, isFalse);
+  });
+
   test('keeps the source filter while toggling the unread filter', () async {
     await addEntry('c1', 'v1', publishedAt: DateTime(2026, 5, 1));
     await addEntry(
@@ -428,6 +494,15 @@ void main() {
     );
     expect(cubit.state.hasEntries, isTrue);
   });
+}
+
+Future<void> _waitForState(
+  FeedCubit target,
+  bool Function(FeedState state) predicate, {
+  Duration timeout = const Duration(seconds: 10),
+}) async {
+  if (predicate(target.state)) return;
+  await target.stream.firstWhere(predicate).timeout(timeout);
 }
 
 final class _PendingFeedLoadManager(final Completer<FeedLoadResult> completer)

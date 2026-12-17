@@ -131,16 +131,19 @@ class FeedCubit({
         ),
     ]..sort(_compareGroups);
 
-    final keepRefreshError = _refreshFailed && groups.isEmpty;
+    // 缓存判断用来源范围内的条目数，而不是过滤后的分组数：只看未读时
+    // 全部读完也会得到空分组，那时刷新不该把页面换成整页 spinner 或错误页。
+    final keepRefreshError = _refreshFailed && scoped.isEmpty;
     emit(
       state.copyWith(
-        // 空 feed 在远端加载结束前保持 loading；已有缓存时直接展示缓存。
-        isLoading: _isRefreshing && groups.isEmpty,
+        // 没有缓存时才显示整页 loading；已有缓存时直接展示缓存。
+        isLoading: _isRefreshing && scoped.isEmpty,
         // 空 feed 的刷新失败要留在 state 里，不能被后续本地快照清掉。
         clearError: !keepRefreshError,
         groups: List.unmodifiable(groups),
         availableSourceIds: List.unmodifiable(availableSourceIds),
         hasEntries: scoped.isNotEmpty,
+        totalUnreadCount: _entries.where((entry) => !entry.isRead).length,
       ),
     );
   }
@@ -195,7 +198,7 @@ class FeedCubit({
     }
     _isRefreshing = true;
     _refreshFailed = false;
-    if (state.groups.isEmpty) {
+    if (!state.hasEntries) {
       emit(state.copyWith(isLoading: true, clearError: true));
     }
     try {
@@ -209,7 +212,9 @@ class FeedCubit({
       _refreshFailed = true;
       _log.warning('Failed to refresh subscription feed', error, stackTrace);
       if (_isClosing || isClosed) return;
-      if (state.groups.isEmpty) {
+      // 没有缓存时失败才换成错误页；已有缓存（哪怕被未读筛选藏起来）时
+      // 保留缓存，只记日志。
+      if (!state.hasEntries) {
         emit(state.copyWith(isLoading: false, error: error));
       }
       return;

@@ -50,6 +50,11 @@ abstract final class AppIcons() {
   static const IconData history = Icons.history_rounded;
   static const IconData checkCircle = Icons.check_circle_rounded;
   static const IconData radioUnchecked = Icons.radio_button_unchecked_rounded;
+
+  /// 只看未读筛选。未选中空心、选中实心（R10）。
+  static const IconData unreadFilter = Icons.radio_button_unchecked_rounded;
+  static const IconData unreadFilterSelected =
+      Icons.radio_button_checked_rounded;
   static const IconData verified = Icons.verified_rounded;
   static const IconData visibility = Icons.visibility_rounded;
 

@@ -42,25 +42,15 @@ class const FeedEntryTile({
               tooltip: l10n.feedEntryActions,
               icon: const Icon(AppIcons.moreVert),
               onSelected: (_) => onToggleRead(),
+              // 菜单项只放文案：未读圆点是应用栏筛选开关的字形，同一屏
+              // 复用会把「筛选状态」和「标记动作」画成同一个图标（R10）。
               itemBuilder: (context) => [
                 PopupMenuItem<_FeedEntryAction>(
                   value: _FeedEntryAction.toggleRead,
-                  child: Row(
-                    children: [
-                      Icon(
-                        entry.isRead
-                            ? AppIcons.radioUnchecked
-                            : AppIcons.checkCircle,
-                      ),
-                      SizedBox(width: $styles.insets.sm),
-                      Flexible(
-                        child: Text(
-                          entry.isRead
-                              ? l10n.feedMarkEntryUnread
-                              : l10n.feedMarkEntryRead,
-                        ),
-                      ),
-                    ],
+                  child: Text(
+                    entry.isRead
+                        ? l10n.feedMarkEntryUnread
+                        : l10n.feedMarkEntryRead,
                   ),
                 ),
               ],
