@@ -15,5 +15,6 @@ export 'src/data/source/youtube_video_comment_remote_data_source.dart';
 export 'src/data/source/youtube_video_detail_remote_data_source.dart';
 export 'src/extensions/youtube_localizations_extensions.dart';
 export 'src/search/search_filter.dart';
+export 'src/link/youtube_link_resolver.dart';
 export 'src/search/sort.dart';
 export 'src/youtube.dart';

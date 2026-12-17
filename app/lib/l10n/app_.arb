@@ -322,6 +322,18 @@
   "@trackCopiedToClipboard": {
     "description": "Snackbar - content copied"
   },
+  "linkOpenFailed": "Couldn't open the link. Try again.",
+  "@linkOpenFailed": {
+    "description": "Snackbar when the system browser could not open a link"
+  },
+  "linkInvalid": "This link can't be opened.",
+  "@linkInvalid": {
+    "description": "Snackbar when a link is malformed, non-HTTP(S) or claimed by several sources"
+  },
+  "openCreatorProfile": "Open creator page",
+  "@openCreatorProfile": {
+    "description": "Video info - action that opens the creator page link"
+  },
   "settings": "Settings",
   "@settings": {
     "description": "Settings entry label and settings page title"
@@ -1953,8 +1965,12 @@
   "@feedEntryUnknownType": {
     "description": "Feed entry detail notice for content types the app cannot render"
   },
-  "feedEntryOpenOriginal": "Copy original link",
+  "feedEntryOpenOriginal": "Open original link",
   "@feedEntryOpenOriginal": {
+    "description": "Feed entry detail action that opens the platform link"
+  },
+  "feedEntryCopyOriginal": "Copy original link",
+  "@feedEntryCopyOriginal": {
     "description": "Feed entry detail action that copies the platform link"
   },
   "feedEntryPlayInApp": "Play in app",

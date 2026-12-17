@@ -246,6 +246,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get trackCopiedToClipboard => 'Copied to clipboard';
 
   @override
+  String get linkOpenFailed => 'Couldn\'t open the link. Try again.';
+
+  @override
+  String get linkInvalid => 'This link can\'t be opened.';
+
+  @override
+  String get openCreatorProfile => 'Open creator page';
+
+  @override
   String get settings => 'Settings';
 
   @override
@@ -1365,7 +1374,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'This content type isn\'t supported in the app. Copy the original link to view it.';
 
   @override
-  String get feedEntryOpenOriginal => 'Copy original link';
+  String get feedEntryOpenOriginal => 'Open original link';
+
+  @override
+  String get feedEntryCopyOriginal => 'Copy original link';
 
   @override
   String get feedEntryPlayInApp => 'Play in app';

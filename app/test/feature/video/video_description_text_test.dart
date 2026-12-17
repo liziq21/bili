@@ -1,19 +1,45 @@
 import 'package:app/feature/video/common_widgets/video_description_text.dart';
+import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:app/providers/media_sources_provider.dart';
+import 'package:app/routing/source_link_navigation.dart';
+import 'package:bilibili/bilibili.dart';
 import 'package:data/data.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+import 'package:youtube/youtube.dart';
 
-class _FakeMediaSource() extends MediaSource {
-  @override
-  String get id => 'bilibili';
-
+class _FakeSource(@override final String id) extends MediaSource {
   @override
   SourceCapabilities get capabilities => const SourceCapabilities();
+}
+
+/// 生产注册的两个来源，测试直接复用真实 resolver。
+final _catalog = MediaSourceCatalog([
+  MediaSourceDefinition(
+    id: 'bilibili',
+    fallbackName: 'Bilibili',
+    create: () => _FakeSource('bilibili'),
+    linkResolver: const BiliLinkResolver(),
+  ),
+  MediaSourceDefinition(
+    id: 'youtube',
+    fallbackName: 'YouTube',
+    create: () => _FakeSource('youtube'),
+    linkResolver: const YoutubeLinkResolver(),
+  ),
+]);
+
+final class _RecordingLauncher() implements ExternalLinkLauncher {
+  final opened = <Uri>[];
+
+  @override
+  Future<bool> openExternal(Uri uri) async {
+    opened.add(uri);
+    return true;
+  }
 }
 
 void main() {
@@ -75,10 +101,30 @@ void main() {
   });
 
   group('VideoDescriptionText', () {
-    Widget mount(String text, {bool isExpanded = false}) {
+    late _RecordingLauncher launcher;
+
+    Widget mount(
+      String text, {
+      bool isExpanded = false,
+      String currentSourceId = 'bilibili',
+    }) {
+      launcher = _RecordingLauncher();
       return MaterialApp(
-        home: Scaffold(
-          body: VideoDescriptionText(text: text, isExpanded: isExpanded),
+        locale: const Locale('zh'),
+        localizationsDelegates: const [
+          ...AppLocalizations.localizationsDelegates,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: MultiProvider(
+          providers: [
+            Provider<MediaSource>.value(value: _FakeSource(currentSourceId)),
+            Provider<MediaSourceCatalog>.value(value: _catalog),
+            Provider<ExternalLinkLauncher>.value(value: launcher),
+          ],
+          child: Scaffold(
+            body: VideoDescriptionText(text: text, isExpanded: isExpanded),
+          ),
         ),
       );
     }
@@ -101,32 +147,16 @@ void main() {
       expect(find.byType(SelectionArea), findsOneWidget);
     });
 
-    testWidgets('tapping an external link copies it to the clipboard', (
+    testWidgets('tapping an external link hands it to the browser', (
       tester,
     ) async {
-      final clipboardCalls = <MethodCall>[];
-      final messenger =
-          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
-        if (call.method == 'Clipboard.setData') clipboardCalls.add(call);
-        return null;
-      });
-      addTearDown(
-        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
-      );
-
       // The whole text is the link, so a real tap exercises the gesture path
       // through SelectionArea instead of invoking the recognizer directly.
       await tester.pumpWidget(mount('https://example.com'));
       await tester.tap(find.byType(Text));
       await tester.pump();
 
-      expect(clipboardCalls, hasLength(1));
-      expect(
-        (clipboardCalls.single.arguments as Map<Object?, Object?>)['text'],
-        'https://example.com',
-      );
-      expect(find.text('Copied to clipboard'), findsOneWidget);
+      expect(launcher.opened.single.toString(), 'https://example.com');
     });
 
     testWidgets('tapping a Bilibili video link navigates in-app', (
@@ -137,25 +167,46 @@ void main() {
         routes: [
           GoRoute(
             path: '/',
-            builder: (context, state) => MultiProvider(
-              providers: [
-                Provider<MediaSource>.value(value: _FakeMediaSource()),
-                Provider<MediaSourceCatalog>.value(
-                  value: MediaSourceCatalog([
-                    MediaSourceDefinition(
-                      id: 'bilibili',
-                      fallbackName: 'Bilibili',
-                      create: _FakeMediaSource.new,
-                    ),
-                  ]),
-                ),
-              ],
-              child: const Scaffold(
-                body: VideoDescriptionText(
-                  text: 'https://www.bilibili.com/video/BV1xx411c7mD',
-                  isExpanded: true,
-                ),
-              ),
+            builder: (context, state) => mount(
+              'https://www.bilibili.com/video/BV1xx411c7mD',
+              isExpanded: true,
+            ),
+          ),
+          GoRoute(
+            path: '/video/:id',
+            builder: (context, state) =>
+                Scaffold(body: Text('video:${state.pathParameters['id']}')),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+
+      await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+
+      final linkSpan = descriptionSpan(tester).children!
+          .whereType<TextSpan>()
+          .singleWhere((child) => child.recognizer != null);
+      (linkSpan.recognizer! as TapGestureRecognizer).onTap!();
+      await tester.pumpAndSettle();
+
+      expect(find.text('video:BV1xx411c7mD'), findsOneWidget);
+      expect(launcher.opened, isEmpty);
+    });
+
+    testWidgets('navigates a Bilibili link from a YouTube page in-app', (
+      tester,
+    ) async {
+      // The current source only breaks ties; it never narrows which source may
+      // claim a link, so a BV url pasted under a YouTube video still opens.
+      final router = GoRouter(
+        initialLocation: '/',
+        routes: [
+          GoRoute(
+            path: '/',
+            builder: (context, state) => mount(
+              'https://www.bilibili.com/video/BV1xx411c7mD',
+              isExpanded: true,
+              currentSourceId: 'youtube',
             ),
           ),
           GoRoute(

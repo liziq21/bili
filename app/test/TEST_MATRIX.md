@@ -6,13 +6,13 @@
 
 | 分类 | 文件数 |
 |------|--------|
-| unit | 130 |
-| widget | 92 |
+| unit | 133 |
+| widget | 94 |
 | golden | 8 |
 | contract | 20 |
 | integration | 2 |
 | performance | 0 |
-| **合计** | **252** |
+| **合计** | **257** |
 
 ## 分类定义
 
@@ -24,7 +24,7 @@
 - **integration**：跨层组合（app 启动接线、全壳冒烟）
 - **performance**：帧率/耗时基准（当前无文件）
 
-## unit（130）
+## unit（133）
 
 - `app/test/data/local_library_repository_test.dart`
 - `app/test/data/repository/channel_videos_repository_test.dart`
@@ -141,15 +141,18 @@
 - `packages/bilibili/test/bili_url_normalization_test.dart`
 - `packages/bilibili/test/bili_video_data_sources_test.dart`
 - `packages/bilibili/test/l10n_test.dart`
+- `packages/bilibili/test/link/bili_link_resolver_test.dart`
 - `packages/bilibili/test/network/model/network_search_result_test.dart`
 - `packages/bilibili/test/network/model/network_search_suggest_test.dart`
 - `packages/bilibili/test/video_model_test.dart`
 - `packages/data/test/danmaku_test.dart`
 - `packages/data/test/filter_group_test.dart`
 - `packages/data/test/full_playlist_fetcher_test.dart`
+- `packages/data/test/link/source_link_test.dart`
 - `packages/data/test/remote_data_source_test.dart`
 - `packages/data/test/source_capabilities_test.dart`
 - `packages/youtube/test/youtube_test.dart`
+- `packages/youtube/test/link/youtube_link_resolver_test.dart`
 - `packages/youtube/test/youtube_discovery_video_feed_test.dart`
 - `packages/youtube/test/youtube_remote_data_sources_test.dart`
 - `packages/youtube/ypi/test/from_json_test.dart`
@@ -157,7 +160,7 @@
 - `packages/youtube/ypi/test/youtube_service_test.dart`
 - `packages/youtube/ypi/test/youtube_search_params_test.dart`
 
-## widget（92）
+## widget（94）
 
 - `app/test/feature/appearance_settings_screen_test.dart`
 - `app/test/player/danmaku_settings_screen_test.dart`
@@ -211,6 +214,7 @@
 - `app/test/feature/video/player_keyboard_shortcuts_test.dart`
 - `app/test/feature/video/quality_picker_chip_test.dart`
 - `app/test/feature/video/sleep_timer_chip_test.dart`
+- `app/test/feature/video/creator_profile_section_test.dart`
 - `app/test/feature/video/video_description_text_test.dart`
 - `app/test/feature/video/video_info_view_chapters_test.dart`
 - `app/test/feature/video/video_info_view_queue_test.dart`
@@ -232,6 +236,7 @@
 - `app/test/routing/router_search_focus_test.dart`
 - `app/test/routing/router_settings_test.dart`
 - `app/test/routing/router_test.dart`
+- `app/test/routing/source_link_navigation_test.dart`
 - `app/test/routing/video_queue_route_test.dart`
 - `app/test/ui/app_scroll_behavior_test.dart`
 - `app/test/ui/app_text_scale_test.dart`

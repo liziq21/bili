@@ -9,6 +9,7 @@ import '../../database/app_database.dart';
 import '../../design/app_icons.dart';
 import '../../l10n/localization_file/app_localizations.dart';
 import '../../main.dart';
+import '../../routing/source_link_navigation.dart';
 import '../../ui/common/feed_status_view.dart';
 import '../../ui/metadata_line.dart';
 import '../../ui/video_card.dart';
@@ -196,9 +197,19 @@ class const _EntryBody({
               ),
             ),
             OutlinedButton.icon(
+              onPressed: () => unawaited(
+                context.openSourceLink(
+                  entry.url,
+                  currentSourceId: entry.sourceId,
+                ),
+              ),
+              icon: const Icon(AppIcons.openInNew),
+              label: Text(l10n.feedEntryOpenOriginal),
+            ),
+            OutlinedButton.icon(
               onPressed: () => unawaited(_copyLink(context, entry.url)),
               icon: const Icon(AppIcons.copy),
-              label: Text(l10n.feedEntryOpenOriginal),
+              label: Text(l10n.feedEntryCopyOriginal),
             ),
             if (onOpenVideo != null && kind.opensPlayer)
               FilledButton.icon(

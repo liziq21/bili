@@ -527,6 +527,24 @@ abstract class AppLocalizations {
   /// **'Copied to clipboard'**
   String get trackCopiedToClipboard;
 
+  /// Snackbar when the system browser could not open a link
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t open the link. Try again.'**
+  String get linkOpenFailed;
+
+  /// Snackbar when a link is malformed, non-HTTP(S) or claimed by several sources
+  ///
+  /// In en, this message translates to:
+  /// **'This link can\'t be opened.'**
+  String get linkInvalid;
+
+  /// Video info - action that opens the creator page link
+  ///
+  /// In en, this message translates to:
+  /// **'Open creator page'**
+  String get openCreatorProfile;
+
   /// Settings entry label and settings page title
   ///
   /// In en, this message translates to:
@@ -2423,11 +2441,17 @@ abstract class AppLocalizations {
   /// **'This content type isn\'t supported in the app. Copy the original link to view it.'**
   String get feedEntryUnknownType;
 
+  /// Feed entry detail action that opens the platform link
+  ///
+  /// In en, this message translates to:
+  /// **'Open original link'**
+  String get feedEntryOpenOriginal;
+
   /// Feed entry detail action that copies the platform link
   ///
   /// In en, this message translates to:
   /// **'Copy original link'**
-  String get feedEntryOpenOriginal;
+  String get feedEntryCopyOriginal;
 
   /// Feed entry detail action that opens a video entry in the player
   ///

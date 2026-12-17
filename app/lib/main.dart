@@ -20,6 +20,7 @@ import 'providers/media_sources_provider.dart';
 import 'providers/repo_providers.dart';
 import 'providers/search_label_provider.dart';
 import 'providers/source_name_provider.dart';
+import 'routing/source_link_navigation.dart';
 
 export 'app_scaffold.dart' show $styles;
 
@@ -52,13 +53,16 @@ Future<void> main() async {
         providers: blocProviders,
         child: Provider<MediaSourceCatalog>.value(
           value: createDefaultMediaSourceCatalog(sourceClients),
-          child: Provider<SearchLabelResolver>.value(
-            value: searchLabelResolver,
-            child: Provider<SourceNameResolver>.value(
-              value: sourceNameResolver,
-              child: Provider<CreatorAudienceCountResolver>.value(
-                value: creatorAudienceCountResolver,
-                child: App(dynamicSchemes: dynamicSchemes),
+          child: Provider<ExternalLinkLauncher>.value(
+            value: const UrlLauncherExternalLinkLauncher(),
+            child: Provider<SearchLabelResolver>.value(
+              value: searchLabelResolver,
+              child: Provider<SourceNameResolver>.value(
+                value: sourceNameResolver,
+                child: Provider<CreatorAudienceCountResolver>.value(
+                  value: creatorAudienceCountResolver,
+                  child: App(dynamicSchemes: dynamicSchemes),
+                ),
               ),
             ),
           ),

@@ -232,6 +232,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get trackCopiedToClipboard => '已复制到剪贴板';
 
   @override
+  String get linkOpenFailed => '无法打开链接，请重试。';
+
+  @override
+  String get linkInvalid => '该链接无法打开。';
+
+  @override
+  String get openCreatorProfile => '打开创作者主页';
+
+  @override
   String get settings => '设置';
 
   @override
@@ -1288,7 +1297,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get feedEntryUnknownType => '暂不支持这类内容，可复制原文链接查看。';
 
   @override
-  String get feedEntryOpenOriginal => '复制原文链接';
+  String get feedEntryOpenOriginal => '打开原文链接';
+
+  @override
+  String get feedEntryCopyOriginal => '复制原文链接';
 
   @override
   String get feedEntryPlayInApp => '在应用内播放';

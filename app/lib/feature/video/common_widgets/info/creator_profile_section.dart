@@ -13,6 +13,7 @@ import '../../../../l10n/creator_audience_count_resolver.dart';
 import '../../../../l10n/localization_file/app_localizations.dart';
 import '../../../../main.dart';
 import '../../../../routing/router.dart';
+import '../../../../routing/source_link_navigation.dart';
 import '../../bloc/video_bloc.dart';
 import 'video_info_formatters.dart';
 
@@ -46,12 +47,13 @@ class const CreatorProfileSection({super.key}) extends StatelessWidget {
     final isSubscribed = creatorData.isSubscribed;
     final sourceId = context.read<MediaSource?>()?.id;
 
-    // 头像与昵称整块可点：进入 UP 主空间页。关注按钮留在 InkWell 外，
-    // 免得点关注时连带跳页。
+    // 头像与昵称整块可点：进入 UP 主空间页。新路由是当前 Navigator 下的
+    // 兄弟 scope，不继承本页的来源实例，所以必须显式带上当前来源 ID。
+    // 关注按钮留在 InkWell 外，免得点关注时连带跳页。
     final identity = InkWell(
       onTap: () {
         HapticFeedback.lightImpact();
-        context.navigateToSpace(creator.id);
+        context.navigateToSpace(creator.id, source: sourceId);
       },
       borderRadius: BorderRadius.circular($styles.corners.sm),
       child: Row(
@@ -63,6 +65,12 @@ class const CreatorProfileSection({super.key}) extends StatelessWidget {
           ),
         ],
       ),
+    );
+    final openProfile = _openCreatorProfileButton(
+      context,
+      l10n,
+      creator,
+      sourceId: sourceId,
     );
     final copyLink = _copyCreatorLinkButton(context, l10n, creator);
     final follow = _followButton(context, l10n, creator, isSubscribed);
@@ -83,6 +91,7 @@ class const CreatorProfileSection({super.key}) extends StatelessWidget {
               children: [
                 Expanded(child: identity),
                 Gap($styles.insets.xs),
+                openProfile,
                 copyLink,
                 follow,
               ],
@@ -96,7 +105,7 @@ class const CreatorProfileSection({super.key}) extends StatelessWidget {
               Wrap(
                 alignment: WrapAlignment.end,
                 spacing: $styles.insets.xs,
-                children: [copyLink, follow],
+                children: [openProfile, copyLink, follow],
               ),
             ],
           );
@@ -193,13 +202,34 @@ class const CreatorProfileSection({super.key}) extends StatelessWidget {
     );
   }
 
-  /// 复制 UP 主空间页链接。
-  ///
-  /// 只读客户端不拉起外部浏览器（没有 url_launcher 依赖），复制的链接和简介里
-  /// 的站外链接走同一条路：写进剪贴板，由用户自己粘到浏览器。
+  /// 打开 UP 主空间页。
   ///
   /// 链接由来源包随 [CreatorProfile.profileUrl] 给出；来源没有主页概念时整个
-  /// 按钮不渲染，而不是按某个平台的域名拼一个可能无效的地址。
+  /// 按钮不渲染，而不是按某个平台的域名拼一个可能无效的地址。打开走应用统一
+  /// 的链接入口：来源 resolver 认识它时站内打开，否则交给系统浏览器。
+  Widget _openCreatorProfileButton(
+    BuildContext context,
+    AppLocalizations l10n,
+    CreatorProfile creator, {
+    required String? sourceId,
+  }) {
+    final profileUrl = creator.profileUrl;
+    if (profileUrl == null) return const SizedBox.shrink();
+    return IconButton(
+      tooltip: l10n.openCreatorProfile,
+      iconSize: 18,
+      icon: Icon(AppIcons.openInNew, color: $styles.colors.onSurfaceVariant),
+      onPressed: () {
+        HapticFeedback.lightImpact();
+        unawaited(
+          context.openSourceLink(profileUrl, currentSourceId: sourceId),
+        );
+      },
+    );
+  }
+
+  /// 复制 UP 主空间页链接，和「打开主页」是两个独立动作：复制不会导航，
+  /// 打开也不会改写剪贴板。
   Widget _copyCreatorLinkButton(
     BuildContext context,
     AppLocalizations l10n,
