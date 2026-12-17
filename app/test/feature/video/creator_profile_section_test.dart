@@ -1,3 +1,4 @@
+import 'package:app/design/design.dart';
 import 'package:app/feature/video/bloc/video_bloc.dart';
 import 'package:app/feature/video/common_widgets/info/creator_profile_section.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
@@ -68,6 +69,7 @@ final class _RecordingLauncher() implements ExternalLinkLauncher {
 
 VideoDetail _detail({
   String? profileUrl = 'https://space.bilibili.com/123456',
+  String? avatarUrl,
 }) => VideoDetail(
   video: VideoModel(
     id: 'BV1xx411c7mD',
@@ -78,6 +80,7 @@ VideoDetail _detail({
     id: '123456',
     name: 'Creator name',
     profileUrl: profileUrl,
+    thumbnailUrl: avatarUrl,
   ),
 );
 
@@ -85,7 +88,10 @@ void main() {
   late _RecordingLauncher launcher;
   late GoRouter router;
 
-  Widget mount({String? profileUrl = 'https://space.bilibili.com/123456'}) {
+  Widget mount({
+    String? profileUrl = 'https://space.bilibili.com/123456',
+    String? avatarUrl,
+  }) {
     launcher = _RecordingLauncher();
     router = GoRouter(
       initialLocation: '/',
@@ -94,7 +100,12 @@ void main() {
           path: '/',
           builder: (context, state) => BlocProvider<VideoBloc>.value(
             value: _MockVideoBloc(
-              VideoState(videoDetail: _detail(profileUrl: profileUrl)),
+              VideoState(
+                videoDetail: _detail(
+                  profileUrl: profileUrl,
+                  avatarUrl: avatarUrl,
+                ),
+              ),
             ),
             child: MultiProvider(
               providers: [
@@ -178,6 +189,24 @@ void main() {
       'https://space.bilibili.com/123456',
     );
     expect(find.textContaining('space:'), findsNothing);
+  });
+
+  testWidgets('keeps the avatar placeholder when the image cannot load', (
+    tester,
+  ) async {
+    // #1146：URL 非空但图片加载不到时，圆里必须留下占位图标，而不是空圆。
+    await tester.pumpWidget(
+      mount(avatarUrl: 'https://example.com/missing.png'),
+    );
+    await tester.pump();
+
+    expect(
+      find.descendant(
+        of: find.byType(CreatorProfileSection),
+        matching: find.byIcon(AppIcons.avatarFallback),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('hides both link actions when the source has no profile url', (

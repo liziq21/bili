@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:cached_network_image_ce/cached_network_image.dart';
 import 'package:data/data.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -15,6 +14,7 @@ import '../../../../main.dart';
 import '../../../../routing/router.dart';
 import '../../../../routing/source_link_navigation.dart';
 import '../../bloc/video_bloc.dart';
+import '../avatar_image.dart';
 import 'video_info_formatters.dart';
 
 /// Below this content width the creator card moves its actions under the name.
@@ -117,20 +117,7 @@ class const CreatorProfileSection({super.key}) extends StatelessWidget {
   Widget _creatorAvatar(CreatorProfile creator, bool isSubscribed) {
     return Stack(
       children: [
-        CircleAvatar(
-          radius: 20,
-          backgroundImage:
-              creator.thumbnailUrl != null && creator.thumbnailUrl!.isNotEmpty
-              ? ResizeImage.resizeIfNeeded(
-                  96,
-                  96,
-                  CachedNetworkImageProvider(creator.thumbnailUrl!),
-                )
-              : null,
-          child: creator.thumbnailUrl == null || creator.thumbnailUrl!.isEmpty
-              ? const Icon(AppIcons.avatarFallback)
-              : null,
-        ),
+        AvatarImage(imageUrl: creator.thumbnailUrl, radius: 20, iconSize: 24),
         // 订阅角标只在已关注时出现：未关注也画一个「✓」会和右侧「+ 关注」
         // 按钮自相矛盾，点击关注/取消也看不出任何变化。
         if (isSubscribed)

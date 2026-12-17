@@ -111,6 +111,8 @@ TEST_MATRIX = {
         'app/test/feature/search/search_screen_test.dart',
         'app/test/ui/media_source_selector_test.dart',
         'app/test/feature/live/live_danmaku_overlay_test.dart',
+        'app/test/feature/video/avatar_image_test.dart',
+        'app/test/feature/video/comment_item_test.dart',
         'app/test/feature/video/danmaku_overlay_test.dart',
         'app/test/feature/live/live_quality_chip_test.dart',
         'app/test/feature/live/live_playback_error_overlay_test.dart',
