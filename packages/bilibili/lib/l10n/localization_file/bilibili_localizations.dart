@@ -122,6 +122,12 @@ abstract class BilibiliLocalizations {
   /// **'直播'**
   String get feedTitleLive;
 
+  /// Creator card - follower count; {count} is an already formatted count
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 粉丝'**
+  String followersCount(String count);
+
   /// Search filter group title - video duration
   ///
   /// In zh, this message translates to:

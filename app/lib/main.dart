@@ -12,8 +12,10 @@ import 'app.dart';
 import 'datastore/preferences_data_source.dart';
 import 'design/design.dart';
 import 'feature/search/search_label_resolver.dart';
+import 'l10n/creator_audience_count_resolver.dart';
 import 'l10n/source_name_resolver.dart';
 import 'providers/bloc_providers.dart';
+import 'providers/creator_audience_count_provider.dart';
 import 'providers/media_sources_provider.dart';
 import 'providers/repo_providers.dart';
 import 'providers/search_label_provider.dart';
@@ -54,7 +56,10 @@ Future<void> main() async {
             value: searchLabelResolver,
             child: Provider<SourceNameResolver>.value(
               value: sourceNameResolver,
-              child: App(dynamicSchemes: dynamicSchemes),
+              child: Provider<CreatorAudienceCountResolver>.value(
+                value: creatorAudienceCountResolver,
+                child: App(dynamicSchemes: dynamicSchemes),
+              ),
             ),
           ),
         ),

@@ -3,10 +3,11 @@ import 'dart:async';
 import 'package:cached_network_image_ce/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:data/data.dart';
+import 'package:provider/provider.dart';
 
 import '../../../l10n/compact_count.dart';
+import '../../../l10n/creator_audience_count_resolver.dart';
 import '../../../l10n/localization_file/app_localizations.dart';
-import '../../../l10n/source_labels.dart';
 import '../../../main.dart';
 import '../../../ui/creator_subscribe_button.dart';
 
@@ -32,11 +33,13 @@ class const CreatorProfileHeader({
         : l10n.creatorLabel(handle);
     final stats = <String>[
       if (profile.subscribers case final subscribers?)
-        subscribersCountLabel(
-          l10n,
-          _formatCount(subscribers, l10n),
-          sourceId: sourceId,
-        ),
+        (context.read<CreatorAudienceCountResolver?>() ??
+                fallbackCreatorAudienceCountResolver)
+            .audienceCountLabel(
+              context,
+              sourceId: sourceId,
+              count: _formatCount(subscribers, l10n),
+            ),
       if (profile.videos case final videos?)
         l10n.videosCount(_formatCount(videos, l10n)),
       if (profile.isLive == true) l10n.liveNow,

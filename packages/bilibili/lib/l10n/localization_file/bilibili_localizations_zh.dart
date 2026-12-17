@@ -22,6 +22,11 @@ class BilibiliLocalizationsZh extends BilibiliLocalizations {
   String get feedTitleLive => '直播';
 
   @override
+  String followersCount(String count) {
+    return '$count 粉丝';
+  }
+
+  @override
   String get filterGroupDuration => '时长';
 
   @override

@@ -1065,16 +1065,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get moreOptions => 'More options';
 
   @override
-  String subscribersCount(String p1) {
-    return '$p1 followers';
-  }
-
-  @override
-  String youtubeSubscribersCount(String p1) {
-    return '$p1 subscribers';
-  }
-
-  @override
   String videosCount(String p1) {
     return '$p1 videos';
   }

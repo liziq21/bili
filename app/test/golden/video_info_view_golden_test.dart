@@ -11,6 +11,7 @@ import 'package:model/model.dart';
 import 'package:network_image_mock/network_image_mock.dart';
 import 'package:provider/provider.dart';
 
+import '../helpers/source_localization.dart';
 import 'golden_font.dart';
 
 /// 只为 [VideoBloc] 提供一个能返回固定详情的仓库。
@@ -100,25 +101,30 @@ final VideoDetail _detail = VideoDetail(
 /// Table 仍会去算它。必须像 [video_feed_section_golden_test] 那样用**固定
 /// 尺寸**的 [SizedBox] 把 viewport 钉死，Table 拿到的是常量，不再向 viewport
 /// 要固有值。
-Widget _infoView({required bool withCreator}) => SizedBox(
-  width: 360,
-  height: withCreator ? 1600 : 900,
-  child: BlocProvider<VideoBloc>(
-    create: (_) {
-      final bloc = VideoBloc(
-        repository: withCreator ? _DetailRepository() : _NoCreatorRepository(),
-      );
-      bloc.add(const LoadVideoDetail('BV1m44y1G7rk'));
-      return bloc;
-    },
-    // 样本是 B 站视频（BV 号 + 弹幕数），来源按「有弹幕能力」构造，
-    // 这样基线仍覆盖操作栏里的弹幕开关。
-    child: Provider<MediaSource>.value(
-      value: const _DanmakuMediaSource(),
-      child: const VideoInfoView(),
-    ),
-  ),
-);
+Widget _infoView({required bool withCreator}) =>
+    withSourceLocalizationResolvers(
+      SizedBox(
+        width: 360,
+        height: withCreator ? 1600 : 900,
+        child: BlocProvider<VideoBloc>(
+          create: (_) {
+            final bloc = VideoBloc(
+              repository: withCreator
+                  ? _DetailRepository()
+                  : _NoCreatorRepository(),
+            );
+            bloc.add(const LoadVideoDetail('BV1m44y1G7rk'));
+            return bloc;
+          },
+          // 样本是 B 站视频（BV 号 + 弹幕数），来源按「有弹幕能力」构造，
+          // 这样基线仍覆盖操作栏里的弹幕开关。
+          child: Provider<MediaSource>.value(
+            value: const _DanmakuMediaSource(),
+            child: const VideoInfoView(),
+          ),
+        ),
+      ),
+    );
 
 class const _DanmakuMediaSource() extends MediaSource {
   @override

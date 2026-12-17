@@ -22,6 +22,11 @@ class BilibiliLocalizationsEn extends BilibiliLocalizations {
   String get feedTitleLive => 'Live';
 
   @override
+  String followersCount(String count) {
+    return '$count followers';
+  }
+
+  @override
   String get filterGroupDuration => 'Duration';
 
   @override

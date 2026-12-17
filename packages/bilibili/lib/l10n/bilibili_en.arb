@@ -4,6 +4,7 @@
   "feedTitlePopular": "Popular",
   "feedTitleRanking": "Ranking",
   "feedTitleLive": "Live",
+  "followersCount": "{count} followers",
   "filterGroupDuration": "Duration",
   "videoDurationAll": "All",
   "videoDurationUnder10Min": "Under 10 minutes",

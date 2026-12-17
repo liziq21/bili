@@ -101,4 +101,9 @@ class YoutubeLocalizationsZh extends YoutubeLocalizations {
 
   @override
   String get feedTitlePodcasts => '播客';
+
+  @override
+  String subscribersCount(String count) {
+    return '$count 订阅者';
+  }
 }

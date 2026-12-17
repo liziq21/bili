@@ -121,6 +121,17 @@
   "@feedTitlePodcasts": {
     "description": "Home feed tab - YouTube popular podcast episodes"
   },
+  "subscribersCount": "{count} 订阅者",
+  "@subscribersCount": {
+    "description": "Creator card - subscriber count; {count} is an already formatted count",
+    "placeholders": {
+      "count": {
+        "type": "String",
+        "example": "1.2万",
+        "description": "Formatted subscriber count"
+      }
+    }
+  },
   "@contentTypeMovie": {
     "description": "Content type filter - movie"
   }

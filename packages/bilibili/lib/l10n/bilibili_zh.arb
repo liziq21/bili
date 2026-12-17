@@ -16,6 +16,17 @@
   "@feedTitleLive": {
     "description": "Home feed tab - Bilibili recommended live rooms"
   },
+  "followersCount": "{count} 粉丝",
+  "@followersCount": {
+    "description": "Creator card - follower count; {count} is an already formatted count",
+    "placeholders": {
+      "count": {
+        "type": "String",
+        "example": "1.2万",
+        "description": "Formatted follower count"
+      }
+    }
+  },
   "filterGroupDuration": "时长",
   "@filterGroupDuration": {
     "description": "Search filter group title - video duration"

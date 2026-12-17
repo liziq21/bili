@@ -1907,18 +1907,6 @@ abstract class AppLocalizations {
   /// **'More options'**
   String get moreOptions;
 
-  /// Creator row - follower count; {p1} is a formatted count
-  ///
-  /// In en, this message translates to:
-  /// **'{p1} followers'**
-  String subscribersCount(String p1);
-
-  /// Creator row - subscriber count on YouTube; {p1} is a formatted count
-  ///
-  /// In en, this message translates to:
-  /// **'{p1} subscribers'**
-  String youtubeSubscribersCount(String p1);
-
   /// Creator row - video count; {p1} is a formatted count
   ///
   /// In en, this message translates to:

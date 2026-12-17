@@ -30,5 +30,6 @@
   "contentTypeMovie": "Movie",
   "feedTitleLive": "Live",
   "feedTitleGaming": "Gaming",
-  "feedTitlePodcasts": "Podcasts"
+  "feedTitlePodcasts": "Podcasts",
+  "subscribersCount": "{count} subscribers"
 }

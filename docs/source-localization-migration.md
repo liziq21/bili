@@ -326,6 +326,7 @@ SearchFilterPreferences（search_filter_preferences.dart:135-156）
 - 键分组（en/zh 键完全一致）：
   - 来源名称：`sourceName`
   - Feed 标题：`feedTitlePopular`、`feedTitleRanking`、`feedTitleLive`
+  - 创作者受众数量：`followersCount`（`{count} 粉丝` / `{count} followers`）
   - 时长选项：`videoDurationAll`、`videoDurationUnder10Min`、`videoDuration10To30Min`、
     `videoDuration30To60Min`、`videoDurationOver60Min`
   - 用户类型：`userTypeAll`、`userTypeUp`、`userTypeNormal`、`userTypeVerified`
@@ -352,22 +353,21 @@ SearchFilterPreferences（search_filter_preferences.dart:135-156）
   - 特性：`featureLive/4K/HD/Subtitles/CreativeCommons/3D/360/HDR`
   - 内容类型：`contentTypeVideo/Channel/Playlist/Movie`（当前无 UI 消费，见 §3.1）
   - Feed 标题：`feedTitleLive/Gaming/Podcasts`
+  - 创作者受众数量：`subscribersCount`（`{count} 订阅者` / `{count} subscribers`）
 
 ### 7.3 App ARB 中的来源相关键
 
 | key | en | zh | 归属判断 |
 |---|---|---|---|
-| `subscribersCount` | `{p1} followers` | `{p1} 粉丝` | App 通用（Bilibili 语义） |
-| `youtubeSubscribersCount` | `{p1} subscribers` | `{p1} 订阅者` | **来源专属文案放在 App ARB** |
 | `sourceNoRecommendations` | `No recommendations available from {p1}` | `{p1} 暂无可用推荐` | App 通用句式，`{p1}` 传入的是未本地化的来源名 |
 | `sourceLabel` | `Source: {p1}` | `来源：{p1}` | App 通用句式，`{p1}` 传入未本地化来源名 |
 
-`youtubeSubscribersCount` 由 `app/lib/l10n/source_labels.dart` 的 `subscribersCountLabel`
-按 `sourceId == 'youtube'` 选择。该文件注释说明了原因：共享一个 key 会让 YouTube 频道卡在
-「Subscribe」按钮旁显示「followers」。这是一个**已知的、有理由的越界**，但与 ADR-0001 §4.1
-「不得将来源专属文案复制到 App ARB」冲突，也没有被任何文档登记为例外。调用点：
-`app/lib/ui/search/creator_profile_item.dart:51,69`、`app/lib/feature/space/space_screen.dart:747`、
-`app/lib/feature/video/common_widgets/info/creator_profile_section.dart:176`。
+受众数量文案曾是这里的越界项：`subscribersCount`（Bilibili 语义）与
+`youtubeSubscribersCount` 两个 key 由 `app/lib/l10n/source_labels.dart` 按
+`sourceId == 'youtube'` 选择。**#1142 已移除该分支**：两个 key 删除，术语改由来源包拥有
+（`bilibili` 的 `followersCount`、`youtube` 的 `subscribersCount`），经
+`SourceLocalizationAdapter.audienceCountLabel` 与 `CreatorAudienceCountResolver` 解析；
+未注册或未提供该文案的来源只显示格式化数量，不借用任何平台的术语。
 
 ## 8. 本地化调用者与渲染路径
 
@@ -383,6 +383,7 @@ SearchFilterPreferences（search_filter_preferences.dart:135-156）
 | 配置页 Feed 行 | `home_config_editor_screen.dart:219` | 同上 | 持久化 `label` |
 | 来源选择器 | `app/lib/ui/media_source_selector.dart:43` | 无 | 硬编码 `name` |
 | 库页来源标签 | `local_library_screen.dart:197,1029,1658`、`media_library_screen.dart:481,616` | 无 | 硬编码 `name` / 内部 `sourceId` |
+| 创作者受众数量 | `ui/search/creator_profile_item.dart`、`feature/space/widgets/creator_profile_header.dart`、`feature/video/common_widgets/info/creator_profile_section.dart` | `CreatorAudienceCountResolver.audienceCountLabel` | 格式化数量本身（不带平台术语） |
 
 `context.read<SearchLabelResolver?>()` 允许为 null，所以缺少 Provider 时 UI 不会崩，
 而是显示中立 `label`——这掩盖了「未注册来源」与「未注册 resolver」两种情况（推断：
