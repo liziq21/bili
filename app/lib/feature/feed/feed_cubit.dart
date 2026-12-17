@@ -57,6 +57,8 @@ class FeedCubit({
   List<LocalSubscriptionEntity> _subscriptions = const [];
 
   /// 是否有可用的刷新入口。
+  // 构造期就确定的只读能力，页面据此决定是否渲染刷新按钮。
+  // ignore: prefer_void_public_cubit_methods
   bool get canRefresh =>
       _refreshFeed != null || (_feedLoadManager != null && _sourceId != null);
 

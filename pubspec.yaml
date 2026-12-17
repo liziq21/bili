@@ -15,6 +15,12 @@ workspace:
 dev_dependencies:
   build_runner: ^2.15.1
   flutter_lints: ^6.0.0
+  # 官方 BLoC 专项 lint 的 Linter API，由 tool/bloc_lint.dart 调用并在
+  # ci-test.yml 的 Flutter Test Setup 里执行。0.4.5 允许 _fe_analyzer_shared
+  # <= 111，与本仓 analyzer 14.7.0（^111.0.0）一致；0.4.3 上限是 108。
+  bloc_lint: ^0.4.5
+  # tool/bloc_lint.dart 直接 import 它来输出相对路径。
+  path: ^1.9.0
 dependencies:
   flutter:
     sdk: flutter

@@ -145,7 +145,11 @@ feature/home/bloc/
 
 **官方**：flutter_bloc 的单向流原则是「Bloc 永远不应该直接发出新状态，每一次状态变化都必须是响应一个输入事件、在某个 EventHandler 里产出的」（[Bloc Concepts](https://bloclibrary.dev/bloc-concepts/)）。
 
-**项目约定**：全仓库用 Bloc，不用 Cubit。官方的建议是「状态简单且局部化时用 Cubit」（[Firebase Login 教程](https://bloclibrary.dev/tutorials/flutter-firebase-login/)），需要流转换器时才上 Bloc（「GitHub Search 教程」就是为了用 debounce 才选 Bloc）。bili 的搜索防抖确实需要转换器，为了一致性全仓库统一用 Bloc。
+**项目约定**：按状态复杂度二选一，不强制单一形态。官方的建议是「状态简单且局部化时用 Cubit」（[Firebase Login 教程](https://bloclibrary.dev/tutorials/flutter-firebase-login/)），需要事件流转换器或事件可追溯性时才上 Bloc（「GitHub Search 教程」就是为了用 debounce 才选 Bloc）。
+
+- **Bloc**：需要事件转换器（debounce、switchMap、并发策略）、多事件汇入同一状态机、或需要事件日志排查的流程。搜索防抖与视频/直播详情加载属于这一类。
+- **Cubit**：状态由少量同步方法驱动、没有事件转换需求。`FeedCubit`、`MediaHistoryCubit` 属于这一类，保留现状，不为统一形态改写。
+- **新增功能**按上述判据选型；两种形态都受 `.agents/skills/bloc/` 的规范约束（含 `blocTest()` 测试策略），不存在「全仓库只用 Bloc」的硬性约定。
 
 ### 6.2 处理用户交互
 

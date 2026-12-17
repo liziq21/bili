@@ -4,6 +4,7 @@ import 'package:app/data/repository/video_comment_repository.dart';
 import 'package:app/data/repository/video_detail_repository.dart';
 import 'package:app/feature/video/bloc/video_bloc.dart';
 import 'package:app/feature/video/bloc/video_comment_bloc.dart';
+import 'package:bloc_test/bloc_test.dart';
 import 'package:data/data.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:model/model.dart';
@@ -377,21 +378,20 @@ void main() {
       },
     );
 
-    test('LoadVideoDetail loads video detail successfully', () async {
-      videoBloc.add(const LoadVideoDetail('test_id'));
-
-      await expectLater(
-        videoBloc.stream,
-        emitsInOrder([
-          const VideoState(isLoading: true, videoId: 'test_id'),
-          predicate<VideoState>((state) {
-            return !state.isLoading &&
-                state.videoDetail != null &&
-                state.videoDetail!.video.id == 'test_id';
-          }),
-        ]),
-      );
-    });
+    blocTest<VideoBloc, VideoState>(
+      'LoadVideoDetail loads video detail successfully',
+      build: () => VideoBloc(repository: detailRepo),
+      act: (bloc) => bloc.add(const LoadVideoDetail('test_id')),
+      expect: () => [
+        const VideoState(isLoading: true, videoId: 'test_id'),
+        predicate<VideoState>(
+          (state) =>
+              !state.isLoading &&
+              state.videoDetail != null &&
+              state.videoDetail!.video.id == 'test_id',
+        ),
+      ],
+    );
 
     test(
       'switching videos drops the previous detail until the new one lands',
@@ -886,24 +886,23 @@ void main() {
       expect(failed.videoId, 'BV1hang');
     });
 
-    test('LoadVideoComments fetches first page of comments', () async {
-      commentBloc.add(const LoadVideoComments('test_id'));
-
-      await expectLater(
-        commentBloc.stream,
-        emitsInOrder([
-          predicate<VideoCommentState>(
-            (s) => s.isLoading && s.videoId == 'test_id',
-          ),
-          predicate<VideoCommentState>((s) {
-            return !s.isLoading &&
-                s.comments.isNotEmpty &&
-                s.currentPage == 1 &&
-                s.hasMore == true;
-          }),
-        ]),
-      );
-    });
+    blocTest<VideoCommentBloc, VideoCommentState>(
+      'LoadVideoComments fetches first page of comments',
+      build: () => VideoCommentBloc(repository: commentRepo),
+      act: (bloc) => bloc.add(const LoadVideoComments('test_id')),
+      expect: () => [
+        predicate<VideoCommentState>(
+          (s) => s.isLoading && s.videoId == 'test_id',
+        ),
+        predicate<VideoCommentState>(
+          (s) =>
+              !s.isLoading &&
+              s.comments.isNotEmpty &&
+              s.currentPage == 1 &&
+              s.hasMore == true,
+        ),
+      ],
+    );
 
     test('ignores a comment response from a previous video', () async {
       final repository = _SwitchingVideoCommentRepository();

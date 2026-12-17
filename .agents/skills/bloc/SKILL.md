@@ -7,11 +7,14 @@ description: >
   package:bloc, package:flutter_bloc, or package:bloc_test. Also use for any test of a class that
   extends Bloc or Cubit, including "write the unit tests for this bloc", "test my cubit", "add
   tests for LoginBloc", mocking a repository a bloc depends on, and asserting the states an event
-  emits. Bloc and Cubit tests must use blocTest() from package:bloc_test with package:mocktail, so
-  prefer this over the testing skill whenever the class under test is a Bloc or Cubit. Also use
-  when a request pushes against these rules, such as injecting one bloc into another to read its
-  state, calling a repository from a widget or build method, or keeping a Cubit for a feature that
-  needs an event transformer such as debounce.
+  emits. Bloc and Cubit state-sequence tests use blocTest() from package:bloc_test with
+  hand-written fakes injected through the constructor (package:mocktail only when there is no fake
+  seam); plain test() stays for pure functions, value objects, lifecycle/close behavior,
+  fake_async/Timer cases, and Completer-driven races, so prefer this over the testing skill
+  whenever the class under test is a Bloc or Cubit. Also use when a request pushes against these
+  rules, such as injecting one bloc into another to read its state, calling a repository from a
+  widget or build method, or keeping a Cubit for a feature that needs an event transformer such as
+  debounce.
 allowed-tools: Read Glob Grep
 ---
 
@@ -25,8 +28,8 @@ State management library for Dart and Flutter using the BLoC (Business Logic Com
 
 Apply these standards to all Bloc/Cubit work:
 
-- **Use `blocTest()` from `package:bloc_test`** for all Bloc and Cubit tests — never raw `test()` with manual stream assertions
-- **Use `package:mocktail` for mocking** — never `package:mockito`
+- **Use `blocTest()` from `package:bloc_test` for state-sequence tests** — assert the ordered states an event or Cubit method emits; keep plain `test()` for pure functions, value objects and `copyWith`, lifecycle/`close` behavior, `fake_async`/`Timer` cases, and races that need hand-held `Completer`s
+- **Prefer hand-written fakes injected through the constructor** — reach for `package:mocktail` only when the dependency has no fake seam; never `package:mockito`
 - **`build:` constructs the bloc under test** — return a new instance from the callback, never one built in `setUp` and shared, so every `blocTest` starts from a clean bloc and its lifecycle stays with `blocTest`
 - **No bloc-to-bloc direct dependencies** — blocs communicate through the UI or shared repositories
 - **Page/View separation** — Page provides the Bloc/Cubit via `BlocProvider`, View consumes via `BlocBuilder`/`BlocListener`
