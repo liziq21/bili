@@ -1,6 +1,3 @@
-import 'dart:io';
-
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -13,26 +10,29 @@ import 'l10n/localization_file/app_localizations.dart';
 import 'routing/router.dart';
 import 'design/design.dart';
 import 'ui/app_text_scale.dart';
+import 'utils/platfrom_info.dart';
 
 const double windowWidth = 360;
 const double windowHeight = 640;
 
+/// 桌面原生平台才固定窗口尺寸与位置；Web 与移动端交给系统窗口管理。
+bool get usesFixedWindowFrame => PlatformInfo.isDesktop;
+
 void setupWindow() {
-  if (!kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS)) {
-    WidgetsFlutterBinding.ensureInitialized();
-    setWindowTitle('');
-    setWindowMinSize(const Size(windowWidth, windowHeight));
-    setWindowMaxSize(const Size(windowWidth, windowHeight));
-    getCurrentScreen().then((screen) {
-      setWindowFrame(
-        Rect.fromCenter(
-          center: screen!.frame.center,
-          width: windowWidth,
-          height: windowHeight,
-        ),
-      );
-    });
-  }
+  if (!usesFixedWindowFrame) return;
+  WidgetsFlutterBinding.ensureInitialized();
+  setWindowTitle('');
+  setWindowMinSize(const Size(windowWidth, windowHeight));
+  setWindowMaxSize(const Size(windowWidth, windowHeight));
+  getCurrentScreen().then((screen) {
+    setWindowFrame(
+      Rect.fromCenter(
+        center: screen!.frame.center,
+        width: windowWidth,
+        height: windowHeight,
+      ),
+    );
+  });
 }
 
 class const App({

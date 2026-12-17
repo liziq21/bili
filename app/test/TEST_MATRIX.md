@@ -6,13 +6,13 @@
 
 | 分类 | 文件数 |
 |------|--------|
-| unit | 128 |
+| unit | 130 |
 | widget | 92 |
 | golden | 8 |
 | contract | 20 |
 | integration | 2 |
 | performance | 0 |
-| **合计** | **250** |
+| **合计** | **252** |
 
 ## 分类定义
 
@@ -24,7 +24,7 @@
 - **integration**：跨层组合（app 启动接线、全壳冒烟）
 - **performance**：帧率/耗时基准（当前无文件）
 
-## unit（128）
+## unit（130）
 
 - `app/test/data/local_library_repository_test.dart`
 - `app/test/data/repository/channel_videos_repository_test.dart`
@@ -57,6 +57,7 @@
 - `app/test/feature/media_library/media_history_cubit_test.dart`
 - `app/test/feature/notification/feed_opened_routing_test.dart`
 - `app/test/feature/notification/feed_update_notifier_test.dart`
+- `app/test/feature/notification/notification_presenter_support_test.dart`
 - `app/test/feature/notification/sleep_timer_notifier_test.dart`
 - `app/test/feature/search/search_filter_preferences_test.dart`
 - `app/test/feature/search/search_result_bloc_test.dart`
@@ -78,6 +79,7 @@
 - `app/test/feature/video_bloc_test.dart`
 - `app/test/l10n/compact_count_test.dart`
 - `app/test/layout_breakpoints_test.dart`
+- `app/test/platform/window_setup_test.dart`
 - `app/test/providers/cross_source_feed_loader_test.dart`
 - `app/test/providers/media_sources_provider_test.dart`
 - `app/test/routing/search_focus_controller_test.dart`

@@ -29,6 +29,15 @@ bili 是只读客户端：不登录，不向平台发送评论、回复、弹幕
 - 新增或修改颜色、图标、主题、Token、对比度时，必须先阅读 [`docs/design-system.md`](docs/design-system.md)。该文件拥有所有设计系统细节，不在此重复色值白名单和图标规则。
 - 新增 Widget 前优先使用仓库提供的 `material_ui` 组件；禁止直接导入 `flutter/material.dart` 或 `flutter/cupertino.dart`。
 
+## 平台判断
+
+App 运行时的平台分类只有一个入口：`lib/utils/platfrom_info.dart` 的 `PlatformInfo`。不要在业务代码里重新拼 `kIsWeb` 与 `defaultTargetPlatform`——`kIsWeb` 为真时 `defaultTargetPlatform` 仍是宿主系统值，手写的组合容易把 Web 误判成原生 OS。
+
+- `PlatformInfo.isWeb` / `isDesktop` / `isMobile` / `isDesktopOrWeb` 与五个单系统谓词只表达「运行环境 + Flutter UI 目标平台」。
+- 功能能力（通知、窗口尺寸）由各自的适配器声明，不等同于平台名称。
+- 以下场景保留直接使用 `kIsWeb`：数据库后端选择（`lib/database/app_database.dart`）、Web 初始化（`lib/main.dart`）、来源包的播放器流协议能力（`browserPlayer`），以及测试与 CLI 基础设施。
+- 纯分类逻辑在 `PlatformTraits`，它把两个输入显式化，因此 Web 分支可以在 VM 测试里覆盖。
+
 ## 数据源与依赖注入
 
 完整数据源生命周期契约见 [`docs/source-injection.md`](docs/source-injection.md)；模块依赖方向、能力优先、来源文案所有权、稳定标识与本地化注册/fallback 原则见 [`docs/architecture-principles.md`](../docs/architecture-principles.md)。

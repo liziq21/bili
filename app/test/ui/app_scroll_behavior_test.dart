@@ -1,7 +1,7 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 
 import 'package:app/ui/common/app_scroll_behavior.dart';
+import 'package:app/utils/platfrom_info.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -60,11 +60,7 @@ void main() {
                   child,
                   details,
                 );
-                final isNativeMobile =
-                    !kIsWeb &&
-                    (defaultTargetPlatform == TargetPlatform.android ||
-                        defaultTargetPlatform == TargetPlatform.iOS);
-                if (isNativeMobile) {
+                if (PlatformInfo.isMobile) {
                   expect(widget, same(child));
                 } else {
                   expect(widget, isA<RawScrollbar>());
