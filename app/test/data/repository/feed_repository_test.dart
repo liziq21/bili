@@ -1,5 +1,6 @@
 import 'package:app/data/repository/feed_repository.dart';
 import 'package:app/database/app_database.dart';
+import 'package:app/database/dao/feed_dao.dart';
 import 'package:app/database/table/local_library.dart';
 import 'package:data/data.dart' hide Page;
 import 'package:data/data.dart' as data show Page;
@@ -13,6 +14,7 @@ import 'package:model/model.dart';
 final class _FakeUserVideosDataSource({
   required final Map<String, List<List<String>>> pagesByChannel,
   final Map<String, String> summariesById = const {},
+  final Map<String, String> titlesById = const {},
   final Map<String, DateTime?> datesById = const {},
   final Set<String> failingChannels = const {},
   final Set<int> failingPages = const {},
@@ -44,7 +46,7 @@ final class _FakeUserVideosDataSource({
           for (final id in pages[page - 1])
             VideoModel(
               id: id,
-              title: 'Video $id',
+              title: titlesById[id] ?? 'Video $id',
               url: 'https://www.bilibili.com/video/$id',
               uploadDate: datesById.containsKey(id)
                   ? datesById[id]
@@ -54,6 +56,19 @@ final class _FakeUserVideosDataSource({
         ],
       ),
     );
+  }
+}
+
+/// 记录写入次数与写入行数的 [FeedDao]，用于断言「未变化时不写库」。
+final class _CountingFeedDao(super.db) extends FeedDao {
+  int upsertCalls = 0;
+  int upsertedRows = 0;
+
+  @override
+  Future<void> upsertEntries(List<FeedEntryCompanion> entries) {
+    upsertCalls++;
+    upsertedRows += entries.length;
+    return super.upsertEntries(entries);
   }
 }
 
@@ -201,6 +216,109 @@ void main() {
     expect(again.newEntryCount, 0);
     expect(await db.feedDao.getEntries(sourceId: 'bilibili'), hasLength(2));
     expect(remote.requestedPages['creator-1'], [1, 1]);
+  });
+
+  test('writes nothing when a refresh finds only unchanged entries', () async {
+    // Given a channel already synced with its current remote metadata.
+    await subscribe('creator-1');
+    final remote = _FakeUserVideosDataSource(
+      pagesByChannel: {
+        'creator-1': [
+          ['v1', 'v2'],
+        ],
+      },
+      summariesById: {'v1': 'Summary one'},
+    );
+    final dao = _CountingFeedDao(db);
+    repository = FeedRepository(
+      feedDao: dao,
+      subscriptionsDao: db.subscriptionsDao,
+      videoDataSource: remote,
+    );
+    await repository.loadIncremental(sourceId: 'bilibili');
+    dao.upsertCalls = 0;
+    dao.upsertedRows = 0;
+
+    // When the same load runs again without any remote change.
+    final again = await repository.loadIncremental(sourceId: 'bilibili');
+
+    // Then the known rows are not rewritten at all, so no query stream that
+    // depends on the table is invalidated.
+    expect(again.newEntryCount, 0);
+    expect(dao.upsertCalls, 0);
+    expect(dao.upsertedRows, 0);
+  });
+
+  test('rewrites a known entry only when its metadata changed', () async {
+    // Given a synced channel whose title later changes on the platform.
+    await subscribe('creator-1');
+    final dao = _CountingFeedDao(db);
+    repository = FeedRepository(
+      feedDao: dao,
+      subscriptionsDao: db.subscriptionsDao,
+      videoDataSource: _FakeUserVideosDataSource(
+        pagesByChannel: {
+          'creator-1': [
+            ['v1', 'v2'],
+          ],
+        },
+      ),
+    );
+    await repository.loadIncremental(sourceId: 'bilibili');
+    dao.upsertCalls = 0;
+    dao.upsertedRows = 0;
+
+    repository = FeedRepository(
+      feedDao: dao,
+      subscriptionsDao: db.subscriptionsDao,
+      videoDataSource: _FakeUserVideosDataSource(
+        pagesByChannel: {
+          'creator-1': [
+            ['v1', 'v2'],
+          ],
+        },
+        titlesById: {'v2': 'Renamed video'},
+      ),
+    );
+
+    // When the refresh sees one changed title.
+    await repository.loadIncremental(sourceId: 'bilibili');
+
+    // Then only the changed row is written and the new title is stored.
+    expect(dao.upsertedRows, 1);
+    final entries = {
+      for (final entry in await db.feedDao.getEntries(sourceId: 'bilibili'))
+        entry.entryId: entry.title,
+    };
+    expect(entries['v1'], 'Video v1');
+    expect(entries['v2'], 'Renamed video');
+  });
+
+  test('an unchanged refresh does not invalidate the feed stream', () async {
+    // Given a synced channel with a listener on the feed query stream.
+    await subscribe('creator-1');
+    repository = buildRepository(
+      _FakeUserVideosDataSource(
+        pagesByChannel: {
+          'creator-1': [
+            ['v1'],
+          ],
+        },
+      ),
+    );
+    await repository.loadIncremental(sourceId: 'bilibili');
+    final snapshots = <List<FeedEntryEntity>>[];
+    final subscription = db.feedDao.watchEntries().listen(snapshots.add);
+    addTearDown(subscription.cancel);
+    await pumpEventQueue();
+    expect(snapshots, hasLength(1));
+
+    // When the same load runs again without any remote change.
+    await repository.loadIncremental(sourceId: 'bilibili');
+    await pumpEventQueue();
+
+    // Then the table never changed, so the stream was not re-read.
+    expect(snapshots, hasLength(1));
   });
 
   test('keeps entries read state when an entry is seen again', () async {
