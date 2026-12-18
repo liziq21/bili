@@ -540,7 +540,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get save => '保存';
 
   @override
-  String get mine => '我的';
+  String get activityLog => '活动记录';
 
   @override
   String get watchHistory => '观看历史';

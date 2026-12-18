@@ -433,9 +433,9 @@ void main() {
                   selectedIcon: AppIcons.discoverSelected,
                 ),
                 AppNavDestination(
-                  label: '我的',
-                  icon: AppIcons.profile,
-                  selectedIcon: AppIcons.profileSelected,
+                  label: '活动记录',
+                  icon: AppIcons.activityLog,
+                  selectedIcon: AppIcons.activityLogSelected,
                 ),
               ],
             ),
@@ -469,14 +469,14 @@ void main() {
 
       expect(find.byIcon(AppIcons.discoverSelected), findsOneWidget);
       expect(find.byIcon(AppIcons.discover), findsNothing);
-      expect(find.byIcon(AppIcons.profile), findsOneWidget);
-      expect(find.byIcon(AppIcons.profileSelected), findsNothing);
+      expect(find.byIcon(AppIcons.activityLog), findsOneWidget);
+      expect(find.byIcon(AppIcons.activityLogSelected), findsNothing);
 
-      await tester.tap(find.text('我的'));
+      await tester.tap(find.text('活动记录'));
       await tester.pumpAndSettle();
 
-      expect(find.byIcon(AppIcons.profileSelected), findsOneWidget);
-      expect(find.byIcon(AppIcons.profile), findsNothing);
+      expect(find.byIcon(AppIcons.activityLogSelected), findsOneWidget);
+      expect(find.byIcon(AppIcons.activityLog), findsNothing);
       expect(find.byIcon(AppIcons.discover), findsOneWidget);
       expect(find.byIcon(AppIcons.discoverSelected), findsNothing);
     });
@@ -597,9 +597,9 @@ GoRouter _shellRouter() => GoRouter(
             selectedIcon: AppIcons.discoverSelected,
           ),
           AppNavDestination(
-            label: '我的',
-            icon: AppIcons.profile,
-            selectedIcon: AppIcons.profileSelected,
+            label: '活动记录',
+            icon: AppIcons.activityLog,
+            selectedIcon: AppIcons.activityLogSelected,
           ),
         ],
       ),

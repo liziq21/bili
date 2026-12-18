@@ -21,6 +21,9 @@ ThemeData appThemeData(AppColors colors) {
     Brightness.dark => ThemeData.dark().textTheme,
   };
   final stateLayer = colors.accentFill.withValues(alpha: _stateLayerOpacity);
+  final navigationSurface = colors.navigationSurface;
+  final navigationIndicator = colors.navigationIndicator;
+  final navigationSelected = colors.navigationSelectedForeground;
 
   return ThemeData.from(textTheme: textTheme, colorScheme: scheme).copyWith(
     textSelectionTheme: TextSelectionThemeData(cursorColor: colors.accentFill),
@@ -36,6 +39,38 @@ ThemeData appThemeData(AppColors colors) {
         borderRadius: BorderRadius.circular(4),
       ),
       textStyle: textTheme.bodyMedium?.copyWith(color: colors.onScrim),
+    ),
+    // 导航选中态（R12）：低明度柔和胶囊 + 选中图标与文字同色的高对比强调色。
+    // 底栏与侧边导航共用同一组派生角色，避免两条渲染路径各写一套色值。
+    navigationBarTheme: NavigationBarThemeData(
+      backgroundColor: navigationSurface,
+      indicatorColor: navigationIndicator,
+      iconTheme: WidgetStateProperty.resolveWith(
+        (states) => IconThemeData(
+          color: states.contains(WidgetState.selected)
+              ? navigationSelected
+              : scheme.onSurfaceVariant,
+        ),
+      ),
+      labelTextStyle: WidgetStateProperty.resolveWith(
+        (states) => textTheme.labelMedium?.copyWith(
+          color: states.contains(WidgetState.selected)
+              ? navigationSelected
+              : scheme.onSurfaceVariant,
+        ),
+      ),
+    ),
+    navigationRailTheme: NavigationRailThemeData(
+      backgroundColor: navigationSurface,
+      indicatorColor: navigationIndicator,
+      selectedIconTheme: IconThemeData(color: navigationSelected),
+      unselectedIconTheme: IconThemeData(color: scheme.onSurfaceVariant),
+      selectedLabelTextStyle: textTheme.labelMedium?.copyWith(
+        color: navigationSelected,
+      ),
+      unselectedLabelTextStyle: textTheme.labelMedium?.copyWith(
+        color: scheme.onSurfaceVariant,
+      ),
     ),
     highlightColor: stateLayer,
     splashColor: stateLayer,

@@ -563,7 +563,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get save => 'Save';
 
   @override
-  String get mine => 'Me';
+  String get activityLog => 'Activity';
 
   @override
   String get watchHistory => 'Watch history';

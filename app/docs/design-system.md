@@ -33,15 +33,15 @@
 
 | 类别 | 角色 |
 |---|---|
-| 表面 | `surface` / `surfaceContainerHighest` / `navigationSurface` |
+| 表面 | `surface` / `surfaceContainerHighest` / `navigationSurface` / `navigationIndicator`（选中胶囊，半透明） |
 | 前景 | `onSurfaceStrong`（主）/ `onSurface`（正文）/ `onSurfaceVariant`（弱化） |
 | 恒定承载面 | `scrim`（恒深）/ `onScrim`（恒浅） |
-| 强调 | `accentFill` / `accentText` / `onAccentFill` |
+| 强调 | `accentFill` / `accentText` / `onAccentFill` / `navigationSelectedForeground`（选中导航前景） |
 | 语义 | `errorText`（错误文字；`ColorScheme.error` 只用于错误图形与容器） |
 | 次 / 三级强调 | `secondary` / `tertiary` |
 | 图形 | `outline` |
 
-`navigationSurface` 是导航骨架相对 `surface` 抬升一级的承载面。它不读 `ColorScheme.surfaceContainerLow`：品牌色板只显式构造 `surface` 与 `surfaceContainerHighest`，生成式 `ColorScheme` 会把其余 `surfaceContainer*` 回落到 `surface`；补全会同时改到 Card / Chip / BottomSheet 等所有 M3 容器。因此该角色由 `AppColors` 在 `surface` 上叠加极淡的 `onSurface` 派生，方向随亮度自动反转，并跟随动态色板。抬升量会在 `onSurface` / `onSurfaceVariant` 即将跌破 `aaText` 或选中指示器跌破 `aaNonText` 时自动退让；所有非零档都不达标时退回色板自带的 `surfaceContainer`（M3 底栏默认承载面）以保留边界，只有它连正文都压不住时才退回 `surface`。
+`navigationSurface` 是导航骨架相对 `surface` 抬升一级的承载面。它不读 `ColorScheme.surfaceContainerLow`：品牌色板只显式构造 `surface` 与 `surfaceContainerHighest`，生成式 `ColorScheme` 会把其余 `surfaceContainer*` 回落到 `surface`；补全会同时改到 Card / Chip / BottomSheet 等所有 M3 容器。因此该角色由 `AppColors` 在 `surface` 上叠加极淡的 `onSurface` 派生，方向随亮度自动反转，并跟随动态色板。抬升量会在 `onSurface` / `onSurfaceVariant` 即将跌破 `aaText` 时自动退让；导航选中胶囊与选中前景的约束见 R12。所有非零档都不达标时退回色板自带的 `surfaceContainer`（M3 底栏默认承载面）以保留边界，只有它连正文都压不住时才退回 `surface`。
 
 **前景必须分三档。** `onSurfaceStrong` / `onSurface` / `onSurfaceVariant` 在亮暗两套下取值互不相同，合并任意两档即改变像素。这三档不是可选的语义细分，是像素事实。
 
@@ -163,6 +163,15 @@ DynamicColorBuilder 拿到壁纸色  →  ThemeData.copyWith(colorScheme: dynami
 
 - `AppStyle` 在 `disableAnimations` 为真时把 `$styles.times.*` 与 `$styles.motion.*` 全部压到 1ms。控件取这两组 token 的时长，**不直接使用** `Motion.quick / standard / slow / extraSlow` 的原始值。
 - `Motion.easing*` 曲线可继续使用：1ms 时长下曲线不影响可见结果。
+
+### R12 —— 导航选中态
+
+导航骨架（`NavigationBar` 与 `NavigationRail`）的选中态统一为「低明度柔和胶囊 + 选中图标与文字同色」：
+
+- 胶囊取 `AppColors.navigationIndicator`：`ColorScheme.primary` 以低透明度叠加在 `navigationSurface` 上。它不要求相对底栏达到非文本门槛，也不得替换成不透明的高亮实心色块。
+- 选中图标与选中文字共用 `AppColors.navigationSelectedForeground`：取 `accentText` 的同一色相，必要时朝远离胶囊底色的方向调整明度，直到压在胶囊混合底色上仍满足 `aaText`。未选中图标与文字取 `onSurfaceVariant`，压在 `navigationSurface` 上满足 `aaText`。
+- 底栏与侧边导航必须在 `appThemeData` 同一处配置，避免两条渲染路径分叉。
+- G2 断言覆盖三点：胶囊相对底栏为低对比（柔和）、选中前景压在胶囊混合底色上达 `aaText`、未选中前景压在 `navigationSurface` 上达 `aaText`。
 
 ## 3. 目录结构
 

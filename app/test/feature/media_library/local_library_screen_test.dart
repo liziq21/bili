@@ -203,7 +203,7 @@ void main() {
   }
 
   testLibraryWidgets(
-    'renders a single page title instead of the old 本地库 + 我的 pair',
+    'renders a single page title instead of the old 本地库 + 活动记录 pair',
     (tester) async {
       final cubit = MediaHistoryCubit(
         mediaHistoryDao: database.mediaHistoryDao,
@@ -224,9 +224,9 @@ void main() {
       );
       await pumpLibrary(tester);
 
-      // #666：AppBar 的页名与底栏「我的」一致，历史 Tab 内不再多出第二个
-      // 一级标题「我的」，旧的「本地库」页名也不再出现。
-      expect(find.text('我的'), findsOneWidget);
+      // #666：AppBar 的页名与底栏「活动记录」一致，历史 Tab 内不再多出第二个
+      // 一级标题「活动记录」，旧的「本地库」页名也不再出现。
+      expect(find.text('活动记录'), findsOneWidget);
       expect(find.text('本地库'), findsNothing);
     },
   );

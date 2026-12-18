@@ -66,7 +66,7 @@ class _LocalLibraryScreenState() extends State<LocalLibraryScreen> {
     return DefaultTabController(
       length: 5,
       child: Scaffold(
-        appBar: AppBar(title: Text(l10n.mine)),
+        appBar: AppBar(title: Text(l10n.activityLog)),
         body: Column(
           children: [
             if (_operationError case final error?)
