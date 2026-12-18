@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io' show HttpStatus;
 
 import 'package:chopper/chopper.dart';
 import 'package:http/http.dart' as http;
@@ -15,6 +14,10 @@ class BiliWbiInterceptor implements Interceptor {
   final http.Client client;
   static const String wbiStorageKey = 'BILIBILI_MiXIN_KEY';
 
+  /// `HttpStatus.unauthorized`，不用 `dart:io`：库代码引用它会让来源包无法
+  /// 编译到 Web（#1150）。
+  static const int _unauthorizedStatus = 401;
+
   @override
   Future<Response<BodyType>> intercept<BodyType>(Chain<BodyType> chain) async {
     final originalRequest = chain.request;
@@ -28,7 +31,7 @@ class BiliWbiInterceptor implements Interceptor {
       // The response converter turns every non-2xx answer into an error before
       // it reaches this interceptor, so a rejected key arrives as a typed error
       // instead of a 401 response.
-      if (error.statusCode != HttpStatus.unauthorized) rethrow;
+      if (error.statusCode != _unauthorizedStatus) rethrow;
     }
 
     await tokenManager.deleteToken(wbiStorageKey);

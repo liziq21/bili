@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:chopper/chopper.dart';
 
@@ -16,8 +15,8 @@ final class YoutubeInnerTubeInterceptor implements Interceptor {
   ) async {
     final request = chain.request;
     final headers = Map<String, String>.from(request.headers);
-    headers[HttpHeaders.contentTypeHeader] = 'application/json';
-    headers[HttpHeaders.userAgentHeader] = config.userAgent;
+    headers['content-type'] = 'application/json';
+    headers['user-agent'] = config.userAgent;
     headers['X-YouTube-Client-Name'] = config.clientNameId;
     headers['X-YouTube-Client-Version'] = config.clientVersion;
 

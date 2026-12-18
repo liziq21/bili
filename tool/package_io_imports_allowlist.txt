@@ -1,0 +1,19 @@
+# packages/*/lib 中仍然 import 'dart:io' 的文件，以及保留原因。
+#
+# 一行一个仓库相对路径；`#` 起注释，原因随路径一起记录。
+# `python3 tool/check_package_io_imports.py` 在 Tool Tests job 中运行：
+# 未登记的文件一旦 import 'dart:io' 即失败（Web 目标无法编译该包，见 #1150），
+# 登记项不再 import 或已删除时同样失败，须在同一次改动里删掉。
+#
+# 目标是让这个清单归零。
+
+# zlib 解码带输出上限（防压缩炸弹），依赖 dart:io 的 ZLibDecoder 分块解码；
+# 换成 Web 可用的实现需要引入纯 Dart zlib（如 package:archive）并重做上限逻辑。
+packages/bilibili/bpi/lib/src/utils/bounded_zlib.dart
+
+# 视频弹幕 XML 文档的 gzip / deflate 解码，同上依赖 dart:io 的编解码器。
+packages/bilibili/bpi/lib/src/chopper/danmaku_client.dart
+
+# 离线测试用的 fixture 客户端，用 File 读本地录制文件；运行时不走这条路径，
+# 真正的直播弹幕客户端已使用 Web 可用的 package:web_socket_channel。
+packages/bilibili/bpi/lib/src/live_danmaku_client.dart

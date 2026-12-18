@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:chopper/chopper.dart';
 
 import '../api.dart';
@@ -37,10 +35,7 @@ part 'bili_api.chopper.dart';
 
 @ChopperApi(baseUrl: Api.base)
 abstract class BiliNetworkApi extends ChopperService {
-  @GET(
-    path: SearchApi.suggest,
-    headers: {HttpHeaders.contentTypeHeader: 'application/json'},
-  )
+  @GET(path: SearchApi.suggest, headers: {'content-type': 'application/json'})
   Future<NetworkSearchSuggest> getSuggests(
     @query String term,
     @query String highlight, [
