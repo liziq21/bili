@@ -1,5 +1,24 @@
 part of '../video_player.dart';
 
+/// 控制行的统一底色与内边距。
+///
+/// 内嵌播放器的控制行都由本组件包一层：宽度由 [_EmbeddedPlayerLayout]
+/// 收窄到画面宽度，底色铺满这一行，不会在画面外留出裸露的背景。
+class const _ControlsSurface({required final Widget child})
+    extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      color: $styles.colors.surface,
+      padding: EdgeInsets.symmetric(
+        horizontal: $styles.insets.sm,
+        vertical: $styles.insets.xs,
+      ),
+      child: child,
+    );
+  }
+}
+
 /// 播放器操作栏。
 ///
 /// 内嵌模式下放在视频画面下方，避免控制项遮挡视频；全屏模式下仍作为
@@ -22,12 +41,7 @@ class const _PlayerControlBar({
     // 按钮不在这里：它们排在画面下方，与进度条分开（#737）。
     if (!fullscreen) {
       if (!showProgressBar) return const SizedBox.shrink();
-      return Container(
-        color: $styles.colors.surface,
-        padding: EdgeInsets.symmetric(
-          horizontal: $styles.insets.sm,
-          vertical: $styles.insets.xs,
-        ),
+      return _ControlsSurface(
         child: _PlaybackProgressBar(controller: controller),
       );
     }
@@ -58,10 +72,35 @@ class const _PlayerControlBar({
   }
 }
 
+/// 内嵌播放器的次要控制：定时 / 画质 / 倍速 / 全屏。
+///
+/// 只负责这一组按钮本身，行底色与内边距由 [_ControlsSurface] 提供，这样同一组
+/// 按钮既能单独占一行（窄画面），也能并到传输控制右侧（宽画面）。
+class const _SecondaryControls({
+  required final MediaPlaybackController controller,
+  required final MediaStream stream,
+  required final VoidCallback? onToggleFullscreen,
+  final VoidCallback? onExit,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      children: [
+        SleepTimerChip(controller: controller, onExit: onExit),
+        QualityPickerChip(controller: controller, stream: stream),
+        PlaybackSpeedChip(controller: controller),
+        _FullscreenButton(fullscreen: false, onPressed: onToggleFullscreen),
+      ],
+    );
+  }
+}
+
 /// 内嵌播放器画面下方的次要控制行：定时 / 画质 / 倍速 / 全屏。
 ///
-/// 排在主传输控制之后，并从左侧起排：主操作离画面最近，次要操作在下方，
-/// 两行不会各自贴一侧、在中间留下大片空洞（#737）。
+/// 画面窄到放不下合并行时退回独立一行，并从左侧起排：主操作离画面最近，
+/// 次要操作在下方，两行不会各自贴一侧、在中间留下大片空洞（#737）。
 class const _SecondaryControlsRow({
   required final MediaPlaybackController controller,
   required final MediaStream stream,
@@ -70,24 +109,52 @@ class const _SecondaryControlsRow({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    return Container(
-      color: $styles.colors.surface,
-      padding: EdgeInsets.symmetric(
-        horizontal: $styles.insets.sm,
-        vertical: $styles.insets.xs,
-      ),
+    return _ControlsSurface(
       child: Align(
         alignment: Alignment.centerLeft,
-        child: Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          children: [
-            SleepTimerChip(controller: controller, onExit: onExit),
-            QualityPickerChip(controller: controller, stream: stream),
-            PlaybackSpeedChip(controller: controller),
-            _FullscreenButton(fullscreen: false, onPressed: onToggleFullscreen),
-          ],
+        child: _SecondaryControls(
+          controller: controller,
+          stream: stream,
+          onToggleFullscreen: onToggleFullscreen,
+          onExit: onExit,
         ),
+      ),
+    );
+  }
+}
+
+/// 传输控制与次要控制合并成的一行。
+///
+/// 两行拆开时各自只用掉半行宽度，右侧空出 40%–55%；合并后传输控制贴左、
+/// 次要控制贴右，省下的一行高度直接还给画面（#1144）。画面窄到放不下合并
+/// 行时由调用方退回 [_TransportControls] + [_SecondaryControlsRow] 两行。
+class const _CombinedControlsRow({
+  required final MediaPlaybackController controller,
+  required final MediaStream stream,
+  required final VoidCallback? onToggleFullscreen,
+  final VoidCallback? onExit,
+  final int unavailableCount = 0,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return _ControlsSurface(
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 6,
+        runSpacing: 4,
+        children: [
+          _TransportControls(
+            controller: controller,
+            unavailableCount: unavailableCount,
+          ),
+          _SecondaryControls(
+            controller: controller,
+            stream: stream,
+            onToggleFullscreen: onToggleFullscreen,
+            onExit: onExit,
+          ),
+        ],
       ),
     );
   }

@@ -7,6 +7,9 @@ part of '../video_player.dart';
 /// 已经给出条目数（#737）。
 ///
 /// 只订阅播放状态与队列，位置更新不会重建这一簇。
+///
+/// 只返回按钮本身，不画行底色：这一簇既可能独占一行，也可能与次要控制并排
+/// （#1144），行容器由调用方提供。
 class const _TransportControls({
   required final MediaPlaybackController controller,
   final int unavailableCount = 0,
@@ -61,82 +64,77 @@ class _TransportControlsState() extends State<_TransportControls> {
         _queueItems.isNotEmpty || (state != null && state.queueLength > 0);
     final currentQueueMode = state?.queueMode ?? PlaybackQueueMode.none;
 
-    return Container(
-      color: $styles.colors.surface,
-      padding: EdgeInsets.symmetric(
-        horizontal: $styles.insets.sm,
-        vertical: $styles.insets.xs,
-      ),
-      child: Row(
-        children: [
-          IconButton(
-            tooltip: l10n?.previousItem ?? 'Previous',
-            iconSize: 22,
-            color: $styles.colors.onSurfaceVariant,
-            onPressed: queueActive
-                ? () {
-                    HapticFeedback.lightImpact();
-                    widget.controller.previous();
-                  }
-                : null,
-            icon: Icon(AppIcons.skipPrevious),
+    return Row(
+      // 并排放进 Wrap 时必须按内容宽度收缩，不能把整行宽度占满。
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconButton(
+          tooltip: l10n?.previousItem ?? 'Previous',
+          iconSize: 22,
+          color: $styles.colors.onSurfaceVariant,
+          onPressed: queueActive
+              ? () {
+                  HapticFeedback.lightImpact();
+                  widget.controller.previous();
+                }
+              : null,
+          icon: Icon(AppIcons.skipPrevious),
+        ),
+        IconButton(
+          tooltip: _playTooltip(l10n, state),
+          iconSize: 28,
+          color: $styles.colors.onSurface,
+          onPressed: () {
+            HapticFeedback.lightImpact();
+            final playing = state?.isPlaying ?? false;
+            final completed = state?.isCompleted ?? false;
+            unawaited(
+              playing && !completed
+                  ? widget.controller.pause()
+                  : widget.controller.play(),
+            );
+          },
+          icon: Icon(_playIcon(state)),
+        ),
+        IconButton(
+          tooltip: l10n?.nextItem ?? 'Next',
+          iconSize: 22,
+          color: $styles.colors.onSurfaceVariant,
+          onPressed: queueActive
+              ? () {
+                  HapticFeedback.lightImpact();
+                  widget.controller.next();
+                }
+              : null,
+          icon: Icon(AppIcons.skipNext),
+        ),
+        Gap($styles.insets.xs),
+        IconButton(
+          tooltip: _queueModeTooltip(l10n, currentQueueMode),
+          iconSize: 20,
+          color: $styles.colors.onSurfaceVariant,
+          onPressed: queueActive
+              ? () {
+                  HapticFeedback.lightImpact();
+                  widget.controller.setQueueMode(
+                    _nextQueueMode(currentQueueMode),
+                  );
+                }
+              : null,
+          icon: Icon(_queueModeIcon(currentQueueMode)),
+        ),
+        IconButton(
+          tooltip: l10n?.playbackQueue ?? 'Playback queue',
+          iconSize: 20,
+          color: $styles.colors.onSurfaceVariant,
+          onPressed: () => showPlaybackQueueSheet(
+            context,
+            controller: widget.controller,
+            unavailableCount: widget.unavailableCount,
           ),
-          IconButton(
-            tooltip: _playTooltip(l10n, state),
-            iconSize: 28,
-            color: $styles.colors.onSurface,
-            onPressed: () {
-              HapticFeedback.lightImpact();
-              final playing = state?.isPlaying ?? false;
-              final completed = state?.isCompleted ?? false;
-              unawaited(
-                playing && !completed
-                    ? widget.controller.pause()
-                    : widget.controller.play(),
-              );
-            },
-            icon: Icon(_playIcon(state)),
-          ),
-          IconButton(
-            tooltip: l10n?.nextItem ?? 'Next',
-            iconSize: 22,
-            color: $styles.colors.onSurfaceVariant,
-            onPressed: queueActive
-                ? () {
-                    HapticFeedback.lightImpact();
-                    widget.controller.next();
-                  }
-                : null,
-            icon: Icon(AppIcons.skipNext),
-          ),
-          Gap($styles.insets.xs),
-          IconButton(
-            tooltip: _queueModeTooltip(l10n, currentQueueMode),
-            iconSize: 20,
-            color: $styles.colors.onSurfaceVariant,
-            onPressed: queueActive
-                ? () {
-                    HapticFeedback.lightImpact();
-                    widget.controller.setQueueMode(
-                      _nextQueueMode(currentQueueMode),
-                    );
-                  }
-                : null,
-            icon: Icon(_queueModeIcon(currentQueueMode)),
-          ),
-          IconButton(
-            tooltip: l10n?.playbackQueue ?? 'Playback queue',
-            iconSize: 20,
-            color: $styles.colors.onSurfaceVariant,
-            onPressed: () => showPlaybackQueueSheet(
-              context,
-              controller: widget.controller,
-              unavailableCount: widget.unavailableCount,
-            ),
-            icon: const Icon(AppIcons.queue),
-          ),
-        ],
-      ),
+          icon: const Icon(AppIcons.queue),
+        ),
+      ],
     );
   }
 

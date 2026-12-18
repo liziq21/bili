@@ -192,7 +192,15 @@ void main() {
     testWidgets('controls stay inside the system safe area', (tester) async {
       await pumpFullscreen(tester, size: const Size(800, 400));
 
-      final back = tester.getRect(find.byIcon(AppIcons.back));
+      // 取 48dp 按钮本体而不是图标：图标居中在按钮里，与画面左缘差 12dp。
+      final back = tester.getRect(
+        find
+            .ancestor(
+              of: find.byIcon(AppIcons.back),
+              matching: find.byType(IconButton),
+            )
+            .first,
+      );
       expect(back.left, greaterThanOrEqualTo(safePadding.left));
       expect(back.top, greaterThanOrEqualTo(safePadding.top));
 
@@ -224,7 +232,15 @@ void main() {
 
         expect(tester.takeException(), isNull);
 
-        final back = tester.getRect(find.byIcon(AppIcons.back));
+        // 取 48dp 按钮本体而不是图标：图标居中在按钮里，与画面左缘差 12dp。
+        final back = tester.getRect(
+          find
+              .ancestor(
+                of: find.byIcon(AppIcons.back),
+                matching: find.byType(IconButton),
+              )
+              .first,
+        );
         final bar = tester.getRect(
           find.byKey(const ValueKey('fullscreenControlBar')),
         );
@@ -351,6 +367,36 @@ void main() {
       expect(playerRect.right, lessThanOrEqualTo(queueRect.left));
       expect(queueRect.width, closeTo(320, 1));
       expect(tester.takeException(), isNull);
+
+      await unmount(tester);
+    });
+
+    testWidgets('the back button follows the shrunk picture', (tester) async {
+      // 800×360：横屏矮视口，播放器被高度上限压住，画面在方块里居中留边。
+      // 返回按钮必须贴着自己的画面，而不是飘在远端黑边里（#1144）。
+      await pumpAt(tester, const Size(800, 360));
+
+      final player = tester.getRect(find.byType(VideoPlayer));
+      final video = tester.getRect(
+        find.descendant(
+          of: find.byType(VideoPlayer),
+          matching: find.byType(AspectRatio),
+        ),
+      );
+      // 取 48dp 按钮本体而不是图标：图标居中在按钮里，与画面左缘差 12dp。
+      final back = tester.getRect(
+        find
+            .ancestor(
+              of: find.byIcon(AppIcons.back),
+              matching: find.byType(IconButton),
+            )
+            .first,
+      );
+
+      expect(video.width, lessThan(player.width));
+      expect(video.left, greaterThan(player.left));
+      expect(video.contains(back.center), isTrue);
+      expect(back.left - video.left, closeTo(8, 0.5));
 
       await unmount(tester);
     });

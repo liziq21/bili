@@ -96,6 +96,13 @@ class const VideoPlayer({
   /// 睡眠定时器到点选择「关闭播放器」时调用，通常是页面的返回入口。
   final VoidCallback? onExit,
 
+  /// 叠在画面左上角的页面级控件，通常是返回入口。
+  ///
+  /// 由页面传入而不是页面自己按固定偏移叠在播放器方块上：画面按高度收缩后
+  /// 会在方块里居中、两侧留边，按方块定位的按钮会孤立在远端黑边中（#1144）。
+  /// 放进画面矩形后，画面怎么缩放，按钮都贴着自己的左上角。
+  final Widget? overlayLeading,
+
   /// 画面构建器，缺省渲染原生 [Video]。
   ///
   /// 真 [Video] 依赖平台 Texture Registry 与 libmpv OpenGL，widget 测试里
@@ -147,6 +154,18 @@ class _VideoPlayerState() extends State<VideoPlayer> {
   /// 控制栏不参与压缩，进度行约占 40，按钮行约占 56；再留约 100 给画面，
   /// 低于 200 时加上进度行就会把画面压到 0 高。
   static const double _minHeightForProgressBar = 200;
+
+  /// 传输控制与次要控制合并成一行时的控制栏自然高度（进度行 + 合并行）。
+  ///
+  /// 只用于估算「合并后画面能有多宽」，不参与排版；估算偏大只会让合并更保守。
+  static const double _controlsHeightCombined = 112;
+
+  /// 合并行的最小可用宽度。
+  ///
+  /// 五个传输按钮约 286，定时 / 画质 / 倍速 / 全屏约 269，加上间距与行内边距
+  /// 约 592。画面窄于这个宽度时合并行会换行变高，反过来把画面挤得更小，
+  /// 所以宁可退回两行分开排（#1144）。
+  static const double _minWidthForCombinedControls = 620;
 
   /// 是否由本组件创建（进而由本组件释放），区别于外部注入的会话。
   bool _ownsPlayback = false;
@@ -294,6 +313,24 @@ class _VideoPlayerState() extends State<VideoPlayer> {
     });
   }
 
+  /// 画面矩形：画面本体 + 叠在左上角的页面级控件。
+  ///
+  /// 叠层放在这里而不是播放器方块里，加载态与错误态同样能带上返回入口。
+  Widget _picture(Widget body) {
+    final overlay = widget.overlayLeading;
+    if (overlay == null) return body;
+    return Stack(
+      children: [
+        Positioned.fill(child: body),
+        Positioned(
+          top: $styles.insets.xs,
+          left: $styles.insets.xs,
+          child: overlay,
+        ),
+      ],
+    );
+  }
+
   /// 画面本体：按播放态选错误 / 加载 / 播放器表面。
   Widget _surface() =>
       BlocSelector<
@@ -325,7 +362,11 @@ class _VideoPlayerState() extends State<VideoPlayer> {
           // 画面本体 + 它下方的控制行。错误 / 加载态没有进度条，但传输控制
           // 仍然可用（与旧布局一致）。
           late final Widget body;
-          late final List<Widget> Function(bool showProgressBar) buildRows;
+          late final Widget Function({
+            required bool showProgressBar,
+            required bool combinedControls,
+          })
+          buildControls;
 
           final queue = widget.queue;
           final queueHasItems = queue != null && queue.items.isNotEmpty;
@@ -367,27 +408,45 @@ class _VideoPlayerState() extends State<VideoPlayer> {
               onQueueOpened: widget.onQueueOpened,
               aspectRatio: _aspectRatio,
             );
-            // 三行控制（进度、传输、次要）放进同一列，由
-            // [_EmbeddedPlayerLayout] 按画面宽度整体收窄，队列侧栏展开时
-            // 不会左对齐到页面而偏离居中的画面（#893）。
-            buildRows = (showProgressBar) => [
-              _PlayerControlBar(
-                controller: _playback!,
-                stream: stream,
-                fullscreen: false,
-                showProgressBar: showProgressBar,
-                onToggleFullscreen: widget.onToggleFullscreen,
-                onExit: widget.onExit,
-              ),
-              ..._transportRows(),
-              if (widget.controller != null)
-                _SecondaryControlsRow(
-                  controller: _playback!,
-                  stream: stream,
-                  onToggleFullscreen: widget.onToggleFullscreen,
-                  onExit: widget.onExit,
-                ),
-            ];
+            // 控制行放进同一列，由 [_EmbeddedPlayerLayout] 按画面宽度整体
+            // 收窄，队列侧栏展开时不会左对齐到页面而偏离居中的画面（#893）。
+            buildControls =
+                ({required showProgressBar, required combinedControls}) =>
+                    Column(
+                      mainAxisSize: MainAxisSize.min,
+                      // 各行铺满控制栏宽度：合并行只占内容宽度，不拉伸就会
+                      // 居中缩成一条，底色盖不满画面宽度。
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _PlayerControlBar(
+                          controller: _playback!,
+                          stream: stream,
+                          fullscreen: false,
+                          showProgressBar: showProgressBar,
+                          onToggleFullscreen: widget.onToggleFullscreen,
+                          onExit: widget.onExit,
+                        ),
+                        if (combinedControls)
+                          _CombinedControlsRow(
+                            controller: _playback!,
+                            stream: stream,
+                            onToggleFullscreen: widget.onToggleFullscreen,
+                            onExit: widget.onExit,
+                            unavailableCount:
+                                widget.queue?.unavailableCount ?? 0,
+                          )
+                        else ...[
+                          ..._transportRows(),
+                          if (widget.controller != null)
+                            _SecondaryControlsRow(
+                              controller: _playback!,
+                              stream: stream,
+                              onToggleFullscreen: widget.onToggleFullscreen,
+                              onExit: widget.onExit,
+                            ),
+                        ],
+                      ],
+                    );
           } else if (data.streamError != null) {
             // 播放地址解析失败也要区分风控/限流：把 `BiliRateLimitedException`
             // 当成普通 mpv 报文再分类，只会落到 unknown，界面就显示
@@ -400,10 +459,22 @@ class _VideoPlayerState() extends State<VideoPlayer> {
               scope: 'video.stream',
               onRetry: widget.onRetry,
             );
-            buildRows = (_) => _transportRows();
+            buildControls =
+                ({required showProgressBar, required combinedControls}) =>
+                    Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: _transportRows(),
+                    );
           } else {
             body = const _LoadingView();
-            buildRows = (_) => _transportRows();
+            buildControls =
+                ({required showProgressBar, required combinedControls}) =>
+                    Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: _transportRows(),
+                    );
           }
 
           if (widget.fullscreen) return body;
@@ -413,9 +484,23 @@ class _VideoPlayerState() extends State<VideoPlayer> {
               final showProgressBar =
                   !constraints.hasBoundedHeight ||
                   constraints.maxHeight >= _minHeightForProgressBar;
-              final controls = Column(
-                mainAxisSize: MainAxisSize.min,
-                children: buildRows(showProgressBar),
+              // 画面与控制栏共用同一条宽度线：画面按可用高度收缩后，控制栏
+              // 跟着画面一起变窄，而不是铺满整个播放器方块。否则画面居中带
+              // 黑边时，进度条会横跨整屏、时间码落在黑边上。
+              final maxVideoHeight = constraints.hasBoundedHeight
+                  ? constraints.maxHeight
+                  // 高度不设限（页面在滚动容器里）时，竖屏/方形画面按视口占比
+                  // 封顶，否则宽度撑出的高度会把下方内容顶出屏幕。
+                  : (_aspectRatio <= 1
+                        ? MediaQuery.sizeOf(context).height *
+                              _portraitHeightFraction
+                        : null);
+              final controls = buildControls(
+                showProgressBar: showProgressBar,
+                combinedControls: _canCombineControlRows(
+                  constraints: constraints,
+                  maxVideoHeight: maxVideoHeight,
+                ),
               );
               final overlayControls = _aspectRatio <= 1;
               // 浮层控制栏默认展开，3 秒后自动淡出，避免一直遮住竖屏 /
@@ -430,23 +515,15 @@ class _VideoPlayerState() extends State<VideoPlayer> {
                       ),
                     )
                   : controls;
-              // 画面与控制栏共用同一条宽度线：画面按可用高度收缩后，控制栏
-              // 跟着画面一起变窄，而不是铺满整个播放器方块。否则画面居中带
-              // 黑边时，进度条会横跨整屏、时间码落在黑边上。
-              final maxVideoHeight = constraints.hasBoundedHeight
-                  ? constraints.maxHeight
-                  // 高度不设限（页面在滚动容器里）时，竖屏/方形画面按视口占比
-                  // 封顶，否则宽度撑出的高度会把下方内容顶出屏幕。
-                  : (_aspectRatio <= 1
-                        ? MediaQuery.sizeOf(context).height *
-                              _portraitHeightFraction
-                        : null);
               // 宽度不受限时无法按可用宽度算比例，退回宽度驱动的老布局。
               if (!constraints.hasBoundedWidth) {
                 return Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    AspectRatio(aspectRatio: _aspectRatio, child: body),
+                    AspectRatio(
+                      aspectRatio: _aspectRatio,
+                      child: _picture(body),
+                    ),
                     controls,
                   ],
                 );
@@ -465,7 +542,7 @@ class _VideoPlayerState() extends State<VideoPlayer> {
                       color: $styles.colors.scrim,
                       child: AspectRatio(
                         aspectRatio: _aspectRatio,
-                        child: body,
+                        child: _picture(body),
                       ),
                     ),
                     controlsChild,
@@ -488,22 +565,44 @@ class _VideoPlayerState() extends State<VideoPlayer> {
         },
       );
 
+  /// 传输控制与次要控制能否并到一行。
+  ///
+  /// 合并行比两行各自的最小宽度更宽。画面按高度收缩后若窄于合并行的最小
+  /// 宽度，控制栏会在收窄时换行变高，反过来把画面挤得更小——所以先按合并后
+  /// 的控制栏高度估出画面宽度，够宽才合并，否则退回两行分开排（#1144）。
+  bool _canCombineControlRows({
+    required BoxConstraints constraints,
+    required double? maxVideoHeight,
+  }) {
+    if (widget.controller == null) return false;
+    final cap = maxVideoHeight;
+    final pictureWidth = cap == null || !cap.isFinite
+        ? constraints.maxWidth
+        : math.min(
+            constraints.maxWidth,
+            math.max(0.0, cap - _controlsHeightCombined) * _aspectRatio,
+          );
+    return pictureWidth >= _minWidthForCombinedControls;
+  }
+
   /// 传输控制（上一个 / 下一个 / 循环 / 队列）只有注入 controller 时才显示，
   /// 与旧布局一致；错误 / 加载态下队列操作仍然可用。
   List<Widget> _transportRows() {
     final controller = widget.controller;
     if (controller == null) return const [];
     return [
-      _TransportControls(
-        controller: controller,
-        unavailableCount: widget.queue?.unavailableCount ?? 0,
+      _ControlsSurface(
+        child: _TransportControls(
+          controller: controller,
+          unavailableCount: widget.queue?.unavailableCount ?? 0,
+        ),
       ),
     ];
   }
 
   @override
   Widget build(BuildContext context) {
-    // 内嵌布局在 [_surface] 里把画面与三行控制一起按画面宽度排版（#893）。
+    // 内嵌布局在 [_surface] 里把画面与控制行一起按画面宽度排版（#893）。
     final player = _surface();
     final controller = widget.controller;
     // 倒计时状态挂在这里而不是控制栏里：全屏切换与自动隐藏都会重建控制栏。

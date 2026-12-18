@@ -741,6 +741,147 @@ void main() {
     });
   });
 
+  group('medium viewport controls (#1144)', () {
+    // 1080×1200 是折叠屏展开 / 平板竖屏的一档：画面按宽度铺满，控制栏若仍
+    // 拆成三行就要吃掉 160dp，把画面压小。合并成两行后传输控制贴左、次要
+    // 控制贴右，省下的高度还给画面。
+    Future<void> pumpViewport(
+      WidgetTester tester,
+      Size size, {
+      Widget? overlayLeading,
+    }) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      final fake = FakePlatformPlayer();
+      final controller = MediaPlaybackController(fake);
+      final bloc = VideoBloc(repository: _ReadyStreamRepository());
+      addTearDown(controller.dispose);
+      addTearDown(bloc.close);
+
+      bloc.add(const LoadMediaStream('BV123'));
+      await tester.pump();
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: const [
+            ...AppLocalizations.localizationsDelegates,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('en'),
+          home: Scaffold(
+            body: BlocProvider<VideoBloc>.value(
+              value: bloc,
+              child: VideoPlayer(
+                controller: controller,
+                overlayLeading: overlayLeading,
+                surfaceBuilder: (_) =>
+                    const ColoredBox(color: Color(0xFF000000)),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      fake.emitVideoParams(const VideoParams(dw: 1920, dh: 1080));
+      await tester.pump();
+      await tester.pump();
+    }
+
+    Rect rowRect(WidgetTester tester, String tooltip) => tester.getRect(
+      find
+          .ancestor(
+            of: find.byTooltip(tooltip),
+            matching: find.byType(Container),
+          )
+          .first,
+    );
+
+    Rect progressRect(WidgetTester tester) => tester.getRect(
+      find
+          .ancestor(of: find.byType(Slider), matching: find.byType(Container))
+          .first,
+    );
+
+    testWidgets('transport and secondary controls share one row', (
+      tester,
+    ) async {
+      await pumpViewport(tester, const Size(1080, 1200));
+
+      final progress = progressRect(tester);
+      final transport = rowRect(tester, 'Previous');
+      final secondary = rowRect(tester, 'Fullscreen');
+
+      expect(progress.bottom, lessThanOrEqualTo(transport.top));
+      // 同一行：同一个行容器，顶部与高度都相同。
+      expect(secondary.top, transport.top);
+      expect(secondary.height, transport.height);
+    });
+
+    testWidgets(
+      'the merged row puts the secondary controls at the right edge',
+      (tester) async {
+        await pumpViewport(tester, const Size(1080, 1200));
+
+        final row = rowRect(tester, 'Previous');
+        final transport = tester.getRect(find.byTooltip('Previous'));
+        final fullscreen = tester.getRect(find.byTooltip('Fullscreen'));
+
+        expect(transport.left, lessThan(row.left + 40));
+        expect(row.right - fullscreen.right, lessThan(20));
+      },
+    );
+
+    testWidgets('two rows of controls keep the picture at full width', (
+      tester,
+    ) async {
+      await pumpViewport(tester, const Size(1080, 1200));
+
+      final video = tester.getRect(find.byType(AspectRatio));
+      final progress = progressRect(tester);
+      final merged = rowRect(tester, 'Previous');
+
+      expect(video.width, 1080);
+      // 进度行 + 合并行，两行合计不超过 120dp（三行时是 160dp）。
+      expect(merged.bottom - progress.top, lessThan(120));
+    });
+
+    testWidgets('a narrow picture keeps the two control rows apart', (
+      tester,
+    ) async {
+      // 1280×420：画面被高度压到 448 宽，合并行放不下，退回两行分开排。
+      await pumpViewport(tester, const Size(1280, 420));
+
+      final transport = rowRect(tester, 'Previous');
+      final secondary = rowRect(tester, 'Fullscreen');
+
+      expect(transport.bottom, lessThanOrEqualTo(secondary.top));
+    });
+
+    testWidgets('the leading overlay sits on the picture corner', (
+      tester,
+    ) async {
+      await pumpViewport(
+        tester,
+        const Size(1280, 420),
+        overlayLeading: const SizedBox(
+          key: ValueKey('leading'),
+          width: 48,
+          height: 48,
+        ),
+      );
+
+      final video = tester.getRect(find.byType(AspectRatio));
+      final leading = tester.getRect(find.byKey(const ValueKey('leading')));
+
+      // 画面在方块里居中留边，叠层跟着画面走，而不是贴在方块左边。
+      expect(video.left, greaterThan(0));
+      expect(leading.left, closeTo(video.left + 8, 0.5));
+      expect(leading.top, closeTo(video.top + 8, 0.5));
+    });
+  });
+
   group('playback controls', () {
     testWidgets(
       'shows Pause while playing and drives pause/play from the transport row',
