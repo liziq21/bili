@@ -33,6 +33,12 @@ final class _CountingComments(final List<DanmakuComment> _comments)
       throw UnsupportedError('read only');
 }
 
+/// 用码点拼出待清洗文本。
+///
+/// 不可见字符不直接写进源码：`golden_font_contract_test` 把字面量里的字符
+/// 当作 golden 字体必须覆盖的字符，而这些字符本来就没有字形。
+String _char(int rune) => String.fromCharCode(rune);
+
 DanmakuComment _comment(
   DanmakuMode mode, {
   double startSeconds = 0,
@@ -189,6 +195,218 @@ void main() {
       expect(later.dx, lessThan(first.dx));
       expect(first.dy, 2 * _lineHeight);
       expect(later.dy, first.dy);
+    });
+  });
+
+  group('danmakuFontSize', () {
+    test('keeps the configured size on a full-screen viewport', () {
+      // Given 高度不小于参考高度的全屏画面。
+      const size = Size(800, 400);
+      final comment = _comment(DanmakuMode.scrolling);
+
+      // When 计算字号。
+      final fontSize = danmakuFontSize(comment, const DanmakuSettings(), size);
+
+      // Then 仍是用户在设置页选定的字号。
+      expect(fontSize, 18);
+    });
+
+    test('does not grow the text on a viewport taller than the reference', () {
+      // Given 高度远超参考高度的画面。
+      const size = Size(1280, 720);
+      final comment = _comment(DanmakuMode.scrolling);
+
+      // When 计算字号。
+      final fontSize = danmakuFontSize(comment, const DanmakuSettings(), size);
+
+      // Then 用户选定的字号不会被悄悄放大。
+      expect(fontSize, 18);
+    });
+
+    test('shrinks the text inside a small embedded player', () {
+      // Given 高度只有参考高度四分之一的画面。
+      const size = Size(320, 90);
+      final comment = _comment(DanmakuMode.scrolling);
+
+      // When 计算字号与行高。
+      final fontSize = danmakuFontSize(comment, const DanmakuSettings(), size);
+      final lineHeight = danmakuLineHeight(const DanmakuSettings(), size);
+
+      // Then 两者都按缩放下限等比缩小，小窗里的弹幕不再占满画面。
+      expect(fontSize, closeTo(18 * .55, 1e-9));
+      expect(lineHeight, closeTo(18 * .55 * 1.5, 1e-9));
+    });
+
+    test('never shrinks below the readable floor', () {
+      // Given 小窗加上最小字号设置，等比缩小后会低于可辨认字号。
+      const size = Size(320, 90);
+      final comment = _comment(DanmakuMode.scrolling);
+
+      // When 用 12px 的设置计算字号。
+      final fontSize = danmakuFontSize(
+        comment,
+        const DanmakuSettings(fontSize: 12),
+        size,
+      );
+
+      // Then 字号停在绝对下限，不再继续缩小。
+      expect(fontSize, 9);
+    });
+
+    test('keeps a source that asks for a smaller font above the floor', () {
+      // Given 小窗里来源字号只有 18（基准 25 的 0.72 倍）。
+      const size = Size(320, 150);
+      final comment = DanmakuComment(
+        startTime: Duration.zero,
+        mode: DanmakuMode.scrolling,
+        fontSize: 18,
+        colorArgb: 0xFFFFFF,
+        content: 'small',
+      );
+
+      // When 用最小字号设置计算字号。
+      final fontSize = danmakuFontSize(
+        comment,
+        const DanmakuSettings(fontSize: 12),
+        size,
+      );
+      final lineHeight = danmakuLineHeight(
+        const DanmakuSettings(fontSize: 12),
+        size,
+      );
+
+      // Then 按比例缩小不会跌破可读下限，行高仍然容得下这个字号。
+      expect(fontSize, 9);
+      expect(lineHeight, greaterThanOrEqualTo(fontSize));
+    });
+
+    test('keeps the relative size asked by the source', () {
+      // Given 来源要求放大字号的弹幕，与一条默认弹幕在同一小窗里。
+      const size = Size(320, 90);
+      final base = danmakuFontSize(
+        _comment(DanmakuMode.scrolling),
+        const DanmakuSettings(),
+        size,
+      );
+      final enlarged = danmakuFontSize(
+        DanmakuComment(
+          startTime: Duration.zero,
+          mode: DanmakuMode.scrolling,
+          fontSize: 35,
+          colorArgb: 0xFFFFFF,
+          content: 'big',
+        ),
+        const DanmakuSettings(),
+        size,
+      );
+
+      // Then 来源的相对字号仍然生效。
+      expect(enlarged, greaterThan(base));
+    });
+  });
+
+  group('danmaku lane density', () {
+    test('admits fewer lanes on a small viewport than on a full screen', () {
+      // Given 十二条同一秒开始的弹幕。
+      final comments = [
+        for (var i = 0; i < 12; i++)
+          _comment(DanmakuMode.scrolling, content: 'crowded $i', rowId: i),
+      ];
+
+      // When 分别在小窗与全屏画面上规划同一帧。
+      List<DanmakuSlot> plan(Size size) => planDanmakuSlots(
+        comments: comments,
+        positionSeconds: .2,
+        size: size,
+        settings: const DanmakuSettings(),
+      );
+      final small = plan(const Size(320, 150));
+      final full = plan(_size);
+
+      // Then 小窗的轨道数按画面高度收缩，不再用八条轨道铺满小画面。
+      expect(full, hasLength(8));
+      expect(small, hasLength(4));
+    });
+  });
+
+  group('sanitizeDanmakuContent', () {
+    test('removes control, format, and private-use characters', () {
+      // Given 弹幕里混有控制字符、零宽空格、双向标记与私用区字符。
+      final raw =
+          'a${_char(0x0001)}b${_char(0x200B)}c'
+          '${_char(0xE000)}d${_char(0x202E)}e';
+
+      // When 清洗文本。
+      final cleaned = sanitizeDanmakuContent(raw);
+
+      // Then 只留下可渲染的文字，缺字方块不会再出现。
+      expect(cleaned, 'abcde');
+    });
+
+    test('keeps emoji and its joiners', () {
+      // Given 由零宽连接符拼成的 emoji 序列。
+      final raw = '👨${_char(0x200D)}👩${_char(0x200D)}👧';
+
+      // When 清洗文本。
+      // Then 序列原样保留，emoji 不会被拆成单个字符。
+      expect(sanitizeDanmakuContent(raw), raw);
+    });
+
+    test('returns the same instance when nothing needs removing', () {
+      // Given 不含异常字符的文本。
+      const raw = 'hello world';
+
+      // Then 返回同一实例，时间线构建据此跳过弹幕对象复制。
+      expect(identical(sanitizeDanmakuContent(raw), raw), isTrue);
+    });
+
+    test('drops a comment that has no renderable text', () {
+      // Given 一条只有私用区字符的弹幕，与一条正常弹幕同时开始。
+      final timeline = DanmakuTimeline.build(
+        comments: [
+          _comment(
+            DanmakuMode.scrolling,
+            content: '${_char(0xE000)}${_char(0x200B)}',
+            rowId: 0,
+          ),
+          _comment(DanmakuMode.scrolling, content: 'normal', rowId: 1),
+        ],
+        size: _size,
+        settings: const DanmakuSettings(),
+      );
+
+      // When 取这一帧的弹幕。
+      final slots = timeline.slotsAt(.5);
+
+      // Then 只剩可渲染的那条，空弹幕不占轨道。
+      expect(timeline.scheduledCount, 1);
+      expect(slots.single.comment.content, 'normal');
+    });
+
+    test('hands the cleaned content to the painter', () {
+      // Given 一条中间夹着私用区字符的弹幕。
+      final timeline = DanmakuTimeline.build(
+        comments: [
+          _comment(DanmakuMode.scrolling, content: 'a${_char(0xE000)}b'),
+        ],
+        size: _size,
+        settings: const DanmakuSettings(),
+      );
+
+      // When 取这一帧的弹幕。
+      // Then 绘制用的内容已经清洗，宽度估算与排版用的是同一份文本。
+      expect(timeline.slotsAt(.5).single.comment.content, 'ab');
+    });
+
+    test('paints a comment that carries control characters', () async {
+      // Given 一条带控制字符的弹幕。
+      // When 光栅化这一帧。
+      final painted = await _paintedPixelCount([
+        _comment(DanmakuMode.scrolling, content: 'a${_char(0x0000)}b'),
+      ]);
+
+      // Then 清洗后的文字照常绘制，而不是整条被丢弃。
+      expect(painted, greaterThan(0));
     });
   });
 
