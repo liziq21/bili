@@ -776,9 +776,9 @@
   "@save": {
     "description": "Dialog and sheet - save button"
   },
-  "mine": "我的",
-  "@mine": {
-    "description": "Bottom navigation - personal library entry"
+  "activityLog": "活动记录",
+  "@activityLog": {
+    "description": "Bottom navigation and local library page title - activity log (watch history, favorites, playlists)"
   },
   "watchHistory": "观看历史",
   "@watchHistory": {

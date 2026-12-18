@@ -224,10 +224,19 @@ void main() {
           reason: '$name $label falls below AA on the nav surface',
         );
       }
+      final indicator = Color.alphaBlend(
+        colors.navigationIndicator,
+        navigation,
+      );
       expect(
-        Contrast.ratio(scheme.secondaryContainer, navigation),
-        greaterThanOrEqualTo(Contrast.aaNonText),
-        reason: '$name selected indicator falls below non-text contrast',
+        Contrast.ratio(indicator, navigation),
+        lessThan(1.6),
+        reason: '$name selected indicator is too strong for a soft pill',
+      );
+      expect(
+        Contrast.ratio(colors.navigationSelectedForeground, indicator),
+        greaterThanOrEqualTo(Contrast.aaText),
+        reason: '$name selected foreground falls below AA on the pill',
       );
     }
   });
@@ -268,16 +277,23 @@ void main() {
       final base = BrandPalette.of(Brightness.light);
       final surface = base.scheme.surface;
 
-      // 指示器贴着页面底：任何非零抬升都拉不开 3:1。此时应退回色板自带的
-      // surfaceContainer（M3 底栏默认承载面），而不是把底栏抹成页面底色。
-      final container = Color.lerp(surface, base.scheme.onSurface, 0.1)!;
+      // 弱化文字在页面底上已不足 4.5:1：抬升只会让亮色底更深、对比更低。
+      // 此时应退回色板自带的 surfaceContainer（M3 底栏默认承载面），而不是
+      // 把底栏抹成页面底色。
+      final weakText = Color.lerp(surface, base.scheme.onSurface, 0.8)!;
+      final container = Colors.white;
       final scheme = base.scheme.copyWith(
         surfaceContainer: container,
-        secondaryContainer: Color.lerp(surface, base.scheme.onSurface, 0.02)!,
+        onSurfaceVariant: weakText,
       );
       final colors = AppColors(BrandPalette.fromScheme(scheme, base: base));
       final navigation = colors.navigationSurface;
 
+      expect(
+        Contrast.ratio(weakText, surface),
+        lessThan(Contrast.aaText),
+        reason: 'precondition: the page surface cannot carry the weak text',
+      );
       expect(navigation, container);
       expect(navigation, isNot(surface));
       expect(
@@ -286,6 +302,78 @@ void main() {
       );
     },
   );
+
+  test('navigation theme uses one accent foreground for icon and label', () {
+    for (final (name, colors) in [('light', light), ('dark', dark)]) {
+      final theme = appThemeData(colors);
+      final scheme = theme.colorScheme;
+      final selected = colors.navigationSelectedForeground;
+
+      expect(
+        theme.navigationBarTheme.indicatorColor,
+        colors.navigationIndicator,
+        reason: '$name bar indicator must be the shared soft pill',
+      );
+      expect(
+        theme.navigationRailTheme.indicatorColor,
+        colors.navigationIndicator,
+        reason: '$name rail indicator must match the bar',
+      );
+      expect(
+        theme.navigationBarTheme.backgroundColor,
+        colors.navigationSurface,
+      );
+      expect(
+        theme.navigationRailTheme.backgroundColor,
+        colors.navigationSurface,
+      );
+
+      for (final states in [
+        <WidgetState>{WidgetState.selected},
+        <WidgetState>{},
+      ]) {
+        final isSelected = states.contains(WidgetState.selected);
+        final expected = isSelected ? selected : scheme.onSurfaceVariant;
+        expect(
+          theme.navigationBarTheme.iconTheme!.resolve(states)!.color,
+          expected,
+          reason: '$name bar icon color (selected: $isSelected)',
+        );
+        expect(
+          theme.navigationBarTheme.labelTextStyle!.resolve(states)!.color,
+          expected,
+          reason: '$name bar label color (selected: $isSelected)',
+        );
+      }
+
+      expect(theme.navigationRailTheme.selectedIconTheme!.color, selected);
+      expect(
+        theme.navigationRailTheme.unselectedIconTheme!.color,
+        scheme.onSurfaceVariant,
+      );
+      expect(theme.navigationRailTheme.selectedLabelTextStyle!.color, selected);
+      expect(
+        theme.navigationRailTheme.unselectedLabelTextStyle!.color,
+        scheme.onSurfaceVariant,
+      );
+    }
+  });
+
+  test('navigation roles follow the scheme accent under a dynamic palette', () {
+    final base = BrandPalette.of(Brightness.light);
+    final scheme = base.scheme.copyWith(primary: base.scheme.tertiary);
+    final colors = AppColors(BrandPalette.fromScheme(scheme, base: base));
+
+    expect(colors.navigationIndicator, scheme.primary.withValues(alpha: 0.12));
+
+    final navigation = colors.navigationSurface;
+    final pill = Color.alphaBlend(colors.navigationIndicator, navigation);
+    expect(Contrast.ratio(pill, navigation), lessThan(1.6));
+    expect(
+      Contrast.ratio(colors.navigationSelectedForeground, pill),
+      greaterThanOrEqualTo(Contrast.aaText),
+    );
+  });
 
   test('accentText is recomputed for a surface the brand value cannot carry', () {
     // `BrandPalette.fromScheme` 的保证：accentText 压**它将要用的那个** surface

@@ -14,9 +14,10 @@ import 'search_focus_controller.dart';
 
 /// 底部导航目的地
 ///
-/// 只列仓内已有数据支撑的四项：发现 / 订阅 / 搜索 / 我的。订阅动态读
+/// 只列仓内已有数据支撑的四项：发现 / 订阅 / 搜索 / 活动记录。订阅动态读
 /// `feed_entry` 表（由 `FeedLoadManager` 落库），数据源不提供频道投稿能力时
 /// 页面给出「该数据源暂不支持订阅动态」，而不是给一个点开就崩的导航项。
+/// 第四项承载本地观看历史、收藏、订阅与播放列表，不表示账号或个人资料。
 ///
 /// 搜索目的地的聚焦策略在这里组装：进入时读应用级设置决定是否唤起键盘，
 /// 重复点按时总是聚焦。控制器语义见 [SearchFocusController]。
@@ -61,9 +62,9 @@ List<AppNavDestination> appNavDestinations(BuildContext context) {
       },
     ),
     AppNavDestination(
-      label: l10n.mine,
-      icon: AppIcons.profile,
-      selectedIcon: AppIcons.profileSelected,
+      label: l10n.activityLog,
+      icon: AppIcons.activityLog,
+      selectedIcon: AppIcons.activityLogSelected,
     ),
   ];
 }

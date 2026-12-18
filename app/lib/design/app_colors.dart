@@ -33,7 +33,7 @@ class const AppColors(final BrandPalette _palette) {
   ///
   /// 抬升量不是固定值：动态色板可能只给 [onSurfaceVariant] 留很小的余量，
   /// 固定比例会把它压到 AA 以下。这里从 [_navigationSurfaceMaxPercent] 起
-  /// 按 1% 递减，取第一个仍让正文、弱化文字与选中指示器达标的色阶；都不满足
+  /// 按 1% 递减，取第一个仍让正文与弱化文字达标的色阶；都不满足
   /// 时退回 [surfaceContainer]——它是 M3 底栏的默认承载面，能保留色板自带的
   /// 边界；只有它连正文都压不住时才退回 [surface]。
   Color get navigationSurface => navigationSurfaceOf(_palette.scheme);
@@ -50,7 +50,7 @@ class const AppColors(final BrandPalette _palette) {
         scheme.onSurface,
         percent / 100,
       )!;
-      if (_keepsNavigationReadable(scheme, candidate)) return candidate;
+      if (_carriesText(scheme, candidate)) return candidate;
     }
     final container = scheme.surfaceContainer;
     if (_carriesText(scheme, container)) return container;
@@ -58,18 +58,64 @@ class const AppColors(final BrandPalette _palette) {
   }
 
   /// 导航骨架相对 [surface] 的最大抬升量。品牌色板在 6% 下亮 / 暗两套的
-  /// [onSurfaceVariant] 仍高于 `Contrast.aaText`，选中指示器压新底色仍高于
-  /// `Contrast.aaNonText`；余量更小的动态色板会自动退让。
+  /// [onSurfaceVariant] 仍高于 `Contrast.aaText`；余量更小的动态色板会自动
+  /// 退让。
   static const int _navigationSurfaceMaxPercent = 6;
+
+  /// 导航选中胶囊：在底栏承载面上叠一层低透明度的 [ColorScheme.primary]。
+  ///
+  /// 用半透明色而不是不透明容器，让胶囊随底栏承载面与动态色板一起变化，
+  /// 并保持「低明度柔和」而不是高亮实心色块（R12）。
+  Color get navigationIndicator => navigationIndicatorOf(_palette.scheme);
+
+  /// 从当前 [ColorScheme] 派生导航选中胶囊。
+  static Color navigationIndicatorOf(ColorScheme scheme) =>
+      scheme.primary.withValues(alpha: _navigationIndicatorOpacity);
+
+  /// 压在选中胶囊上的选中前景（图标与文字共用同一色，R12）。
+  ///
+  /// 取 [accentText] 的同一色相；胶囊叠加会降低它的对比度，亮色下
+  /// `accentText` 压 `surface` 只有 5.12:1，因此必要时压暗到压在胶囊的
+  /// 混合底色上仍达 [Contrast.aaText]。暗色下本身有余量，原值返回。
+  Color get navigationSelectedForeground => navigationSelectedForegroundOf(
+    _palette.scheme,
+    accentText: _palette.accentText,
+  );
+
+  /// 从当前 [ColorScheme] 与文本强调色派生选中前景。
+  static Color navigationSelectedForegroundOf(
+    ColorScheme scheme, {
+    required Color accentText,
+  }) {
+    // 与 indicatorColor 的合成等价：primary 以同一透明度叠在承载面上。
+    // 用 Color.lerp 而不是 Color.alphaBlend，G1 只放行 token 插值类静态方法。
+    final background = Color.lerp(
+      navigationSurfaceOf(scheme),
+      scheme.primary,
+      _navigationIndicatorOpacity,
+    )!;
+    if (Contrast.ratio(accentText, background) >= Contrast.aaText) {
+      return accentText;
+    }
+    final hsl = HSLColor.fromColor(accentText);
+    for (var step = 1; step <= 100; step++) {
+      final lightness = (hsl.lightness - step / 100).clamp(0.0, 1.0);
+      final candidate = hsl.withLightness(lightness).toColor();
+      if (Contrast.ratio(candidate, background) >= Contrast.aaText) {
+        return candidate;
+      }
+      if (lightness == 0.0) break;
+    }
+    return hsl.withLightness(0).toColor();
+  }
+
+  /// 导航选中胶囊相对底栏承载面的叠加比例。足够看清胶囊边界，又不会盖成
+  /// 高亮实心色块。
+  static const double _navigationIndicatorOpacity = 0.12;
 
   static bool _carriesText(ColorScheme scheme, Color background) =>
       Contrast.ratio(scheme.onSurface, background) >= Contrast.aaText &&
       Contrast.ratio(scheme.onSurfaceVariant, background) >= Contrast.aaText;
-
-  static bool _keepsNavigationReadable(ColorScheme scheme, Color background) =>
-      _carriesText(scheme, background) &&
-      Contrast.ratio(scheme.secondaryContainer, background) >=
-          Contrast.aaNonText;
 
   /// 正文文字。
   Color get onSurface => _palette.scheme.onSurface;

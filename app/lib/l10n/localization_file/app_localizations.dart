@@ -1103,11 +1103,11 @@ abstract class AppLocalizations {
   /// **'Save'**
   String get save;
 
-  /// Bottom navigation - personal library entry
+  /// Bottom navigation and local library page title - activity log (watch history, favorites, playlists)
   ///
   /// In en, this message translates to:
-  /// **'Me'**
-  String get mine;
+  /// **'Activity'**
+  String get activityLog;
 
   /// Media library - watch history page title
   ///

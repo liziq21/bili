@@ -776,9 +776,9 @@
   "@save": {
     "description": "Dialog and sheet - save button"
   },
-  "mine": "Me",
-  "@mine": {
-    "description": "Bottom navigation - personal library entry"
+  "activityLog": "Activity",
+  "@activityLog": {
+    "description": "Bottom navigation and local library page title - activity log (watch history, favorites, playlists)"
   },
   "watchHistory": "Watch history",
   "@watchHistory": {

@@ -21,8 +21,11 @@ abstract final class AppIcons() {
   /// 搜索没有空心/实心两套字形，两个状态同值。
   static const IconData search = Icons.search_rounded;
   static const IconData searchSelected = Icons.search_rounded;
-  static const IconData profile = Icons.person_outlined;
-  static const IconData profileSelected = Icons.person_rounded;
+
+  /// 活动记录（观看历史 / 收藏 / 播放列表等本地记录）。未选中空心、选中实心
+  /// （R10）；不再使用人物图标，产品没有账号体系。
+  static const IconData activityLog = Icons.history_toggle_off_rounded;
+  static const IconData activityLogSelected = Icons.history_rounded;
 
   // 通用动作。
   static const IconData back = Icons.arrow_back_rounded;
