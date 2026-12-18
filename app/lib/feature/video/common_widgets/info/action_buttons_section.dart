@@ -203,8 +203,8 @@ class const _ActionButtonsRow({
   );
 
   Widget _playlistButton(BuildContext context) => _ActionButton(
-    icon: AppIcons.queue,
-    activeIcon: AppIcons.queueSelected,
+    icon: AppIcons.playlistAdd,
+    activeIcon: AppIcons.playlistAdd,
     label: l10n.list,
     actionName: l10n.addToPlaylist,
     tooltip: l10n.addToLocalPlaylist,
@@ -293,12 +293,16 @@ class const _ActionButton({
             curve: Motion.easingStandard,
             width: 38,
             height: 38,
-            decoration: BoxDecoration(
-              color: isActive
-                  ? color.withValues(alpha: 0.15)
-                  : $styles.colors.outline.withValues(alpha: 0.15),
-              shape: BoxShape.circle,
-            ),
+            // 只读指标不画按钮底：圆形底框是「可点击」的视觉信号，给一个
+            // 永远不会响应的控件套上它，用户会一直点。可交互按钮保留底框。
+            decoration: enabled
+                ? BoxDecoration(
+                    color: isActive
+                        ? color.withValues(alpha: 0.15)
+                        : $styles.colors.outline.withValues(alpha: 0.15),
+                    shape: BoxShape.circle,
+                  )
+                : null,
             child: AnimatedSwitcher(
               duration: $styles.motion.standard,
               switchInCurve: Motion.easingEmphasized,

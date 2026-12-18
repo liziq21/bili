@@ -90,6 +90,7 @@ final class BiliVideoDetailRemoteDataSource({
         likeCount: detailData.stat?.like,
         favoriteCount: detailData.stat?.favorite,
         shareCount: detailData.stat?.share,
+        commentCount: detailData.stat?.reply,
         isLiked: relation?.like ?? false,
         isFavorited: relation?.favorite ?? false,
         isSubscribed: relation?.attention ?? false,

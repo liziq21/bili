@@ -36,6 +36,12 @@ final class const VideoDetail({
 
   /// 分享数。`null` 表示来源没有提供这个计数（未知），不是 0。
   final int? shareCount,
+
+  /// 评论总数。`null` 表示来源没有提供这个计数（未知），不是 0。
+  ///
+  /// 评论列表本身是分页的，`VideoCommentState.comments` 只含已加载的根评论；
+  /// 区块标题要显示平台总数时用这个字段，而不是把已加载条数当总数。
+  final int? commentCount,
   final bool isLiked = false,
   final bool isFavorited = false,
   final bool isSubscribed = false,
@@ -52,6 +58,7 @@ final class const VideoDetail({
     int? likeCount,
     int? favoriteCount,
     int? shareCount,
+    int? commentCount,
     bool? isLiked,
     bool? isFavorited,
     bool? isSubscribed,
@@ -66,6 +73,7 @@ final class const VideoDetail({
       likeCount: likeCount ?? this.likeCount,
       favoriteCount: favoriteCount ?? this.favoriteCount,
       shareCount: shareCount ?? this.shareCount,
+      commentCount: commentCount ?? this.commentCount,
       isLiked: isLiked ?? this.isLiked,
       isFavorited: isFavorited ?? this.isFavorited,
       isSubscribed: isSubscribed ?? this.isSubscribed,

@@ -6,6 +6,7 @@ import 'package:app/database/app_database.dart';
 import 'package:app/database/table/media.dart';
 import 'package:app/datastore/media_history_settings.dart';
 import 'package:app/datastore/preferences_data_source.dart';
+import 'package:app/feature/video/common_widgets/info/action_buttons_section.dart';
 import 'package:app/feature/video/common_widgets/playback_queue_sheet.dart';
 import 'package:app/feature/video/common_widgets/player_gesture_layer.dart';
 import 'package:app/feature/video/common_widgets/video_comments_view.dart';
@@ -262,6 +263,8 @@ void main() {
       WidgetTester tester,
       Size size, {
       VoidCallback? onBack,
+      VideoDetailRepository detailRepository =
+          const _FailingVideoDetailRepository(),
     }) async {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1.0;
@@ -271,7 +274,7 @@ void main() {
         Provider<MediaSource>.value(
           value: const _TestMediaSource(),
           child: RepositoryProvider<VideoDetailRepository>.value(
-            value: const _FailingVideoDetailRepository(),
+            value: detailRepository,
             child: MaterialApp(
               localizationsDelegates: const [
                 ...AppLocalizations.localizationsDelegates,
@@ -298,6 +301,8 @@ void main() {
 
       expect(find.byType(TabBar), findsOneWidget);
       expect(find.byType(PlaybackQueueSheet), findsNothing);
+      // 窄屏由 TabBar 标签承担区块标题，不再重复画评论区头部。
+      expect(find.byKey(const Key('commentsSectionHeader')), findsNothing);
       expect(find.byIcon(AppIcons.back), findsOneWidget);
 
       await unmount(tester);
@@ -335,10 +340,40 @@ void main() {
       expect(find.byType(VideoInfoView), findsOneWidget);
       expect(find.byType(VideoCommentsView), findsOneWidget);
       expect(find.byType(PlaybackQueueSheet), findsNothing);
+      // 双栏没有 TabBar，右栏必须有区块头说明这是评论区。
+      expect(find.byKey(const Key('commentsSectionHeader')), findsOneWidget);
       expect(tester.takeException(), isNull);
 
       await unmount(tester);
     });
+
+    testWidgets(
+      'dual-pane landscape keeps the action bar and comment header on screen',
+      (tester) async {
+        await pumpAt(
+          tester,
+          const Size(841, 673),
+          detailRepository: const _DetailWithCreatorRepository(),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+
+        final viewport = tester.getRect(
+          find.descendant(
+            of: find.byType(VideoInfoView),
+            matching: find.byType(ListView),
+          ),
+        );
+        final actions = tester.getRect(find.byType(ActionButtonsSection));
+        // #1145：操作栏连同下方文字标签必须在首屏内，不能贴底被裁掉。
+        expect(actions.bottom, lessThanOrEqualTo(viewport.bottom));
+        expect(find.byKey(const Key('commentsSectionHeader')), findsOneWidget);
+        expect(find.text('评论区 128'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+
+        await unmount(tester);
+      },
+    );
 
     testWidgets('expanded width restores the persistent queue pane', (
       tester,
@@ -1233,6 +1268,53 @@ class _RecordingDetailRepository() implements VideoDetailRepository {
     String creatorId,
     bool isSubscribed,
   ) async => Result.error(Exception('unused'));
+}
+
+/// 详情已加载、但流不可用：用于验证信息区布局，不触发播放。
+class const _DetailWithCreatorRepository() implements VideoDetailRepository {
+  @override
+  Future<Result<VideoDetail, Exception>> getVideoDetail(String id) async =>
+      Result.success(
+        VideoDetail(
+          video: VideoModel(
+            id: id,
+            title: 'A video',
+            url: 'https://example.com/$id',
+          ),
+          creator: const CreatorProfile(
+            id: '42',
+            name: 'Creator',
+            profileUrl: 'https://space.example.com/42',
+          ),
+          likeCount: 100,
+          favoriteCount: 20,
+          shareCount: 5,
+          commentCount: 128,
+        ),
+      );
+
+  @override
+  Future<Result<bool, Exception>> toggleLike(String id, bool isLiked) async =>
+      Result.error(Exception('unused'));
+
+  @override
+  Future<Result<bool, Exception>> toggleFavorite(
+    String id,
+    bool isFavorited,
+  ) async => Result.error(Exception('unused'));
+
+  @override
+  Future<Result<bool, Exception>> toggleSubscribe(
+    String creatorId,
+    bool isSubscribed,
+  ) async => Result.error(Exception('unused'));
+
+  @override
+  Future<Result<MediaStream, Exception>> getMediaStream(
+    String id, {
+    int? preferHeight,
+    int? preferStreamId,
+  }) async => Result.error(Exception('unused'));
 }
 
 class const _TestMediaSource() extends MediaSource {

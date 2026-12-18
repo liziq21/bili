@@ -1,6 +1,7 @@
 import 'package:app/app_scaffold.dart';
 import 'package:app/data/repository/video_comment_repository.dart';
 import 'package:app/design/design.dart';
+import 'package:app/feature/video/bloc/video_bloc.dart';
 import 'package:app/feature/video/bloc/video_comment_bloc.dart';
 import 'package:app/feature/video/common_widgets/video_comments_view.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
@@ -1300,6 +1301,168 @@ void main() {
     );
     expect(scrollable.position.maxScrollExtent, greaterThan(0));
   });
+
+  testWidgets('dual-pane header shows the platform comment total', (
+    tester,
+  ) async {
+    final comments = VideoCommentBloc(
+      repository: _FakeVideoCommentRepository(),
+    );
+    addTearDown(comments.close);
+    final video = _MockVideoBloc(
+      VideoState(
+        videoDetail: VideoDetail(
+          video: const VideoModel(
+            id: 'video',
+            title: 'A video',
+            url: 'https://example.com/video',
+          ),
+          commentCount: 128,
+        ),
+      ),
+    );
+    addTearDown(video.close);
+
+    tester.view.physicalSize = const Size(800, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: const [
+          ...AppLocalizations.localizationsDelegates,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('en'),
+        theme: appThemeData(AppColors(BrandPalette.of(Brightness.light))),
+        home: AppScaffold(
+          child: Material(
+            child: MultiBlocProvider(
+              providers: [
+                BlocProvider<VideoBloc>.value(value: video),
+                BlocProvider<VideoCommentBloc>.value(value: comments),
+              ],
+              child: const VideoCommentsView(showHeader: true),
+            ),
+          ),
+        ),
+      ),
+    );
+    comments.add(const LoadVideoComments('video'));
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.byKey(const Key('commentsSectionHeader')), findsOneWidget);
+    expect(find.text('Comments 128'), findsOneWidget);
+  });
+
+  testWidgets('header omits the count when the source does not report one', (
+    tester,
+  ) async {
+    final comments = VideoCommentBloc(
+      repository: _FakeVideoCommentRepository(),
+    );
+    addTearDown(comments.close);
+    final video = _MockVideoBloc(
+      VideoState(
+        videoDetail: VideoDetail(
+          video: const VideoModel(
+            id: 'video',
+            title: 'A video',
+            url: 'https://example.com/video',
+          ),
+        ),
+      ),
+    );
+    addTearDown(video.close);
+
+    tester.view.physicalSize = const Size(800, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: const [
+          ...AppLocalizations.localizationsDelegates,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('en'),
+        theme: appThemeData(AppColors(BrandPalette.of(Brightness.light))),
+        home: AppScaffold(
+          child: Material(
+            child: MultiBlocProvider(
+              providers: [
+                BlocProvider<VideoBloc>.value(value: video),
+                BlocProvider<VideoCommentBloc>.value(value: comments),
+              ],
+              child: const VideoCommentsView(showHeader: true),
+            ),
+          ),
+        ),
+      ),
+    );
+    comments.add(const LoadVideoComments('video'));
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text('Comments'), findsOneWidget);
+  });
+
+  testWidgets('header is opt-in so the narrow tabs do not duplicate it', (
+    tester,
+  ) async {
+    final comments = VideoCommentBloc(
+      repository: _FakeVideoCommentRepository(),
+    );
+    addTearDown(comments.close);
+    final video = _MockVideoBloc(
+      VideoState(
+        videoDetail: VideoDetail(
+          video: const VideoModel(
+            id: 'video',
+            title: 'A video',
+            url: 'https://example.com/video',
+          ),
+          commentCount: 128,
+        ),
+      ),
+    );
+    addTearDown(video.close);
+
+    tester.view.physicalSize = const Size(800, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: const [
+          ...AppLocalizations.localizationsDelegates,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('en'),
+        theme: appThemeData(AppColors(BrandPalette.of(Brightness.light))),
+        home: AppScaffold(
+          child: Material(
+            child: MultiBlocProvider(
+              providers: [
+                BlocProvider<VideoBloc>.value(value: video),
+                BlocProvider<VideoCommentBloc>.value(value: comments),
+              ],
+              child: const VideoCommentsView(),
+            ),
+          ),
+        ),
+      ),
+    );
+    comments.add(const LoadVideoComments('video'));
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.byKey(const Key('commentsSectionHeader')), findsNothing);
+  });
 }
 
 /// The inline emote image, whose decode is bounded by a [ResizeImage].
@@ -1321,4 +1484,30 @@ final class const _SquareTextScaler() extends TextScaler {
 
   @override
   double get textScaleFactor => 1;
+}
+
+/// 只提供 [VideoState]，让评论区头部读取 `commentCount`。
+class _MockVideoBloc(super.initialState)
+    extends Cubit<VideoState>
+    implements VideoBloc {
+  @override
+  final Duration detailTimeout = const Duration(seconds: 30);
+
+  @override
+  void add(VideoEvent event) {}
+
+  @override
+  void on<E extends VideoEvent>(
+    EventHandler<E, VideoState> handler, {
+    EventTransformer<E>? transformer,
+  }) {}
+
+  @override
+  void onDone(VideoEvent event, [Object? error, StackTrace? stackTrace]) {}
+
+  @override
+  void onEvent(VideoEvent event) {}
+
+  @override
+  void onTransition(Transition<VideoEvent, VideoState> transition) {}
 }
