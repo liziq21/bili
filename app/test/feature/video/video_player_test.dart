@@ -750,6 +750,7 @@ void main() {
       Size size, {
       Widget? overlayLeading,
       double textScale = 1,
+      VideoParams videoParams = const VideoParams(dw: 1920, dh: 1080),
     }) async {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
@@ -790,7 +791,7 @@ void main() {
         ),
       );
       await tester.pump();
-      fake.emitVideoParams(const VideoParams(dw: 1920, dh: 1080));
+      fake.emitVideoParams(videoParams);
       await tester.pump();
       await tester.pump();
     }
@@ -895,6 +896,30 @@ void main() {
 
       await tester.tap(find.byKey(const ValueKey('leading')));
       expect(tapped, isTrue);
+    });
+
+    testWidgets('a short portrait player keeps the overlay off the controls', (
+      tester,
+    ) async {
+      // 480×160 + 9:16：浮层控制栏顶到画面上沿。返回按钮必须让开控制行，
+      // 否则它盖住的按钮点不到，点下去反而退出页面。
+      await pumpViewport(
+        tester,
+        const Size(480, 160),
+        videoParams: const VideoParams(dw: 1080, dh: 1920),
+        overlayLeading: const SizedBox(
+          key: ValueKey('leading'),
+          width: 48,
+          height: 48,
+        ),
+      );
+
+      final leading = tester.getRect(find.byKey(const ValueKey('leading')));
+      final transport = rowRect(tester, 'Previous');
+      final secondary = rowRect(tester, 'Fullscreen');
+
+      expect(leading.overlaps(transport), isFalse);
+      expect(leading.overlaps(secondary), isFalse);
     });
 
     testWidgets('a larger text scale keeps the two control rows apart', (

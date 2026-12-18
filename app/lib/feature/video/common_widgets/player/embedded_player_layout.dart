@@ -80,6 +80,12 @@ class _RenderEmbeddedPlayerLayout(
     // 否则（竖屏画面、极矮的窗口）控制栏保持整宽，画面在它上方居中。
     controls.layout(BoxConstraints(maxWidth: maxWidth), parentUsesSize: true);
     final naturalControlsHeight = controls.size.height;
+    // 叠层与其它子节点无关，先量出来：控制栏要让开它占的高度，否则画面一矮
+    // 浮层控制栏就顶到画面上沿，把返回入口盖住并抢走下面按钮的点击。
+    overlay?.layout(constraints.loosen(), parentUsesSize: true);
+    final overlayExtent = overlay == null
+        ? 0.0
+        : overlay.size.height + overlayInset * 2;
 
     late final double videoWidth;
     late final double videoHeight;
@@ -94,8 +100,11 @@ class _RenderEmbeddedPlayerLayout(
     if (overlayControls) {
       videoWidth = overlayWidth;
       videoHeight = overlayHeight;
-      controlsTop = math.max(0.0, videoHeight - naturalControlsHeight);
-      totalHeight = math.max(videoHeight, naturalControlsHeight);
+      controlsTop = math.max(
+        math.max(0.0, videoHeight - naturalControlsHeight),
+        overlayExtent,
+      );
+      totalHeight = math.max(videoHeight, controlsTop + naturalControlsHeight);
     } else {
       var stackedWidth = _videoWidthFor(maxWidth, naturalControlsHeight);
       // 收窄后既不能换行变高，也不能窄到塞不下自己的最小宽度：进度条这类
@@ -118,8 +127,9 @@ class _RenderEmbeddedPlayerLayout(
 
       videoWidth = stackedWidth;
       videoHeight = aspectRatio > 0 ? videoWidth / aspectRatio : 0.0;
-      controlsTop = videoHeight;
-      totalHeight = videoHeight + controls.size.height;
+      // 画面矮到放不下叠层时也要让开：按钮宁可压在画面上，也不能被控制栏盖住。
+      controlsTop = math.max(videoHeight, overlayExtent);
+      totalHeight = controlsTop + controls.size.height;
     }
 
     surface.layout(
@@ -140,11 +150,9 @@ class _RenderEmbeddedPlayerLayout(
 
     final boxSize = constraints.constrain(Size(maxWidth, totalHeight));
     if (overlay != null) {
-      overlay.layout(constraints.loosen(), parentUsesSize: true);
       // 画面矮到放不下叠层时（横屏极矮窗口）退回盒子左上角：宁可偏离画面，
       // 也不能让页面唯一的返回入口被裁掉或落到画面外。
-      final fitsOnPicture =
-          videoHeight >= overlay.size.height + overlayInset * 2;
+      final fitsOnPicture = videoHeight >= overlayExtent;
       final left = fitsOnPicture ? videoLeft + overlayInset : overlayInset;
       (overlay.parentData! as MultiChildLayoutParentData).offset = Offset(
         left.clamp(0.0, math.max(0.0, maxWidth - overlay.size.width)),
