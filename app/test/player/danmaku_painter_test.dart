@@ -33,6 +33,12 @@ final class _CountingComments(final List<DanmakuComment> _comments)
       throw UnsupportedError('read only');
 }
 
+/// 用码点拼出待清洗文本。
+///
+/// 不可见字符不直接写进源码：`golden_font_contract_test` 把字面量里的字符
+/// 当作 golden 字体必须覆盖的字符，而这些字符本来就没有字形。
+String _char(int rune) => String.fromCharCode(rune);
+
 DanmakuComment _comment(
   DanmakuMode mode, {
   double startSeconds = 0,
@@ -299,18 +305,20 @@ void main() {
   group('sanitizeDanmakuContent', () {
     test('removes control, format, and private-use characters', () {
       // Given 弹幕里混有控制字符、零宽空格、双向标记与私用区字符。
-      const raw = '坏了\u0001，\u200b很难说\ue000早了\u202e';
+      final raw =
+          'a${_char(0x0001)}b${_char(0x200B)}c'
+          '${_char(0xE000)}d${_char(0x202E)}e';
 
       // When 清洗文本。
       final cleaned = sanitizeDanmakuContent(raw);
 
       // Then 只留下可渲染的文字，缺字方块不会再出现。
-      expect(cleaned, '坏了，很难说早了');
+      expect(cleaned, 'abcde');
     });
 
     test('keeps emoji and its joiners', () {
       // Given 由零宽连接符拼成的 emoji 序列。
-      const raw = '👨\u200d👩\u200d👧';
+      final raw = '👨${_char(0x200D)}👩${_char(0x200D)}👧';
 
       // When 清洗文本。
       // Then 序列原样保留，emoji 不会被拆成单个字符。
@@ -329,7 +337,11 @@ void main() {
       // Given 一条只有私用区字符的弹幕，与一条正常弹幕同时开始。
       final timeline = DanmakuTimeline.build(
         comments: [
-          _comment(DanmakuMode.scrolling, content: '\ue000\u200b', rowId: 0),
+          _comment(
+            DanmakuMode.scrolling,
+            content: '${_char(0xE000)}${_char(0x200B)}',
+            rowId: 0,
+          ),
           _comment(DanmakuMode.scrolling, content: 'normal', rowId: 1),
         ],
         size: _size,
@@ -347,7 +359,9 @@ void main() {
     test('hands the cleaned content to the painter', () {
       // Given 一条中间夹着私用区字符的弹幕。
       final timeline = DanmakuTimeline.build(
-        comments: [_comment(DanmakuMode.scrolling, content: 'a\ue000b')],
+        comments: [
+          _comment(DanmakuMode.scrolling, content: 'a${_char(0xE000)}b'),
+        ],
         size: _size,
         settings: const DanmakuSettings(),
       );
@@ -361,7 +375,7 @@ void main() {
       // Given 一条带控制字符的弹幕。
       // When 光栅化这一帧。
       final painted = await _paintedPixelCount([
-        _comment(DanmakuMode.scrolling, content: 'a\u0000b'),
+        _comment(DanmakuMode.scrolling, content: 'a${_char(0x0000)}b'),
       ]);
 
       // Then 清洗后的文字照常绘制，而不是整条被丢弃。
