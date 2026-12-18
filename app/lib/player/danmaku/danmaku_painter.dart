@@ -14,6 +14,19 @@ const double _laneGap = .25;
 /// 画面最多容纳的滚动轨道数，避免一屏塞入过多弹幕。
 const int _maxLanes = 8;
 
+/// 弹幕字号与轨道数标定用的参考画面高度。
+///
+/// 全屏播放的画面高度大致在这个量级。内嵌播放器远小于它，字号与轨道数按
+/// 高度等比缩小，弹幕在小窗里才不会占掉大半画面；比参考高度更大的画面不再
+/// 放大，用户在设置页选定的字号在宽屏全屏下保持不变。
+const double _referenceViewportHeight = 360;
+
+/// 小窗缩字的下限比例：更小的画面不再继续缩字，保住可辨认的字号。
+const double _minViewportScale = .55;
+
+/// 单条弹幕的绝对字号下限（逻辑像素）。
+const double _minReadableFontSize = 9;
+
 /// 文字排版缓存默认上限：同时可见的弹幕通常不到 40 条，200 条足以覆盖
 /// 一段滚动窗口内的复用，又不会让缓存无限增长。
 const int _defaultTextPainterCacheSize = 200;
@@ -88,11 +101,62 @@ bool _isSortedByStart(List<DanmakuComment> comments) {
 double _startSeconds(DanmakuComment comment) =>
     comment.startTime.inMicroseconds / Duration.microsecondsPerSecond;
 
-double _fontSizeOf(DanmakuComment comment, DanmakuSettings settings) =>
-    (settings.fontSize * (comment.fontSize / 25)).clamp(
-      settings.fontSize * .75,
-      settings.fontSize * 1.4,
-    );
+/// 画面高度对应的弹幕缩放系数，夹紧在 [_minViewportScale] 与 1 之间。
+double danmakuViewportScale(Size size) =>
+    (size.height / _referenceViewportHeight).clamp(_minViewportScale, 1);
+
+double _baseFontSize(DanmakuSettings settings, Size size) => math.max(
+  _minReadableFontSize,
+  settings.fontSize * danmakuViewportScale(size),
+);
+
+/// 一条弹幕在当前画面上实际使用的字号。
+///
+/// 来源里的 `fontSize` 以 25 为基准（B 站默认值），按比例贴合用户设定的
+/// 字号；再乘上画面高度缩放系数，内嵌小窗与全屏的弹幕视觉比例才一致。
+double danmakuFontSize(
+  DanmakuComment comment,
+  DanmakuSettings settings,
+  Size size,
+) {
+  final base = _baseFontSize(settings, size);
+  return (base * (comment.fontSize / 25)).clamp(base * .75, base * 1.4);
+}
+
+/// 轨道行高：与 [danmakuFontSize] 共用同一基准，字号缩小后轨道同步变窄。
+double danmakuLineHeight(DanmakuSettings settings, Size size) =>
+    _baseFontSize(settings, size) * 1.5;
+
+/// 剔除弹幕里无法渲染的字符。
+///
+/// 来源侧只过滤 C0/C1 控制字符，私用区字符、零宽与双向格式符、以及解码失败
+/// 留下的 U+FFFD 仍会到达渲染层；系统字体没有对应字形时它们被画成 `□`。这里
+/// 是所有来源共用的渲染边界，统一剔除这些字符，缺字方块就不会出现在画面上。
+///
+/// 没有字符需要剔除时返回原字符串实例，调用方据此跳过弹幕对象的复制。
+String sanitizeDanmakuContent(String content) {
+  if (!content.runes.any(_isUnrenderableRune)) return content;
+  final buffer = StringBuffer();
+  for (final rune in content.runes) {
+    if (!_isUnrenderableRune(rune)) buffer.writeCharCode(rune);
+  }
+  return buffer.toString().trim();
+}
+
+/// 系统字体必然没有字形的字符：控制字符、零宽与双向格式符、私用区，以及
+/// 解码失败留下的替换字符。组合字符（U+200C/U+200D）与变体选择符保留，
+/// emoji 序列才能正常渲染。
+bool _isUnrenderableRune(int rune) =>
+    rune < 0x20 ||
+    (rune >= 0x7F && rune <= 0x9F) ||
+    rune == 0x200B ||
+    (rune >= 0x200E && rune <= 0x200F) ||
+    (rune >= 0x202A && rune <= 0x202E) ||
+    (rune >= 0x2060 && rune <= 0x206F) ||
+    rune == 0xFEFF ||
+    rune == 0xFFFD ||
+    (rune >= 0xE000 && rune <= 0xF8FF) ||
+    (rune >= 0xF0000 && rune <= 0x10FFFD);
 
 /// 估算单行文字宽度：按最宽的中日韩全角字（1em/字）算。
 ///
@@ -139,10 +203,16 @@ final class const DanmakuTimeline(
       return DanmakuTimeline(const [], settings.regularDuration);
     }
 
-    final lineHeight = settings.fontSize * 1.5;
+    final lineHeight = danmakuLineHeight(settings, size);
+    // 轨道数上限也随画面高度收缩：小窗保持 8 条轨道会占掉大半画面，而轨道
+    // 挤在更窄的行高里也读不清。
+    final laneCap = math.max(
+      1,
+      (_maxLanes * danmakuViewportScale(size)).round(),
+    );
     final laneCount = math.max(
       1,
-      math.min(_maxLanes, (size.height / lineHeight).floor()),
+      math.min(laneCap, (size.height / lineHeight).floor()),
     );
 
     var ordered = comments;
@@ -163,20 +233,33 @@ final class const DanmakuTimeline(
     final freeAt = List<double>.filled(laneCount, double.negativeInfinity);
     final entries = <DanmakuTimelineEntry>[];
     for (final comment in ordered) {
-      final start = _startSeconds(comment);
-      final lane = _claimLane(freeAt, laneCount, comment, start);
+      final content = sanitizeDanmakuContent(comment.content);
+      // 清洗后没有可渲染文字的弹幕直接丢弃，不再占轨道。
+      if (content.isEmpty) continue;
+      final renderable = identical(content, comment.content)
+          ? comment
+          : DanmakuComment(
+              startTime: comment.startTime,
+              mode: comment.mode,
+              fontSize: comment.fontSize,
+              colorArgb: comment.colorArgb,
+              content: content,
+              rowId: comment.rowId,
+            );
+      final start = _startSeconds(renderable);
+      final lane = _claimLane(freeAt, laneCount, renderable, start);
       if (lane == null) continue;
 
       final width = _estimatedWidth(
-        comment.content,
-        _fontSizeOf(comment, settings),
+        renderable.content,
+        danmakuFontSize(renderable, settings, size),
       );
       // 滚动弹幕的尾巴越过右边缘后轨道就可以给下一条。
       freeAt[lane] =
           start +
           settings.regularDuration * width / (size.width + width) +
           _laneGap;
-      entries.add((comment: comment, lane: lane, start: start));
+      entries.add((comment: renderable, lane: lane, start: start));
     }
     return DanmakuTimeline(
       List<DanmakuTimelineEntry>.unmodifiable(entries),
@@ -446,7 +529,7 @@ final class DanmakuPainter({
 
     final currentSeconds =
         position.inMicroseconds / Duration.microsecondsPerSecond;
-    final lineHeight = settings.fontSize * 1.5;
+    final lineHeight = danmakuLineHeight(settings, size);
     final timeline =
         cache?.layout.timelineFor(
           comments: comments,
@@ -465,7 +548,7 @@ final class DanmakuPainter({
         slot.comment,
         lineHeight,
         slot.lane,
-        _fontSizeOf(slot.comment, settings),
+        danmakuFontSize(slot.comment, settings, size),
         currentSeconds,
       );
     }
