@@ -11,7 +11,7 @@ typedef DanmakuColors = ({Color onScrim, Color outline});
 /// 同一轨道上两条弹幕之间的空档（秒），避免文字首尾相接看不出分界。
 const double _laneGap = .25;
 
-/// 画面最多容纳的滚动轨道数，避免一屏塞入过多弹幕。
+/// 参考高度下的滚动轨道数上限，避免一屏塞入过多弹幕。小窗按缩放系数递减。
 const int _maxLanes = 8;
 
 /// 弹幕字号与轨道数标定用的参考画面高度。
