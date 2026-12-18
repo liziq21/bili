@@ -375,6 +375,38 @@ void main() {
     );
   });
 
+  test('selected foreground moves away from a mid-tone pill', () {
+    // 中灰底：accentText 压 surface 达标，但压胶囊会跌破 AA；此时压暗只会
+    // 更低，必须朝更亮的一端调。
+    final base = BrandPalette.of(Brightness.dark);
+    final scheme = base.scheme.copyWith(
+      surface: const Color(0xFF4A4A4A),
+      surfaceContainer: const Color(0xFF4A4A4A),
+      onSurfaceVariant: const Color(0xFFE0E0E0),
+      primary: const Color(0xFF888888),
+    );
+    final colors = AppColors(BrandPalette.fromScheme(scheme, base: base));
+    final pill = Color.alphaBlend(
+      colors.navigationIndicator,
+      colors.navigationSurface,
+    );
+    final foreground = colors.navigationSelectedForeground;
+
+    expect(
+      Contrast.ratio(colors.accentText, pill),
+      lessThan(Contrast.aaText),
+      reason: 'precondition: the accent text cannot carry the pill',
+    );
+    expect(
+      Contrast.ratio(foreground, pill),
+      greaterThanOrEqualTo(Contrast.aaText),
+    );
+    expect(
+      HSLColor.fromColor(foreground).lightness,
+      greaterThan(HSLColor.fromColor(colors.accentText).lightness),
+    );
+  });
+
   test('accentText is recomputed for a surface the brand value cannot carry', () {
     // `BrandPalette.fromScheme` 的保证：accentText 压**它将要用的那个** surface
     // 达 4.5:1。系统色板不受我们控制，若它给的 primary/surface 组合让品牌

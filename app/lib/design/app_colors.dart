@@ -75,8 +75,9 @@ class const AppColors(final BrandPalette _palette) {
   /// 压在选中胶囊上的选中前景（图标与文字共用同一色，R12）。
   ///
   /// 取 [accentText] 的同一色相；胶囊叠加会降低它的对比度，亮色下
-  /// `accentText` 压 `surface` 只有 5.12:1，因此必要时压暗到压在胶囊的
-  /// 混合底色上仍达 [Contrast.aaText]。暗色下本身有余量，原值返回。
+  /// `accentText` 压 `surface` 只有 5.12:1，因此必要时朝远离胶囊底色的
+  /// 方向调整明度，直到压在胶囊的混合底色上仍达 [Contrast.aaText]。
+  /// 有余量时原值返回。
   Color get navigationSelectedForeground => navigationSelectedForegroundOf(
     _palette.scheme,
     accentText: _palette.accentText,
@@ -97,16 +98,27 @@ class const AppColors(final BrandPalette _palette) {
     if (Contrast.ratio(accentText, background) >= Contrast.aaText) {
       return accentText;
     }
+    // 朝远离背景亮度的一端调，而不是固定压暗：暗色胶囊上压暗只会更低。
     final hsl = HSLColor.fromColor(accentText);
+    final lighter = hsl.withLightness(1).toColor();
+    final darker = hsl.withLightness(0).toColor();
+    final towardLight =
+        Contrast.ratio(lighter, background) >
+        Contrast.ratio(darker, background);
+    final direction = towardLight ? 1.0 : -1.0;
     for (var step = 1; step <= 100; step++) {
-      final lightness = (hsl.lightness - step / 100).clamp(0.0, 1.0);
+      final lightness = (hsl.lightness + direction * step / 100).clamp(
+        0.0,
+        1.0,
+      );
       final candidate = hsl.withLightness(lightness).toColor();
       if (Contrast.ratio(candidate, background) >= Contrast.aaText) {
         return candidate;
       }
-      if (lightness == 0.0) break;
+      if (lightness == 0.0 || lightness == 1.0) break;
     }
-    return hsl.withLightness(0).toColor();
+    // 一端总能达标；万一取整后两端都不达标，返回对比度更高的一端。
+    return towardLight ? lighter : darker;
   }
 
   /// 导航选中胶囊相对底栏承载面的叠加比例。足够看清胶囊边界，又不会盖成
