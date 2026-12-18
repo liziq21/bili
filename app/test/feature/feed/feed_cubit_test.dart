@@ -562,43 +562,39 @@ void main() {
     expect(paged.state.hasMoreEntries, isFalse);
   });
 
-  test('keeps a filter entry for history whose subscription is gone', () async {
-    // Given an entry from a source with no subscription left.
-    final paged = FeedCubit(
-      feedDao: db.feedDao,
-      subscriptionsDao: db.subscriptionsDao,
-      pageSize: 10,
-    );
-    addTearDown(paged.close);
-    await addSubscription('c1', 'Bili channel');
-    await addEntry('c1', 'b1', publishedAt: DateTime(2026, 5, 1));
-    await addEntry(
-      'gone',
-      'orphan',
-      publishedAt: DateTime(2026, 5, 2),
-      sourceId: 'youtube',
-    );
+  test(
+    'keeps unsubscribed history in the timeline but out of the menu',
+    () async {
+      // Given an entry from a source with no subscription left.
+      final paged = FeedCubit(
+        feedDao: db.feedDao,
+        subscriptionsDao: db.subscriptionsDao,
+        pageSize: 10,
+      );
+      addTearDown(paged.close);
+      await addSubscription('c1', 'Bili channel');
+      await addEntry('c1', 'b1', publishedAt: DateTime(2026, 5, 1));
+      await addEntry(
+        'gone',
+        'orphan',
+        publishedAt: DateTime(2026, 5, 2),
+        sourceId: 'youtube',
+      );
 
-    await waitForState(
-      paged,
-      (state) => state.groups.any((group) => group.sourceId == 'youtube'),
-    );
+      await waitForState(
+        paged,
+        (state) => state.groups.any((group) => group.sourceId == 'youtube'),
+      );
 
-    // Then the filter menu still offers that source, so the retained history
-    // stays reachable by source.
-    expect(paged.state.availableSourceIds, ['bilibili', 'youtube']);
-
-    // 选中它之后菜单里仍留着它自己。
-    paged.setSourceFilter('youtube');
-    await waitForState(
-      paged,
-      (state) =>
-          state.sourceFilter == 'youtube' &&
-          state.groups.length == 1 &&
-          state.groups.first.sourceId == 'youtube',
-    );
-    expect(paged.state.availableSourceIds, contains('youtube'));
-  });
+      // Then the retained history still renders, while the source menu only
+      // offers sources that are still subscribed (#1157 决策 5：菜单不窗口推导)。
+      expect(paged.state.groups.map((group) => group.sourceId).toSet(), {
+        'bilibili',
+        'youtube',
+      });
+      expect(paged.state.availableSourceIds, ['bilibili']);
+    },
+  );
 
   test(
     'keeps the loaded window when read state changes while paging',

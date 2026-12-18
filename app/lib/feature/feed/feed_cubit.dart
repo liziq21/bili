@@ -189,12 +189,11 @@ class FeedCubit({
         '${subscription.sourceId}/${subscription.originalId}': subscription,
     };
 
-    // 来源筛选入口取订阅关系与已加载条目的并集：只看已加载条目会让「条目还没
-    // 读出来」的来源从菜单里消失，只看订阅关系又会让退订后仍留在本地的历史
-    // 无法按来源筛选。
+    // 来源筛选入口只来自订阅关系，不从已加载的条目推导（#1157 维护者决策 5）：
+    // 从窗口推导会让「条目还没读出来」的来源从菜单里消失。当前筛选始终保留，
+    // 否则选中后退订该来源时菜单会失去自己正在展示的那一项。
     final availableSourceIds = {
       for (final subscription in _subscriptions) subscription.sourceId,
-      for (final entry in _entries) entry.sourceId,
       ?state.sourceFilter,
     }.toList()..sort();
 
