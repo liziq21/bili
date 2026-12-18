@@ -10,7 +10,10 @@ import '../../../youtube_utils.dart';
 import '../youtube_remote_data_source.dart';
 import 'youtube_network_search_mapper.dart';
 
-final class const YouTubeVideoSearchRemoteDataSource(
+/// One page's continuation token, keyed by the full query it belongs to.
+typedef _ContinuationKey = ({String query, String params, int page});
+
+final class YouTubeVideoSearchRemoteDataSource(
   final YoutubeService _youtubeService,
 ) extends VideoSearchRemoteDataSource with YouTubeRemoteDataSource {
   static final RegExp _controlChars = RegExp(r'[\x00-\x1F\x7F]');
@@ -25,7 +28,12 @@ final class const YouTubeVideoSearchRemoteDataSource(
   @override
   List<SortOption> get sortOptions => YoutubeSearchSort.values;
 
-  static final Map<String, String> _continuationTokens = {};
+  /// 每页续页令牌按「关键词 + 排序/筛选参数 + 页码」归属，且只存在于本实例。
+  ///
+  /// 只按关键词和页码做键时，同一关键词换了排序或筛选仍会命中上一条分页链的
+  /// 令牌；做成静态表时，另一个来源实例（另一路由作用域或另一个测试）也会
+  /// 取到这里的令牌。两者都会让第 N 页请求带上不属于它的续页位置。
+  final Map<_ContinuationKey, String> _continuationTokens = {};
 
   @override
   Future<Result<Page<VideoModel>, Exception>> searchVideo(
@@ -87,20 +95,31 @@ final class const YouTubeVideoSearchRemoteDataSource(
         features: features,
       );
 
-      final continuationKey = '$query:$targetPage';
-      final previousContinuationKey = '$query:${targetPage - 1}';
+      final params = searchParams.encode();
       final continuation = targetPage > 1
-          ? _continuationTokens[previousContinuationKey]
+          ? _continuationTokens[(
+              query: query,
+              params: params,
+              page: targetPage - 1,
+            )]
           : null;
 
       final response = await _youtubeService.searchVideos(
         query,
-        params: searchParams.encode(),
+        params: params,
         continuation: continuation,
       );
       final nextToken = videoContinuationToken(response);
+      // 这一页替换同一查询的这一页及其之后的令牌，旧分页链不再可达。
+      _continuationTokens.removeWhere(
+        (key, _) =>
+            key.query == query &&
+            key.params == params &&
+            key.page >= targetPage,
+      );
       if (nextToken != null && nextToken.isNotEmpty) {
-        _continuationTokens[continuationKey] = nextToken;
+        _continuationTokens[(query: query, params: params, page: targetPage)] =
+            nextToken;
       }
 
       final videos = videoRenderers(response)

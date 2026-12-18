@@ -317,6 +317,7 @@ TEST_MATRIX = {
         'packages/youtube/test/link/youtube_link_resolver_test.dart',
         'packages/youtube/test/youtube_discovery_video_feed_test.dart',
         'packages/youtube/test/youtube_remote_data_sources_test.dart',
+        'packages/youtube/test/youtube_search_pagination_test.dart',
         'packages/youtube/ypi/test/from_json_test.dart',
         'packages/youtube/ypi/test/youtube_extra_endpoints_test.dart',
         'packages/youtube/ypi/test/youtube_service_test.dart',

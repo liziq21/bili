@@ -1,0 +1,264 @@
+import 'dart:convert';
+
+import 'package:data/data.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:model/model.dart';
+import 'package:test/test.dart';
+import 'package:youtube/youtube.dart';
+
+http.Response _jsonResponse(Object body) => http.Response(
+  jsonEncode(body),
+  200,
+  headers: {'content-type': 'application/json; charset=utf-8'},
+);
+
+/// A search response carrying at most one video and one next-page token.
+///
+/// The token alone is enough for creator search, which reads the same envelope
+/// for channel cards.
+Map<String, dynamic> _searchResponse({String? nextToken, String? videoId}) => {
+  'contents': {
+    'twoColumnSearchResultsRenderer': {
+      'primaryContents': {
+        'sectionListRenderer': {
+          'contents': [
+            {
+              'itemSectionRenderer': {
+                'contents': [
+                  if (videoId != null)
+                    {
+                      'videoRenderer': {
+                        'videoId': videoId,
+                        'title': {
+                          'runs': [
+                            {'text': videoId},
+                          ],
+                        },
+                      },
+                    },
+                  if (nextToken != null)
+                    {
+                      'continuationItemRenderer': {
+                        'continuationEndpoint': {
+                          'continuationCommand': {'token': nextToken},
+                        },
+                      },
+                    },
+                ],
+              },
+            },
+          ],
+        },
+      },
+    },
+  },
+};
+
+void main() {
+  group('YouTube video search pagination', () {
+    test(
+      'requests the next page with the token the previous page returned',
+      () async {
+        final continuations = <String?>[];
+        final youtube = YouTube(
+          httpClient: MockClient((request) async {
+            final body = jsonDecode(request.body) as Map<String, dynamic>;
+            continuations.add(body['continuation'] as String?);
+            return switch (continuations.length) {
+              1 => _jsonResponse(
+                _searchResponse(nextToken: 'PAGE_2', videoId: 'firstVideo'),
+              ),
+              2 => _jsonResponse(_searchResponse(videoId: 'secondVideo')),
+              _ => _jsonResponse(_searchResponse()),
+            };
+          }),
+        );
+
+        final source = youtube.capabilities.search.videos!;
+        final first = await source.searchVideo(
+          const SearchQuery(query: 'flutter'),
+        );
+        final second = await source.searchVideo(
+          const SearchQuery(query: 'flutter', pageKey: 2),
+        );
+        final exhausted = await source.searchVideo(
+          const SearchQuery(query: 'flutter', pageKey: 3),
+        );
+
+        expect(
+          (first as Success<Page<VideoModel>, Exception>)
+              .success
+              .data
+              .single
+              .id,
+          'firstVideo',
+        );
+        expect(
+          (second as Success<Page<VideoModel>, Exception>)
+              .success
+              .data
+              .single
+              .id,
+          'secondVideo',
+        );
+        expect(
+          (exhausted as Success<Page<VideoModel>, Exception>).success.data,
+          isEmpty,
+        );
+        expect(continuations, [null, 'PAGE_2', null]);
+
+        await youtube.close();
+      },
+    );
+
+    test('does not reuse another source instance\'s token', () async {
+      final firstInstance = YouTube(
+        httpClient: MockClient(
+          (_) async => _jsonResponse(
+            _searchResponse(nextToken: 'FIRST_INSTANCE_PAGE_2'),
+          ),
+        ),
+      );
+      await firstInstance.capabilities.search.videos!.searchVideo(
+        const SearchQuery(query: 'flutter'),
+      );
+
+      Map<String, dynamic>? secondRequest;
+      final secondInstance = YouTube(
+        httpClient: MockClient((request) async {
+          secondRequest = jsonDecode(request.body) as Map<String, dynamic>;
+          return _jsonResponse(_searchResponse());
+        }),
+      );
+      await secondInstance.capabilities.search.videos!.searchVideo(
+        const SearchQuery(query: 'flutter', pageKey: 2),
+      );
+
+      expect(secondRequest?['continuation'], isNull);
+
+      await firstInstance.close();
+      await secondInstance.close();
+    });
+
+    test('keeps one token chain per sort and filter selection', () async {
+      final continuations = <String?>[];
+      final youtube = YouTube(
+        httpClient: MockClient((request) async {
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          continuations.add(body['continuation'] as String?);
+          return switch (continuations.length) {
+            1 => _jsonResponse(_searchResponse(nextToken: 'RELEVANCE_PAGE_2')),
+            2 => _jsonResponse(_searchResponse(nextToken: 'VIEW_COUNT_PAGE_2')),
+            _ => _jsonResponse(_searchResponse()),
+          };
+        }),
+      );
+
+      final source = youtube.capabilities.search.videos!;
+      await source.searchVideo(const SearchQuery(query: 'flutter'));
+      await source.searchVideo(
+        const SearchQuery(
+          query: 'flutter',
+          sortOption: YoutubeSearchSort.viewCount,
+        ),
+      );
+      await source.searchVideo(const SearchQuery(query: 'flutter', pageKey: 2));
+
+      expect(continuations, [null, null, 'RELEVANCE_PAGE_2']);
+
+      await youtube.close();
+    });
+
+    test('a refetched page drops the tokens it had left behind', () async {
+      final continuations = <String?>[];
+      final youtube = YouTube(
+        httpClient: MockClient((request) async {
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          continuations.add(body['continuation'] as String?);
+          return switch (continuations.length) {
+            1 => _jsonResponse(_searchResponse(nextToken: 'PAGE_2')),
+            2 => _jsonResponse(_searchResponse(nextToken: 'PAGE_3')),
+            _ => _jsonResponse(_searchResponse()),
+          };
+        }),
+      );
+
+      final source = youtube.capabilities.search.videos!;
+      await source.searchVideo(const SearchQuery(query: 'flutter'));
+      await source.searchVideo(const SearchQuery(query: 'flutter', pageKey: 2));
+      // Refreshing page one starts a new chain with no next page, so the tokens
+      // the previous chain left for page two and later must not be reachable.
+      await source.searchVideo(const SearchQuery(query: 'flutter'));
+      await source.searchVideo(const SearchQuery(query: 'flutter', pageKey: 2));
+
+      expect(continuations, [null, 'PAGE_2', null, null]);
+
+      await youtube.close();
+    });
+  });
+
+  group('YouTube creator search pagination', () {
+    test(
+      'requests the next page with the token the previous page returned',
+      () async {
+        final continuations = <String?>[];
+        final youtube = YouTube(
+          httpClient: MockClient((request) async {
+            final body = jsonDecode(request.body) as Map<String, dynamic>;
+            continuations.add(body['continuation'] as String?);
+            return switch (continuations.length) {
+              1 => _jsonResponse(_searchResponse(nextToken: 'PAGE_2')),
+              _ => _jsonResponse(_searchResponse()),
+            };
+          }),
+        );
+
+        final source = youtube.capabilities.search.creatorProfiles!;
+        final first = await source.searchCreatorProfile('flutter');
+        final second = await source.searchCreatorProfile('flutter', pageKey: 2);
+
+        expect(
+          (first as Success<Page<CreatorProfile>, Exception>)
+              .success
+              .totalPages,
+          2,
+        );
+        expect(
+          (second as Success<Page<CreatorProfile>, Exception>).success.data,
+          isEmpty,
+        );
+        expect(continuations, [null, 'PAGE_2']);
+
+        await youtube.close();
+      },
+    );
+
+    test('does not reuse another source instance\'s token', () async {
+      final firstInstance = YouTube(
+        httpClient: MockClient(
+          (_) async => _jsonResponse(
+            _searchResponse(nextToken: 'FIRST_INSTANCE_PAGE_2'),
+          ),
+        ),
+      );
+      await firstInstance.capabilities.search.creatorProfiles!
+          .searchCreatorProfile('flutter');
+
+      Map<String, dynamic>? secondRequest;
+      final secondInstance = YouTube(
+        httpClient: MockClient((request) async {
+          secondRequest = jsonDecode(request.body) as Map<String, dynamic>;
+          return _jsonResponse(_searchResponse());
+        }),
+      );
+      await secondInstance.capabilities.search.creatorProfiles!
+          .searchCreatorProfile('flutter', pageKey: 2);
+
+      expect(secondRequest?['continuation'], isNull);
+
+      await firstInstance.close();
+      await secondInstance.close();
+    });
+  });
+}
