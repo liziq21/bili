@@ -102,18 +102,17 @@ double _startSeconds(DanmakuComment comment) =>
     comment.startTime.inMicroseconds / Duration.microsecondsPerSecond;
 
 /// 画面高度对应的弹幕缩放系数，夹紧在 [_minViewportScale] 与 1 之间。
-double danmakuViewportScale(Size size) =>
+double _viewportScale(Size size) =>
     (size.height / _referenceViewportHeight).clamp(_minViewportScale, 1);
 
-double _baseFontSize(DanmakuSettings settings, Size size) => math.max(
-  _minReadableFontSize,
-  settings.fontSize * danmakuViewportScale(size),
-);
+double _baseFontSize(DanmakuSettings settings, Size size) =>
+    math.max(_minReadableFontSize, settings.fontSize * _viewportScale(size));
 
 /// 一条弹幕在当前画面上实际使用的字号。
 ///
 /// 来源里的 `fontSize` 以 25 为基准（B 站默认值），按比例贴合用户设定的
 /// 字号；再乘上画面高度缩放系数，内嵌小窗与全屏的弹幕视觉比例才一致。
+@visibleForTesting
 double danmakuFontSize(
   DanmakuComment comment,
   DanmakuSettings settings,
@@ -124,6 +123,7 @@ double danmakuFontSize(
 }
 
 /// 轨道行高：与 [danmakuFontSize] 共用同一基准，字号缩小后轨道同步变窄。
+@visibleForTesting
 double danmakuLineHeight(DanmakuSettings settings, Size size) =>
     _baseFontSize(settings, size) * 1.5;
 
@@ -206,10 +206,7 @@ final class const DanmakuTimeline(
     final lineHeight = danmakuLineHeight(settings, size);
     // 轨道数上限也随画面高度收缩：小窗保持 8 条轨道会占掉大半画面，而轨道
     // 挤在更窄的行高里也读不清。
-    final laneCap = math.max(
-      1,
-      (_maxLanes * danmakuViewportScale(size)).round(),
-    );
+    final laneCap = math.max(1, (_maxLanes * _viewportScale(size)).round());
     final laneCount = math.max(
       1,
       math.min(laneCap, (size.height / lineHeight).floor()),
