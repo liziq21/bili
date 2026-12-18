@@ -103,7 +103,7 @@ def main(argv: list[str] | None = None) -> int:
         action='store_true',
         help='CI spelling; the check runs either way',
     )
-    args = parser.parse_args(argv)
+    parser.parse_args(argv)
 
     problems = check()
     if problems:
