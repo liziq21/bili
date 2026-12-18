@@ -215,6 +215,16 @@ class const FeedScreen({
     AppLocalizations l10n,
   ) {
     return BlocBuilder<FeedCubit, FeedState>(
+      // 刷新状态条自己的状态变化（isRefreshing / refreshReport / retrying）
+      // 不该让列表把全部行重新摊平重建：只有列表内容或筛选/展开态变了才重建。
+      buildWhen: (previous, current) =>
+          previous.groups != current.groups ||
+          previous.isLoading != current.isLoading ||
+          previous.error != current.error ||
+          previous.hasEntries != current.hasEntries ||
+          previous.unreadOnly != current.unreadOnly ||
+          previous.sourceFilter != current.sourceFilter ||
+          previous.collapsedChannelIds != current.collapsedChannelIds,
       builder: (context, state) {
         if (state.isLoading) {
           return Center(

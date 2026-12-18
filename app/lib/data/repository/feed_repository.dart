@@ -133,13 +133,13 @@ class FeedRepository({
     required int backfillPages,
   }) async {
     final channelId = subscription.originalId;
-    final known = await _feedDao.getEntryIds(
+    final stored = await _feedDao.getEntriesForChannel(
       sourceId: sourceId,
       channelId: channelId,
     );
     // 本地一条都没有说明这是首次补齐：给更大的翻页预算，让新订阅的频道
     // 一次就能填满一屏，而不是靠用户反复刷新慢慢攒。
-    final pageBudget = known.isEmpty
+    final pageBudget = stored.isEmpty
         ? (backfillPages > maxPagesPerChannel
               ? backfillPages
               : maxPagesPerChannel)
@@ -178,7 +178,7 @@ class FeedRepository({
         added += await _loadPaged<T>(
           sourceId: sourceId,
           channelId: channelId,
-          known: known,
+          stored: stored,
           fetch: fetch,
           idOf: idOf,
           companionOf: companionOf,
@@ -227,20 +227,24 @@ class FeedRepository({
     return (added: added, failed: failed, succeeded: succeeded);
   }
 
-  /// 翻页直到追上 [known] 里的边界或达到 [maxPages]。
+  /// 翻页直到追上 [stored] 里的边界或达到 [maxPages]。
+  ///
+  /// 只写新条目与元数据确实变化的已知条目：远端没有新内容时，第一页整页
+  /// 都已在库里且未变化，本轮不产生任何写入，依赖该表的查询流也不会重跑。
   ///
   /// 失败时回滚本次已写入的条目：半截数据一旦留下，下次加载会把整页都
   /// 已知误判成「已追平」，失败的后续页就再也不会被重试。
   Future<int> _loadPaged<T>({
     required String sourceId,
     required String channelId,
-    required Set<String> known,
+    required Map<String, FeedEntryEntity> stored,
     required Future<Result<Page<T>, Exception>> Function(int page) fetch,
     required String Function(T item) idOf,
     required FeedEntryCompanion Function(T item) companionOf,
     required int maxPages,
   }) async {
     final insertedIds = <String>[];
+    final knownIds = stored.keys.toSet();
     try {
       for (var page = 1; page <= maxPages; page++) {
         final result = await fetch(page);
@@ -252,25 +256,30 @@ class FeedRepository({
 
         final fresh = [
           for (final item in items)
-            if (!known.contains(idOf(item))) item,
+            if (!knownIds.contains(idOf(item))) item,
         ];
-        final alreadyKnown = [
+        // 已知条目只在元数据真的变了（例如平台改了标题/封面，或 v10 之前
+        // 落库的行还缺摘要、缺发布时间）时重写；内容没变就不写库，避免空
+        // 刷新逐行 upsert 并触发整表重读。重写不算新增、不参与分页边界与
+        // 失败回滚，已读状态与首次入库时间保持不变。
+        final changed = [
           for (final item in items)
-            if (known.contains(idOf(item))) item,
+            if (stored[idOf(item)] case final existing?
+                when _metadataChanged(existing, companionOf(item)))
+              companionOf(item),
         ];
-        // 已知条目也要重写元数据：v10 之前落库的条目没有摘要，只写新条目会让
-        // 它们永远缺摘要；平台改过的标题或封面同理。重写不算新增、不参与
-        // 分页边界与失败回滚，已读状态与首次入库时间保持不变。
-        await _feedDao.upsertEntries([
-          for (final item in alreadyKnown) companionOf(item),
-          for (final item in fresh) companionOf(item),
-        ]);
+        if (fresh.isNotEmpty || changed.isNotEmpty) {
+          await _feedDao.upsertEntries([
+            ...changed,
+            for (final item in fresh) companionOf(item),
+          ]);
+        }
         // 整页都已在库里：说明已经追上上次加载的边界。上面的元数据刷新保留，
         // 然后停止翻页。
         if (fresh.isEmpty) break;
         final freshIds = [for (final item in fresh) idOf(item)];
         insertedIds.addAll(freshIds);
-        known.addAll(freshIds);
+        knownIds.addAll(freshIds);
 
         // 本页与库内已有条目相交，说明边界已到，后面的页只会更旧。
         if (fresh.length < items.length) break;
@@ -285,6 +294,26 @@ class FeedRepository({
       rethrow;
     }
     return insertedIds.length;
+  }
+
+  /// 远端元数据是否与库内不同，需要重写这一行。
+  ///
+  /// 与 [FeedDao.upsertEntries] 的 `ON CONFLICT DO UPDATE` 列保持同步：
+  /// [publishedAt] 只在库里还没有值时补一次，因此两边都有时间时不计为变化
+  /// ——相对时间来源每次抓取都会重新估算，否则会永远重写。
+  bool _metadataChanged(FeedEntryEntity stored, FeedEntryCompanion incoming) {
+    bool differs<T>(Value<T> value, T current) =>
+        value.present && value.value != current;
+    return differs(incoming.entryType, stored.entryType) ||
+        differs(incoming.title, stored.title) ||
+        differs(incoming.summary, stored.summary) ||
+        differs(incoming.url, stored.url) ||
+        differs(incoming.thumbnailUrl, stored.thumbnailUrl) ||
+        differs(incoming.creatorProfileId, stored.creatorProfileId) ||
+        differs(incoming.creatorProfileName, stored.creatorProfileName) ||
+        (stored.publishedAt == null &&
+            incoming.publishedAt.present &&
+            incoming.publishedAt.value != null);
   }
 
   /// 摘要只保留平台给出的非空文本；空白摘要按「没有摘要」处理，避免卡片上

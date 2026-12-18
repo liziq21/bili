@@ -175,9 +175,27 @@ class FeedDao(super.db)
         .write(const FeedEntryCompanion(isRead: Value(true)));
   }
 
+  /// 指定频道已落库的条目，按条目 id 索引。
+  ///
+  /// 供增量加载判定「哪些是新条目」与「哪些已知条目的元数据确实变了」：
+  /// 一次取回整频道，避免逐条查询，也避免把未变化的已知条目重新写库。
+  Future<Map<String, FeedEntryEntity>> getEntriesForChannel({
+    required String sourceId,
+    required String channelId,
+  }) async {
+    final rows =
+        await (select(feedEntry)..where(
+              (e) =>
+                  e.sourceId.equals(sourceId) & e.channelId.equals(channelId),
+            ))
+            .get();
+    return {for (final row in rows) row.entryId: row};
+  }
+
   /// 指定频道已落库的条目 id 集合。
   ///
-  /// 供增量加载判定「哪些是本次新条目」：upsert 前先取一次，避免逐条查询。
+  /// 供只需要存在性判断的调用方使用；增量加载用 [getEntriesForChannel]
+  /// 同时取回元数据以跳过未变化的写入。
   Future<Set<String>> getEntryIds({
     required String sourceId,
     required String channelId,
