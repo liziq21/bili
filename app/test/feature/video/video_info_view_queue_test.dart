@@ -49,8 +49,8 @@ class _MockVideoBloc(super.initialState)
 }
 
 void main() {
-  // 操作栏的「加入本地播放列表」也使用 playlistAdd 图标，关联卡片的
-  // 加入队列按钮必须按卡片范围定位。
+  // 操作栏的「加入本地播放列表」用 playlistAdd，关联卡片的「加入播放队列」
+  // 用 queue；按卡片范围定位，避免把两个动作混在一起。
   Finder relatedAddButton() => find.descendant(
     of: find.byType(RelatedVideoCard),
     matching: find.byType(IconButton),
@@ -151,6 +151,20 @@ void main() {
 
     expect(find.text('关联视频'), findsOneWidget);
     expect(relatedAddButton(), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(RelatedVideoCard),
+        matching: find.byIcon(AppIcons.queue),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(RelatedVideoCard),
+        matching: find.byIcon(AppIcons.playlistAdd),
+      ),
+      findsNothing,
+    );
   });
 
   testWidgets('stacks related videos vertically instead of a strip', (
@@ -298,7 +312,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byType(RelatedVideoCard),
-        matching: find.byIcon(AppIcons.playlistAdd),
+        matching: find.byIcon(AppIcons.queue),
       ),
       findsNothing,
     );
@@ -313,7 +327,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byType(RelatedVideoCard),
-        matching: find.byIcon(AppIcons.playlistAdd),
+        matching: find.byIcon(AppIcons.queue),
       ),
       findsOneWidget,
     );

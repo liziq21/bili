@@ -47,6 +47,7 @@
 
 - `reason` 写明重录原因。
 - `target_ref` 必须是目标仓库内存在、可作为 PR base 的**分支名**，不是 tag 或 commit SHA。新 golden 填功能分支，已合并改动的后续修复可填 `main`。
+- **从 `target_ref` 同一分支派发**：CLI 加 `--ref <target_ref>`，Actions UI 在 “Use workflow from” 选择同一分支。run head 因此落在分支上，`Check Golden Provenance` 能沿引入 PNG 的 commit 祖先链找到它；只设 `target_ref` 而从 `main` 派发时，run head 是 `main`，回退链要求它是 PR base 的祖先，`main` 前进后会判红。
 - 若功能分支在 fork、环境权限不足或 workflow 无法运行，请维护者安排合规录制路径，不要改成本地录制。
 
 工作流 checkout 目标分支并读取它的 `.fvmrc`，生成 PNG 后打开以该分支为 base 的基线 PR。审查图像差异、测试结果、源分支提交与 workflow run；不要把基线 PR 当成无须审查的自动修复。合入后重新检查功能 PR。

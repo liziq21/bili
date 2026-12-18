@@ -230,7 +230,7 @@ class const _RelatedVideoQueueButton({
                 color: $styles.colors.accentText,
               ),
             )
-          : const Icon(AppIcons.playlistAdd),
+          : const Icon(AppIcons.queue),
       tooltip: isAdding ? l10n.addingToQueue : l10n.addToPlayQueue,
       iconSize: 20,
       color: $styles.colors.accentText,
