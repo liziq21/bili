@@ -6,13 +6,13 @@
 
 | 分类 | 文件数 |
 |------|--------|
-| unit | 133 |
+| unit | 134 |
 | widget | 97 |
 | golden | 8 |
 | contract | 20 |
 | integration | 2 |
 | performance | 0 |
-| **合计** | **260** |
+| **合计** | **261** |
 
 ## 分类定义
 
@@ -24,7 +24,7 @@
 - **integration**：跨层组合（app 启动接线、全壳冒烟）
 - **performance**：帧率/耗时基准（当前无文件）
 
-## unit（133）
+## unit（134）
 
 - `app/test/data/local_library_repository_test.dart`
 - `app/test/data/repository/channel_videos_repository_test.dart`
@@ -155,6 +155,7 @@
 - `packages/youtube/test/link/youtube_link_resolver_test.dart`
 - `packages/youtube/test/youtube_discovery_video_feed_test.dart`
 - `packages/youtube/test/youtube_remote_data_sources_test.dart`
+- `packages/youtube/test/youtube_search_pagination_test.dart`
 - `packages/youtube/ypi/test/from_json_test.dart`
 - `packages/youtube/ypi/test/youtube_extra_endpoints_test.dart`
 - `packages/youtube/ypi/test/youtube_service_test.dart`

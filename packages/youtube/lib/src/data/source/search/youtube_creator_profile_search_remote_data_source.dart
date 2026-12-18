@@ -8,7 +8,10 @@ import '../../../youtube_utils.dart';
 import '../youtube_remote_data_source.dart';
 import 'youtube_network_search_mapper.dart';
 
-final class const YouTubeCreatorProfileSearchRemoteDataSource(
+/// One page's continuation token, keyed by the query it belongs to.
+typedef _ContinuationKey = ({String query, int page});
+
+final class YouTubeCreatorProfileSearchRemoteDataSource(
   final YoutubeService _youtubeService,
 ) extends CreatorProfileSearchRemoteDataSource with YouTubeRemoteDataSource {
   static final RegExp _controlChars = RegExp(r'[\x00-\x1F\x7F]');
@@ -22,7 +25,9 @@ final class const YouTubeCreatorProfileSearchRemoteDataSource(
   @override
   List<SortOption> get sortOptions => const [];
 
-  static final Map<String, String> _continuationTokens = {};
+  /// 续页令牌按「关键词 + 页码」归属，且只存在于本实例：另一个来源实例
+  /// （另一路由作用域或另一个测试）不得取用这里的令牌。
+  final Map<_ContinuationKey, String> _continuationTokens = {};
 
   @override
   Future<Result<Page<CreatorProfile>, Exception>> searchCreatorProfile(
@@ -76,10 +81,8 @@ final class const YouTubeCreatorProfileSearchRemoteDataSource(
           );
         }
       }
-      final continuationKey = '$sanitizedQuery:$targetPage';
-      final previousContinuationKey = '$sanitizedQuery:${targetPage - 1}';
       final continuation = targetPage > 1
-          ? _continuationTokens[previousContinuationKey]
+          ? _continuationTokens[(query: sanitizedQuery, page: targetPage - 1)]
           : null;
 
       final response = await _youtubeService.searchChannels(
@@ -88,8 +91,13 @@ final class const YouTubeCreatorProfileSearchRemoteDataSource(
       );
 
       final nextToken = channelContinuationToken(response);
+      // 这一页替换同一关键词的这一页及其之后的令牌，旧分页链不再可达。
+      _continuationTokens.removeWhere(
+        (key, _) => key.query == sanitizedQuery && key.page >= targetPage,
+      );
       if (nextToken != null && nextToken.isNotEmpty) {
-        _continuationTokens[continuationKey] = nextToken;
+        _continuationTokens[(query: sanitizedQuery, page: targetPage)] =
+            nextToken;
       }
 
       final profiles = channelRenderers(response)
