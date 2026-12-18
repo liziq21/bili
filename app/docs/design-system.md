@@ -169,7 +169,7 @@ DynamicColorBuilder 拿到壁纸色  →  ThemeData.copyWith(colorScheme: dynami
 导航骨架（`NavigationBar` 与 `NavigationRail`）的选中态统一为「低明度柔和胶囊 + 选中图标与文字同色」：
 
 - 胶囊取 `AppColors.navigationIndicator`：`ColorScheme.primary` 以低透明度叠加在 `navigationSurface` 上。它不要求相对底栏达到非文本门槛，也不得替换成不透明的高亮实心色块。
-- 选中图标与选中文字共用 `AppColors.navigationSelectedForeground`：取 `accentText` 的同一色相，必要时压暗到压在胶囊混合底色上仍满足 `aaText`。未选中图标与文字取 `onSurfaceVariant`，压在 `navigationSurface` 上满足 `aaText`。
+- 选中图标与选中文字共用 `AppColors.navigationSelectedForeground`：取 `accentText` 的同一色相，必要时朝远离胶囊底色的方向调整明度，直到压在胶囊混合底色上仍满足 `aaText`。未选中图标与文字取 `onSurfaceVariant`，压在 `navigationSurface` 上满足 `aaText`。
 - 底栏与侧边导航必须在 `appThemeData` 同一处配置，避免两条渲染路径分叉。
 - G2 断言覆盖三点：胶囊相对底栏为低对比（柔和）、选中前景压在胶囊混合底色上达 `aaText`、未选中前景压在 `navigationSurface` 上达 `aaText`。
 
