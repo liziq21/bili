@@ -240,6 +240,49 @@ void main() {
       expect(await dao.getEntries(sourceId: 'youtube'), hasLength(1));
     });
 
+    test('watches the unread total across all sources', () async {
+      await dao.upsertEntries([
+        _entry(entryId: 'a-1'),
+        _entry(entryId: 'a-2'),
+        _entry(entryId: 'y-1', sourceId: 'youtube', channelId: 'creator-2'),
+      ]);
+      await dao.markAsRead('bilibili', 'creator-1', 'a-1');
+
+      // 先等首帧（聚合值 2），再标记已读，最后等第二帧：只收到一次事件说明
+      // 订阅没有跟随写入。
+      final first = Completer<int>();
+      final updated = Completer<int>();
+      final subscription = dao.watchUnreadCount().listen((count) {
+        if (!first.isCompleted) {
+          first.complete(count);
+        } else if (!updated.isCompleted) {
+          updated.complete(count);
+        }
+      });
+      addTearDown(subscription.cancel);
+
+      expect(await first.future.timeout(const Duration(seconds: 5)), 2);
+
+      await dao.markAsRead('bilibili', 'creator-1', 'a-2');
+
+      expect(await updated.future.timeout(const Duration(seconds: 5)), 1);
+    });
+
+    test('returns only the newest entries when a window is given', () async {
+      final now = DateTime.now();
+      await dao.upsertEntries([
+        for (var index = 0; index < 5; index++)
+          _entry(
+            entryId: 'entry-$index',
+            publishedAt: now.subtract(Duration(days: index)),
+          ),
+      ]);
+
+      final windowed = await dao.getEntries(limit: 2);
+
+      expect(windowed.map((entry) => entry.entryId), ['entry-0', 'entry-1']);
+    });
+
     test(
       'stores a summary and refreshes it without touching read state',
       () async {

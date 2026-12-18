@@ -28,6 +28,13 @@ class FeedCubit({
   /// 统一 Feed 的跨来源刷新入口：返回逐来源结果，供页面区分「有更新 /
   /// 无更新 / 部分失败」并单独重试失败来源。
   final FeedRefresher? refresher,
+
+  /// 本地时间线的读取窗口：最近多少条参与分组。
+  ///
+  /// 分组、摊平与每次状态变化的重建都是 O(条目数)，而 `feed_entry` 只增不减，
+  /// 于是这些成本随使用时长无界增长（#1157）。读取加上限让成本与历史总量
+  /// 脱钩；超出的部分仍留在库里，不做删除——保留期是独立的产品决策。
+  final int entryWindow = 1000,
 }) extends Cubit<FeedState> {
   this
     : _feedDao = feedDao,
@@ -60,6 +67,9 @@ class FeedCubit({
   Future<void>? _inFlightRefresh;
 
   List<FeedEntryEntity> _entries = const [];
+
+  /// 全来源未读总数，来自数据库聚合而不是 [_entries] 求和。
+  int _unreadCount = 0;
   List<LocalSubscriptionEntity> _subscriptions = const [];
 
   /// 是否有可用的刷新入口。
@@ -80,15 +90,24 @@ class FeedCubit({
   /// 合流后重算分组，而不是各自增量维护：两个流谁先到都不影响结果。
   void _watch() {
     _subscription = _feedDao
-        .watchEntries()
+        .watchEntries(limit: entryWindow)
         .combineLatest(
           _subscriptionsDao.watchSubscriptions(),
           (entries, subscriptions) => (entries, subscriptions),
         )
+        .combineLatest(
+          _feedDao.watchUnreadCount(),
+          (snapshot, unreadCount) => (
+            entries: snapshot.$1,
+            subscriptions: snapshot.$2,
+            unreadCount: unreadCount,
+          ),
+        )
         .listen(
           (snapshot) {
-            _entries = snapshot.$1;
-            _subscriptions = snapshot.$2;
+            _entries = snapshot.entries;
+            _subscriptions = snapshot.subscriptions;
+            _unreadCount = snapshot.unreadCount;
             _emitGroups();
           },
           onError: (Object error, StackTrace stackTrace) {
@@ -160,7 +179,7 @@ class FeedCubit({
         groups: List.unmodifiable(groups),
         availableSourceIds: List.unmodifiable(availableSourceIds),
         hasEntries: scoped.isNotEmpty,
-        totalUnreadCount: _entries.where((entry) => !entry.isRead).length,
+        totalUnreadCount: _unreadCount,
       ),
     );
   }

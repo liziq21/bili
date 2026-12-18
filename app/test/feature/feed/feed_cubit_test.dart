@@ -71,6 +71,36 @@ void main() {
     await cubit.stream.firstWhere(predicate).timeout(timeout);
   }
 
+  test('groups only the newest entries but counts every unread one', () async {
+    final windowed = FeedCubit(
+      feedDao: db.feedDao,
+      subscriptionsDao: db.subscriptionsDao,
+      entryWindow: 2,
+    );
+    addTearDown(windowed.close);
+    await addSubscription('c1', 'Channel One');
+    final now = DateTime.now();
+    for (var index = 0; index < 3; index++) {
+      await addEntry(
+        'c1',
+        'entry-$index',
+        publishedAt: now.subtract(Duration(minutes: index)),
+      );
+    }
+
+    await windowed.stream
+        .firstWhere((state) => state.hasEntries && state.totalUnreadCount == 3)
+        .timeout(const Duration(seconds: 10));
+
+    expect(
+      windowed.state.groups
+          .expand((group) => group.entries)
+          .map((entry) => entry.entryId),
+      ['entry-0', 'entry-1'],
+    );
+    expect(windowed.state.totalUnreadCount, 3);
+  });
+
   test('pulls an incremental load when the feed cubit is created', () async {
     final manager = _RecordingFeedLoadManager();
     final feedCubit = FeedCubit(

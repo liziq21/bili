@@ -234,6 +234,18 @@ class FeedDao(super.db)
     return (await query.getSingle()).read(count) ?? 0;
   }
 
+  /// 全来源未读总数的订阅流。
+  ///
+  /// Feed 页面只读取最近窗口内的条目（见 `FeedCubit.entryWindow`），未读数不能
+  /// 从窗口内求和：窗口被截断时会少算。这里交给数据库聚合，读数与历史总量无关。
+  Stream<int> watchUnreadCount() {
+    final count = feedEntry.internalId.count();
+    final query = selectOnly(feedEntry)
+      ..addColumns([count])
+      ..where(feedEntry.isRead.equals(false));
+    return query.map((row) => row.read(count) ?? 0).watchSingle();
+  }
+
   Future<void> markAsUnread(
     String sourceId,
     String channelId,
