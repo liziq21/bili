@@ -785,6 +785,14 @@ class _VideoContentState() extends State<_VideoContent> {
       key: _playerKey,
       controller: widget.playbackController,
       fullscreen: _fullscreen,
+      // 返回入口叠在画面矩形里，而不是按播放器方块定位：画面按高度收缩
+      // 居中后，按方块定位的按钮会孤立在远端黑边中（#1144）。
+      overlayLeading: widget.onBackClick == null
+          ? null
+          : _PlayerBackButton(
+              onPressed: widget.onBackClick!,
+              tooltip: l10n.back,
+            ),
       onToggleFullscreen: _toggleFullscreen,
       onRetry: () {
         // 起播项失败时队列从未打开：只重放单条流会让用户停在起播视频上，
@@ -838,25 +846,11 @@ class _VideoContentState() extends State<_VideoContent> {
               : constraints.maxWidth;
           final main = Column(
             children: [
-              // 播放器与返回按钮同处一个 Stack：按钮叠在画面上，不再用一整条
-              // AppBar 占掉竖向空间。按钮在 Stack 里而不是播放器的控制层里，
-              // 因此不随控制层自动隐藏。
-              Stack(
-                children: [
-                  ConstrainedBox(
-                    constraints: BoxConstraints(maxHeight: maxPlayerHeight),
-                    child: player,
-                  ),
-                  if (widget.onBackClick != null)
-                    Positioned(
-                      top: $styles.insets.xs,
-                      left: $styles.insets.xs,
-                      child: _PlayerBackButton(
-                        onPressed: widget.onBackClick!,
-                        tooltip: l10n.back,
-                      ),
-                    ),
-                ],
+              // 播放器带着返回按钮一起排版：按钮由播放器叠在画面矩形左上角，
+              // 不占 AppBar 的竖向空间，也不随控制层自动隐藏。
+              ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: maxPlayerHeight),
+                child: player,
               ),
               Expanded(child: _buildContent(contentWidth, l10n)),
             ],
@@ -954,11 +948,12 @@ class _VideoContentState() extends State<_VideoContent> {
   }
 }
 
-/// 叠在播放器左上角的页面返回入口。
+/// 叠在画面左上角的页面返回入口。
 ///
 /// 半透明 scrim 圆底让图标在任意画面上都保持对比度；尺寸走 Material 默认
 /// 的 48dp 触达范围，不随画面缩放。它不属于播放器控制层，因此播放器全屏
-/// 自动收起控制项时本按钮仍保持可见。
+/// 自动收起控制项时本按钮仍保持可见；内嵌模式下由 [VideoPlayer] 放进画面
+/// 矩形，画面收缩居中时仍贴着自己的左上角（#1144）。
 class const _PlayerBackButton({
   required final VoidCallback onPressed,
   required final String tooltip,
