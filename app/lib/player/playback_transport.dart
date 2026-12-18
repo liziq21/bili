@@ -2,6 +2,7 @@ import 'package:data/data.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
+import 'audio_fallback.dart';
 import 'media_edl.dart';
 
 /// 原生播放器的所有者：创建、媒体构造、传输命令与释放。
@@ -111,15 +112,7 @@ final class PlaybackTransport([PlatformPlayer? platformPlayer]) {
 
   /// 让 mpv 在打不开音频设备时退回空音频输出。
   ///
-  /// 默认行为是整次播放判为失败：没有声卡、PipeWire 未运行、独占设备被占用
-  /// 都会命中，而视频轨本来可以正常解码。不设这一项时用户看到的是
-  /// 「视频加载失败」，画面其实可播。
-  Future<void> _applyAudioFallback() =>
-      _audioFallbackFuture ??= _setAudioFallback();
-
-  Future<void> _setAudioFallback() async {
-    final platform = _instance.platform;
-    if (platform is! NativePlayer) return;
-    await platform.setProperty(_audioFallbackOption, 'yes');
-  }
+  /// 具体设置只在原生实现里做；Web 播放器没有 mpv 选项，见 [applyAudioFallback]。
+  Future<void> _applyAudioFallback() => _audioFallbackFuture ??=
+      applyAudioFallback(_instance, _audioFallbackOption);
 }
