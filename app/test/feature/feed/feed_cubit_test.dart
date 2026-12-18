@@ -516,6 +516,90 @@ void main() {
     },
   );
 
+  test('reloads the new filter when it changes during an append', () async {
+    // Given two sources where one has several pages of history.
+    final paged = FeedCubit(
+      feedDao: db.feedDao,
+      subscriptionsDao: db.subscriptionsDao,
+      pageSize: 2,
+    );
+    addTearDown(paged.close);
+    await addSubscription('c1', 'Bili channel');
+    await addSubscription('y1', 'Tube channel', sourceId: 'youtube');
+    for (var index = 0; index < 6; index++) {
+      await addEntry(
+        'c1',
+        'b$index',
+        publishedAt: DateTime(2026, 5, 1).add(Duration(minutes: index)),
+      );
+    }
+    await addEntry(
+      'y1',
+      'only',
+      publishedAt: DateTime(2026, 4, 1),
+      sourceId: 'youtube',
+    );
+    await waitForState(
+      paged,
+      (state) => state.groups.isNotEmpty && state.hasMoreEntries,
+    );
+
+    // When the filter changes while a page is being appended.
+    paged.loadMore();
+    paged.setSourceFilter('youtube');
+
+    // Then the append result is dropped and the new filter is read: 旧筛选的
+    // 页不能留在 state 里，加载中标记也要收掉。
+    await waitForState(
+      paged,
+      (state) =>
+          state.sourceFilter == 'youtube' &&
+          !state.isLoadingMore &&
+          state.groups.length == 1 &&
+          state.groups.first.sourceId == 'youtube',
+    );
+    expect(paged.state.groups.first.entries.single.entryId, 'only');
+    expect(paged.state.hasMoreEntries, isFalse);
+  });
+
+  test('keeps a filter entry for history whose subscription is gone', () async {
+    // Given an entry from a source with no subscription left.
+    final paged = FeedCubit(
+      feedDao: db.feedDao,
+      subscriptionsDao: db.subscriptionsDao,
+      pageSize: 10,
+    );
+    addTearDown(paged.close);
+    await addSubscription('c1', 'Bili channel');
+    await addEntry('c1', 'b1', publishedAt: DateTime(2026, 5, 1));
+    await addEntry(
+      'gone',
+      'orphan',
+      publishedAt: DateTime(2026, 5, 2),
+      sourceId: 'youtube',
+    );
+
+    await waitForState(
+      paged,
+      (state) => state.groups.any((group) => group.sourceId == 'youtube'),
+    );
+
+    // Then the filter menu still offers that source, so the retained history
+    // stays reachable by source.
+    expect(paged.state.availableSourceIds, ['bilibili', 'youtube']);
+
+    // 选中它之后菜单里仍留着它自己。
+    paged.setSourceFilter('youtube');
+    await waitForState(
+      paged,
+      (state) =>
+          state.sourceFilter == 'youtube' &&
+          state.groups.length == 1 &&
+          state.groups.first.sourceId == 'youtube',
+    );
+    expect(paged.state.availableSourceIds, contains('youtube'));
+  });
+
   test(
     'keeps the loaded window when read state changes while paging',
     () async {

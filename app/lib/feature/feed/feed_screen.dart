@@ -222,6 +222,8 @@ class const FeedScreen({
           previous.isLoading != current.isLoading ||
           previous.error != current.error ||
           previous.hasEntries != current.hasEntries ||
+          previous.hasMoreEntries != current.hasMoreEntries ||
+          previous.isLoadingMore != current.isLoadingMore ||
           previous.unreadOnly != current.unreadOnly ||
           previous.sourceFilter != current.sourceFilter ||
           previous.collapsedChannelIds != current.collapsedChannelIds,

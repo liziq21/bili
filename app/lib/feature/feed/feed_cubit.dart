@@ -116,7 +116,7 @@ class FeedCubit({
   /// 已经到了、未读数还是上一轮），也让「换筛选」变成取消并重开多条 Drift
   /// 查询流。表变更通知是一条广播流，筛选变化只是重跑一次查询。
   void _watch() {
-    _updates ??= _feedDao.tableUpdates().listen(
+    _updates ??= _feedDao.watchTimelineChanges().listen(
       (_) => unawaited(_reload()),
       onError: _failWatch,
     );
@@ -189,11 +189,13 @@ class FeedCubit({
         '${subscription.sourceId}/${subscription.originalId}': subscription,
     };
 
-    // 来源筛选入口来自订阅关系，而不是已加载的条目：筛选本身已经下推到 SQL，
-    // 若再从当前页推导可选来源，某个来源的条目恰好还没加载出来时它就会从
-    // 菜单里消失。
+    // 来源筛选入口取订阅关系与已加载条目的并集：只看已加载条目会让「条目还没
+    // 读出来」的来源从菜单里消失，只看订阅关系又会让退订后仍留在本地的历史
+    // 无法按来源筛选。
     final availableSourceIds = {
       for (final subscription in _subscriptions) subscription.sourceId,
+      for (final entry in _entries) entry.sourceId,
+      ?state.sourceFilter,
     }.toList()..sort();
 
     final grouped = <String, List<FeedEntryEntity>>{};
@@ -310,24 +312,29 @@ class FeedCubit({
         after: cursor,
         limit: pageSize,
       );
-      if (_isClosing || isClosed) return;
-      // 读的过程中筛选变了：这一页属于旧筛选，交给 _reload 重读。
-      if (filter != state.sourceFilter || unreadOnly != state.unreadOnly) {
-        return;
+      // 读的过程中筛选变了：这一页属于旧筛选，丢掉，交给重读。
+      if (filter == state.sourceFilter && unreadOnly == state.unreadOnly) {
+        _loadedPages++;
+        _entries = [..._entries, ...page.entries];
+        _hasMore = page.hasMore;
+        appended = true;
       }
-      _loadedPages++;
-      _entries = [..._entries, ...page.entries];
-      _hasMore = page.hasMore;
-      appended = true;
     } on Object catch (error, stackTrace) {
       _failWatch(error, stackTrace);
     } finally {
       _reading = false;
     }
+    if (_isClosing || isClosed) return;
     if (appended) {
       _emitGroups();
     } else {
       emit(state.copyWith(isLoadingMore: false));
+    }
+    // 追加期间到达的筛选变化或表变更：这一页可能已经过时，补一轮重读。
+    if (_reloadAgain) {
+      _reloadAgain = false;
+      unawaited(_reload());
+      return;
     }
     _startPendingAppend();
   }

@@ -29,7 +29,7 @@ final class const FeedEntryPage(
   }
 }
 
-@DriftAccessor(tables: [FeedEntry])
+@DriftAccessor(tables: [FeedEntry, LocalSubscription])
 class FeedDao(super.db)
     extends DatabaseAccessor<AppDatabase>
     with _$FeedDaoMixin {
@@ -116,6 +116,14 @@ class FeedDao(super.db)
         ),
     }.intersection(identities);
   }
+
+  /// 时间线与来源菜单相关的表变更通知：`feed_entry` 与 `local_subscription`。
+  ///
+  /// 不用无参的 `tableUpdates()`：同一个数据库还存着播放进度等表，那些无关
+  /// 写入（例如每 10 秒一次的历史记录）不该让 Feed 重读分页与统计。
+  Stream<Set<TableUpdate>> watchTimelineChanges() => tableUpdates(
+    TableUpdateQuery.onAllTables([feedEntry, localSubscription]),
+  );
 
   Future<List<FeedEntryEntity>> getEntries({
     String? sourceId,
