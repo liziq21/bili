@@ -1,11 +1,35 @@
 import 'package:drift/drift.dart';
+import 'package:meta/meta.dart';
 
 import '../app_database.dart';
 import '../table/local_library.dart';
 
 part 'feed_dao.g.dart';
 
-@DriftAccessor(tables: [FeedEntry])
+/// 时间线排序键上的游标：上一页最后一行的 `(publishedAt, internalId)`。
+///
+/// 排序是 `published_at DESC, internal_id DESC`，而 `internal_id` 唯一，所以这个
+/// 二元组唯一确定一个位置：翻页期间即使有新条目写入，也不会重复或漏行。
+/// `publishedAt` 可以为空（平台没给发布时间）；空值在 SQLite 的 `DESC` 里排在
+/// 最后，游标条件按同一顺序表达「它之后的那些行」。
+@immutable
+final class const FeedCursor(final DateTime? publishedAt, final int internalId);
+
+/// 时间线的一页：[entries] 最多 `limit` 行，[hasMore] 表示后面还有。
+@immutable
+final class const FeedEntryPage(
+  final List<FeedEntryEntity> entries,
+  final bool hasMore,
+) {
+  /// 下一页的游标；空页没有游标。
+  FeedCursor? get nextCursor {
+    if (entries.isEmpty) return null;
+    final last = entries.last;
+    return FeedCursor(last.publishedAt, last.internalId);
+  }
+}
+
+@DriftAccessor(tables: [FeedEntry, LocalSubscription])
 class FeedDao(super.db)
     extends DatabaseAccessor<AppDatabase>
     with _$FeedDaoMixin {
@@ -93,6 +117,14 @@ class FeedDao(super.db)
     }.intersection(identities);
   }
 
+  /// 时间线与来源菜单相关的表变更通知：`feed_entry` 与 `local_subscription`。
+  ///
+  /// 不用无参的 `tableUpdates()`：同一个数据库还存着播放进度等表，那些无关
+  /// 写入（例如每 10 秒一次的历史记录）不该让 Feed 重读分页与统计。
+  Stream<Set<TableUpdate>> watchTimelineChanges() => tableUpdates(
+    TableUpdateQuery.onAllTables([feedEntry, localSubscription]),
+  );
+
   Future<List<FeedEntryEntity>> getEntries({
     String? sourceId,
     String? channelId,
@@ -100,22 +132,12 @@ class FeedDao(super.db)
     int? limit,
     int? offset,
   }) {
-    var query = select(feedEntry);
-    if (sourceId != null) {
-      query = query..where((e) => e.sourceId.equals(sourceId));
-    }
-    if (channelId != null) {
-      query = query..where((e) => e.channelId.equals(channelId));
-    }
-    if (unreadOnly == true) {
-      query = query..where((e) => e.isRead.equals(false));
-    }
-    query = query
-      ..orderBy([
-        (e) => OrderingTerm.desc(e.publishedAt),
-        (e) => OrderingTerm.desc(e.internalId),
-      ]);
-    if (limit != null) query = query..limit(limit, offset: offset);
+    final query = _orderedQuery(
+      sourceId: sourceId,
+      channelId: channelId,
+      unreadOnly: unreadOnly,
+    );
+    if (limit != null) query.limit(limit, offset: offset);
     return query.get();
   }
 
@@ -124,6 +146,51 @@ class FeedDao(super.db)
     String? channelId,
     bool? unreadOnly,
     int? limit,
+    FeedCursor? after,
+  }) {
+    final query = _orderedQuery(
+      sourceId: sourceId,
+      channelId: channelId,
+      unreadOnly: unreadOnly,
+      after: after,
+    );
+    if (limit != null) query.limit(limit);
+    return query.watch();
+  }
+
+  /// 读取一页时间线。
+  ///
+  /// 来源、频道、未读三个筛选与游标都下推到 SQL，先于分页生效；调用方拿到的
+  /// 永远是最多 [limit] 行，与表里存了多少历史无关（#1157）。多取一行用来判断
+  /// 是否还有下一页，返回前丢掉。
+  Future<FeedEntryPage> getEntriesPage({
+    String? sourceId,
+    String? channelId,
+    bool? unreadOnly,
+    FeedCursor? after,
+    required int limit,
+  }) async {
+    final rows = await _pageQuery(
+      sourceId: sourceId,
+      channelId: channelId,
+      unreadOnly: unreadOnly,
+      after: after,
+      limit: limit,
+    ).get();
+    return rows.length <= limit
+        ? FeedEntryPage(rows, false)
+        : FeedEntryPage(rows.sublist(0, limit), true);
+  }
+
+  /// 时间线的规范顺序：发布时间倒序，同一时间按自增 id 倒序。
+  ///
+  /// 顺序只在这里定义：分页、游标与聚合都复用它，避免不同查询之间排序不一致
+  /// 造成的跨页重复或漏行。
+  SimpleSelectStatement<$FeedEntryTable, FeedEntryEntity> _orderedQuery({
+    String? sourceId,
+    String? channelId,
+    bool? unreadOnly,
+    FeedCursor? after,
   }) {
     var query = select(feedEntry);
     if (sourceId != null) {
@@ -135,13 +202,44 @@ class FeedDao(super.db)
     if (unreadOnly == true) {
       query = query..where((e) => e.isRead.equals(false));
     }
-    query = query
-      ..orderBy([
-        (e) => OrderingTerm.desc(e.publishedAt),
-        (e) => OrderingTerm.desc(e.internalId),
-      ]);
-    if (limit != null) query = query..limit(limit);
-    return query.watch();
+    if (after case final cursor?) {
+      query = query..where((e) => _afterCursor(e, cursor));
+    }
+    return query..orderBy([
+      (e) => OrderingTerm.desc(e.publishedAt),
+      (e) => OrderingTerm.desc(e.internalId),
+    ]);
+  }
+
+  /// 多取一行用来判断是否还有下一页；返回给调用方前把多出来的那行丢掉。
+  SimpleSelectStatement<$FeedEntryTable, FeedEntryEntity> _pageQuery({
+    String? sourceId,
+    String? channelId,
+    bool? unreadOnly,
+    FeedCursor? after,
+    required int limit,
+  }) => _orderedQuery(
+    sourceId: sourceId,
+    channelId: channelId,
+    unreadOnly: unreadOnly,
+    after: after,
+  )..limit(limit + 1);
+
+  /// 游标之后的行：`published_at DESC, internal_id DESC` 下的严格后继。
+  ///
+  /// 非空游标之后有三类：发布时间更早的行、发布时间相同但 id 更小的行，以及
+  /// 所有发布时间为空的行（空值排在倒序末尾）。空游标之后只剩最后一类。
+  Expression<bool> _afterCursor($FeedEntryTable e, FeedCursor cursor) {
+    final publishedAt = cursor.publishedAt;
+    final internalId = cursor.internalId;
+    if (publishedAt == null) {
+      return e.publishedAt.isNull() &
+          e.internalId.isSmallerThanValue(internalId);
+    }
+    return e.publishedAt.isNull() |
+        e.publishedAt.isSmallerThanValue(publishedAt) |
+        (e.publishedAt.equals(publishedAt) &
+            e.internalId.isSmallerThanValue(internalId));
   }
 
   /// 订阅单条条目：详情页按「来源 + 频道 + 条目」三段标识读取。
@@ -175,18 +273,43 @@ class FeedDao(super.db)
         .write(const FeedEntryCompanion(isRead: Value(true)));
   }
 
-  /// 指定频道已落库的条目，按条目 id 索引。
+  /// 指定频道是否已经落过条目。
   ///
-  /// 供增量加载判定「哪些是新条目」与「哪些已知条目的元数据确实变了」：
-  /// 一次取回整频道，避免逐条查询，也避免把未变化的已知条目重新写库。
-  Future<Map<String, FeedEntryEntity>> getEntriesForChannel({
+  /// 增量加载用它区分「首次补齐」与「日常增量」：只需要存在性，读整频道历史
+  /// 来判断会让每次刷新都随频道历史线性变贵（#1157）。
+  Future<bool> hasEntriesForChannel({
     required String sourceId,
     required String channelId,
   }) async {
+    final row =
+        await (selectOnly(feedEntry)
+              ..addColumns([feedEntry.internalId])
+              ..where(
+                feedEntry.sourceId.equals(sourceId) &
+                    feedEntry.channelId.equals(channelId),
+              )
+              ..limit(1))
+            .getSingleOrNull();
+    return row != null;
+  }
+
+  /// 按条目 id 取回指定频道里已落库的行，按条目 id 索引。
+  ///
+  /// 增量加载只关心本次翻到的这些条目是否已存在、元数据是否变了，逐页查询
+  /// 即可，不需要把整频道历史读进内存。
+  Future<Map<String, FeedEntryEntity>> getEntriesByIds({
+    required String sourceId,
+    required String channelId,
+    required Iterable<String> entryIds,
+  }) async {
+    final ids = entryIds.toSet();
+    if (ids.isEmpty) return const {};
     final rows =
         await (select(feedEntry)..where(
               (e) =>
-                  e.sourceId.equals(sourceId) & e.channelId.equals(channelId),
+                  e.sourceId.equals(sourceId) &
+                  e.channelId.equals(channelId) &
+                  e.entryId.isIn(ids),
             ))
             .get();
     return {for (final row in rows) row.entryId: row};
@@ -194,8 +317,7 @@ class FeedDao(super.db)
 
   /// 指定频道已落库的条目 id 集合。
   ///
-  /// 供只需要存在性判断的调用方使用；增量加载用 [getEntriesForChannel]
-  /// 同时取回元数据以跳过未变化的写入。
+  /// 供只需要 id 集合的调用方使用。
   Future<Set<String>> getEntryIds({
     required String sourceId,
     required String channelId,
@@ -232,6 +354,38 @@ class FeedDao(super.db)
       ..addColumns([count])
       ..where(feedEntry.isRead.equals(false));
     return (await query.getSingle()).read(count) ?? 0;
+  }
+
+  /// 指定来源（null 表示全来源）已落库的条目数。
+  ///
+  /// 页面用它区分「整个 Feed 为空」与「未读筛选下没有内容」：这个判断不能
+  /// 依赖当前加载了哪些条目，也不能依赖未读筛选。
+  Future<int> getEntryCount({String? sourceId}) async {
+    final count = feedEntry.internalId.count();
+    final query = selectOnly(feedEntry)..addColumns([count]);
+    if (sourceId != null) {
+      query.where(feedEntry.sourceId.equals(sourceId));
+    }
+    final row = await query.getSingle();
+    return row.read(count) ?? 0;
+  }
+
+  /// 按 `sourceId/channelId` 聚合的未读数。
+  ///
+  /// 频道头部的未读角标与全局角标必须同源：只按已加载页求和会让同一个频道
+  /// 在「加载更多」前后显示不同的数字。
+  Future<Map<String, int>> getUnreadCountsByChannel() async {
+    final count = feedEntry.internalId.count();
+    final query = selectOnly(feedEntry)
+      ..addColumns([feedEntry.sourceId, feedEntry.channelId, count])
+      ..where(feedEntry.isRead.equals(false))
+      ..groupBy([feedEntry.sourceId, feedEntry.channelId]);
+    final rows = await query.get();
+    return {
+      for (final row in rows)
+        '${row.read(feedEntry.sourceId)}/${row.read(feedEntry.channelId)}':
+            row.read(count) ?? 0,
+    };
   }
 
   Future<void> markAsUnread(

@@ -222,6 +222,8 @@ class const FeedScreen({
           previous.isLoading != current.isLoading ||
           previous.error != current.error ||
           previous.hasEntries != current.hasEntries ||
+          previous.hasMoreEntries != current.hasMoreEntries ||
+          previous.isLoadingMore != current.isLoadingMore ||
           previous.unreadOnly != current.unreadOnly ||
           previous.sourceFilter != current.sourceFilter ||
           previous.collapsedChannelIds != current.collapsedChannelIds,
@@ -284,6 +286,10 @@ class const FeedScreen({
                 onMarkChannelRead: () =>
                     context.read<FeedCubit>().markChannelRead(group),
               ),
+              _LoadMoreRow() => _LoadMoreButton(
+                isLoading: state.isLoadingMore,
+                onPressed: cubit.loadMore,
+              ),
               _EntryRow(:final group, :final entry) => FeedEntryTile(
                 key: ValueKey('${group.key}/${entry.entryId}'),
                 entry: entry,
@@ -321,6 +327,9 @@ class const FeedScreen({
       if (state.isExpanded(group.key))
         for (final entry in group.entries) _EntryRow(group, entry),
     ],
+    // 分页：还有下一页时列表末尾留一行入口，不自动加载——滚到一半时突然
+    // 追加内容会把用户正在看的位置顶走。
+    if (state.hasMoreEntries || state.isLoadingMore) const _LoadMoreRow(),
   ];
 }
 
@@ -374,13 +383,40 @@ class _RefreshOnVisibleState()
   Widget build(BuildContext context) => widget.child;
 }
 
-/// 列表中的一行：频道头部或一条条目
-sealed class _FeedRow();
+/// 列表中的一行：频道头部、一条条目，或末尾的「加载更多」入口
+sealed class const _FeedRow();
 
 final class _ChannelRow(final FeedChannelGroup group) extends _FeedRow;
 
 final class _EntryRow(final FeedChannelGroup group, final FeedEntryEntity entry)
     extends _FeedRow;
+
+/// 列表末尾的「加载更多」入口。
+final class const _LoadMoreRow() extends _FeedRow;
+
+class const _LoadMoreButton({
+  required final bool isLoading,
+  required final VoidCallback onPressed,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    return Padding(
+      padding: EdgeInsets.symmetric(
+        horizontal: $styles.insets.md,
+        vertical: $styles.insets.sm,
+      ),
+      child: Center(
+        child: isLoading
+            ? const SizedBox.square(
+                dimension: 20,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : TextButton(onPressed: onPressed, child: Text(l10n.feedLoadMore)),
+      ),
+    );
+  }
+}
 
 const _allSources = '__all__';
 

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:app/data/repository/feed_repository.dart';
 import 'package:app/database/app_database.dart';
 import 'package:app/database/table/local_library.dart';
@@ -26,6 +28,12 @@ void main() {
   late AppDatabase db;
   late FeedCubit cubit;
 
+  /// 用例内自建的 cubit 在这里登记，由文件级 [tearDown] 关闭。
+  ///
+  /// 不能在用例体内 `addTearDown(cubit.close)`：那里跑在假时钟区域里，取消
+  /// Drift 查询流要等一个零延迟 timer，假时钟推不动，`db.close()` 会一直等。
+  final extraCubits = <FeedCubit>[];
+
   setUp(() {
     db = AppDatabase(NativeDatabase.memory());
     cubit = FeedCubit(
@@ -36,7 +44,13 @@ void main() {
 
   tearDown(() async {
     await cubit.close();
-    await db.close();
+    for (final extra in extraCubits) {
+      await extra.close();
+    }
+    extraCubits.clear();
+    // 不 await：用例结束时可能还有未落地的查询，假时钟推不动它们，等下去会
+    // 让 teardown 永久卡住。内存库随测试进程结束回收。
+    unawaited(db.close());
   });
 
   /// Drift 的 `NativeDatabase.memory()` 仍走真实异步 I/O，widget 测试的假时钟
@@ -232,6 +246,12 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       await tester.tap(find.text('YouTube').last);
       await tester.pump();
+      // 来源筛选下推到 SQL，新一页要走一次真实查询，不能只 pump 一帧。
+      await settleUntil(
+        tester,
+        () => cubit.state.sourceFilter == 'youtube' && !cubit.state.isLoading,
+      );
+      await settleUntil(tester, () => cubit.state.groups.length == 1);
 
       expect(cubit.state.sourceFilter, 'youtube');
       expect(find.text('YouTube video'), findsOneWidget);
@@ -242,10 +262,19 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       await tester.tap(find.text(l10nOf(tester).feedFilterAll).last);
       await tester.pump();
+      await settleUntil(
+        tester,
+        () =>
+            cubit.state.sourceFilter == null && cubit.state.groups.length == 2,
+      );
 
       expect(cubit.state.sourceFilter, isNull);
       expect(find.text('Bilibili video'), findsOneWidget);
       expect(find.text('YouTube video'), findsOneWidget);
+
+      // 每次重建查询流都会取消上一条 Drift 流，Drift 用零延迟 timer 延迟释放
+      // 缓存；测试结束前把 timer 走完，否则会被判成遗留 timer。
+      await tester.pump(const Duration(milliseconds: 10));
     },
   );
 
@@ -642,30 +671,57 @@ void main() {
     expect(find.byTooltip(l10n.feedMarkAllRead), findsNothing);
   });
 
-  testWidgets('a 120-entry channel builds only the rows on screen', (
-    tester,
-  ) async {
-    // Given one channel with 120 stored entries.
-    await addSubscription(tester, 'c1', 'Channel One');
-    for (var index = 0; index < 120; index++) {
-      await addEntry(
-        tester,
-        'c1',
-        'v$index',
-        title: 'Entry $index',
-        publishedAt: DateTime(2026, 5, 1).add(Duration(minutes: index)),
+  testWidgets(
+    'a long channel loads one page at a time and builds visible rows',
+    (tester) async {
+      // Given one channel with 120 stored entries.
+      await addSubscription(tester, 'c1', 'Channel One');
+      for (var index = 0; index < 120; index++) {
+        await addEntry(
+          tester,
+          'c1',
+          'v$index',
+          title: 'Entry $index',
+          publishedAt: DateTime(2026, 5, 1).add(Duration(minutes: index)),
+        );
+      }
+
+      // When the feed renders.
+      await pumpFeed(tester);
+      await settleUntil(tester, () => cubit.state.groups.isNotEmpty);
+
+      // Then only the first page is in state, and only the visible slice is built.
+      expect(cubit.state.groups.single.entries, hasLength(50));
+      expect(cubit.state.hasMoreEntries, isTrue);
+      expect(
+        tester.widgetList(find.byType(FeedEntryTile)).length,
+        lessThan(50),
       );
-    }
+      expect(find.byType(FeedEntryTile), findsWidgets);
 
-    // When the feed renders.
-    await pumpFeed(tester);
-    await settleUntil(tester, () => cubit.state.groups.isNotEmpty);
+      // 加载更多按页追加：点两次补齐三页，第三次之后没有更多。
+      for (final expected in [100, 120]) {
+        await tester.scrollUntilVisible(
+          find.text(l10nOf(tester).feedLoadMore),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.tap(find.text(l10nOf(tester).feedLoadMore));
+        await tester.pump();
+        await settleUntil(
+          tester,
+          () => cubit.state.groups.single.entries.length == expected,
+        );
+      }
 
-    // Then all entries are in state, but only the visible slice is in the tree.
-    expect(cubit.state.groups.single.entries, hasLength(120));
-    expect(tester.widgetList(find.byType(FeedEntryTile)).length, lessThan(120));
-    expect(find.byType(FeedEntryTile), findsWidgets);
-  });
+      expect(cubit.state.hasMoreEntries, isFalse);
+      expect(find.text(l10nOf(tester).feedLoadMore), findsNothing);
+      expect(
+        tester.widgetList(find.byType(FeedEntryTile)).length,
+        lessThan(120),
+      );
+    },
+  );
 
   testWidgets('renders the empty state when nothing is stored', (tester) async {
     await pumpFeed(tester);
@@ -686,7 +742,7 @@ void main() {
       sourceId: 'bilibili',
       feedLoadManager: manager,
     );
-    addTearDown(feedCubit.close);
+    extraCubits.add(feedCubit);
 
     Widget build({required bool visible}) => TickerMode(
       enabled: visible,
@@ -701,13 +757,12 @@ void main() {
     );
 
     await tester.pumpWidget(build(visible: false));
-    await tester.pump();
+    await settleUntil(tester, () => !feedCubit.state.isLoading);
     final loadsOnEntry = manager.loadedSourceIds.length;
     expect(loadsOnEntry, 1);
 
     await tester.pumpWidget(build(visible: true));
     await tester.pump();
-
     expect(manager.loadedSourceIds.length, loadsOnEntry + 1);
   });
 
@@ -721,7 +776,7 @@ void main() {
       sourceId: 'bilibili',
       feedLoadManager: manager,
     );
-    addTearDown(feedCubit.close);
+    extraCubits.add(feedCubit);
 
     await tester.pumpWidget(
       BlocProvider<FeedCubit>.value(
@@ -762,7 +817,7 @@ void main() {
       sourceId: 'bilibili',
       feedLoadManager: manager,
     );
-    addTearDown(feedCubit.close);
+    extraCubits.add(feedCubit);
 
     await tester.pumpWidget(
       BlocProvider<FeedCubit>.value(
@@ -918,13 +973,6 @@ void main() {
     addTearDown(tester.view.reset);
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
 
-    final refreshCubit = FeedCubit(
-      feedDao: db.feedDao,
-      subscriptionsDao: db.subscriptionsDao,
-      refresher: _NoopRefresher(),
-    );
-    addTearDown(refreshCubit.close);
-
     await addSubscription(tester, 'c1', 'A rather long channel name');
     await addSubscription(tester, 'c2', 'Second channel', sourceId: 'youtube');
     await addEntry(
@@ -942,6 +990,15 @@ void main() {
       publishedAt: DateTime(2026, 5, 2),
       sourceId: 'youtube',
     );
+
+    // cubit 在种子数据之后创建：它的首次读取会和 runAsync 里的写入抢同一个
+    // 数据库队列，先建 cubit 会让后续写入卡住。
+    final refreshCubit = FeedCubit(
+      feedDao: db.feedDao,
+      subscriptionsDao: db.subscriptionsDao,
+      refresher: _NoopRefresher(),
+    );
+    extraCubits.add(refreshCubit);
 
     await tester.pumpWidget(
       BlocProvider<FeedCubit>.value(
@@ -1069,7 +1126,7 @@ void main() {
       subscriptionsDao: db.subscriptionsDao,
       refresher: refresher,
     );
-    addTearDown(feedCubit.close);
+    extraCubits.add(feedCubit);
     await pumpFeed(tester, target: feedCubit);
     await settleUntil(tester, () => refresher.calls == 1);
 
@@ -1103,12 +1160,6 @@ void main() {
         ],
       ),
     );
-    final feedCubit = FeedCubit(
-      feedDao: db.feedDao,
-      subscriptionsDao: db.subscriptionsDao,
-      refresher: refresher,
-    );
-    addTearDown(feedCubit.close);
     await addSubscription(tester, 'c1', 'One');
     await addEntry(
       tester,
@@ -1117,6 +1168,12 @@ void main() {
       title: 'Cached video',
       publishedAt: DateTime(2026, 5, 1),
     );
+    final feedCubit = FeedCubit(
+      feedDao: db.feedDao,
+      subscriptionsDao: db.subscriptionsDao,
+      refresher: refresher,
+    );
+    extraCubits.add(feedCubit);
     await pumpFeed(
       tester,
       target: feedCubit,
