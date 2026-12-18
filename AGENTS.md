@@ -143,6 +143,7 @@ PR 上的 `c:` 标签优先于标题前缀分桶。agent 派单时须在 brief �
 - 不得对全库跑 `dart format`，只格式化本次改动触及的文件。
 - 不得手写 golden 基线。
 - 不得手动编辑 `CHANGELOG.md`，也不得绕过 `ci-changelog.yml` 直接推送 changelog。推送到 `main` 时，该 workflow 会重新生成文件，仅在内容有变化时通过 `ci/changelog` 分支开 PR。
+- 不得在 `packages/*/lib` 中 import `dart:io`：Web 目标无法编译该包，dart2js 一次只报第一个错误。存量清单在 `tool/package_io_imports_allowlist.txt`（逐条写明原因，只减不增），`tool/check_package_io_imports.py` 在 `Tool Tests` job 中执行该检查，登记项失效同样报错。
 - 不得在 `.github/workflows/` 中把外部 action 引用到可变 ref（分支、tag、短 SHA）。每个外部 `uses:` 必须是 40 位 commit SHA 或 `docker://…@sha256:` 摘要，本地 `./` 复用 workflow 除外。`tool/check_workflow_action_pins.py` 在 `Tool Tests` job 中执行该检查，并额外拦截 `pull_request_target` 向未固定 action 传递 secret 的写法。
 
 ### SDK 版本
