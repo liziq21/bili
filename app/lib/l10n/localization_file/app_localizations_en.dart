@@ -1395,6 +1395,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get feedNoUnreadDescription => 'Everything in this timeline is read';
 
   @override
+  String get feedLoadMore => 'Load more';
+
+  @override
   String get feedMarkAllSourcesRead => 'Mark everything as read';
 
   @override

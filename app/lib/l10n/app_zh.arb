@@ -1993,6 +1993,10 @@
   "@feedNoUnreadDescription": {
     "description": "Empty state description when the unread-only filter has no matches"
   },
+  "feedLoadMore": "加载更多",
+  "@feedLoadMore": {
+    "description": "List footer button that loads the next page of the subscription feed"
+  },
   "feedMarkAllSourcesRead": "全部标记为已读",
   "@feedMarkAllSourcesRead": {
     "description": "App bar action that marks every entry of every source as read"

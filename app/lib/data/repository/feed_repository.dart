@@ -133,13 +133,15 @@ class FeedRepository({
     required int backfillPages,
   }) async {
     final channelId = subscription.originalId;
-    final stored = await _feedDao.getEntriesForChannel(
+    // 存在性判断只看一行：读整频道历史来决定翻页预算，会让每次刷新都随
+    // 频道历史线性变贵（#1157）。
+    final hasStoredEntries = await _feedDao.hasEntriesForChannel(
       sourceId: sourceId,
       channelId: channelId,
     );
     // 本地一条都没有说明这是首次补齐：给更大的翻页预算，让新订阅的频道
     // 一次就能填满一屏，而不是靠用户反复刷新慢慢攒。
-    final pageBudget = stored.isEmpty
+    final pageBudget = !hasStoredEntries
         ? (backfillPages > maxPagesPerChannel
               ? backfillPages
               : maxPagesPerChannel)
@@ -178,7 +180,6 @@ class FeedRepository({
         added += await _loadPaged<T>(
           sourceId: sourceId,
           channelId: channelId,
-          stored: stored,
           fetch: fetch,
           idOf: idOf,
           companionOf: companionOf,
@@ -227,7 +228,11 @@ class FeedRepository({
     return (added: added, failed: failed, succeeded: succeeded);
   }
 
-  /// 翻页直到追上 [stored] 里的边界或达到 [maxPages]。
+  /// 翻页直到追上本地已有的边界或达到 [maxPages]。
+  ///
+  /// 每页只读这一页涉及的已知行：判定「哪些是新条目」「哪些已知条目的元数据
+  /// 变了」只需要本页的 id 与元数据，把整频道历史读进内存会让刷新成本随历史
+  /// 无界增长（#1157）。
   ///
   /// 只写新条目与元数据确实变化的已知条目：远端没有新内容时，第一页整页
   /// 都已在库里且未变化，本轮不产生任何写入，依赖该表的查询流也不会重跑。
@@ -237,14 +242,14 @@ class FeedRepository({
   Future<int> _loadPaged<T>({
     required String sourceId,
     required String channelId,
-    required Map<String, FeedEntryEntity> stored,
     required Future<Result<Page<T>, Exception>> Function(int page) fetch,
     required String Function(T item) idOf,
     required FeedEntryCompanion Function(T item) companionOf,
     required int maxPages,
   }) async {
     final insertedIds = <String>[];
-    final knownIds = stored.keys.toSet();
+    // 本轮已经写入的 id：同一轮里跨页去重，避免重复写入同一个条目。
+    final seenIds = <String>{};
     try {
       for (var page = 1; page <= maxPages; page++) {
         final result = await fetch(page);
@@ -254,9 +259,16 @@ class FeedRepository({
         };
         if (items.isEmpty) break;
 
+        final stored = await _feedDao.getEntriesByIds(
+          sourceId: sourceId,
+          channelId: channelId,
+          entryIds: items.map(idOf),
+        );
         final fresh = [
           for (final item in items)
-            if (!knownIds.contains(idOf(item))) item,
+            if (!stored.containsKey(idOf(item)) &&
+                !seenIds.contains(idOf(item)))
+              item,
         ];
         // 已知条目只在元数据真的变了（例如平台改了标题/封面，或 v10 之前
         // 落库的行还缺摘要、缺发布时间）时重写；内容没变就不写库，避免空
@@ -279,7 +291,7 @@ class FeedRepository({
         if (fresh.isEmpty) break;
         final freshIds = [for (final item in fresh) idOf(item)];
         insertedIds.addAll(freshIds);
-        knownIds.addAll(freshIds);
+        seenIds.addAll(freshIds);
 
         // 本页与库内已有条目相交，说明边界已到，后面的页只会更旧。
         if (fresh.length < items.length) break;

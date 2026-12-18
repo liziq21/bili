@@ -2483,6 +2483,12 @@ abstract class AppLocalizations {
   /// **'Everything in this timeline is read'**
   String get feedNoUnreadDescription;
 
+  /// List footer button that loads the next page of the subscription feed
+  ///
+  /// In en, this message translates to:
+  /// **'Load more'**
+  String get feedLoadMore;
+
   /// App bar action that marks every entry of every source as read
   ///
   /// In en, this message translates to:

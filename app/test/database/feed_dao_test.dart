@@ -425,6 +425,229 @@ void main() {
       );
       expect(await dao.getEntries(sourceId: 'bilibili'), isEmpty);
     });
+    test('pages the timeline in one order and reports more rows', () async {
+      // Given 5 dated entries and 2 without a publish time.
+      await dao.upsertEntries([
+        for (var day = 0; day < 5; day++)
+          _entry(
+            entryId: 'dated-$day',
+            publishedAt: DateTime(2026, 5, 1 + day),
+          ),
+        _entry(entryId: 'undated-a'),
+        _entry(entryId: 'undated-b'),
+      ]);
+
+      // When reading growing windows of the same timeline.
+      final first = await dao.getEntriesPage(limit: 3);
+      final second = await dao.getEntriesPage(limit: 6);
+      final all = await dao.getEntriesPage(limit: 20);
+
+      // Then each page is a prefix of the next, and the flag tracks the table.
+      expect(first.entries, hasLength(3));
+      expect(first.hasMore, isTrue);
+      expect(second.entries, hasLength(6));
+      expect(second.hasMore, isTrue);
+      expect(all.entries, hasLength(7));
+      expect(all.hasMore, isFalse);
+      expect(
+        second.entries.take(3).map((entry) => entry.entryId),
+        first.entries.map((entry) => entry.entryId),
+      );
+      expect(
+        all.entries.map((entry) => entry.entryId),
+        (await dao.getEntries()).map((entry) => entry.entryId),
+      );
+      // 没有发布时间的条目排在倒序末尾，且彼此按自增 id 倒序。
+      expect(all.entries.map((entry) => entry.entryId).toList().sublist(5), [
+        'undated-b',
+        'undated-a',
+      ]);
+    });
+
+    test(
+      'walks the timeline with a cursor that survives null publish times',
+      () async {
+        // Given 5 dated entries and 2 without a publish time.
+        await dao.upsertEntries([
+          for (var day = 0; day < 5; day++)
+            _entry(
+              entryId: 'dated-$day',
+              publishedAt: DateTime(2026, 5, 1 + day),
+            ),
+          _entry(entryId: 'undated-a'),
+          _entry(entryId: 'undated-b'),
+        ]);
+        final all = await dao.getEntries();
+        expect(all, hasLength(7));
+
+        // When walking the timeline two rows at a time with the cursor.
+        final walked = <String>[];
+        var cursor = FeedCursor(null, 0);
+        var pages = 0;
+        while (true) {
+          final page = await dao.getEntriesPage(
+            after: pages == 0 ? null : cursor,
+            limit: 2,
+          );
+          pages++;
+          walked.addAll(page.entries.map((entry) => entry.entryId));
+          final next = page.nextCursor;
+          if (!page.hasMore || next == null) break;
+          cursor = next;
+        }
+
+        // Then every row appears exactly once, in the same order as one query,
+        // and the undated rows sit at the end without being skipped.
+        expect(pages, 4);
+        expect(walked, all.map((entry) => entry.entryId).toList());
+        expect(walked.toSet(), hasLength(7));
+        expect(walked.sublist(5), ['undated-b', 'undated-a']);
+      },
+    );
+
+    test('keeps cursor pages stable when a newer entry arrives', () async {
+      // Given two pages of history.
+      await dao.upsertEntries([
+        for (var day = 0; day < 4; day++)
+          _entry(entryId: 'old-$day', publishedAt: DateTime(2026, 5, 1 + day)),
+      ]);
+      final first = await dao.getEntriesPage(limit: 2);
+
+      // When a newer entry is written between the two reads.
+      await dao.upsertEntries([
+        _entry(entryId: 'fresh', publishedAt: DateTime(2026, 5, 9)),
+      ]);
+      final second = await dao.getEntriesPage(
+        after: first.nextCursor,
+        limit: 2,
+      );
+
+      // Then the second page continues below the first one: 新条目插在已读区
+      // 之前，既不会重复出现，也不会把下一页挤掉。
+      expect(first.entries.map((entry) => entry.entryId), ['old-3', 'old-2']);
+      expect(second.entries.map((entry) => entry.entryId), ['old-1', 'old-0']);
+    });
+
+    test('applies the channel filter before the page limit', () async {
+      await dao.upsertEntries([
+        for (var index = 0; index < 10; index++)
+          _entry(
+            entryId: 'c1-$index',
+            publishedAt: DateTime(2026, 5, 1).add(Duration(minutes: index)),
+          ),
+        _entry(
+          entryId: 'c2-only',
+          channelId: 'creator-2',
+          publishedAt: DateTime(2026, 4, 1),
+        ),
+      ]);
+
+      final page = await dao.getEntriesPage(channelId: 'creator-2', limit: 5);
+
+      expect(page.entries.map((entry) => entry.entryId), ['c2-only']);
+      expect(page.hasMore, isFalse);
+    });
+
+    test('applies the source filter before the page limit', () async {
+      // Given 20 entries from one source and 1 from another.
+      await dao.upsertEntries([
+        for (var index = 0; index < 20; index++)
+          _entry(
+            entryId: 'bili-$index',
+            publishedAt: DateTime(2026, 5, 1).add(Duration(minutes: index)),
+          ),
+        _entry(
+          entryId: 'tube-only',
+          sourceId: 'youtube',
+          publishedAt: DateTime(2026, 4, 1),
+        ),
+      ]);
+
+      // When reading a page scoped to the quiet source.
+      final page = await dao.getEntriesPage(sourceId: 'youtube', limit: 5);
+
+      // Then the limit applies to the filtered set, not to the whole table.
+      expect(page.entries.map((entry) => entry.entryId), ['tube-only']);
+      expect(page.hasMore, isFalse);
+    });
+
+    test('applies the unread filter before the page limit', () async {
+      await dao.upsertEntries([
+        for (var index = 0; index < 10; index++)
+          _entry(
+            entryId: 'read-$index',
+            publishedAt: DateTime(2026, 5, 1).add(Duration(minutes: index)),
+            isRead: true,
+          ),
+        _entry(entryId: 'unread', publishedAt: DateTime(2026, 4, 1)),
+      ]);
+
+      final page = await dao.getEntriesPage(unreadOnly: true, limit: 5);
+
+      expect(page.entries.map((entry) => entry.entryId), ['unread']);
+      expect(page.hasMore, isFalse);
+    });
+
+    test('counts entries and unread entries across the whole table', () async {
+      await dao.upsertEntries([
+        _entry(entryId: 'bili-unread', publishedAt: DateTime(2026, 5, 2)),
+        _entry(
+          entryId: 'bili-read',
+          publishedAt: DateTime(2026, 5, 1),
+          isRead: true,
+        ),
+        _entry(
+          entryId: 'tube-unread',
+          sourceId: 'youtube',
+          channelId: 'tube-1',
+          publishedAt: DateTime(2026, 5, 3),
+        ),
+      ]);
+
+      expect(await dao.getEntryCount(), 3);
+      expect(await dao.getEntryCount(sourceId: 'youtube'), 1);
+      expect(await dao.getEntryCount(sourceId: 'bilibili'), 2);
+      expect(await dao.getUnreadCountForAllSources(), 2);
+      expect(await dao.getUnreadCountsByChannel(), {
+        'bilibili/creator-1': 1,
+        'youtube/tube-1': 1,
+      });
+    });
+
+    test('reports channel existence and reads only requested ids', () async {
+      await dao.upsertEntries([
+        _entry(entryId: 'known', publishedAt: DateTime(2026, 5, 1)),
+        _entry(entryId: 'other', publishedAt: DateTime(2026, 5, 2)),
+        _entry(
+          entryId: 'known',
+          sourceId: 'youtube',
+          publishedAt: DateTime(2026, 5, 3),
+        ),
+      ]);
+
+      expect(
+        await dao.hasEntriesForChannel(
+          sourceId: 'bilibili',
+          channelId: 'creator-1',
+        ),
+        isTrue,
+      );
+      expect(
+        await dao.hasEntriesForChannel(
+          sourceId: 'bilibili',
+          channelId: 'creator-2',
+        ),
+        isFalse,
+      );
+
+      final stored = await dao.getEntriesByIds(
+        sourceId: 'bilibili',
+        channelId: 'creator-1',
+        entryIds: ['known', 'missing'],
+      );
+      expect(stored.keys, ['known']);
+      expect(stored['known']?.sourceId, 'bilibili');
+    });
   });
 }
 

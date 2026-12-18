@@ -63,13 +63,19 @@ void main() {
   /// Drift 的查询流在真实异步 I/O 上跑，且每次写入都会推一帧。等第一帧
   /// 「不 loading」不够——那时后面几次写入可能还没落库，所以每个用例都等到
   /// 自己关心的那个状态出现。
-  Future<void> waitFor(
+  Future<void> waitForState(
+    FeedCubit target,
     bool Function(FeedState state) predicate, {
     Duration timeout = const Duration(seconds: 10),
   }) async {
-    if (predicate(cubit.state)) return;
-    await cubit.stream.firstWhere(predicate).timeout(timeout);
+    if (predicate(target.state)) return;
+    await target.stream.firstWhere(predicate).timeout(timeout);
   }
+
+  Future<void> waitFor(
+    bool Function(FeedState state) predicate, {
+    Duration timeout = const Duration(seconds: 10),
+  }) => waitForState(cubit, predicate, timeout: timeout);
 
   test('pulls an incremental load when the feed cubit is created', () async {
     final manager = _RecordingFeedLoadManager();
@@ -93,7 +99,11 @@ void main() {
     await addEntry('c1', 'v2', publishedAt: DateTime(2026, 5, 1), isRead: true);
     await addEntry('c2', 'v3', publishedAt: DateTime(2026, 5, 3));
 
-    await waitFor((state) => state.groups.length == 2);
+    await waitFor(
+      (state) =>
+          state.groups.length == 2 &&
+          state.groups.every((group) => group.unreadCount == 1),
+    );
 
     final groups = cubit.state.groups;
     expect(groups.map((group) => group.channelId), ['c2', 'c1']);
@@ -239,13 +249,17 @@ void main() {
       sourceId: 'youtube',
     );
 
-    await waitFor((state) => state.groups.length == 2);
+    await waitFor(
+      (state) =>
+          state.groups.length == 2 &&
+          state.totalUnreadCount == 2 &&
+          state.unreadCount == 2,
+    );
 
     expect(cubit.state.groups.map((group) => group.sourceId), [
       'youtube',
       'bilibili',
     ]);
-    expect(cubit.state.availableSourceIds, ['bilibili', 'youtube']);
     expect(cubit.state.unreadCount, 2);
   });
 
@@ -267,6 +281,8 @@ void main() {
   });
 
   test('filters to one source and returns to the full timeline', () async {
+    await addSubscription('c1', 'Bili Channel');
+    await addSubscription('c1', 'YouTube Channel', sourceId: 'youtube');
     await addEntry('c1', 'b1', publishedAt: DateTime(2026, 5, 1));
     await addEntry(
       'c1',
@@ -279,6 +295,13 @@ void main() {
     cubit.setSourceFilter('youtube');
 
     expect(cubit.state.sourceFilter, 'youtube');
+    // 筛选下推到 SQL，等新一页读回来再断言内容。
+    await waitFor(
+      (state) =>
+          state.sourceFilter == 'youtube' &&
+          state.groups.length == 1 &&
+          state.groups.single.sourceId == 'youtube',
+    );
     expect(cubit.state.groups.single.entries.map((entry) => entry.entryId), [
       'y1',
     ]);
@@ -288,7 +311,9 @@ void main() {
     cubit.setSourceFilter(null);
 
     expect(cubit.state.sourceFilter, isNull);
-    expect(cubit.state.groups.length, 2);
+    await waitFor(
+      (state) => state.sourceFilter == null && state.groups.length == 2,
+    );
   });
 
   test('sorts entries without a publish time after dated ones', () async {
@@ -337,6 +362,9 @@ void main() {
     await cubit.markEntryRead(youtube.entries.single);
     await updated;
 
+    await waitFor(
+      (state) => state.totalUnreadCount == 1 && state.unreadCount == 1,
+    );
     final bilibili = cubit.state.groups.firstWhere(
       (group) => group.sourceId == 'bilibili',
     );
@@ -352,11 +380,17 @@ void main() {
       publishedAt: DateTime(2026, 5, 1),
       isRead: true,
     );
-    await waitFor((state) => state.groups.single.entries.length == 2);
+    await waitFor(
+      (state) =>
+          state.groups.length == 1 && state.groups.first.entries.length == 2,
+    );
 
     cubit.setUnreadOnly(unreadOnly: true);
     await waitFor(
-      (state) => state.unreadOnly && state.groups.single.entries.length == 1,
+      (state) =>
+          state.unreadOnly &&
+          state.groups.length == 1 &&
+          state.groups.first.entries.length == 1,
     );
 
     expect(cubit.state.groups.single.entries.single.entryId, 'unread');
@@ -365,8 +399,246 @@ void main() {
 
     cubit.setUnreadOnly(unreadOnly: false);
     await waitFor(
-      (state) => !state.unreadOnly && state.groups.single.entries.length == 2,
+      (state) =>
+          !state.unreadOnly &&
+          state.groups.length == 1 &&
+          state.groups.first.entries.length == 2,
     );
+  });
+
+  test('loads the timeline one page at a time', () async {
+    // Given more stored entries than one page holds.
+    final paged = FeedCubit(
+      feedDao: db.feedDao,
+      subscriptionsDao: db.subscriptionsDao,
+      pageSize: 2,
+    );
+    addTearDown(paged.close);
+    for (var index = 0; index < 5; index++) {
+      await addEntry(
+        'c1',
+        'v$index',
+        publishedAt: DateTime(2026, 5, 1).add(Duration(minutes: index)),
+      );
+    }
+
+    // Then only the first page is loaded and more is reported available.
+    await waitForState(
+      paged,
+      (state) =>
+          state.groups.isNotEmpty && state.groups.first.entries.length == 2,
+    );
+    expect(paged.state.hasMoreEntries, isTrue);
+    expect(paged.state.groups.first.entries.map((entry) => entry.entryId), [
+      'v4',
+      'v3',
+    ]);
+
+    // When appending pages until the end.
+    paged.loadMore();
+    await waitForState(
+      paged,
+      (state) => state.groups.first.entries.length == 4,
+    );
+    expect(paged.state.hasMoreEntries, isTrue);
+
+    paged.loadMore();
+    await waitForState(
+      paged,
+      (state) => state.groups.first.entries.length == 5,
+    );
+
+    // Then the window stops growing once every row is loaded.
+    expect(paged.state.hasMoreEntries, isFalse);
+    paged.loadMore();
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(paged.state.groups.first.entries, hasLength(5));
+  });
+
+  test(
+    'appends pages without repeating rows when newer entries arrive',
+    () async {
+      // Given a page of history.
+      final paged = FeedCubit(
+        feedDao: db.feedDao,
+        subscriptionsDao: db.subscriptionsDao,
+        pageSize: 2,
+      );
+      addTearDown(paged.close);
+      for (var index = 0; index < 4; index++) {
+        await addEntry(
+          'c1',
+          'old$index',
+          publishedAt: DateTime(2026, 5, 1).add(Duration(minutes: index)),
+        );
+      }
+      await waitForState(
+        paged,
+        (state) =>
+            state.groups.length == 1 && state.groups.first.entries.length == 2,
+      );
+
+      // When a newer entry is written before the next page is appended.
+      await addEntry('c1', 'fresh', publishedAt: DateTime(2026, 5, 9));
+      await waitForState(
+        paged,
+        (state) => state.groups.first.entries.first.entryId == 'fresh',
+      );
+      paged.loadMore();
+      await waitForState(
+        paged,
+        (state) => state.groups.first.entries.length == 4,
+      );
+
+      // Then the appended page continues where the window ended: 新条目出现在
+      // 顶部，但没有把翻页位置顶乱，也没有重复行。
+      final ids = paged.state.groups.first.entries
+          .map((entry) => entry.entryId)
+          .toList();
+      expect(ids, ['fresh', 'old3', 'old2', 'old1']);
+      expect(ids.toSet(), hasLength(ids.length));
+      expect(paged.state.hasMoreEntries, isTrue);
+
+      // 再翻一页就到头，历史里没有剩下的行。
+      paged.loadMore();
+      await waitForState(
+        paged,
+        (state) => state.groups.first.entries.length == 5,
+      );
+      expect(paged.state.groups.first.entries.map((entry) => entry.entryId), [
+        'fresh',
+        'old3',
+        'old2',
+        'old1',
+        'old0',
+      ]);
+      expect(paged.state.hasMoreEntries, isFalse);
+    },
+  );
+
+  test(
+    'keeps the loaded window when read state changes while paging',
+    () async {
+      // Given two pages of history, all unread.
+      final paged = FeedCubit(
+        feedDao: db.feedDao,
+        subscriptionsDao: db.subscriptionsDao,
+        pageSize: 2,
+      );
+      addTearDown(paged.close);
+      for (var index = 0; index < 4; index++) {
+        await addEntry(
+          'c1',
+          'v$index',
+          publishedAt: DateTime(2026, 5, 1).add(Duration(minutes: index)),
+        );
+      }
+      await waitForState(paged, (state) => state.totalUnreadCount == 4);
+      paged.loadMore();
+      await waitForState(
+        paged,
+        (state) => state.groups.first.entries.length == 4,
+      );
+
+      // When one of the loaded entries is marked read.
+      final read = paged.state.groups.first.entries.first;
+      await paged.markEntryRead(read);
+
+      // Then the rows stay in place, only the counts move.
+      await waitForState(paged, (state) => state.totalUnreadCount == 3);
+      expect(paged.state.groups.first.entries, hasLength(4));
+      expect(paged.state.groups.first.entries.first.entryId, read.entryId);
+      expect(paged.state.hasMoreEntries, isFalse);
+    },
+  );
+
+  test('keeps unread counts independent of the loaded window', () async {
+    // Given 5 unread entries but a page that only holds one.
+    final paged = FeedCubit(
+      feedDao: db.feedDao,
+      subscriptionsDao: db.subscriptionsDao,
+      pageSize: 1,
+    );
+    addTearDown(paged.close);
+    for (var index = 0; index < 5; index++) {
+      await addEntry(
+        'c1',
+        'v$index',
+        publishedAt: DateTime(2026, 5, 1).add(Duration(minutes: index)),
+      );
+    }
+
+    await waitForState(
+      paged,
+      (state) => state.groups.isNotEmpty && state.totalUnreadCount == 5,
+    );
+
+    // Then both the global and the channel count cover the whole table.
+    expect(paged.state.groups.first.entries, hasLength(1));
+    expect(paged.state.unreadCount, 5);
+    expect(paged.state.groups.first.unreadCount, 5);
+  });
+
+  test('filters by source in SQL so a quiet source stays reachable', () async {
+    // Given a busy source and a single entry from another one.
+    final paged = FeedCubit(
+      feedDao: db.feedDao,
+      subscriptionsDao: db.subscriptionsDao,
+      pageSize: 2,
+    );
+    addTearDown(paged.close);
+    await addSubscription('c1', 'Bili channel');
+    await addSubscription('y1', 'Tube channel', sourceId: 'youtube');
+    for (var index = 0; index < 6; index++) {
+      await addEntry(
+        'c1',
+        'b$index',
+        publishedAt: DateTime(2026, 5, 1).add(Duration(minutes: index)),
+      );
+    }
+    await addEntry(
+      'y1',
+      'only',
+      publishedAt: DateTime(2026, 4, 1),
+      sourceId: 'youtube',
+    );
+
+    await waitForState(paged, (state) => state.groups.isNotEmpty);
+
+    // When filtering to the quiet source.
+    paged.setSourceFilter('youtube');
+
+    // Then the page is read from the filtered set instead of an already
+    // truncated window: 先截断再过滤会让这个来源整页消失。
+    await waitForState(
+      paged,
+      (state) =>
+          state.sourceFilter == 'youtube' &&
+          state.groups.length == 1 &&
+          state.groups.first.sourceId == 'youtube',
+    );
+    expect(paged.state.groups.first.entries.single.entryId, 'only');
+    expect(paged.state.hasMoreEntries, isFalse);
+  });
+
+  test('lists filter sources from subscriptions, not loaded entries', () async {
+    // Given a subscribed source whose entries are not loaded yet.
+    final paged = FeedCubit(
+      feedDao: db.feedDao,
+      subscriptionsDao: db.subscriptionsDao,
+      pageSize: 1,
+    );
+    addTearDown(paged.close);
+    await addSubscription('c1', 'Bili channel');
+    await addSubscription('y1', 'Tube channel', sourceId: 'youtube');
+    await addEntry('c1', 'b1', publishedAt: DateTime(2026, 5, 1));
+
+    await waitForState(paged, (state) => state.availableSourceIds.length == 2);
+
+    // Then the menu offers every subscribed source even though only one of
+    // them has a loaded entry.
+    expect(paged.state.availableSourceIds, ['bilibili', 'youtube']);
+    expect(paged.state.groups.single.sourceId, 'bilibili');
   });
 
   test('keeps the unread filter when an entry is marked unread', () async {
@@ -421,7 +693,12 @@ void main() {
     await waitFor((state) => state.totalUnreadCount == 2);
 
     cubit.setSourceFilter('youtube');
-    await waitFor((state) => state.groups.length == 1);
+    await waitFor(
+      (state) =>
+          state.sourceFilter == 'youtube' &&
+          state.groups.length == 1 &&
+          state.groups.single.sourceId == 'youtube',
+    );
 
     // 分组未读数跟着来源筛选收窄，全局统计不跟着变。
     expect(cubit.state.unreadCount, 1);
@@ -491,7 +768,10 @@ void main() {
     cubit.setUnreadOnly(unreadOnly: true);
 
     await waitFor(
-      (state) => state.unreadOnly && state.groups.single.sourceId == 'youtube',
+      (state) =>
+          state.unreadOnly &&
+          state.groups.length == 1 &&
+          state.groups.first.sourceId == 'youtube',
     );
     expect(cubit.state.hasEntries, isTrue);
   });

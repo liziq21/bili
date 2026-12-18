@@ -50,8 +50,14 @@ final class const FeedState({
   /// 当前来源范围内是否存过条目，不受 [unreadOnly] 影响。
   ///
   /// 用来区分「整个 Feed 为空」与「未读筛选下没有内容」两种空态，
-  /// 也决定刷新时是否已经有缓存可展示。
+  /// 也决定刷新时是否已经有缓存可展示。它来自数据库计数，与已加载页数无关。
   final bool hasEntries = false,
+
+  /// 当前筛选下是否还有没加载的条目（分页）。
+  final bool hasMoreEntries = false,
+
+  /// 正在追加下一页。
+  final bool isLoadingMore = false,
 
   /// 全来源未读总数，不受 [sourceFilter] 与 [unreadOnly] 影响。
   ///
@@ -102,6 +108,8 @@ final class const FeedState({
     Set<String>? collapsedChannelIds,
     bool? unreadOnly,
     bool? hasEntries,
+    bool? hasMoreEntries,
+    bool? isLoadingMore,
     int? totalUnreadCount,
     bool? isRefreshing,
     Set<String>? retryingSourceIds,
@@ -119,6 +127,8 @@ final class const FeedState({
     collapsedChannelIds: collapsedChannelIds ?? this.collapsedChannelIds,
     unreadOnly: unreadOnly ?? this.unreadOnly,
     hasEntries: hasEntries ?? this.hasEntries,
+    hasMoreEntries: hasMoreEntries ?? this.hasMoreEntries,
+    isLoadingMore: isLoadingMore ?? this.isLoadingMore,
     totalUnreadCount: totalUnreadCount ?? this.totalUnreadCount,
     isRefreshing: isRefreshing ?? this.isRefreshing,
     retryingSourceIds: retryingSourceIds ?? this.retryingSourceIds,
@@ -138,6 +148,8 @@ final class const FeedState({
     collapsedChannelIds,
     unreadOnly,
     hasEntries,
+    hasMoreEntries,
+    isLoadingMore,
     totalUnreadCount,
     isRefreshing,
     retryingSourceIds,

@@ -1318,6 +1318,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get feedNoUnreadDescription => '这条时间线里的内容都已读';
 
   @override
+  String get feedLoadMore => '加载更多';
+
+  @override
   String get feedMarkAllSourcesRead => '全部标记为已读';
 
   @override
