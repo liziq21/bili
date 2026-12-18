@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Fail when a workspace package imports `dart:io` from its library code.
 
-The app targets Web alongside Android, iOS, Linux, macOS and Windows, but
-`dart:io` has no Web implementation: a single import in a package's `lib/` makes
-that whole package uncompilable for the Web target, and dart2js only reports the
-first such error per build. `packages/*/lib` is the shared layer every source
-module and the app depend on, so the rule is enforced there rather than per
-platform-specific entry point (see issue #1150).
+The app targets Web alongside Android, iOS, Linux, macOS and Windows. On Web,
+`dart:io` compiles to an unsupported stub: the build succeeds and the first use
+throws `UnsupportedError` at runtime, in the browser, far from the import. That
+silent failure is why the rule lives in a static check instead of the compiler —
+`flutter build web` cannot report it, and `flutter analyze` sees a valid library.
+`packages/*/lib` is the shared layer every source module and the app depend on,
+so the rule is enforced there rather than per platform-specific entry point
+(see issue #1150).
 
 Remaining offenders live in `tool/package_io_imports_allowlist.txt`, one path
 per line with the reason attached. The list is meant to shrink: an entry that no
@@ -84,8 +86,8 @@ def check(
     }
 
     problems = [
-        f'{path}: imports dart:io; the Web target cannot compile it '
-        '(see issue #1150)'
+        f'{path}: imports dart:io; the Web target throws UnsupportedError '
+        'on first use (see issue #1150)'
         for path in sorted(offenders - allowed)
     ]
     problems.extend(

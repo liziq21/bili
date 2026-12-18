@@ -86,7 +86,7 @@ GitHub Issues is the authoritative project tracking and scheduling system. Its s
 | `ci.yml` | push / PR | 唯一入口：调用下面各 `ci-*.yml` 可复用 workflow |
 | `ci-format.yml` | 由 `ci.yml` 调用 | Check Formatting |
 | `ci-test.yml` | 由 `ci.yml` 调用 | Run Flutter Test (矩阵) |
-| `ci-build.yml` | 由 `ci.yml` 调用 | Build Flutter App (android) (矩阵) |
+| `ci-build.yml` | 由 `ci.yml` 调用 | Build Flutter App (android) (矩阵) / Build Flutter App (web)（单版本，`.fvmrc`） |
 | `ci-tools.yml` | 由 `ci.yml` 调用 | Tool Tests |
 | `ci-skills.yml` | 由 `ci.yml` 调用 | scan-skills（SARIF 上传到 Code Scanning） |
 | `ci-golden-provenance.yml` | 由 `ci.yml` 调用 | Check Golden Provenance（PR 改动的 golden PNG 必须可追溯到 `rerecord-goldens.yml` run） |
@@ -143,7 +143,7 @@ PR 上的 `c:` 标签优先于标题前缀分桶。agent 派单时须在 brief �
 - 不得对全库跑 `dart format`，只格式化本次改动触及的文件。
 - 不得手写 golden 基线。
 - 不得手动编辑 `CHANGELOG.md`，也不得绕过 `ci-changelog.yml` 直接推送 changelog。推送到 `main` 时，该 workflow 会重新生成文件，仅在内容有变化时通过 `ci/changelog` 分支开 PR。
-- 不得在 `packages/*/lib` 中 import `dart:io`：Web 目标无法编译该包，dart2js 一次只报第一个错误。存量清单在 `tool/package_io_imports_allowlist.txt`（逐条写明原因，只减不增），`tool/check_package_io_imports.py` 在 `Tool Tests` job 中执行该检查，登记项失效同样报错。
+- 不得在 `packages/*/lib` 中 import `dart:io`：它在 Web 上编译成 unsupported stub，构建不报错、首次使用才在浏览器里抛 `UnsupportedError`，`flutter analyze` 也看不出来。存量清单在 `tool/package_io_imports_allowlist.txt`（逐条写明原因，只减不增），`tool/check_package_io_imports.py` 在 `Tool Tests` job 中执行该检查，登记项失效同样报错。
 - 不得在 `.github/workflows/` 中把外部 action 引用到可变 ref（分支、tag、短 SHA）。每个外部 `uses:` 必须是 40 位 commit SHA 或 `docker://…@sha256:` 摘要，本地 `./` 复用 workflow 除外。`tool/check_workflow_action_pins.py` 在 `Tool Tests` job 中执行该检查，并额外拦截 `pull_request_target` 向未固定 action 传递 secret 的写法。
 
 ### SDK 版本

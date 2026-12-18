@@ -1,6 +1,8 @@
 # 可复用 workflow：由 ci.yml 调用（on: workflow_call），不直接触发。
-# pubspec 矩阵生成 + Build Flutter App (android)。job 名与矩阵策略保持不变；矩阵版本变更
-# 会改变带版本后缀的 check 名，升级 SDK 时必须同步更新 ruleset 的 required check。
+# pubspec 矩阵生成 + Build Flutter App (android) + Build Flutter App (web)。
+# job 名与矩阵策略保持不变；矩阵版本变更会改变带版本后缀的 check 名，升级 SDK 时
+# 必须同步更新 ruleset 的 required check。Web 构建用 .fvmrc 的单一版本（同
+# ci-format.yml）：它只验证「能编译到 Web」，不需要每个 SDK 版本各跑一遍。
 # 拆分前 build 的 needs 含 flutter_test（test 失败时 build 跳过）；调用方
 # ci.yml 的 build job 用 needs: [test] 恢复该依赖。
 on:
@@ -166,3 +168,44 @@ jobs:
           name: apk-size-analysis-${{ matrix.release.flutter }}
           path: app/apk_size_analysis.txt
           if-no-files-found: ignore
+
+  build_webApp:
+    name: Build Flutter App (web)
+    needs: [pubspec]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      # 单一版本：这条门禁只回答「库代码还能不能编译到 Web」，与 dart2js 输出
+      # 稳定性无关，所以不需要矩阵；用 .fvmrc 与格式门禁、golden 录制同一个版本。
+      - id: fvmrc
+        name: Read pinned SDK version
+        run: |
+          version=$(python3 -c "import json;print(json.load(open('.fvmrc'))['flutter'])")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - uses: flutter-actions/setup-flutter@adb607ae976a9e00473569facfc69813c637a060 # v4.3
+        with:
+          version: ${{ steps.fvmrc.outputs.version }}
+          channel: stable
+          cache: true
+
+      - name: Get Packages
+        run: flutter pub get
+
+      # 播放器等插件在 Web 上只有 stub 实现，编译错误只在 dart2js 里出现，
+      # `flutter analyze` 看不见（#1150 的第一层障碍就是这样漏掉的）。
+      - name: Build web bundle
+        working-directory: app
+        run: flutter build web --release
+
+      - name: Upload web bundle as artifact
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: web-release-${{ steps.fvmrc.outputs.version }}
+          path: app/build/web
+          retention-days: 7
