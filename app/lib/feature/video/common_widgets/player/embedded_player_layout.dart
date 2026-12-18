@@ -9,17 +9,28 @@ part of '../video_player.dart';
 /// 竖屏 / 方形画面（[overlayControls]）走另一套：控制栏无法收窄到画面宽度
 /// （会换行变高），若仍排在画面下方就会把本就窄的画面再挤矮一截（#932）。
 /// 此时画面独占整个高度预算，控制栏浮在画面底部。
+///
+/// 可选的第三个子节点是叠在画面左上角的页面级控件（返回入口）。它由本布局
+/// 定位并画在控制栏之后：画面矮到放不下它、或浮层控制栏盖住画面顶部时，
+/// 它仍然完整可见、可点（#1144）。
 class const _EmbeddedPlayerLayout({
   required final double aspectRatio,
   // 画面的高度上限；null 表示不限（宽度决定画面高度）。
   required final double? maxVideoHeight,
   // 控制栏是否浮在画面底部，而不是占据画面下方的高度。
   final bool overlayControls = false,
+  // 叠层相对画面左上角的内边距。
+  final double overlayInset = 0,
   required super.children,
 }) extends MultiChildRenderObjectWidget {
   @override
   _RenderEmbeddedPlayerLayout createRenderObject(BuildContext context) =>
-      _RenderEmbeddedPlayerLayout(aspectRatio, maxVideoHeight, overlayControls);
+      _RenderEmbeddedPlayerLayout(
+        aspectRatio,
+        maxVideoHeight,
+        overlayControls,
+        overlayInset,
+      );
 
   @override
   void updateRenderObject(
@@ -28,13 +39,15 @@ class const _EmbeddedPlayerLayout({
   ) {
     if (renderObject.aspectRatio == aspectRatio &&
         renderObject.maxVideoHeight == maxVideoHeight &&
-        renderObject.overlayControls == overlayControls) {
+        renderObject.overlayControls == overlayControls &&
+        renderObject.overlayInset == overlayInset) {
       return;
     }
     renderObject
       ..aspectRatio = aspectRatio
       ..maxVideoHeight = maxVideoHeight
       ..overlayControls = overlayControls
+      ..overlayInset = overlayInset
       ..markNeedsLayout();
   }
 }
@@ -43,6 +56,7 @@ class _RenderEmbeddedPlayerLayout(
   var double aspectRatio,
   var double? maxVideoHeight,
   var bool overlayControls,
+  var double overlayInset,
 ) extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, MultiChildLayoutParentData>,
@@ -58,6 +72,7 @@ class _RenderEmbeddedPlayerLayout(
   void performLayout() {
     final surface = firstChild!;
     final controls = childAfter(surface)!;
+    final overlay = childAfter(controls);
     final maxWidth = constraints.maxWidth;
 
     // 控制栏的换行由宽度决定，而画面宽度又取决于控制栏高度。先按整宽排一次
@@ -123,7 +138,24 @@ class _RenderEmbeddedPlayerLayout(
       math.max(0.0, controlsTop),
     );
 
-    size = constraints.constrain(Size(maxWidth, totalHeight));
+    final boxSize = constraints.constrain(Size(maxWidth, totalHeight));
+    if (overlay != null) {
+      overlay.layout(constraints.loosen(), parentUsesSize: true);
+      // 画面矮到放不下叠层时（横屏极矮窗口）退回盒子左上角：宁可偏离画面，
+      // 也不能让页面唯一的返回入口被裁掉或落到画面外。
+      final fitsOnPicture =
+          videoHeight >= overlay.size.height + overlayInset * 2;
+      final left = fitsOnPicture ? videoLeft + overlayInset : overlayInset;
+      (overlay.parentData! as MultiChildLayoutParentData).offset = Offset(
+        left.clamp(0.0, math.max(0.0, maxWidth - overlay.size.width)),
+        overlayInset.clamp(
+          0.0,
+          math.max(0.0, boxSize.height - overlay.size.height),
+        ),
+      );
+    }
+
+    size = boxSize;
   }
 
   /// 高度受限时画面宽度 = （高度上限 - 控制栏高度）× 宽高比，且不超过可用宽度。

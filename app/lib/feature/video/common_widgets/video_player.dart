@@ -313,24 +313,6 @@ class _VideoPlayerState() extends State<VideoPlayer> {
     });
   }
 
-  /// 画面矩形：画面本体 + 叠在左上角的页面级控件。
-  ///
-  /// 叠层放在这里而不是播放器方块里，加载态与错误态同样能带上返回入口。
-  Widget _picture(Widget body) {
-    final overlay = widget.overlayLeading;
-    if (overlay == null) return body;
-    return Stack(
-      children: [
-        Positioned.fill(child: body),
-        Positioned(
-          top: $styles.insets.xs,
-          left: $styles.insets.xs,
-          child: overlay,
-        ),
-      ],
-    );
-  }
-
   /// 画面本体：按播放态选错误 / 加载 / 播放器表面。
   Widget _surface() =>
       BlocSelector<
@@ -517,14 +499,21 @@ class _VideoPlayerState() extends State<VideoPlayer> {
                   : controls;
               // 宽度不受限时无法按可用宽度算比例，退回宽度驱动的老布局。
               if (!constraints.hasBoundedWidth) {
-                return Column(
-                  mainAxisSize: MainAxisSize.min,
+                return Stack(
                   children: [
-                    AspectRatio(
-                      aspectRatio: _aspectRatio,
-                      child: _picture(body),
+                    Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        AspectRatio(aspectRatio: _aspectRatio, child: body),
+                        controls,
+                      ],
                     ),
-                    controls,
+                    if (widget.overlayLeading != null)
+                      Positioned(
+                        top: $styles.insets.xs,
+                        left: $styles.insets.xs,
+                        child: widget.overlayLeading!,
+                      ),
                   ],
                 );
               }
@@ -537,15 +526,19 @@ class _VideoPlayerState() extends State<VideoPlayer> {
                   // 竖屏 / 方形画面收不窄控制栏：让它独占高度，控制栏浮在
                   // 底部，避免控制栏高度把画面再挤小（#932）。
                   overlayControls: overlayControls,
+                  overlayInset: $styles.insets.xs,
                   children: [
                     ColoredBox(
                       color: $styles.colors.scrim,
                       child: AspectRatio(
                         aspectRatio: _aspectRatio,
-                        child: _picture(body),
+                        child: body,
                       ),
                     ),
                     controlsChild,
+                    // 页面级返回入口：由布局贴到画面左上角，并画在控制栏
+                    // 之后，画面再矮也完整可见、可点（#1144）。
+                    if (widget.overlayLeading != null) widget.overlayLeading!,
                   ],
                 ),
               );
@@ -582,7 +575,10 @@ class _VideoPlayerState() extends State<VideoPlayer> {
             constraints.maxWidth,
             math.max(0.0, cap - _controlsHeightCombined) * _aspectRatio,
           );
-    return pictureWidth >= _minWidthForCombinedControls;
+    // 次要控制的 chip 是文字，系统字号放大后整行更宽；阈值跟着放大，否则
+    // 合并行会在收窄后换行变高，反过来把画面挤小。
+    final textScale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 2.0);
+    return pictureWidth >= _minWidthForCombinedControls * textScale;
   }
 
   /// 传输控制（上一个 / 下一个 / 循环 / 队列）只有注入 controller 时才显示，

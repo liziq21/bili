@@ -749,6 +749,7 @@ void main() {
       WidgetTester tester,
       Size size, {
       Widget? overlayLeading,
+      double textScale = 1,
     }) async {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
@@ -770,6 +771,11 @@ void main() {
           ],
           supportedLocales: AppLocalizations.supportedLocales,
           locale: const Locale('en'),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: TextScaler.linear(textScale)),
+            child: child!,
+          ),
           home: Scaffold(
             body: BlocProvider<VideoBloc>.value(
               value: bloc,
@@ -852,6 +858,51 @@ void main() {
     ) async {
       // 1280×420：画面被高度压到 448 宽，合并行放不下，退回两行分开排。
       await pumpViewport(tester, const Size(1280, 420));
+
+      final transport = rowRect(tester, 'Previous');
+      final secondary = rowRect(tester, 'Fullscreen');
+
+      expect(transport.bottom, lessThanOrEqualTo(secondary.top));
+    });
+
+    testWidgets('the leading overlay stays inside a very short player', (
+      tester,
+    ) async {
+      var tapped = false;
+      // 800×160：画面只剩几十 dp 高，放不下 48dp 的返回按钮。按钮必须退回
+      // 盒子内、画在控制栏之后，否则页面唯一的返回入口既看不见也点不到。
+      await pumpViewport(
+        tester,
+        const Size(800, 160),
+        overlayLeading: SizedBox(
+          key: const ValueKey('leading'),
+          width: 48,
+          height: 48,
+          child: GestureDetector(
+            onTap: () => tapped = true,
+            child: const ColoredBox(color: Color(0xFF00FF00)),
+          ),
+        ),
+      );
+
+      final box = tester.getRect(find.byType(VideoPlayer));
+      final leading = tester.getRect(find.byKey(const ValueKey('leading')));
+
+      expect(leading.top, greaterThanOrEqualTo(box.top));
+      expect(leading.left, greaterThanOrEqualTo(box.left));
+      expect(leading.bottom, lessThanOrEqualTo(box.bottom + 0.5));
+      expect(leading.right, lessThanOrEqualTo(box.right + 0.5));
+
+      await tester.tap(find.byKey(const ValueKey('leading')));
+      expect(tapped, isTrue);
+    });
+
+    testWidgets('a larger text scale keeps the two control rows apart', (
+      tester,
+    ) async {
+      // 系统字号放大后 chip 变宽，合并行放不下：阈值随文本缩放抬高，
+      // 不能因为画面够宽就硬合并。
+      await pumpViewport(tester, const Size(800, 700), textScale: 2);
 
       final transport = rowRect(tester, 'Previous');
       final secondary = rowRect(tester, 'Fullscreen');
