@@ -10,8 +10,10 @@ import '../../../l10n/localization_file/app_localizations.dart';
 import '../../../main.dart';
 import '../../../ui/common/empty_state.dart';
 import '../../../ui/common/rate_limit_retry.dart';
+import '../bloc/video_bloc.dart';
 import '../bloc/video_comment_bloc.dart';
 import 'comment_list.dart';
+import 'info/video_info_formatters.dart';
 import 'video_failure_panel.dart';
 
 typedef _CommentsStatus = ({
@@ -23,13 +25,32 @@ typedef _CommentsStatus = ({
   String videoId,
 });
 
-class const VideoCommentsView({super.key}) extends StatelessWidget {
+class const VideoCommentsView({
+  super.key,
+
+  /// 双栏模式下在列表上方显示「评论 + 总数」区块头。
+  ///
+  /// 窄屏由外层 [TabBar] 的标签承担区块标题，再画一个头会重复。
+  final bool showHeader = false,
+}) extends StatelessWidget {
   /// 评论重试的冷却分组。限流是按客户端计的，跨视频共用一个分组：既能跨视频
   /// 累积连击，也避免每个视频在进程级冷却表里各留一份记录。
   static const _rateLimitScope = 'video.comments';
 
   @override
   Widget build(BuildContext context) {
+    final body = _buildBody(context);
+    if (!showHeader) return body;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const _CommentsSectionHeader(),
+        Expanded(child: body),
+      ],
+    );
+  }
+
+  Widget _buildBody(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     if (context.read<VideoCommentBloc?>() == null) {
       return _CommentEmptyState(
@@ -142,6 +163,44 @@ class const _CommentsFailure({
             context.read<VideoCommentBloc>().add(LoadVideoComments(videoId));
           },
   );
+}
+
+/// 双栏模式下的评论区区块头：标题 + 平台评论总数。
+///
+/// 总数取自 [VideoBloc] 的详情（`stat.reply`），不是已加载的根评论条数：
+/// 列表是分页的，`VideoCommentState.comments.length` 只是当前页。
+class const _CommentsSectionHeader() extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final count = context.select<VideoBloc, int?>(
+      (bloc) => bloc.state.videoDetail?.commentCount,
+    );
+    final formatted = formatVideoInfoCount(count, l10n);
+    return Container(
+      key: const Key('commentsSectionHeader'),
+      padding: EdgeInsets.symmetric(
+        horizontal: $styles.insets.sm,
+        vertical: $styles.insets.xs,
+      ),
+      decoration: BoxDecoration(
+        color: $styles.colors.surface,
+        border: Border(
+          bottom: BorderSide(
+            color: $styles.colors.outline.withValues(alpha: 0.2),
+          ),
+        ),
+      ),
+      child: Text(
+        formatted.isEmpty ? l10n.commentsTab : '${l10n.commentsTab} $formatted',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: $styles.text.bodySmallBold.copyWith(
+          color: $styles.colors.onSurfaceStrong,
+        ),
+      ),
+    );
+  }
 }
 
 /// 评论区的居中空态，带可滚动外壳。

@@ -91,6 +91,7 @@ void main() {
   Widget mount({
     String? profileUrl = 'https://space.bilibili.com/123456',
     String? avatarUrl,
+    double? width,
   }) {
     launcher = _RecordingLauncher();
     router = GoRouter(
@@ -114,7 +115,14 @@ void main() {
                 Provider<ExternalLinkLauncher>.value(value: launcher),
               ],
               child: withSourceLocalizationResolvers(
-                const Scaffold(body: CreatorProfileSection()),
+                Scaffold(
+                  body: Center(
+                    child: SizedBox(
+                      width: width,
+                      child: const CreatorProfileSection(),
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
@@ -216,5 +224,28 @@ void main() {
 
     expect(find.byTooltip(l10nOf(tester).openCreatorProfile), findsNothing);
     expect(find.byTooltip(l10nOf(tester).copyCreatorLink), findsNothing);
+  });
+
+  testWidgets('keeps the actions on the identity row at a 360dp card', (
+    tester,
+  ) async {
+    // 360dp 卡片的内部宽度是 344dp：旧阈值 380 会在这里退回两行，
+    // 把卡片撑到 ~110dp（#1145）。
+    await tester.pumpWidget(mount(width: 360));
+
+    final card = tester.getSize(find.byType(CreatorProfileSection));
+    expect(card.height, lessThan(70), reason: 'height=${card.height}');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('keeps the stacked card compact below the inline threshold', (
+    tester,
+  ) async {
+    await tester.pumpWidget(mount(width: 300));
+
+    final card = tester.getSize(find.byType(CreatorProfileSection));
+    // 40dp 头像 + 48dp 触控盒 + 上下各 4dp 内边距；不再额外留行间距。
+    expect(card.height, lessThan(100), reason: 'height=${card.height}');
+    expect(tester.takeException(), isNull);
   });
 }

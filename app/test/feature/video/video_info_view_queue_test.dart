@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:app/data/repository/video_detail_repository.dart';
 import 'package:app/feature/video/bloc/video_bloc.dart';
+import 'package:app/feature/video/common_widgets/info/related_video_card.dart';
 import 'package:app/feature/video/common_widgets/video_info_view.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:app/providers/media_sources_provider.dart';
@@ -48,6 +49,12 @@ class _MockVideoBloc(super.initialState)
 }
 
 void main() {
+  // 操作栏的「加入本地播放列表」也使用 playlistAdd 图标，关联卡片的
+  // 加入队列按钮必须按卡片范围定位。
+  Finder relatedAddButton() => find.descendant(
+    of: find.byType(RelatedVideoCard),
+    matching: find.byType(IconButton),
+  );
   late MediaStream queueStream;
   late VideoDetail detail;
 
@@ -143,7 +150,7 @@ void main() {
     );
 
     expect(find.text('关联视频'), findsOneWidget);
-    expect(find.byIcon(AppIcons.playlistAdd), findsOneWidget);
+    expect(relatedAddButton(), findsOneWidget);
   });
 
   testWidgets('stacks related videos vertically instead of a strip', (
@@ -238,7 +245,7 @@ void main() {
       controller: controller,
     );
 
-    await tester.tap(find.byIcon(AppIcons.playlistAdd));
+    await tester.tap(relatedAddButton());
     // 只推进到 SnackBar 出现。$styles.times.fast 在禁用动画的测试环境下是 1ms，
     // pumpAndSettle 会跨过整个显示窗口，反馈一闪即逝无法断言。
     await tester.pump(const Duration(milliseconds: 50));
@@ -259,7 +266,7 @@ void main() {
       controller: controller,
     );
 
-    await tester.tap(find.byIcon(AppIcons.playlistAdd));
+    await tester.tap(relatedAddButton());
     await tester.pump(const Duration(milliseconds: 50));
 
     expect(controller.added, isEmpty);
@@ -283,16 +290,19 @@ void main() {
       },
     );
 
-    await tester.tap(find.byIcon(AppIcons.playlistAdd));
+    await tester.tap(relatedAddButton());
     await tester.pump();
 
     // Pending: the button shows progress and cannot start a second attempt.
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
-    expect(find.byIcon(AppIcons.playlistAdd), findsNothing);
     expect(
-      tester.widget<IconButton>(find.byType(IconButton)).onPressed,
-      isNull,
+      find.descendant(
+        of: find.byType(RelatedVideoCard),
+        matching: find.byIcon(AppIcons.playlistAdd),
+      ),
+      findsNothing,
     );
+    expect(tester.widget<IconButton>(relatedAddButton()).onPressed, isNull);
     expect(attempts, 1);
 
     pending.completeError(Exception('unexpected queue failure'));
@@ -300,14 +310,17 @@ void main() {
 
     expect(controller.added, isEmpty);
     expect(find.text('加入队列失败'), findsOneWidget);
-    expect(find.byIcon(AppIcons.playlistAdd), findsOneWidget);
     expect(
-      tester.widget<IconButton>(find.byType(IconButton)).onPressed,
-      isNotNull,
+      find.descendant(
+        of: find.byType(RelatedVideoCard),
+        matching: find.byIcon(AppIcons.playlistAdd),
+      ),
+      findsOneWidget,
     );
+    expect(tester.widget<IconButton>(relatedAddButton()).onPressed, isNotNull);
 
     // The failure must not leave the button permanently disabled.
-    await tester.tap(find.byIcon(AppIcons.playlistAdd));
+    await tester.tap(relatedAddButton());
     await tester.pump();
     expect(attempts, 2);
   });
@@ -340,7 +353,7 @@ void main() {
 
     // 关联卡片仍渲染，但没有可点的加入入口。
     expect(find.text('关联视频'), findsOneWidget);
-    expect(find.byIcon(AppIcons.playlistAdd), findsNothing);
+    expect(relatedAddButton(), findsNothing);
   });
 
   testWidgets('the playlist action is a no-op without a MediaSource', (
@@ -377,7 +390,9 @@ void main() {
     );
     await tester.pump();
 
-    await tester.tap(find.byIcon(AppIcons.queue));
+    // 本用例没有 QueueAddController，关联卡片的加入队列按钮不渲染，
+    // playlistAdd 只属于操作栏的「加入本地播放列表」。
+    await tester.tap(find.byIcon(AppIcons.playlistAdd));
     await tester.pump();
 
     expect(pickerCalled, isFalse);

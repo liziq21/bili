@@ -762,6 +762,10 @@ class _VideoContentState() extends State<_VideoContent> {
   static const double _maxPlayerHeightFactorPortrait = 0.6;
   static const double _maxPlayerHeightFactorLandscape = 0.68;
 
+  /// 双栏横屏下的上限：详情与评论并排时，左栏还要容纳标题、UP 主卡片和
+  /// 操作栏，0.68 会把操作栏及其文字标签推到首屏之外（#1145）。
+  static const double _maxPlayerHeightFactorTwoPaneLandscape = 0.5;
+
   @override
   Widget build(BuildContext context) {
     final onVideoDetail = widget.onVideoDetail;
@@ -833,17 +837,23 @@ class _VideoContentState() extends State<_VideoContent> {
       child: LayoutBuilder(
         builder: (context, constraints) {
           final isLandscape = constraints.maxWidth > constraints.maxHeight;
-          final maxPlayerHeight =
-              constraints.maxHeight *
-              (isLandscape
-                  ? _maxPlayerHeightFactorLandscape
-                  : _maxPlayerHeightFactorPortrait);
           // 队列作为常驻侧栏时，播放器与详情 / 评论同处左侧区域：视频按剩余
           // 内容宽度居中，而不是按整窗宽度居中后被侧栏盖住。
           final showQueuePane = constraints.maxWidth >= _queuePaneMinWidth;
           final contentWidth = showQueuePane
               ? constraints.maxWidth - _queuePaneWidth - 1
               : constraints.maxWidth;
+          final isTwoPane = contentWidth >= _twoPaneMinWidth;
+          // 双栏横屏把画面再收一档：左栏要同时放下标题、UP 主卡片、操作栏和
+          // 摘要，0.68 会把操作栏推到首屏之外（#1145）。窄屏仍是标签页，
+          // 详情不需要与播放器同屏，保持原比例。
+          final maxPlayerHeight =
+              constraints.maxHeight *
+              (isLandscape
+                  ? (isTwoPane
+                        ? _maxPlayerHeightFactorTwoPaneLandscape
+                        : _maxPlayerHeightFactorLandscape)
+                  : _maxPlayerHeightFactorPortrait);
           final main = Column(
             children: [
               // 播放器带着返回按钮一起排版：按钮由播放器叠在画面矩形左上角，
@@ -890,7 +900,7 @@ class _VideoContentState() extends State<_VideoContent> {
             child: VideoInfoView(onAddToPlaylist: widget.onAddToPlaylist),
           ),
           _paneDivider(),
-          const Expanded(child: VideoCommentsView()),
+          const Expanded(child: VideoCommentsView(showHeader: true)),
         ],
       );
     }

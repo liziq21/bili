@@ -290,6 +290,7 @@ void main() {
                   as Map<String, dynamic>,
               'danmaku': 4242,
               'view': 777,
+              'reply': 4243,
             };
 
       final result = await BiliVideoDetailRemoteDataSource(
@@ -300,6 +301,7 @@ void main() {
       final detail = (result as dynamic).success;
       expect(detail.video.danmakuCount, 4242);
       expect(detail.video.viewCount, 777);
+      expect(detail.commentCount, 4243);
       expect(detail.copyright, VideoCopyright.original);
     });
 
@@ -325,6 +327,7 @@ void main() {
         expect(detail.likeCount, isNull);
         expect(detail.favoriteCount, isNull);
         expect(detail.shareCount, isNull);
+        expect(detail.commentCount, isNull);
       },
     );
 

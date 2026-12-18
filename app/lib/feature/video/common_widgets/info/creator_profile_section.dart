@@ -19,10 +19,12 @@ import 'video_info_formatters.dart';
 
 /// Below this content width the creator card moves its actions under the name.
 ///
-/// At ~300dp (the narrowest two-pane column) the avatar, name, copy button and
-/// follow button cannot share a line without squeezing the name to a few
-/// glyphs.
-const double _creatorActionsInlineMinWidth = 380;
+/// The action row (open + copy + follow) is ~176dp wide and the identity needs
+/// at least the 40dp avatar plus a readable name. 340dp leaves ~100dp for the
+/// name, while the previous 380dp forced the stacked layout on every two-pane
+/// column narrower than ~396dp — including the 841dp foldable, where the card
+/// grew to ~110dp and pushed the action bar below the fold (#1145).
+const double _creatorActionsInlineMinWidth = 340;
 
 class const CreatorProfileSection({super.key}) extends StatelessWidget {
   @override
@@ -76,7 +78,12 @@ class const CreatorProfileSection({super.key}) extends StatelessWidget {
     final follow = _followButton(context, l10n, creator, isSubscribed);
 
     return Container(
-      padding: EdgeInsets.all($styles.insets.xs),
+      // 纵向只留 4dp：卡片里已经有 48dp 的按钮触控盒，再叠 8dp 会让
+      // 窄列下的卡片无谓变高。
+      padding: EdgeInsets.symmetric(
+        horizontal: $styles.insets.xs,
+        vertical: $styles.insets.xxs,
+      ),
       decoration: BoxDecoration(
         color: $styles.colors.surface,
         borderRadius: BorderRadius.circular($styles.corners.md),
@@ -98,10 +105,12 @@ class const CreatorProfileSection({super.key}) extends StatelessWidget {
             );
           }
           return Column(
+            mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               identity,
-              Gap($styles.insets.xxs),
+              // 不再额外留 Gap：按钮的 48dp 触控盒本身已有 12dp 内缩，
+              // 再加间距会把两行推得更开。
               Wrap(
                 alignment: WrapAlignment.end,
                 spacing: $styles.insets.xs,
@@ -150,6 +159,7 @@ class const CreatorProfileSection({super.key}) extends StatelessWidget {
   }) {
     final subscribers = creator.subscribers;
     return Column(
+      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
