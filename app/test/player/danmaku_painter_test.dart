@@ -253,6 +253,33 @@ void main() {
       expect(fontSize, 9);
     });
 
+    test('keeps a source that asks for a smaller font above the floor', () {
+      // Given 小窗里来源字号只有 18（基准 25 的 0.72 倍）。
+      const size = Size(320, 150);
+      final comment = DanmakuComment(
+        startTime: Duration.zero,
+        mode: DanmakuMode.scrolling,
+        fontSize: 18,
+        colorArgb: 0xFFFFFF,
+        content: 'small',
+      );
+
+      // When 用最小字号设置计算字号。
+      final fontSize = danmakuFontSize(
+        comment,
+        const DanmakuSettings(fontSize: 12),
+        size,
+      );
+      final lineHeight = danmakuLineHeight(
+        const DanmakuSettings(fontSize: 12),
+        size,
+      );
+
+      // Then 按比例缩小不会跌破可读下限，行高仍然容得下这个字号。
+      expect(fontSize, 9);
+      expect(lineHeight, greaterThanOrEqualTo(fontSize));
+    });
+
     test('keeps the relative size asked by the source', () {
       // Given 来源要求放大字号的弹幕，与一条默认弹幕在同一小窗里。
       const size = Size(320, 90);

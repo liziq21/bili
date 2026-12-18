@@ -24,7 +24,7 @@ const double _referenceViewportHeight = 360;
 /// 小窗缩字的下限比例：更小的画面不再继续缩字，保住可辨认的字号。
 const double _minViewportScale = .55;
 
-/// 单条弹幕的绝对字号下限（逻辑像素）。
+/// 单条弹幕最终字号的绝对下限（逻辑像素）。
 const double _minReadableFontSize = 9;
 
 /// 文字排版缓存默认上限：同时可见的弹幕通常不到 40 条，200 条足以覆盖
@@ -119,7 +119,12 @@ double danmakuFontSize(
   Size size,
 ) {
   final base = _baseFontSize(settings, size);
-  return (base * (comment.fontSize / 25)).clamp(base * .75, base * 1.4);
+  // 下限取 max(_minReadableFontSize, base * .75)：来源字号小于 25 时按比例
+  // 缩小会跌破可读下限，小窗里尤其明显。
+  return (base * (comment.fontSize / 25)).clamp(
+    math.max(_minReadableFontSize, base * .75),
+    base * 1.4,
+  );
 }
 
 /// 轨道行高：与 [danmakuFontSize] 共用同一基准，字号缩小后轨道同步变窄。
