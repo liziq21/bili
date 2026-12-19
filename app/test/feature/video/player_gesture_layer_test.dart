@@ -317,6 +317,34 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
     });
 
+    testWidgets('haptic step follows a duration that arrives mid-drag', (
+      tester,
+    ) async {
+      await pumpLayer(tester, duration: Duration.zero);
+
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byType(PlayerGestureLayer)),
+      );
+      await gesture.moveBy(const Offset(20, 0));
+      await tester.pump();
+      hapticCalls.clear();
+
+      // 起拖后才拿到时长：刻度必须从 1ms 切到 时长/10。
+      fake.emitDuration(const Duration(minutes: 2));
+      await tester.pump();
+
+      // 5 次 1px = 2s（起拖速率为 400ms/px），仍在同一个 12s 刻度内，
+      // 不应退化成逐帧振动。
+      for (var i = 0; i < 5; i++) {
+        await gesture.moveBy(const Offset(1, 0));
+        await tester.pump();
+      }
+
+      expect(hapticCalls, isEmpty);
+      await gesture.up();
+      await tester.pump(const Duration(milliseconds: 50));
+    });
+
     testWidgets('haptic feedback stops at the duration boundary', (
       tester,
     ) async {

@@ -186,6 +186,13 @@ class _PlayerGestureLayerState() extends State<PlayerGestureLayer> {
     final clamped = Duration(
       milliseconds: targetMs.round().clamp(0, duration.inMilliseconds),
     );
+    // 时长可能在起拖之后才到达：用当前时长刷新刻度，并把当前刻度视为已
+    // 反馈，避免沿用起拖时的 1ms 刻度而逐帧振动。
+    final step = seekHapticStep(duration);
+    if (step != _hapticStep) {
+      _hapticStep = step;
+      _lastSeekHapticTick = seekHapticTick(clamped, step);
+    }
     if (clamped == _seekTarget) return;
     // 触觉只跟随刻度：一次更新跨越多个刻度也只反馈一次，
     // 停在边界外的重复更新不会持续振动。
