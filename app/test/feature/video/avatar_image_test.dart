@@ -54,6 +54,25 @@ final class _StaticImageProvider(final ui.Image image)
   );
 }
 
+/// 延迟完成解码，模拟 `CachedNetworkImageProvider` 的异步加载路径。
+final class _AsyncImageProvider(final ui.Image image)
+    extends ImageProvider<_AsyncImageProvider> {
+  @override
+  Future<_AsyncImageProvider> obtainKey(ImageConfiguration configuration) =>
+      SynchronousFuture(this);
+
+  @override
+  ImageStreamCompleter loadImage(
+    _AsyncImageProvider key,
+    ImageDecoderCallback decode,
+  ) => OneFrameImageStreamCompleter(
+    Future<ImageInfo>.delayed(
+      const Duration(milliseconds: 10),
+      () => ImageInfo(image: image.clone()),
+    ),
+  );
+}
+
 /// #1146：头像地址缺失、加载中或加载失败时必须显示占位图标，不能只剩一个
 /// 与背景同色的空圆。
 void main() {
@@ -139,6 +158,35 @@ void main() {
     await tester.pump();
 
     expect(fallbackFinder(), findsNothing);
+    expect(find.byType(RawImage), findsOneWidget);
+  });
+
+  testWidgets('shows the image, not the fallback, after an async load', (
+    tester,
+  ) async {
+    // 生产环境走 `CachedNetworkImageProvider` 的异步路径：解码完成后
+    // `frameBuilder` 收到 `frame = 0` 且 `wasSynchronouslyLoaded = false`，
+    // 因此占位图标必须消失、真实图像必须出现。
+    final image = (await tester.runAsync(
+      () => createTestImage(width: 1, height: 1),
+    ))!;
+    addTearDown(image.dispose);
+
+    await tester.pumpWidget(
+      mount(
+        imageUrl: 'https://example.com/a.png',
+        imageProvider: (_) => _AsyncImageProvider(image),
+      ),
+    );
+
+    expect(fallbackFinder(), findsOneWidget);
+    expect(find.byType(RawImage), findsNothing);
+
+    await tester.pump(const Duration(milliseconds: 20));
+    await tester.pump();
+
+    expect(fallbackFinder(), findsNothing);
+    expect(find.byType(RawImage), findsOneWidget);
   });
 
   testWidgets('fallback icon uses onPrimaryContainer, not onScrim', (
