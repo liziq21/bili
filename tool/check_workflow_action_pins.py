@@ -147,25 +147,63 @@ def _flow_parent_key(line: str, index: int) -> str | None:
     return match.group(1) if match is not None else None
 
 
+def _block_scalar_body(
+    line: str, boundary: int | None
+) -> tuple[bool, int | None]:
+    """Track a block-scalar body.
+
+    Returns ``(skip_line, new_boundary)``: body and blank lines are skipped
+    while the boundary stays; the first line at or past the boundary ends the
+    scalar and is parsed normally.
+    """
+    if boundary is None:
+        return False, None
+    if not line.strip():
+        return True, boundary
+    indent = len(line) - len(line.lstrip())
+    if indent > boundary:
+        return True, boundary
+    return False, None
+
+
+def _line_key(code: str) -> tuple[str | None, int]:
+    """Return the first block key on the line and its effective indent."""
+    stripped = code.lstrip()
+    indent = len(code) - len(stripped)
+    match = _BLOCK_KEY_RE.match(stripped)
+    key = match.group('key') if match is not None else None
+    # A `- key:` list item's mapping sits two columns past the marker.
+    return key, indent + (2 if stripped.startswith('- ') else 0)
+
+
+def _uses_values(code: str, nested_input: bool) -> list[str]:
+    """Return the `uses` values on one line, honouring the input-mapping rule."""
+    values: list[str] = []
+    if not nested_input:
+        block_match = _USES_BLOCK_RE.match(code)
+        if block_match is not None:
+            values.append(block_match.group(1))
+        elif _USES_EMPTY_RE.match(code) is not None:
+            values.append('')
+    if _has_flow_collection(code):
+        values.extend(_iter_flow_uses(code))
+    return values
+
+
 def _code_lines(lines: list[str]) -> list[str]:
     """Strip comments but keep block-scalar bodies, which may hold secrets."""
     result: list[str] = []
-    block_scalar_indent: int | None = None
+    boundary: int | None = None
     for line in lines:
-        if block_scalar_indent is not None:
-            if not line.strip():
-                result.append(line)
-                continue
-            indent = len(line) - len(line.lstrip())
-            if indent > block_scalar_indent:
-                result.append(line)
-                continue
-            block_scalar_indent = None
+        skip, boundary = _block_scalar_body(line, boundary)
+        if skip:
+            result.append(line)
+            continue
         code = _strip_comment(line)
         result.append(code)
         scalar_match = _BLOCK_SCALAR_KEY_RE.match(code)
         if scalar_match is not None:
-            block_scalar_indent = scalar_match.start('key')
+            boundary = scalar_match.start('key')
     return result
 
 
@@ -285,53 +323,34 @@ def iter_uses(lines: list[str]) -> Iterator[tuple[int, str]]:
     cannot classify belongs in an adversarial test here rather than in an
     assumption that it is covered.
     """
-    block_scalar_indent: int | None = None
+    boundary: int | None = None
     parents: list[tuple[int, str]] = []
     seen: set[tuple[int, str]] = set()
     for line_number, line in enumerate(lines, 1):
-        if block_scalar_indent is not None:
-            if not line.strip():
-                continue
-            indent = len(line) - len(line.lstrip())
-            if indent > block_scalar_indent:
-                continue
-            block_scalar_indent = None
-
+        skip, boundary = _block_scalar_body(line, boundary)
+        if skip:
+            continue
         if not line.strip() or line.lstrip().startswith('#'):
             continue
 
         code = _strip_comment(line)
-        stripped = code.lstrip()
-        indent = len(code) - len(stripped)
-        key_match = _BLOCK_KEY_RE.match(stripped)
-        key = key_match.group('key') if key_match is not None else None
-        # A `- key:` list item's mapping sits two columns past the marker.
-        effective_indent = indent + (2 if stripped.startswith('- ') else 0)
-        while parents and parents[-1][0] >= effective_indent:
+        key, indent = _line_key(code)
+        while parents and parents[-1][0] >= indent:
             parents.pop()
         nested_input = bool(parents) and parents[-1][1] in _INPUT_MAPPING_KEYS
 
-        values: list[str] = []
-        if not nested_input:
-            block_match = _USES_BLOCK_RE.match(code)
-            if block_match is not None:
-                values.append(block_match.group(1))
-            elif _USES_EMPTY_RE.match(code) is not None:
-                values.append('')
-        if _has_flow_collection(code):
-            values.extend(_iter_flow_uses(code))
-
-        for raw in values:
+        for raw in _uses_values(code, nested_input):
             value = _clean_value(raw)
-            if (line_number, value) not in seen:
-                seen.add((line_number, value))
-                yield line_number, value
+            if (line_number, value) in seen:
+                continue
+            seen.add((line_number, value))
+            yield line_number, value
 
         if key is not None:
-            parents.append((effective_indent, key))
+            parents.append((indent, key))
         scalar_match = _BLOCK_SCALAR_KEY_RE.match(code)
         if scalar_match is not None:
-            block_scalar_indent = scalar_match.start('key')
+            boundary = scalar_match.start('key')
 
 
 def is_pull_request_target(text: str) -> bool:
