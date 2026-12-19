@@ -99,9 +99,19 @@ class IterUsesTest(unittest.TestCase):
         self.assertEqual(values, ['owner/repo@main'])
 
     def test_literal_block_scalar_body_is_skipped(self):
+        # 正文本身在标量外会被行内映射扫描识别为 action，用来证明跳过逻辑真的生效。
         text = (
             '      - run: |\n'
-            '          echo "uses: owner/repo@main"\n'
+            '          {uses: owner/repo@main}\n'
+            '      - uses: ' + PINNED + '\n'
+        )
+        values = [value for _, value in pins.iter_uses(text.splitlines())]
+        self.assertEqual(values, [PINNED])
+
+    def test_folded_block_scalar_body_is_skipped(self):
+        text = (
+            '      - run: >\n'
+            '          {uses: owner/repo@main}\n'
             '      - uses: ' + PINNED + '\n'
         )
         values = [value for _, value in pins.iter_uses(text.splitlines())]
@@ -332,6 +342,24 @@ class CheckTextTest(unittest.TestCase):
         self.assertEqual(len(problems), 1)
         self.assertIn('w.yml:6:', problems[0])
         self.assertIn('40-character', problems[0])
+
+    def test_unpinned_action_after_folded_condition_is_reported_with_secret(self):
+        # 标量条件不能把同一步骤的 action 藏起来，尤其是它还会收到 secret。
+        text = (
+            'on: pull_request_target\n'
+            'jobs:\n'
+            '  review:\n'
+            '    steps:\n'
+            '      - if: >\n'
+            "          github.event_name == 'pull_request_target'\n"
+            '        uses: owner/repo@main\n'
+            '        with:\n'
+            '          token: ${{ secrets.GITHUB_TOKEN }}\n'
+        )
+        problems = pins.check_text(text, 'w.yml')
+        self.assertEqual(len(problems), 2)
+        self.assertTrue(all('w.yml:7:' in p for p in problems))
+        self.assertTrue(any('pull_request_target passes a secret' in p for p in problems))
 
     def test_flow_mapping_inside_a_comment_is_not_reported(self):
         text = (

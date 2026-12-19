@@ -40,30 +40,143 @@ _SHA_RE = re.compile(r'^[0-9a-fA-F]{40}$')
 _DOCKER_DIGEST_RE = re.compile(r'@sha256:[0-9a-fA-F]{64}$')
 # Block-mapping form: `uses:`, `- uses:`, `"uses":`, `uses :`.
 _USES_BLOCK_RE = re.compile(r'^\s*(?:-\s+)?["\']?uses["\']?\s*:\s*(.+?)\s*$')
-# Flow-mapping form: `- {uses: x}`, `steps: [{uses: x}]`, `{name: a, uses: x}`.
-_USES_FLOW_RE = re.compile(r'(?:^|[{,])\s*["\']?uses["\']?\s*:\s*([^,}\]]+)')
-# A `run: |` / `run: >` header opens a literal block whose body must be skipped.
-_BLOCK_SCALAR_RE = re.compile(r':\s*[|>][0-9+\-]*\s*(?:#.*)?$')
-_PULL_REQUEST_TARGET_BLOCK_RE = re.compile(r'^\s*pull_request_target\s*:', re.MULTILINE)
-_PULL_REQUEST_TARGET_INLINE_RE = re.compile(r'\bon\s*:\s*pull_request_target\b')
-_PULL_REQUEST_TARGET_FLOW_RE = re.compile(r'\bon\s*:\s*\[[^\]]*pull_request_target\b')
+# Flow-mapping key: `uses:` or `"uses":` at a key position.
+_USES_FLOW_KEY_RE = re.compile(r'["\']?uses["\']?\s*:\s*')
+# A `key: |` / `key: >` header opens a block scalar. Its body is indented past
+# the key, which is not necessarily the list marker's column (`- run: |`).
+_BLOCK_SCALAR_KEY_RE = re.compile(
+    r'^\s*(?:-\s+)?(?P<key>["\']?[A-Za-z_][\w.-]*["\']?)\s*:\s*[|>][0-9+\-]*\s*$'
+)
+_PULL_REQUEST_TARGET_BLOCK_RE = re.compile(
+    r'^\s*["\']?pull_request_target["\']?\s*:', re.MULTILINE
+)
+_PULL_REQUEST_TARGET_INLINE_RE = re.compile(
+    r'["\']?\bon["\']?\s*:\s*["\']?pull_request_target\b'
+)
+_PULL_REQUEST_TARGET_FLOW_RE = re.compile(
+    r'["\']?\bon["\']?\s*:\s*[\{\[][^\n]*\bpull_request_target\b'
+)
 _SECRET_RE = re.compile(r'\bsecrets[.:\[]')
+
+
+def _strip_comment(line: str) -> str:
+    """Drop a YAML comment while keeping `#` inside quotes and URLs.
+
+    YAML only starts a comment at `#` preceded by whitespace (or at line
+    start), so `owner/repo#tag` and quoted values survive.
+    """
+    quote: str | None = None
+    index = 0
+    while index < len(line):
+        char = line[index]
+        if quote is not None:
+            if quote == '"' and char == '\\':
+                index += 2
+                continue
+            if char == quote:
+                quote = None
+            index += 1
+            continue
+        if char in {'"', "'"}:
+            quote = char
+            index += 1
+            continue
+        if char == '#' and (index == 0 or line[index - 1].isspace()):
+            return line[:index]
+        index += 1
+    return line
 
 
 def _clean_value(raw: str) -> str:
     """Drop a trailing YAML comment and surrounding quotes."""
-    value = raw.split(' #', 1)[0].strip()
+    value = _strip_comment(raw).strip()
     if len(value) >= 2 and value[0] == value[-1] and value[0] in {'"', "'"}:
         value = value[1:-1]
     return value
 
 
+def _is_flow_key_start(line: str, index: int) -> bool:
+    """True when `index` is the first non-space char after `{`, `[`, or `,`."""
+    before = line[:index].rstrip()
+    return bool(before) and before[-1] in '{[,'
+
+
+def _read_flow_value(line: str, start: int) -> tuple[str, int]:
+    """Read a flow-mapping value up to `,`, `}` or `]` outside quotes."""
+    quote: str | None = None
+    index = start
+    while index < len(line):
+        char = line[index]
+        if quote is not None:
+            if quote == '"' and char == '\\':
+                index += 2
+                continue
+            if char == quote:
+                quote = None
+            index += 1
+            continue
+        if char in {'"', "'"}:
+            quote = char
+            index += 1
+            continue
+        if char in ',}]':
+            break
+        index += 1
+    return _clean_value(line[start:index]), index
+
+
+def _iter_flow_uses(line: str) -> Iterator[str]:
+    """Yield `uses` values from single-line flow mappings.
+
+    Quoted scalars are skipped, so `run: echo "{uses: x}"` is not an action;
+    a quoted value after a real `uses:` key is still unwrapped.
+    """
+    depth = 0
+    quote: str | None = None
+    index = 0
+    while index < len(line):
+        char = line[index]
+        if quote is not None:
+            if quote == '"' and char == '\\':
+                index += 2
+                continue
+            if char == quote:
+                quote = None
+            index += 1
+            continue
+        if depth > 0 and _is_flow_key_start(line, index):
+            match = _USES_FLOW_KEY_RE.match(line, index)
+            if match is not None:
+                value, end = _read_flow_value(line, match.end())
+                if value:
+                    yield value
+                index = end
+                continue
+        if char in {'"', "'"}:
+            quote = char
+            index += 1
+            continue
+        if char in '{[':
+            depth += 1
+        elif char in '}]':
+            depth = max(0, depth - 1)
+        index += 1
+
+
 def iter_uses(lines: list[str]) -> Iterator[tuple[int, str]]:
     """Yield ``(line_number, value)`` for every ``uses:`` entry.
 
-    Handles block and flow mappings, quoted keys, and skips literal block
-    scalars so text like ``echo "uses: x"`` inside ``run: |`` is not mistaken
-    for an action reference.
+    Handles block and single-line flow mappings, quoted keys and values, and
+    skips literal block scalars so text like ``echo "uses: x"`` inside
+    ``run: |`` is not mistaken for an action reference. Comments and quoted
+    scalars are never scanned for `uses`. A quoted scalar is assumed to start
+    and end on the same line; a block scalar is the supported way to embed
+    multi-line text.
+
+    This is a line-oriented subset of YAML, not a full parser. The supported
+    shapes are the ones GitHub workflows use in practice; a new shape the gate
+    cannot classify belongs in an adversarial test here rather than in an
+    assumption that it is covered.
     """
     block_scalar_indent: int | None = None
     seen: set[tuple[int, str]] = set()
@@ -71,16 +184,21 @@ def iter_uses(lines: list[str]) -> Iterator[tuple[int, str]]:
         if block_scalar_indent is not None:
             if not line.strip():
                 continue
-            if len(line) - len(line.lstrip()) > block_scalar_indent:
+            indent = len(line) - len(line.lstrip())
+            if indent > block_scalar_indent:
                 continue
             block_scalar_indent = None
 
+        if not line.strip() or line.lstrip().startswith('#'):
+            continue
+
+        code = _strip_comment(line)
         values: list[str] = []
-        block_match = _USES_BLOCK_RE.match(line)
+        block_match = _USES_BLOCK_RE.match(code)
         if block_match is not None:
             values.append(block_match.group(1))
-        if '{' in line or '[' in line:
-            values.extend(match.group(1) for match in _USES_FLOW_RE.finditer(line))
+        if '{' in code or '[' in code:
+            values.extend(_iter_flow_uses(code))
 
         for raw in values:
             value = _clean_value(raw)
@@ -88,8 +206,9 @@ def iter_uses(lines: list[str]) -> Iterator[tuple[int, str]]:
                 seen.add((line_number, value))
                 yield line_number, value
 
-        if _BLOCK_SCALAR_RE.search(line):
-            block_scalar_indent = len(line) - len(line.lstrip())
+        scalar_match = _BLOCK_SCALAR_KEY_RE.match(code)
+        if scalar_match is not None:
+            block_scalar_indent = scalar_match.start('key')
 
 
 def is_pull_request_target(text: str) -> bool:
@@ -158,7 +277,10 @@ def _block_lines(line_number: int, blocks: list[tuple[int, int]], lines: list[st
 def check_text(text: str, path: str) -> list[str]:
     lines = text.splitlines()
     blocks = iter_step_blocks(lines)
-    on_pull_request_target = is_pull_request_target(text)
+    # Comments cannot declare events; strip them before looking for `on`.
+    on_pull_request_target = is_pull_request_target(
+        '\n'.join(_strip_comment(line) for line in lines)
+    )
     problems: list[str] = []
     for line_number, value in iter_uses(lines):
         is_pinned, reason = classify(value)
