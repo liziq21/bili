@@ -107,6 +107,56 @@ class IterUsesTest(unittest.TestCase):
         values = [value for _, value in pins.iter_uses(text.splitlines())]
         self.assertEqual(values, [PINNED])
 
+    def test_uses_after_literal_scalar_in_same_step_is_found(self):
+        # 标量正文的缩进以 `run` 键为界，不是以列表项的 `-` 为界：同一列表项
+        # 里 `run: |` 之后的 `uses` 是真实 action，不能被当成标量正文跳过。
+        text = (
+            '      - run: |\n'
+            '          echo hi\n'
+            '        uses: owner/repo@main\n'
+        )
+        values = [value for _, value in pins.iter_uses(text.splitlines())]
+        self.assertEqual(values, ['owner/repo@main'])
+
+    def test_uses_after_folded_scalar_in_same_step_is_found(self):
+        text = (
+            '      - name: >-\n'
+            '          hello\n'
+            '        uses: owner/repo@main\n'
+        )
+        values = [value for _, value in pins.iter_uses(text.splitlines())]
+        self.assertEqual(values, ['owner/repo@main'])
+
+    def test_comment_with_block_scalar_marker_does_not_hide_following_uses(self):
+        # 注释的缩进不影响 YAML 结构；以 `: |` 结尾的注释不能开启标量。
+        text = (
+            '    steps:\n'
+            '    # note: |\n'
+            '      - uses: owner/repo@main\n'
+        )
+        values = [value for _, value in pins.iter_uses(text.splitlines())]
+        self.assertEqual(values, ['owner/repo@main'])
+
+    def test_flow_mapping_in_comment_is_ignored(self):
+        text = (
+            '      # - {uses: owner/repo@main}\n'
+            '      - run: echo hi\n'
+        )
+        self.assertEqual(list(pins.iter_uses(text.splitlines())), [])
+
+    def test_flow_mapping_in_double_quoted_scalar_is_ignored(self):
+        text = '      - run: echo "{uses: owner/repo@main}"\n'
+        self.assertEqual(list(pins.iter_uses(text.splitlines())), [])
+
+    def test_flow_mapping_in_single_quoted_scalar_is_ignored(self):
+        text = "      - run: echo '{uses: owner/repo@main}'\n"
+        self.assertEqual(list(pins.iter_uses(text.splitlines())), [])
+
+    def test_quoted_value_in_flow_mapping_is_found(self):
+        text = '      - { name: review, uses: "owner/repo@main" }\n'
+        values = [value for _, value in pins.iter_uses(text.splitlines())]
+        self.assertEqual(values, ['owner/repo@main'])
+
 
 class CheckTextTest(unittest.TestCase):
     def test_pinned_workflow_is_clean(self):
@@ -224,6 +274,74 @@ class CheckTextTest(unittest.TestCase):
         )
         problems = pins.check_text(text, 'w.yml')
         self.assertTrue(any('pull_request_target passes a secret' in p for p in problems))
+
+    def test_quoted_on_key_detects_pull_request_target(self):
+        text = (
+            '"on": pull_request_target\n'
+            'jobs:\n'
+            '  review:\n'
+            '    steps:\n'
+            '      - uses: owner/repo@main\n'
+            '        with:\n'
+            '          token: ${{ secrets.GITHUB_TOKEN }}\n'
+        )
+        problems = pins.check_text(text, 'w.yml')
+        self.assertEqual(len(problems), 2)
+        self.assertTrue(any('pull_request_target passes a secret' in p for p in problems))
+
+    def test_flow_mapping_on_event_detects_pull_request_target(self):
+        text = (
+            'on: {pull_request_target: {types: [opened]}}\n'
+            'jobs:\n'
+            '  review:\n'
+            '    steps:\n'
+            '      - uses: owner/repo@main\n'
+            '        with:\n'
+            '          token: ${{ secrets.GITHUB_TOKEN }}\n'
+        )
+        problems = pins.check_text(text, 'w.yml')
+        self.assertEqual(len(problems), 2)
+        self.assertTrue(any('pull_request_target passes a secret' in p for p in problems))
+
+    def test_quoted_event_key_detects_pull_request_target(self):
+        text = (
+            'on:\n'
+            '  "pull_request_target":\n'
+            '    types: [opened]\n'
+            'jobs:\n'
+            '  review:\n'
+            '    steps:\n'
+            '      - uses: owner/repo@main\n'
+            '        with:\n'
+            '          token: ${{ secrets.GITHUB_TOKEN }}\n'
+        )
+        problems = pins.check_text(text, 'w.yml')
+        self.assertEqual(len(problems), 2)
+        self.assertTrue(any('pull_request_target passes a secret' in p for p in problems))
+
+    def test_unpinned_action_after_literal_scalar_is_reported(self):
+        text = (
+            'jobs:\n'
+            '  build:\n'
+            '    steps:\n'
+            '      - run: |\n'
+            '          echo hi\n'
+            '        uses: owner/repo@main\n'
+        )
+        problems = pins.check_text(text, 'w.yml')
+        self.assertEqual(len(problems), 1)
+        self.assertIn('w.yml:6:', problems[0])
+        self.assertIn('40-character', problems[0])
+
+    def test_flow_mapping_inside_a_comment_is_not_reported(self):
+        text = (
+            'jobs:\n'
+            '  build:\n'
+            '    steps:\n'
+            '      # - {uses: owner/repo@main}\n'
+            '      - run: echo hi\n'
+        )
+        self.assertEqual(pins.check_text(text, 'w.yml'), [])
 
 
 class MainTest(unittest.TestCase):
