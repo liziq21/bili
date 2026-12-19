@@ -53,7 +53,7 @@ final class BiliDanmakuClient(
 
     if (response.statusCode < 200 || response.statusCode >= 300) {
       // Release the connection without buffering a body nobody will read.
-      await response.stream.listen((_) {}).cancel();
+      await response.stream.listen((_) {}, onError: (_) {}).cancel();
       throw BpiHttpException(
         'Bilibili danmaku request returned HTTP ${response.statusCode}.',
         statusCode: response.statusCode,
