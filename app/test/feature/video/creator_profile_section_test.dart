@@ -242,7 +242,7 @@ void main() {
     expect(find.byTooltip(l10nOf(tester).copyCreatorLink), findsNothing);
   });
 
-  testWidgets('keeps the actions on the identity row at a 360dp card', (
+  testWidgets('keeps the actions inline at the default text scale', (
     tester,
   ) async {
     // 360dp 卡片的内部宽度是 344dp：旧阈值 380 会在这里退回两行，
@@ -251,6 +251,13 @@ void main() {
 
     final card = tester.getSize(find.byType(CreatorProfileSection));
     expect(card.height, lessThan(70), reason: 'height=${card.height}');
+
+    // 默认字号下操作区仍与昵称同行（#1174 不能回退 #1145 的紧凑目标）。
+    final nameRect = tester.getRect(find.text('Creator name'));
+    final openRect = tester.getRect(
+      find.byTooltip(l10nOf(tester).openCreatorProfile),
+    );
+    expect(openRect.top, lessThan(nameRect.bottom));
     expect(tester.takeException(), isNull);
   });
 
