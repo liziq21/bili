@@ -317,6 +317,97 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
     });
 
+    testWidgets('duration arriving mid-drag keeps the seek tick calibration', (
+      tester,
+    ) async {
+      await pumpLayer(tester, duration: Duration.zero);
+
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byType(PlayerGestureLayer)),
+      );
+      // 越过触控阈值触发识别，此时还没有任何目标。
+      await gesture.moveBy(const Offset(20, 0));
+      await tester.pump();
+
+      // 起拖后才拿到时长：速率与刻度都按当前时长刷新（200px 画面、
+      // 2 分钟 → 1.2s/px、12s 刻度）。
+      fake.emitDuration(const Duration(minutes: 2));
+      await tester.pump();
+
+      // 5px = 6s，从 30s 到 36s 之前，仍在同一个 12s 刻度内，不应逐帧振动。
+      for (var i = 0; i < 5; i++) {
+        await gesture.moveBy(const Offset(1, 0));
+        await tester.pump();
+      }
+      expect(hapticCalls, isEmpty);
+
+      // 再 1px 到 36.4s，跨过 36s 刻度，只给一次反馈。
+      await gesture.moveBy(const Offset(1, 0));
+      await tester.pump();
+      expect(hapticCalls, hasLength(1));
+
+      await gesture.up();
+      await tester.pump();
+      expect(fake.seekCalls, contains(const Duration(milliseconds: 36400)));
+      await tester.pump(const Duration(milliseconds: 50));
+    });
+
+    testWidgets(
+      'a tick crossed by the first update after the duration arrives',
+      (tester) async {
+        await pumpLayer(tester, duration: Duration.zero);
+
+        final gesture = await tester.startGesture(
+          tester.getCenter(find.byType(PlayerGestureLayer)),
+        );
+        // 识别后还没有任何目标，时长先到达。
+        await gesture.moveBy(const Offset(20, 0));
+        await tester.pump();
+        fake.emitDuration(const Duration(minutes: 2));
+        await tester.pump();
+        hapticCalls.clear();
+
+        // 首个有效更新：20px = 8s，从起拖位置 30s 到 38s，跨过 36s 刻度。
+        await gesture.moveBy(const Offset(20, 0));
+        await tester.pump();
+        expect(hapticCalls, hasLength(1));
+
+        await gesture.up();
+        await tester.pump();
+        expect(fake.seekCalls, contains(const Duration(seconds: 38)));
+        await tester.pump(const Duration(milliseconds: 50));
+      },
+    );
+
+    testWidgets('a tick crossed by the duration-change update still vibrates', (
+      tester,
+    ) async {
+      await pumpLayer(tester, duration: Duration.zero);
+
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byType(PlayerGestureLayer)),
+      );
+      await gesture.moveBy(const Offset(20, 0));
+      await tester.pump();
+      // 时长为 0 时先建立一个目标（钳制在 0），再让时长到达。
+      await gesture.moveBy(const Offset(1, 0));
+      await tester.pump();
+      hapticCalls.clear();
+
+      fake.emitDuration(const Duration(minutes: 2));
+      await tester.pump();
+
+      // 该次更新把目标从 0 拉到 32.4s，跨过 12s 刻度：刻度刷新不能吞掉反馈。
+      await gesture.moveBy(const Offset(5, 0));
+      await tester.pump();
+      expect(hapticCalls, hasLength(1));
+
+      await gesture.up();
+      await tester.pump();
+      expect(fake.seekCalls, contains(const Duration(milliseconds: 32400)));
+      await tester.pump(const Duration(milliseconds: 50));
+    });
+
     testWidgets('haptic feedback stops at the duration boundary', (
       tester,
     ) async {

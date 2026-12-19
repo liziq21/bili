@@ -162,6 +162,13 @@ class _PlayerGestureLayerState() extends State<PlayerGestureLayer> {
     }
   }
 
+  /// 整屏水平拖动约扫过两倍时长，长短视频手感一致。
+  double _seekRateFor(Duration duration) {
+    final width = context.size?.width ?? 1;
+    final durationMs = duration.inMilliseconds;
+    return durationMs > 0 ? (durationMs / width) * 2 : 400.0;
+  }
+
   void _onHorizontalDragStart(DragStartDetails details) {
     if (!widget.seekEnabled) return;
     final state = widget.controller.state;
@@ -170,10 +177,7 @@ class _PlayerGestureLayerState() extends State<PlayerGestureLayer> {
     // 起点所在刻度视为已反馈，起拖时不会立刻振动。
     _hapticStep = seekHapticStep(state.duration);
     _lastSeekHapticTick = seekHapticTick(state.position, _hapticStep);
-    // 整屏水平拖动约扫过两倍时长，长短视频手感一致。
-    final width = context.size?.width ?? 1;
-    final durationMs = state.duration.inMilliseconds;
-    _seekPerPixel = durationMs > 0 ? (durationMs / width) * 2 : 400.0;
+    _seekPerPixel = _seekRateFor(state.duration);
   }
 
   void _onHorizontalDragUpdate(DragUpdateDetails details) {
@@ -186,6 +190,17 @@ class _PlayerGestureLayerState() extends State<PlayerGestureLayer> {
     final clamped = Duration(
       milliseconds: targetMs.round().clamp(0, duration.inMilliseconds),
     );
+    // 时长可能在起拖之后才到达：速率与刻度一起按当前时长刷新，并以当前
+    // 目标为新基准重新起算位移，避免改变灵敏度时目标跳变；上一目标（尚无
+    // 目标时取起拖位置）所在刻度参与比较，使本次更新跨越的刻度仍能反馈。
+    final step = seekHapticStep(duration);
+    if (step != _hapticStep) {
+      _hapticStep = step;
+      _lastSeekHapticTick = seekHapticTick(_seekTarget ?? base, step);
+      _seekPerPixel = _seekRateFor(duration);
+      _seekBase = clamped;
+      _seekStart = details.localPosition;
+    }
     if (clamped == _seekTarget) return;
     // 触觉只跟随刻度：一次更新跨越多个刻度也只反馈一次，
     // 停在边界外的重复更新不会持续振动。
