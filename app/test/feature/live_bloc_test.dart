@@ -776,10 +776,16 @@ void main() {
     // 切档的写入还没落地就重新加载：加载要等写入落地后再读记忆的档。
     bloc.add(LoadLiveStream(21144080));
     await _pumpEventQueue(tester);
+    final requestsWhileWritePending = dataSource.requestedQns.length;
 
     slowWrite.complete();
     await _pumpEventQueue(tester);
 
+    expect(
+      requestsWhileWritePending,
+      1,
+      reason: 'the reload must not issue a request before the write lands',
+    );
     // 切档与重新加载各请求一次，两次都必须带上记忆的档。
     expect(dataSource.requestedQns, [250, 250]);
   });
