@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 /// Thrown when a zlib payload expands past the decoder's output cap.
@@ -17,13 +18,36 @@ abstract final class BoundedZlib {
   ///
   /// Throws [ZlibOutputTooLarge] when the output would exceed [maxBytes] and
   /// [FormatException] when the payload is corrupt, so a compression bomb is
-  /// never materialised in memory.
-  static List<int> decode(List<int> body, {int maxBytes = defaultMaxBytes}) {
+  /// never materialised in memory. Pass [raw] to decode a headerless DEFLATE
+  /// stream.
+  static List<int> decode(
+    List<int> body, {
+    int maxBytes = defaultMaxBytes,
+    bool raw = false,
+  }) {
+    return _decode(ZLibDecoder(raw: raw), body, maxBytes);
+  }
+
+  /// Decompresses a gzip [body], aborting before the output exceeds [maxBytes].
+  ///
+  /// Same failure contract as [decode].
+  static List<int> decodeGzip(
+    List<int> body, {
+    int maxBytes = defaultMaxBytes,
+  }) {
+    return _decode(ZLibDecoder(gzip: true), body, maxBytes);
+  }
+
+  static List<int> _decode(
+    Converter<List<int>, List<int>> decoder,
+    List<int> body,
+    int maxBytes,
+  ) {
     final sink = _BoundedByteSink(maxBytes);
     try {
-      final decoder = ZLibDecoder().startChunkedConversion(sink);
-      decoder.add(body);
-      decoder.close();
+      final conversion = decoder.startChunkedConversion(sink);
+      conversion.add(body);
+      conversion.close();
     } on _ZlibOutputTooLarge {
       throw const ZlibOutputTooLarge();
     }
