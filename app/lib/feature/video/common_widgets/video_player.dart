@@ -179,6 +179,12 @@ class _VideoPlayerState() extends State<VideoPlayer> {
   /// 当前按在播放器上的指针数；拖动进度条等交互期间暂停自动收起。
   int _activePointers = 0;
 
+  /// 系统是否开启了无障碍导航（读屏 / 辅助触控）。
+  ///
+  /// 开启时控制栏保持展开、暂停自动收起：收起后的控制栏虽然还在语义树里，
+  /// 但 [IgnorePointer] 会阻断它的语义动作，读屏用户无法再暂停或调进度。
+  bool _accessibleNavigation = false;
+
   /// 展开控制层后多久自动收起。
   static const Duration _autoHideDelay = Duration(seconds: 3);
 
@@ -197,11 +203,28 @@ class _VideoPlayerState() extends State<VideoPlayer> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final accessibleNavigation = MediaQuery.accessibleNavigationOf(context);
+    if (accessibleNavigation == _accessibleNavigation) return;
+    _accessibleNavigation = accessibleNavigation;
+    if (accessibleNavigation) {
+      // 读屏开启后控制栏必须可操作：立即展开并停掉自动收起计时。
+      _autoHideControls?.cancel();
+      if (!_controlsVisible) setState(() => _controlsVisible = true);
+    } else {
+      _scheduleAutoHide();
+    }
+  }
+
+  @override
   void didUpdateWidget(covariant VideoPlayer oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.fullscreen != widget.fullscreen) {
       // 进全屏先收起控制层（画面要干净），退出全屏恢复常显。
-      _controlsVisible = !widget.fullscreen;
+      // 读屏开启时全屏也保持展开：收起后自动收起已被停用，画面点击
+      // 又是读屏唯一入口，控制栏会再也回不来。
+      _controlsVisible = !widget.fullscreen || _accessibleNavigation;
       _scheduleAutoHide();
       return;
     }
@@ -272,9 +295,16 @@ class _VideoPlayerState() extends State<VideoPlayer> {
   }
 
   /// 重新计时：控制层展开且当前模式需要自动收起时，到点收起。
+  ///
+  /// 无障碍导航开启时不自动收起，避免控制栏变成读屏用户无法操作的透明层。
   void _scheduleAutoHide() {
     _autoHideControls?.cancel();
-    if (_activePointers > 0 || !_autoHideEnabled || !_controlsVisible) return;
+    if (_accessibleNavigation ||
+        _activePointers > 0 ||
+        !_autoHideEnabled ||
+        !_controlsVisible) {
+      return;
+    }
     _autoHideControls = Timer(_autoHideDelay, () {
       if (!mounted) return;
       setState(() => _controlsVisible = false);
@@ -490,10 +520,17 @@ class _VideoPlayerState() extends State<VideoPlayer> {
               final controlsChild = overlayControls
                   ? IgnorePointer(
                       ignoring: !_controlsVisible,
-                      child: AnimatedOpacity(
-                        opacity: _controlsVisible ? 1 : 0,
-                        duration: $styles.motion.quick,
-                        child: controls,
+                      child: ExcludeFocus(
+                        excluding: !_controlsVisible,
+                        child: AnimatedOpacity(
+                          opacity: _controlsVisible ? 1 : 0,
+                          duration: $styles.motion.quick,
+                          // 控制栏不卸载：隐藏时保留语义树，读屏仍能找到它；
+                          // 无障碍导航开启时 _scheduleAutoHide 不再收起，
+                          // 语义动作因此始终可用。
+                          alwaysIncludeSemantics: true,
+                          child: controls,
+                        ),
                       ),
                     )
                   : controls;

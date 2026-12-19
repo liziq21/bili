@@ -118,7 +118,9 @@ void main() {
     expect(fake.openCalls, hasLength(opensBefore));
 
     // 全屏左上角返回箭头只退出全屏，Tooltip 必须如实说明（#894）。
-    expect(find.byTooltip('Exit fullscreen'), findsOneWidget);
+    // 播放器自己的退出按钮也在树中（收起时透明、不接收点击），
+    // 这里只断言可点击的那个返回箭头。
+    expect(find.byTooltip('Exit fullscreen').hitTestable(), findsOneWidget);
     expect(find.byTooltip('Back'), findsNothing);
 
     await tester.pumpWidget(const SizedBox.shrink());

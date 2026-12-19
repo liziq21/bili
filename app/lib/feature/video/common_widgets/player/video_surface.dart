@@ -470,6 +470,7 @@ class _VideoSurfaceState() extends State<_VideoSurface> {
     final state = _playbackState;
     final hasError = state != null && state.error != null;
     final mediaPadding = MediaQuery.paddingOf(context);
+    final l10n = AppLocalizations.of(context);
     final videoId = context.select<VideoBloc, String?>(
       (bloc) => bloc.state.videoDetail?.video.id,
     );
@@ -477,31 +478,39 @@ class _VideoSurfaceState() extends State<_VideoSurface> {
       alignment: Alignment.center,
       children: [
         Positioned.fill(
-          child: PlayerGestureLayer(
-            controller: widget.controller,
-            brightnessService: _brightnessService,
-            boost: _boost,
-            seekEnabled: _gestureSettings.seekEnabled,
-            volumeEnabled: _gestureSettings.volumeEnabled,
-            brightnessEnabled: _gestureSettings.brightnessEnabled,
-            boostEnabled: _gestureSettings.boostEnabled,
-            // 全屏单击唤出 / 收起控制层；内嵌单击切换播放暂停，触屏与
-            // 只用鼠标的用户不必依赖键盘空格（#888）。竖屏 / 方形内嵌的
-            // 浮层收起时，第一次单击只唤出控制栏（#932）。
-            onTap: widget.fullscreen
-                ? widget.onTapSurface
-                : widget.onEmbeddedTap ??
-                      () => unawaited(widget.controller.playOrPause()),
-            onDoubleTapScreen: widget.onToggleFullscreen,
-            child: PlayerKeyboardShortcuts(
+          // 画面层是唤出 / 收起控制栏的入口，必须带名称和按钮角色，
+          // 否则读屏只会报「可双击」而说不出它能做什么（#1173）。
+          child: Semantics(
+            button: true,
+            label: l10n?.togglePlayerControls,
+            child: PlayerGestureLayer(
               controller: widget.controller,
-              fullscreen: widget.fullscreen,
-              seekStep: widget.keyboardSeekStep,
-              seekStepWithShift: widget.keyboardSeekStepWithShift,
-              onToggleFullscreen: widget.onToggleFullscreen,
-              child:
-                  widget.surfaceBuilder?.call(widget.controller) ??
-                  buildMediaKitVideoSurface(widget.controller.videoController),
+              brightnessService: _brightnessService,
+              boost: _boost,
+              seekEnabled: _gestureSettings.seekEnabled,
+              volumeEnabled: _gestureSettings.volumeEnabled,
+              brightnessEnabled: _gestureSettings.brightnessEnabled,
+              boostEnabled: _gestureSettings.boostEnabled,
+              // 全屏单击唤出 / 收起控制层；内嵌单击切换播放暂停，触屏与
+              // 只用鼠标的用户不必依赖键盘空格（#888）。竖屏 / 方形内嵌的
+              // 浮层收起时，第一次单击只唤出控制栏（#932）。
+              onTap: widget.fullscreen
+                  ? widget.onTapSurface
+                  : widget.onEmbeddedTap ??
+                        () => unawaited(widget.controller.playOrPause()),
+              onDoubleTapScreen: widget.onToggleFullscreen,
+              child: PlayerKeyboardShortcuts(
+                controller: widget.controller,
+                fullscreen: widget.fullscreen,
+                seekStep: widget.keyboardSeekStep,
+                seekStepWithShift: widget.keyboardSeekStepWithShift,
+                onToggleFullscreen: widget.onToggleFullscreen,
+                child:
+                    widget.surfaceBuilder?.call(widget.controller) ??
+                    buildMediaKitVideoSurface(
+                      widget.controller.videoController,
+                    ),
+              ),
             ),
           ),
         ),
@@ -516,29 +525,39 @@ class _VideoSurfaceState() extends State<_VideoSurface> {
             top: mediaPadding.top + $styles.insets.xs,
             right: mediaPadding.right + $styles.insets.xs,
             // 自动隐藏只把控制栏收起，不卸载：卸载会重建整条控制栏，
-            // 里面的倒计时状态随之丢失。
-            child: Visibility(
-              visible: widget.controlsVisible,
-              maintainState: true,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  // 左上角的返回按钮不在本组件里；给页面级返回入口留出
-                  // 按钮宽度和间距，窄屏下控制栏才不会压到它上面。
-                  maxWidth: math.max(
-                    0.0,
-                    MediaQuery.sizeOf(context).width -
-                        mediaPadding.horizontal -
-                        $styles.insets.xs * 2 -
-                        _fullscreenLeadingReserve,
+            // 里面的倒计时状态随之丢失。用透明度而非 Visibility 保留语义树，
+            // 收起时由 IgnorePointer 放行画面手势（#1173）。
+            child: IgnorePointer(
+              ignoring: !widget.controlsVisible,
+              // 保留语义不等于保留键盘焦点：隐藏时仍可用 Tab 聚焦到看不见的
+              // 按钮。Visibility 原本用 ExcludeFocus 挡住了这一点，换成
+              // Opacity 后要自己补上（#1173）。
+              child: ExcludeFocus(
+                excluding: !widget.controlsVisible,
+                child: Opacity(
+                  opacity: widget.controlsVisible ? 1 : 0,
+                  alwaysIncludeSemantics: true,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      // 左上角的返回按钮不在本组件里；给页面级返回入口留出
+                      // 按钮宽度和间距，窄屏下控制栏才不会压到它上面。
+                      maxWidth: math.max(
+                        0.0,
+                        MediaQuery.sizeOf(context).width -
+                            mediaPadding.horizontal -
+                            $styles.insets.xs * 2 -
+                            _fullscreenLeadingReserve,
+                      ),
+                    ),
+                    child: _PlayerControlBar(
+                      controller: widget.controller,
+                      stream: widget.stream,
+                      fullscreen: true,
+                      onToggleFullscreen: widget.onToggleFullscreen,
+                      onMinimize: widget.onMinimize,
+                      onExit: widget.onExit,
+                    ),
                   ),
-                ),
-                child: _PlayerControlBar(
-                  controller: widget.controller,
-                  stream: widget.stream,
-                  fullscreen: true,
-                  onToggleFullscreen: widget.onToggleFullscreen,
-                  onMinimize: widget.onMinimize,
-                  onExit: widget.onExit,
                 ),
               ),
             ),
@@ -550,16 +569,22 @@ class _VideoSurfaceState() extends State<_VideoSurface> {
             left: mediaPadding.left,
             right: mediaPadding.right,
             bottom: mediaPadding.bottom,
-            child: Visibility(
-              visible: widget.controlsVisible,
-              maintainState: true,
-              child: Container(
-                color: $styles.colors.surface,
-                padding: EdgeInsets.symmetric(
-                  horizontal: $styles.insets.sm,
-                  vertical: $styles.insets.xs,
+            child: IgnorePointer(
+              ignoring: !widget.controlsVisible,
+              child: ExcludeFocus(
+                excluding: !widget.controlsVisible,
+                child: Opacity(
+                  opacity: widget.controlsVisible ? 1 : 0,
+                  alwaysIncludeSemantics: true,
+                  child: Container(
+                    color: $styles.colors.surface,
+                    padding: EdgeInsets.symmetric(
+                      horizontal: $styles.insets.sm,
+                      vertical: $styles.insets.xs,
+                    ),
+                    child: _PlaybackProgressBar(controller: widget.controller),
+                  ),
                 ),
-                child: _PlaybackProgressBar(controller: widget.controller),
               ),
             ),
           ),
