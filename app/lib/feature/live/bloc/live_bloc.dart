@@ -9,6 +9,7 @@ import 'package:model/model.dart';
 
 import '../../../data/repository/app_live_room_repository.dart';
 import '../../../datastore/preferences_data_source.dart';
+import 'live_quality_writes.dart';
 
 part 'live_event.dart';
 part 'live_state.dart';
@@ -216,13 +217,15 @@ class LiveBloc({
     }
     switch (result) {
       case Success(:final success):
+        if (token != _streamGeneration) return;
         // 换流重开由渲染层监听 mediaStream 变化触发；失败不换错误态，
         // 旧流地址仍在播放，继续用它。
+        emit(state.copyWith(mediaStream: success, isSwitchingQuality: false));
         // 记住的是实际拿到的档：源侧没有请求的那一档时会回退到别的档，
         // 记下请求值会让下次打开直播间又去要一个拿不到的档。
-        await _persistRememberedQn(event.roomId, success.streamId ?? event.qn);
-        if (token != _streamGeneration) return;
-        emit(state.copyWith(mediaStream: success, isSwitchingQuality: false));
+        // 写入排在状态之后：事件处理器并发执行，旧写入可能比新写入更晚
+        // 完成，[_rememberQn] 按调用顺序串行写入，落库的才是最后播放的档。
+        await _rememberQn(event.roomId, success.streamId ?? event.qn);
       case Error(:final error):
         _log.warning('Failed to switch live quality', error);
         emit(state.copyWith(isSwitchingQuality: false));
@@ -231,9 +234,12 @@ class LiveBloc({
 
   /// 读每房间记住的直播清晰度。读失败或无记忆时返回 null（源取默认档）。
   Future<int?> _readRememberedQn(int roomId) async {
-    if (_preferences == null) return null;
+    final preferences = _preferences;
+    if (preferences == null) return null;
+    // 排队中的写入先落地，否则刚切完档就重新加载会读到旧档。
+    await LiveQualityWrites.settled(preferences);
     try {
-      final result = await _preferences.get<String>(
+      final result = await preferences.get<String>(
         PreferencesKey.liveQualityByRoom,
       );
       switch (result) {
@@ -247,6 +253,17 @@ class LiveBloc({
     } catch (_) {
       return null;
     }
+  }
+
+  /// 记忆清晰度；同一份偏好上的写入由 [LiveQualityWrites] 串行化，旧值不会
+  /// 在新值之后落地。
+  Future<void> _rememberQn(int roomId, int qn) {
+    final preferences = _preferences;
+    if (preferences == null) return Future<void>.value();
+    return LiveQualityWrites.run(
+      preferences,
+      () => _persistRememberedQn(roomId, qn),
+    );
   }
 
   /// 把选中的清晰度记为该房间的上次选择。
