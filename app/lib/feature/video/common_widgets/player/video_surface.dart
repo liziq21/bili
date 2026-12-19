@@ -474,45 +474,47 @@ class _VideoSurfaceState() extends State<_VideoSurface> {
     final videoId = context.select<VideoBloc, String?>(
       (bloc) => bloc.state.videoDetail?.video.id,
     );
+    final gestureLayer = PlayerGestureLayer(
+      controller: widget.controller,
+      brightnessService: _brightnessService,
+      boost: _boost,
+      seekEnabled: _gestureSettings.seekEnabled,
+      volumeEnabled: _gestureSettings.volumeEnabled,
+      brightnessEnabled: _gestureSettings.brightnessEnabled,
+      boostEnabled: _gestureSettings.boostEnabled,
+      // 全屏单击唤出 / 收起控制层；内嵌单击切换播放暂停，触屏与
+      // 只用鼠标的用户不必依赖键盘空格（#888）。竖屏 / 方形内嵌的
+      // 浮层收起时，第一次单击只唤出控制栏（#932）。
+      onTap: widget.fullscreen
+          ? widget.onTapSurface
+          : widget.onEmbeddedTap ??
+                () => unawaited(widget.controller.playOrPause()),
+      onDoubleTapScreen: widget.onToggleFullscreen,
+      child: PlayerKeyboardShortcuts(
+        controller: widget.controller,
+        fullscreen: widget.fullscreen,
+        seekStep: widget.keyboardSeekStep,
+        seekStepWithShift: widget.keyboardSeekStepWithShift,
+        onToggleFullscreen: widget.onToggleFullscreen,
+        child:
+            widget.surfaceBuilder?.call(widget.controller) ??
+            buildMediaKitVideoSurface(widget.controller.videoController),
+      ),
+    );
     return Stack(
       alignment: Alignment.center,
       children: [
         Positioned.fill(
-          // 画面层是唤出 / 收起控制栏的入口，必须带名称和按钮角色，
-          // 否则读屏只会报「可双击」而说不出它能做什么（#1173）。
-          child: Semantics(
-            button: true,
-            label: l10n?.togglePlayerControls,
-            child: PlayerGestureLayer(
-              controller: widget.controller,
-              brightnessService: _brightnessService,
-              boost: _boost,
-              seekEnabled: _gestureSettings.seekEnabled,
-              volumeEnabled: _gestureSettings.volumeEnabled,
-              brightnessEnabled: _gestureSettings.brightnessEnabled,
-              boostEnabled: _gestureSettings.boostEnabled,
-              // 全屏单击唤出 / 收起控制层；内嵌单击切换播放暂停，触屏与
-              // 只用鼠标的用户不必依赖键盘空格（#888）。竖屏 / 方形内嵌的
-              // 浮层收起时，第一次单击只唤出控制栏（#932）。
-              onTap: widget.fullscreen
-                  ? widget.onTapSurface
-                  : widget.onEmbeddedTap ??
-                        () => unawaited(widget.controller.playOrPause()),
-              onDoubleTapScreen: widget.onToggleFullscreen,
-              child: PlayerKeyboardShortcuts(
-                controller: widget.controller,
-                fullscreen: widget.fullscreen,
-                seekStep: widget.keyboardSeekStep,
-                seekStepWithShift: widget.keyboardSeekStepWithShift,
-                onToggleFullscreen: widget.onToggleFullscreen,
-                child:
-                    widget.surfaceBuilder?.call(widget.controller) ??
-                    buildMediaKitVideoSurface(
-                      widget.controller.videoController,
-                    ),
-              ),
-            ),
-          ),
+          // 只有全屏单击才是「显示 / 隐藏控制栏」；内嵌单击是播放暂停，
+          // 套同一个名称会把按钮说错（WCAG 2.5.3）。内嵌场景由常显的
+          // 控制栏提供带名称的播放 / 进度按钮（#1173）。
+          child: widget.fullscreen
+              ? Semantics(
+                  button: true,
+                  label: l10n?.togglePlayerControls,
+                  child: gestureLayer,
+                )
+              : gestureLayer,
         ),
         if (videoId != null)
           DanmakuOverlay(
@@ -527,37 +529,27 @@ class _VideoSurfaceState() extends State<_VideoSurface> {
             // 自动隐藏只把控制栏收起，不卸载：卸载会重建整条控制栏，
             // 里面的倒计时状态随之丢失。用透明度而非 Visibility 保留语义树，
             // 收起时由 IgnorePointer 放行画面手势（#1173）。
-            child: IgnorePointer(
-              ignoring: !widget.controlsVisible,
-              // 保留语义不等于保留键盘焦点：隐藏时仍可用 Tab 聚焦到看不见的
-              // 按钮。Visibility 原本用 ExcludeFocus 挡住了这一点，换成
-              // Opacity 后要自己补上（#1173）。
-              child: ExcludeFocus(
-                excluding: !widget.controlsVisible,
-                child: Opacity(
-                  opacity: widget.controlsVisible ? 1 : 0,
-                  alwaysIncludeSemantics: true,
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      // 左上角的返回按钮不在本组件里；给页面级返回入口留出
-                      // 按钮宽度和间距，窄屏下控制栏才不会压到它上面。
-                      maxWidth: math.max(
-                        0.0,
-                        MediaQuery.sizeOf(context).width -
-                            mediaPadding.horizontal -
-                            $styles.insets.xs * 2 -
-                            _fullscreenLeadingReserve,
-                      ),
-                    ),
-                    child: _PlayerControlBar(
-                      controller: widget.controller,
-                      stream: widget.stream,
-                      fullscreen: true,
-                      onToggleFullscreen: widget.onToggleFullscreen,
-                      onMinimize: widget.onMinimize,
-                      onExit: widget.onExit,
-                    ),
+            child: _OverlayVisibility(
+              visible: widget.controlsVisible,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  // 左上角的返回按钮不在本组件里；给页面级返回入口留出
+                  // 按钮宽度和间距，窄屏下控制栏才不会压到它上面。
+                  maxWidth: math.max(
+                    0.0,
+                    MediaQuery.sizeOf(context).width -
+                        mediaPadding.horizontal -
+                        $styles.insets.xs * 2 -
+                        _fullscreenLeadingReserve,
                   ),
+                ),
+                child: _PlayerControlBar(
+                  controller: widget.controller,
+                  stream: widget.stream,
+                  fullscreen: true,
+                  onToggleFullscreen: widget.onToggleFullscreen,
+                  onMinimize: widget.onMinimize,
+                  onExit: widget.onExit,
                 ),
               ),
             ),
@@ -569,22 +561,15 @@ class _VideoSurfaceState() extends State<_VideoSurface> {
             left: mediaPadding.left,
             right: mediaPadding.right,
             bottom: mediaPadding.bottom,
-            child: IgnorePointer(
-              ignoring: !widget.controlsVisible,
-              child: ExcludeFocus(
-                excluding: !widget.controlsVisible,
-                child: Opacity(
-                  opacity: widget.controlsVisible ? 1 : 0,
-                  alwaysIncludeSemantics: true,
-                  child: Container(
-                    color: $styles.colors.surface,
-                    padding: EdgeInsets.symmetric(
-                      horizontal: $styles.insets.sm,
-                      vertical: $styles.insets.xs,
-                    ),
-                    child: _PlaybackProgressBar(controller: widget.controller),
-                  ),
+            child: _OverlayVisibility(
+              visible: widget.controlsVisible,
+              child: Container(
+                color: $styles.colors.surface,
+                padding: EdgeInsets.symmetric(
+                  horizontal: $styles.insets.sm,
+                  vertical: $styles.insets.xs,
                 ),
+                child: _PlaybackProgressBar(controller: widget.controller),
               ),
             ),
           ),
@@ -628,4 +613,25 @@ class _VideoSurfaceState() extends State<_VideoSurface> {
 
   bool _canSkip(PlaybackState state) =>
       state.queueLength > 0 && state.currentIndex < state.queueLength - 1;
+}
+
+/// 全屏浮层的显隐封装：视觉上隐藏但保留语义树，同时放行画面手势并把
+/// 隐藏的按钮移出 Tab 序列。`Visibility` 做不到保留语义，`Opacity` 又不会
+/// 处理点击与焦点，所以这里三者一起用（#1173）。
+class const _OverlayVisibility({
+  required final bool visible,
+  required final Widget child,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    ignoring: !visible,
+    child: ExcludeFocus(
+      excluding: !visible,
+      child: Opacity(
+        opacity: visible ? 1 : 0,
+        alwaysIncludeSemantics: true,
+        child: child,
+      ),
+    ),
+  );
 }

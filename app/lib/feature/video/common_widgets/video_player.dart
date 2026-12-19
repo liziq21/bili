@@ -251,6 +251,9 @@ class _VideoPlayerState() extends State<VideoPlayer> {
   /// 全屏下单击画面：展开则安排自动收起，收起则直接展开。
   void _toggleControls() {
     if (!widget.fullscreen) return;
+    // 读屏开启时自动收起已停用，画面点击是唤回控制栏的唯一入口；
+    // 再让它把控制栏藏掉，读屏用户就没有可操作的按钮了（#1173）。
+    if (_accessibleNavigation && _controlsVisible) return;
     setState(() => _controlsVisible = !_controlsVisible);
     _scheduleAutoHide();
   }

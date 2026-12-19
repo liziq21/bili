@@ -2504,6 +2504,44 @@ void main() {
     );
 
     testWidgets(
+      'activating the fullscreen surface keeps controls visible under accessible navigation',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        final fake = FakePlatformPlayer();
+        final controller = MediaPlaybackController(fake);
+        final bloc = VideoBloc(repository: _ReadyStreamRepository());
+        var fullscreenToggles = 0;
+        addTearDown(controller.dispose);
+        addTearDown(bloc.close);
+
+        await pumpSurfaceWithAccessibility(
+          tester,
+          bloc: bloc,
+          controller: controller,
+          fullscreen: true,
+          accessibleNavigation: true,
+          onToggleFullscreen: () => fullscreenToggles++,
+        );
+        expect(fullscreenControlsOpacity(tester), 1);
+
+        // 自动收起已停用，画面入口不能把控制栏藏掉。
+        tester.semantics.tap(
+          find.semantics.byLabel('Show or hide player controls'),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(fullscreenControlsOpacity(tester), 1);
+
+        // 控制栏仍可操作。
+        tester.semantics.tap(find.semantics.byLabel('Exit fullscreen'));
+        await tester.pump();
+        expect(fullscreenToggles, 1);
+
+        semantics.dispose();
+      },
+    );
+
+    testWidgets(
       'hidden fullscreen controls are transparent and do not take taps',
       (tester) async {
         final fake = FakePlatformPlayer();
@@ -2588,7 +2626,7 @@ void main() {
     );
 
     testWidgets(
-      'the portrait surface is a named button and hidden controls pass taps through',
+      'hidden portrait controls pass taps through without a misleading surface name',
       (tester) async {
         final semantics = tester.ensureSemantics();
         final fake = FakePlatformPlayer();
@@ -2608,11 +2646,18 @@ void main() {
         await tester.pump();
         await tester.pump();
 
-        final surface = find.bySemanticsLabel('Show or hide player controls');
-        expect(surface, findsOneWidget);
-        final data = tester.getSemantics(surface).getSemanticsData();
-        expect(data.flagsCollection.isButton, isTrue);
-        expect(data.hasAction(SemanticsAction.tap), isTrue);
+        // 内嵌单击是播放暂停，不能播报成「显示 / 隐藏控制栏」（WCAG 2.5.3）。
+        expect(
+          find.bySemanticsLabel('Show or hide player controls'),
+          findsNothing,
+        );
+        // 控制栏自己带名称，读屏仍能操作播放 / 暂停。
+        expect(
+          find.semantics.byPredicate(
+            (node) => node.getSemanticsData().tooltip == 'Pause',
+          ),
+          findsOneWidget,
+        );
 
         // 3 秒后浮层透明，隐藏的播放按钮不接收点击。
         await tester.pump(const Duration(seconds: 4));
