@@ -89,10 +89,11 @@ class const MediaSourceSelector({
         hint: l10n?.switchVideoMediaSource ?? 'Switch video and media source',
         // `isDense` 把 `DropdownButton` 压到文字行高（默认 24dp），它内部的
         // `InkWell` 就是命中区，所以换源入口比旁边的 48dp 菜单按钮难点中得多。
-        // 这里把高度下限抬到 48dp；大字号下 `_denseButtonHeight` 更高时仍按内容
-        // 增高，不会被裁掉。
+        // 这里把宽高下限都抬到 48dp；短来源名不会把命中区压窄，大字号下
+        // `_denseButtonHeight` 更高时仍按内容增高，不会被裁掉。
         child: ConstrainedBox(
           constraints: const BoxConstraints(
+            minWidth: kMinInteractiveDimension,
             minHeight: kMinInteractiveDimension,
           ),
           // `IntrinsicWidth` 让选择器在上限内按内容收缩：文字放得下时不多占一格，

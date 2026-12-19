@@ -76,6 +76,45 @@ void main() {
     expect(target.height, greaterThanOrEqualTo(kMinInteractiveDimension));
   });
 
+  testWidgets('keeps a 48dp tap target for a one-character source name', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('en'),
+        localizationsDelegates: const [
+          ...AppLocalizations.localizationsDelegates,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          appBar: AppBar(
+            title: MediaSourceSelector(
+              sources: [
+                MediaSourceDefinition(
+                  id: 'bilibili',
+                  fallbackName: 'B',
+                  create: () => const FakeMediaSource('bilibili'),
+                ),
+                MediaSourceDefinition(
+                  id: 'youtube',
+                  fallbackName: 'Y',
+                  create: () => const FakeMediaSource('youtube'),
+                ),
+              ],
+              activeSourceId: 'bilibili',
+              onSourceChanged: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final target = tester.getRect(find.byType(DropdownButton<String>));
+    expect(target.width, greaterThanOrEqualTo(kMinInteractiveDimension));
+    expect(target.height, greaterThanOrEqualTo(kMinInteractiveDimension));
+  });
+
   group('with a width limit', () {
     Widget buildBounded(double maxWidth) => MaterialApp(
       locale: const Locale('zh'),
