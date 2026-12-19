@@ -216,13 +216,15 @@ class LiveBloc({
     }
     switch (result) {
       case Success(:final success):
+        if (token != _streamGeneration) return;
         // 换流重开由渲染层监听 mediaStream 变化触发；失败不换错误态，
         // 旧流地址仍在播放，继续用它。
+        emit(state.copyWith(mediaStream: success, isSwitchingQuality: false));
         // 记住的是实际拿到的档：源侧没有请求的那一档时会回退到别的档，
         // 记下请求值会让下次打开直播间又去要一个拿不到的档。
-        await _persistRememberedQn(event.roomId, success.streamId ?? event.qn);
-        if (token != _streamGeneration) return;
-        emit(state.copyWith(mediaStream: success, isSwitchingQuality: false));
+        // 写入排在状态之后：事件处理器并发执行，旧写入可能比新写入更晚
+        // 完成，[_rememberQn] 按调用顺序串行写入，落库的才是最后播放的档。
+        await _rememberQn(event.roomId, success.streamId ?? event.qn);
       case Error(:final error):
         _log.warning('Failed to switch live quality', error);
         emit(state.copyWith(isSwitchingQuality: false));
@@ -247,6 +249,20 @@ class LiveBloc({
     } catch (_) {
       return null;
     }
+  }
+
+  /// 清晰度写入队列的尾部：每次写入接在上一次之后，完成顺序与调用顺序一致。
+  ///
+  /// 事件处理器并发执行，两次切档的写入可能乱序完成；串行化后旧值不会在
+  /// 新值之后落地，落库的清晰度始终对应最后播放的那一档。
+  Future<void> _qualityWriteTail = Future.value();
+
+  Future<void> _rememberQn(int roomId, int qn) {
+    final write = _qualityWriteTail
+        .then((_) => _persistRememberedQn(roomId, qn))
+        .catchError((Object _) {});
+    _qualityWriteTail = write;
+    return write;
   }
 
   /// 把选中的清晰度记为该房间的上次选择。

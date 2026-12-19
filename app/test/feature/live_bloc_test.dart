@@ -14,6 +14,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
+import '../helpers/preferences_fakes.dart';
+
 /// 直播房间数据源桩：记录调用、返回可配置结果。
 class FakeLiveRoomDataSource() implements LiveRoomDetailRemoteDataSource {
   @override
@@ -69,6 +71,21 @@ class FakeLiveRoomDataSource() implements LiveRoomDetailRemoteDataSource {
     final handler = streamHandler;
     if (handler != null) return handler(roomId, preferQn);
     return streamResult;
+  }
+}
+
+/// 可逐次阻塞写入的偏好存储：用来让先发起的写入比后发起的更晚完成。
+final class _GatedPreferencesDataSource() extends FakePreferencesDataSource {
+  final gates = <Completer<void>>[];
+
+  @override
+  Future<Result<void, Exception>> set<T>(
+    PreferencesKey<T> prefKey,
+    T? value,
+  ) async {
+    final gate = gates.isEmpty ? null : gates.removeAt(0);
+    if (gate != null) await gate.future;
+    return super.set(prefKey, value);
   }
 }
 
@@ -647,5 +664,87 @@ void main() {
         expect(dataSource.detailCalls, 0);
       });
     });
+  });
+
+  testWidgets('A slow write cannot land after a newer switch', (tester) async {
+    final dataSource = FakeLiveRoomDataSource();
+    dataSource.streamHandler = (roomId, preferQn) async => Result.success(
+      MediaStream(
+        videoUrl: 'https://example.com/live_$preferQn.m3u8',
+        streamId: preferQn,
+        qualityLabel: 'q$preferQn',
+      ),
+    );
+    final preferences = _GatedPreferencesDataSource();
+    final slowWrite = Completer<void>();
+    preferences.gates.add(slowWrite);
+    final bloc = LiveBloc(
+      repository: AppLiveRoomRepository(dataSource),
+      preferences: preferences,
+    );
+    addTearDown(bloc.close);
+
+    // 第一次切档的写入卡住，第二次切档在它完成前就落地。
+    bloc.add(SwitchLiveQuality(21144080, 250));
+    await _pumpEventQueue(tester);
+    bloc.add(SwitchLiveQuality(21144080, 400));
+    await _pumpEventQueue(tester);
+
+    slowWrite.complete();
+    await _pumpEventQueue(tester);
+
+    // 记忆的档必须与正在播放的档一致，而不是先发起的旧值。
+    expect(bloc.state.mediaStream?.streamId, 400);
+    expect(
+      preferences.storedValue('LIVE_QUALITY_BY_ROOM'),
+      jsonEncode({'21144080': 400}),
+    );
+  });
+
+  testWidgets('A superseded switch does not remember its quality', (
+    tester,
+  ) async {
+    final dataSource = FakeLiveRoomDataSource();
+    final slowResult = Completer<Result<MediaStream, Exception>>();
+    dataSource.streamHandler = (roomId, preferQn) => preferQn == 250
+        ? slowResult.future
+        : Future.value(
+            Result.success(
+              MediaStream(
+                videoUrl: 'https://example.com/live_$preferQn.m3u8',
+                streamId: preferQn,
+                qualityLabel: 'q$preferQn',
+              ),
+            ),
+          );
+    final preferences = _GatedPreferencesDataSource();
+    final bloc = LiveBloc(
+      repository: AppLiveRoomRepository(dataSource),
+      preferences: preferences,
+    );
+    addTearDown(bloc.close);
+
+    bloc.add(SwitchLiveQuality(21144080, 250));
+    await _pumpEventQueue(tester);
+    bloc.add(SwitchLiveQuality(21144080, 400));
+    await _pumpEventQueue(tester);
+
+    // 被取代的切档晚返回：不换流，也不把旧档写进偏好（fetch 后、写入前
+    // 已经比对过世代）。
+    slowResult.complete(
+      Result.success(
+        MediaStream(
+          videoUrl: 'https://example.com/live_250.m3u8',
+          streamId: 250,
+          qualityLabel: 'q250',
+        ),
+      ),
+    );
+    await _pumpEventQueue(tester);
+
+    expect(bloc.state.mediaStream?.streamId, 400);
+    expect(preferences.writes.map((write) => write.$2), [
+      jsonEncode({'21144080': 400}),
+    ]);
   });
 }
