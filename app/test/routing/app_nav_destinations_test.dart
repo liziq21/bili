@@ -225,6 +225,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byType(CheckedPopupMenuItem<void>));
     await tester.pumpAndSettle();
+    // 先证明切换真的落库，再断言键盘状态：开关退化成空操作时这里会先失败。
+    expect(preferences.writes, [('AUTO_EXPAND_SEARCH_KEYBOARD', true)]);
+    expect(
+      preferences.storedValue(PreferencesKey.autoExpandSearchKeyboard.name),
+      isTrue,
+    );
     expect(tester.testTextInput.isVisible, isFalse);
 
     // 反证：手动点搜索框会唤起键盘，说明上面的断言不是恒假。
