@@ -191,12 +191,12 @@ class _PlayerGestureLayerState() extends State<PlayerGestureLayer> {
       milliseconds: targetMs.round().clamp(0, duration.inMilliseconds),
     );
     // 时长可能在起拖之后才到达：速率与刻度一起按当前时长刷新，并以当前
-    // 目标为新基准重新起算位移，避免改变灵敏度时目标跳变；上一目标所在
-    // 刻度参与比较，使本次更新跨越的刻度仍能反馈。
+    // 目标为新基准重新起算位移，避免改变灵敏度时目标跳变；上一目标（尚无
+    // 目标时取起拖位置）所在刻度参与比较，使本次更新跨越的刻度仍能反馈。
     final step = seekHapticStep(duration);
     if (step != _hapticStep) {
       _hapticStep = step;
-      _lastSeekHapticTick = seekHapticTick(_seekTarget ?? clamped, step);
+      _lastSeekHapticTick = seekHapticTick(_seekTarget ?? base, step);
       _seekPerPixel = _seekRateFor(duration);
       _seekBase = clamped;
       _seekStart = details.localPosition;

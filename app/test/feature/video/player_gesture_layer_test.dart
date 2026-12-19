@@ -352,6 +352,33 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
     });
 
+    testWidgets(
+      'a tick crossed by the first update after the duration arrives',
+      (tester) async {
+        await pumpLayer(tester, duration: Duration.zero);
+
+        final gesture = await tester.startGesture(
+          tester.getCenter(find.byType(PlayerGestureLayer)),
+        );
+        // 识别后还没有任何目标，时长先到达。
+        await gesture.moveBy(const Offset(20, 0));
+        await tester.pump();
+        fake.emitDuration(const Duration(minutes: 2));
+        await tester.pump();
+        hapticCalls.clear();
+
+        // 首个有效更新：20px = 8s，从起拖位置 30s 到 38s，跨过 36s 刻度。
+        await gesture.moveBy(const Offset(20, 0));
+        await tester.pump();
+        expect(hapticCalls, hasLength(1));
+
+        await gesture.up();
+        await tester.pump();
+        expect(fake.seekCalls, contains(const Duration(seconds: 38)));
+        await tester.pump(const Duration(milliseconds: 50));
+      },
+    );
+
     testWidgets('a tick crossed by the duration-change update still vibrates', (
       tester,
     ) async {
