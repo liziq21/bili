@@ -48,6 +48,16 @@ _USES_FLOW_KEY_RE = re.compile(r'["\']?uses["\']?\s*:\s*')
 _BLOCK_KEY_VALUE_RE = re.compile(
     r'^\s*(?:-\s+)?["\']?[A-Za-z_][\w.-]*["\']?\s*:\s*(?P<value>.*)$'
 )
+_BLOCK_KEY_RE = re.compile(
+    r'^(?:-\s+)?["\']?(?P<key>[A-Za-z_][\w.-]*)["\']?\s*:'
+)
+# Mapping keys whose children are inputs, never action references.
+_INPUT_MAPPING_KEYS = frozenset({
+    'with', 'env', 'secrets', 'strategy', 'matrix', 'outputs',
+    'permissions', 'defaults', 'concurrency', 'container', 'services',
+})
+# Flow mappings under these keys hold job ids, event config, or steps.
+_FLOW_NON_ACTION_KEYS = _INPUT_MAPPING_KEYS | {'on', 'jobs', 'steps'}
 # A `key: |` / `key: >` header opens a block scalar. Its body is indented past
 # the key, which is not necessarily the list marker's column (`- run: |`).
 _BLOCK_SCALAR_KEY_RE = re.compile(
@@ -72,13 +82,13 @@ _SECRET_RE = re.compile(r'\bsecrets[.:\[]')
 def _starts_quoted_scalar(line: str, index: int) -> bool:
     """True when the quote at `index` opens a quoted scalar.
 
-    A quote inside a plain scalar is literal text: `name: Don't` must not open
-    quote tracking that would hide the following `uses` key.
+    A quote inside a plain scalar is literal text: `name: Don't` and
+    `name: Build '24` must not open quote tracking that hides `uses`.
     """
     if index == 0:
         return True
-    previous = line[index - 1]
-    return previous.isspace() or previous in ':-[,{'
+    previous = line[:index].rstrip()
+    return not previous or previous[-1] in ':-,[{'
 
 
 def _starts_flow_collection(line: str, index: int) -> bool:
@@ -128,6 +138,37 @@ def _clean_value(raw: str) -> str:
     return value
 
 
+def _flow_parent_key(line: str, index: int) -> str | None:
+    """Return the mapping key whose value starts at `index`, if any."""
+    before = line[:index].rstrip()
+    if not before.endswith(':'):
+        return None
+    match = re.search(r'([A-Za-z_][\w.-]*)$', before[:-1].rstrip())
+    return match.group(1) if match is not None else None
+
+
+def _code_lines(lines: list[str]) -> list[str]:
+    """Strip comments but keep block-scalar bodies, which may hold secrets."""
+    result: list[str] = []
+    block_scalar_indent: int | None = None
+    for line in lines:
+        if block_scalar_indent is not None:
+            if not line.strip():
+                result.append(line)
+                continue
+            indent = len(line) - len(line.lstrip())
+            if indent > block_scalar_indent:
+                result.append(line)
+                continue
+            block_scalar_indent = None
+        code = _strip_comment(line)
+        result.append(code)
+        scalar_match = _BLOCK_SCALAR_KEY_RE.match(code)
+        if scalar_match is not None:
+            block_scalar_indent = scalar_match.start('key')
+    return result
+
+
 def _has_flow_collection(code: str) -> bool:
     """True when the line's value can contain a YAML flow collection.
 
@@ -175,18 +216,24 @@ def _read_flow_value(line: str, start: int) -> tuple[str, int]:
 def _iter_flow_uses(line: str) -> Iterator[str]:
     """Yield `uses` values that can be step or job action references.
 
-    A `uses` key only names an action when its mapping is an element of a flow
-    sequence (`steps: [{uses: x}]`, `- {uses: x}`). A key inside a nested
-    input (`with: {uses: production}`) or inside a plain scalar is not an
-    action. Quoted scalars are skipped.
+    A `uses` key names an action when its mapping is a sequence element
+    (`steps: [{uses: x}]`, `- {uses: x}`) or a job mapping
+    (`jobs: {build: {uses: x}}`), not when it belongs to an input mapping
+    (`with: {uses: production}`) or to text inside a plain scalar.
     """
-    # One entry per open flow collection: True for a mapping that is a
-    # sequence element, so a direct `uses` key is an action reference.
-    stack: list[bool] = []
+    # (collection, action_mapping, introducing_key) per open flow collection.
+    stack: list[tuple[str, bool, str | None]] = []
     quote: str | None = None
     index = 0
     while index < len(line):
         char = line[index]
+        if stack and stack[-1][1] and _is_flow_key_start(line, index):
+            match = _USES_FLOW_KEY_RE.match(line, index)
+            if match is not None:
+                value, end = _read_flow_value(line, match.end())
+                yield value
+                index = end
+                continue
         if quote is not None:
             if quote == '"' and char == '\\':
                 index += 2
@@ -205,7 +252,11 @@ def _iter_flow_uses(line: str) -> Iterator[str]:
                 continue
             previous = line[:index].rstrip()
             element = not previous or previous[-1] in '[,-'
-            stack.append(char == '{' and element)
+            key = _flow_parent_key(line, index)
+            action = char == '{' and (
+                element or (key is not None and key not in _FLOW_NON_ACTION_KEYS)
+            )
+            stack.append((char, action, key))
             index += 1
             continue
         if char in '}]':
@@ -213,13 +264,6 @@ def _iter_flow_uses(line: str) -> Iterator[str]:
                 stack.pop()
             index += 1
             continue
-        if stack and stack[-1] and _is_flow_key_start(line, index):
-            match = _USES_FLOW_KEY_RE.match(line, index)
-            if match is not None:
-                value, end = _read_flow_value(line, match.end())
-                yield value
-                index = end
-                continue
         index += 1
 
 
@@ -232,7 +276,9 @@ def iter_uses(lines: list[str]) -> Iterator[tuple[int, str]]:
     scalars are never scanned for `uses`. A quoted scalar is assumed to start
     and end on the same line; a block scalar is the supported way to embed
     multi-line text. A `uses:` whose value is on a following line yields an
-    empty value so the caller can fail closed instead of ignoring it.
+    empty value so the caller can fail closed instead of ignoring it. A
+    `uses:` under an input mapping (``with``, ``env``, ...) is an input, not an
+    action, and is skipped in both block and flow form.
 
     This is a line-oriented subset of YAML, not a full parser. The supported
     shapes are the ones GitHub workflows use in practice; a new shape the gate
@@ -240,6 +286,7 @@ def iter_uses(lines: list[str]) -> Iterator[tuple[int, str]]:
     assumption that it is covered.
     """
     block_scalar_indent: int | None = None
+    parents: list[tuple[int, str]] = []
     seen: set[tuple[int, str]] = set()
     for line_number, line in enumerate(lines, 1):
         if block_scalar_indent is not None:
@@ -254,12 +301,23 @@ def iter_uses(lines: list[str]) -> Iterator[tuple[int, str]]:
             continue
 
         code = _strip_comment(line)
+        stripped = code.lstrip()
+        indent = len(code) - len(stripped)
+        key_match = _BLOCK_KEY_RE.match(stripped)
+        key = key_match.group('key') if key_match is not None else None
+        # A `- key:` list item's mapping sits two columns past the marker.
+        effective_indent = indent + (2 if stripped.startswith('- ') else 0)
+        while parents and parents[-1][0] >= effective_indent:
+            parents.pop()
+        nested_input = bool(parents) and parents[-1][1] in _INPUT_MAPPING_KEYS
+
         values: list[str] = []
-        block_match = _USES_BLOCK_RE.match(code)
-        if block_match is not None:
-            values.append(block_match.group(1))
-        elif _USES_EMPTY_RE.match(code) is not None:
-            values.append('')
+        if not nested_input:
+            block_match = _USES_BLOCK_RE.match(code)
+            if block_match is not None:
+                values.append(block_match.group(1))
+            elif _USES_EMPTY_RE.match(code) is not None:
+                values.append('')
         if _has_flow_collection(code):
             values.extend(_iter_flow_uses(code))
 
@@ -269,6 +327,8 @@ def iter_uses(lines: list[str]) -> Iterator[tuple[int, str]]:
                 seen.add((line_number, value))
                 yield line_number, value
 
+        if key is not None:
+            parents.append((effective_indent, key))
         scalar_match = _BLOCK_SCALAR_KEY_RE.match(code)
         if scalar_match is not None:
             block_scalar_indent = scalar_match.start('key')
@@ -343,8 +403,9 @@ def _block_lines(line_number: int, blocks: list[tuple[int, int]], lines: list[st
 def check_text(text: str, path: str) -> list[str]:
     lines = text.splitlines()
     blocks = iter_step_blocks(lines)
-    # Comments cannot declare events or pass secrets; parse without them.
-    code_lines = [_strip_comment(line) for line in lines]
+    # Comments cannot declare events or pass secrets, but block-scalar bodies
+    # are content and may still hold expressions.
+    code_lines = _code_lines(lines)
     on_pull_request_target = is_pull_request_target('\n'.join(code_lines))
     problems: list[str] = []
     for line_number, value in iter_uses(lines):

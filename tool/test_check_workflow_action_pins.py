@@ -205,6 +205,42 @@ class IterUsesTest(unittest.TestCase):
         values = [value for _, value in pins.iter_uses(text.splitlines())]
         self.assertEqual(values, ['owner/repo@main'])
 
+    def test_double_quoted_flow_key_is_found(self):
+        text = '      - {"uses": "actions/checkout@v4"}\n'
+        values = [value for _, value in pins.iter_uses(text.splitlines())]
+        self.assertEqual(values, ['actions/checkout@v4'])
+
+    def test_single_quoted_flow_key_is_found(self):
+        text = "      - {'uses': 'actions/checkout@v4'}\n"
+        values = [value for _, value in pins.iter_uses(text.splitlines())]
+        self.assertEqual(values, ['actions/checkout@v4'])
+
+    def test_apostrophe_after_space_does_not_hide_uses(self):
+        # 空格后的撇号仍属于 plain scalar（如 `Build '24`），不是引号起点。
+        text = (
+            "      - {name: Build '24 release, uses: actions/checkout@v4}\n"
+        )
+        values = [value for _, value in pins.iter_uses(text.splitlines())]
+        self.assertEqual(values, ['actions/checkout@v4'])
+
+    def test_flow_job_mapping_uses_is_found(self):
+        text = (
+            '  build: {uses: owner/repo/.github/workflows/build.yml@main}\n'
+        )
+        values = [value for _, value in pins.iter_uses(text.splitlines())]
+        self.assertEqual(
+            values, ['owner/repo/.github/workflows/build.yml@main']
+        )
+
+    def test_block_form_input_uses_is_ignored(self):
+        text = (
+            f'      - uses: {PINNED}\n'
+            '        with:\n'
+            '          uses: production\n'
+        )
+        values = [value for _, value in pins.iter_uses(text.splitlines())]
+        self.assertEqual(values, [PINNED])
+
     def test_quoted_value_in_flow_mapping_is_found(self):
         text = '      - { name: review, uses: "owner/repo@main" }\n'
         values = [value for _, value in pins.iter_uses(text.splitlines())]
@@ -464,6 +500,42 @@ class CheckTextTest(unittest.TestCase):
         problems = pins.check_text(text, 'w.yml')
         self.assertEqual(len(problems), 1)
         self.assertIn('40-character', problems[0])
+
+    def test_apostrophe_after_space_reports_unpinned_action(self):
+        text = (
+            'jobs:\n'
+            '  build:\n'
+            '    steps:\n'
+            "      - {name: Build '24 release, uses: actions/checkout@v4}\n"
+        )
+        problems = pins.check_text(text, 'w.yml')
+        self.assertEqual(len(problems), 1)
+        self.assertIn('w.yml:4:', problems[0])
+
+    def test_flow_job_mapping_reports_unpinned_action(self):
+        text = (
+            'jobs:\n'
+            '  build: {uses: owner/repo/.github/workflows/build.yml@main}\n'
+        )
+        problems = pins.check_text(text, 'w.yml')
+        self.assertEqual(len(problems), 1)
+        self.assertIn('w.yml:2:', problems[0])
+
+    def test_block_scalar_body_secret_is_reported(self):
+        # 块标量正文里的 `#` 是内容，不是注释，其中的表达式仍会被求值。
+        text = (
+            'on: pull_request_target\n'
+            'jobs:\n'
+            '  review:\n'
+            '    steps:\n'
+            '      - uses: owner/repo@main\n'
+            '        with:\n'
+            '          body: |\n'
+            '            # ${{ secrets.GITHUB_TOKEN }}\n'
+        )
+        problems = pins.check_text(text, 'w.yml')
+        self.assertEqual(len(problems), 2)
+        self.assertTrue(any('pull_request_target passes a secret' in p for p in problems))
 
     def test_flow_mapping_inside_a_comment_is_not_reported(self):
         text = (
