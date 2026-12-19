@@ -201,13 +201,15 @@ void main() {
       expect(document.chatId, equals(7));
     });
 
-    test('rejects a gzip bomb instead of materialising it', () async {
-      final bomb = gzip.encode(List<int>.filled(256 * 1024, 0x20));
+    Future<void> expectBombRejected(
+      List<int> body,
+      String contentEncoding,
+    ) async {
       final client = MockClient(
         (_) async => http.Response.bytes(
-          bomb,
+          body,
           200,
-          headers: const {'content-encoding': 'gzip'},
+          headers: {'content-encoding': contentEncoding},
         ),
       );
       final danmaku = BiliDanmakuClient(client, maxResponseBytes: 64 * 1024);
@@ -215,23 +217,20 @@ void main() {
       await expectLater(
         danmaku.fetch(cid: 1),
         throwsA(isA<BpiSerializationException>()),
+      );
+    }
+
+    test('rejects a gzip bomb instead of materialising it', () async {
+      await expectBombRejected(
+        gzip.encode(List<int>.filled(256 * 1024, 0x20)),
+        'gzip',
       );
     });
 
     test('rejects a deflate bomb instead of materialising it', () async {
-      final bomb = ZLibCodec().encode(List<int>.filled(256 * 1024, 0x20));
-      final client = MockClient(
-        (_) async => http.Response.bytes(
-          bomb,
-          200,
-          headers: const {'content-encoding': 'deflate'},
-        ),
-      );
-      final danmaku = BiliDanmakuClient(client, maxResponseBytes: 64 * 1024);
-
-      await expectLater(
-        danmaku.fetch(cid: 1),
-        throwsA(isA<BpiSerializationException>()),
+      await expectBombRejected(
+        ZLibCodec().encode(List<int>.filled(256 * 1024, 0x20)),
+        'deflate',
       );
     });
 
