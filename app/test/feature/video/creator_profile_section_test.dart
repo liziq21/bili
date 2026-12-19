@@ -350,4 +350,21 @@ void main() {
     expectNoTruncatedOneLineText(tester);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('keeps the 340dp budget below 1x instead of shrinking it', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      mount(width: 350, textScale: 0.9, subscribers: 1234567),
+    );
+
+    final nameRect = tester.getRect(find.text('Creator name'));
+    final openRect = tester.getRect(
+      find.byTooltip(l10nOf(tester).openCreatorProfile),
+    );
+    expect(openRect.top, greaterThanOrEqualTo(nameRect.bottom - 1));
+
+    expectNoTruncatedOneLineText(tester);
+    expect(tester.takeException(), isNull);
+  });
 }

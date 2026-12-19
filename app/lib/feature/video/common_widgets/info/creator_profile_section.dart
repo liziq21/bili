@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:data/data.dart';
 import 'package:flutter/services.dart';
@@ -29,10 +30,15 @@ const double _creatorActionsInlineMinWidth = 340;
 /// The part of [_creatorActionsInlineMinWidth] that grows with the system font:
 /// the minimum readable name (~100dp) and the follow label (~28dp at 1x).
 ///
-/// The avatar, icon buttons and button padding stay fixed, so scaling the whole
-/// threshold would overstate the required width at intermediate scales. Adding
-/// the scaled text share keeps the same name budget at every scale and keeps
-/// responding above 2x instead of capping the breakpoint (#1174).
+/// The avatar, icon buttons, button padding and the name row's icon stay fixed,
+/// so scaling the whole threshold would overstate the required width at
+/// intermediate scales. Adding the scaled text share keeps the same name budget
+/// at every scale and keeps responding above 2x instead of capping the
+/// breakpoint (#1174).
+///
+/// Below 1x the threshold stays at [_creatorActionsInlineMinWidth]: the fixed
+/// parts do not shrink with the font, so reducing the budget would understate
+/// the space the text still needs.
 const double _creatorActionsTextDrivenWidth = 128;
 
 class const CreatorProfileSection({super.key}) extends StatelessWidget {
@@ -103,9 +109,10 @@ class const CreatorProfileSection({super.key}) extends StatelessWidget {
       child: LayoutBuilder(
         builder: (context, constraints) {
           final textScale = MediaQuery.textScalerOf(context).scale(1);
+          final textGrowth = math.max(0.0, textScale - 1);
           final inlineMinWidth =
               _creatorActionsInlineMinWidth +
-              _creatorActionsTextDrivenWidth * (textScale - 1);
+              _creatorActionsTextDrivenWidth * textGrowth;
           if (constraints.maxWidth >= inlineMinWidth) {
             return Row(
               children: [
