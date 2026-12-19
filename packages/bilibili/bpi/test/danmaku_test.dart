@@ -1,5 +1,7 @@
+import 'dart:collection';
 import 'dart:io';
 import 'dart:convert';
+import 'dart:isolate';
 
 import 'package:bpi/bpi.dart';
 import 'package:bpi/src/chopper/danmaku_client.dart';
@@ -253,5 +255,77 @@ void main() {
         expect(document.comments, isNotEmpty);
       },
     );
+
+    test('falls back to raw DEFLATE for a headerless payload', () async {
+      final raw = ZLibEncoder(raw: true)
+          .convert(utf8.encode('<i><chatid>9</chatid></i>'));
+      final client = MockClient(
+        (_) async => http.Response.bytes(
+          raw,
+          200,
+          headers: const {'content-encoding': 'deflate'},
+        ),
+      );
+      final danmaku = BiliDanmakuClient(client);
+
+      final document = await danmaku.fetch(cid: 9);
+
+      expect(document.chatId, equals(9));
+    });
+
+    test('does not ship the http client to the parser isolate', () async {
+      // A ReceivePort cannot cross an isolate boundary, so this fails if the
+      // Isolate.run closure captures the client instead of only plain data.
+      final client = _UnsendableClient(utf8.encode(loadFixture()));
+      addTearDown(client.dispose);
+      final danmaku = BiliDanmakuClient(client);
+
+      final document = await danmaku.fetch(cid: 42164617674);
+
+      expect(document.chatId, equals(42164617674));
+    });
+
+    test('rejects a single oversized chunk before reading it', () async {
+      final client = MockClient.streaming(
+        (request, bodyStream) async =>
+            http.StreamedResponse(Stream.value(_HugeChunk()), 200),
+      );
+      final danmaku = BiliDanmakuClient(client, maxResponseBytes: 1024);
+
+      await expectLater(
+        danmaku.fetch(cid: 1),
+        throwsA(isA<BpiSerializationException>()),
+      );
+    });
   });
+}
+
+final class _HugeChunk extends ListBase<int> {
+  @override
+  int get length => 1 << 30;
+
+  @override
+  set length(int value) => throw UnsupportedError('read-only');
+
+  @override
+  int operator [](int index) =>
+      throw StateError('the cap must reject the chunk before reading it');
+
+  @override
+  void operator []=(int index, int value) =>
+      throw UnsupportedError('read-only');
+}
+
+final class _UnsendableClient extends http.BaseClient {
+  _UnsendableClient(this._body);
+
+  final List<int> _body;
+  final ReceivePort _port = ReceivePort();
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    return http.StreamedResponse(Stream.value(_body), 200);
+  }
+
+  void dispose() => _port.close();
 }

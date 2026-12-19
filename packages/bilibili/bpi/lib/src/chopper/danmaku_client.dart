@@ -86,10 +86,13 @@ final class BiliDanmakuClient(
     // for thousands of comments. Keep that work off the caller's isolate so
     // opening a video does not stall its frame pipeline; the DTOs are plain
     // data, so they cross the isolate boundary by copy.
+    // Read the cap into a local before building the closure. Referencing the
+    // instance field from the closure captures `this`, and sending the client
+    // (with its sockets) to the parser isolate is rejected as unsendable.
+    final maxBytes = maxResponseBytes;
     try {
       return await Isolate.run(
-        () =>
-            _parseDanmakuDocument(bodyBytes, contentEncoding, maxResponseBytes),
+        () => _parseDanmakuDocument(bodyBytes, contentEncoding, maxBytes),
       );
     } on BpiException {
       rethrow;
@@ -110,13 +113,13 @@ Future<Uint8List> _readBoundedBody(
 ) async {
   final builder = BytesBuilder(copy: false);
   await for (final chunk in stream) {
-    builder.add(chunk);
-    if (builder.length > maxBytes) {
+    if (builder.length + chunk.length > maxBytes) {
       throw BpiSerializationException(
         'Bilibili danmaku response exceeds $maxBytes bytes.',
         uri: uri,
       );
     }
+    builder.add(chunk);
   }
   return builder.takeBytes();
 }
