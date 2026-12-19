@@ -47,7 +47,7 @@
 
 - `reason` 写明重录原因。
 - `target_ref` 必须是目标仓库内存在、可作为 PR base 的**分支名**，不是 tag 或 commit SHA。新 golden 填功能分支，已合并改动的后续修复可填 `main`。
-- **从 `target_ref` 同一分支派发**：CLI 加 `--ref <target_ref>`，Actions UI 在 “Use workflow from” 选择同一分支。run head 因此落在分支上，`Check Golden Provenance` 能沿引入 PNG 的 commit 祖先链找到它。只设 `target_ref` 而从 `main` 派发时，run head 是 `main`，只能靠回退链：它必须是 **PR base 的祖先或本身**（`is_ancestor` 对 `ahead` 与 `identical` 都成立），`main` 之后前进不会让已经成立的证明失效。不成立的是 PR base 的历史里没有这个 run head——典型是 PR 的 base 指向另一个功能分支（stacked PR），此时从 base 分支派发，让 run head 正好是 base tip。
+- **从 `target_ref` 同一分支派发**：CLI 加 `--ref <target_ref>`，Actions UI 在 “Use workflow from” 选择同一分支。被 `Check Golden Provenance` 校验的是本 workflow 产出的**基线 PR**（base 是 `target_ref`，不是原功能 PR），它要求 run head 出现在 `target_ref` 的历史里（含该分支 tip 本身）：从 `target_ref` 派发时 run head 就是该分支 tip，引入 PNG 的 commit 的父提交即命中；从 `main` 派发则只在 `target_ref` 已包含该 `main` 提交时成立。`main` 之后前进不会让已经成立的证明失效；run head 不在 `target_ref` 历史里就判红，因此 stacked PR 要从上层 `target_ref` 派发，不要改从下层 base 分支派发。
 - 若功能分支在 fork、环境权限不足或 workflow 无法运行，请维护者安排合规录制路径，不要改成本地录制。
 
 工作流 checkout 目标分支并读取它的 `.fvmrc`，生成 PNG 后打开以该分支为 base 的基线 PR。审查图像差异、测试结果、源分支提交与 workflow run；不要把基线 PR 当成无须审查的自动修复。合入后重新检查功能 PR。
