@@ -470,40 +470,51 @@ class _VideoSurfaceState() extends State<_VideoSurface> {
     final state = _playbackState;
     final hasError = state != null && state.error != null;
     final mediaPadding = MediaQuery.paddingOf(context);
+    final l10n = AppLocalizations.of(context);
     final videoId = context.select<VideoBloc, String?>(
       (bloc) => bloc.state.videoDetail?.video.id,
+    );
+    final gestureLayer = PlayerGestureLayer(
+      controller: widget.controller,
+      brightnessService: _brightnessService,
+      boost: _boost,
+      seekEnabled: _gestureSettings.seekEnabled,
+      volumeEnabled: _gestureSettings.volumeEnabled,
+      brightnessEnabled: _gestureSettings.brightnessEnabled,
+      boostEnabled: _gestureSettings.boostEnabled,
+      // 全屏单击唤出 / 收起控制层；内嵌单击切换播放暂停，触屏与
+      // 只用鼠标的用户不必依赖键盘空格（#888）。竖屏 / 方形内嵌的
+      // 浮层收起时，第一次单击只唤出控制栏（#932）。
+      onTap: widget.fullscreen
+          ? widget.onTapSurface
+          : widget.onEmbeddedTap ??
+                () => unawaited(widget.controller.playOrPause()),
+      onDoubleTapScreen: widget.onToggleFullscreen,
+      child: PlayerKeyboardShortcuts(
+        controller: widget.controller,
+        fullscreen: widget.fullscreen,
+        seekStep: widget.keyboardSeekStep,
+        seekStepWithShift: widget.keyboardSeekStepWithShift,
+        onToggleFullscreen: widget.onToggleFullscreen,
+        child:
+            widget.surfaceBuilder?.call(widget.controller) ??
+            buildMediaKitVideoSurface(widget.controller.videoController),
+      ),
     );
     return Stack(
       alignment: Alignment.center,
       children: [
         Positioned.fill(
-          child: PlayerGestureLayer(
-            controller: widget.controller,
-            brightnessService: _brightnessService,
-            boost: _boost,
-            seekEnabled: _gestureSettings.seekEnabled,
-            volumeEnabled: _gestureSettings.volumeEnabled,
-            brightnessEnabled: _gestureSettings.brightnessEnabled,
-            boostEnabled: _gestureSettings.boostEnabled,
-            // 全屏单击唤出 / 收起控制层；内嵌单击切换播放暂停，触屏与
-            // 只用鼠标的用户不必依赖键盘空格（#888）。竖屏 / 方形内嵌的
-            // 浮层收起时，第一次单击只唤出控制栏（#932）。
-            onTap: widget.fullscreen
-                ? widget.onTapSurface
-                : widget.onEmbeddedTap ??
-                      () => unawaited(widget.controller.playOrPause()),
-            onDoubleTapScreen: widget.onToggleFullscreen,
-            child: PlayerKeyboardShortcuts(
-              controller: widget.controller,
-              fullscreen: widget.fullscreen,
-              seekStep: widget.keyboardSeekStep,
-              seekStepWithShift: widget.keyboardSeekStepWithShift,
-              onToggleFullscreen: widget.onToggleFullscreen,
-              child:
-                  widget.surfaceBuilder?.call(widget.controller) ??
-                  buildMediaKitVideoSurface(widget.controller.videoController),
-            ),
-          ),
+          // 只有全屏单击才是「显示 / 隐藏控制栏」；内嵌单击是播放暂停，
+          // 套同一个名称会把按钮说错（WCAG 2.5.3）。内嵌场景由常显的
+          // 控制栏提供带名称的播放 / 进度按钮（#1173）。
+          child: widget.fullscreen
+              ? Semantics(
+                  button: true,
+                  label: l10n?.togglePlayerControls,
+                  child: gestureLayer,
+                )
+              : gestureLayer,
         ),
         if (videoId != null)
           DanmakuOverlay(
@@ -516,10 +527,10 @@ class _VideoSurfaceState() extends State<_VideoSurface> {
             top: mediaPadding.top + $styles.insets.xs,
             right: mediaPadding.right + $styles.insets.xs,
             // 自动隐藏只把控制栏收起，不卸载：卸载会重建整条控制栏，
-            // 里面的倒计时状态随之丢失。
-            child: Visibility(
+            // 里面的倒计时状态随之丢失。用透明度而非 Visibility 保留语义树，
+            // 收起时由 IgnorePointer 放行画面手势（#1173）。
+            child: _OverlayVisibility(
               visible: widget.controlsVisible,
-              maintainState: true,
               child: ConstrainedBox(
                 constraints: BoxConstraints(
                   // 左上角的返回按钮不在本组件里；给页面级返回入口留出
@@ -550,9 +561,8 @@ class _VideoSurfaceState() extends State<_VideoSurface> {
             left: mediaPadding.left,
             right: mediaPadding.right,
             bottom: mediaPadding.bottom,
-            child: Visibility(
+            child: _OverlayVisibility(
               visible: widget.controlsVisible,
-              maintainState: true,
               child: Container(
                 color: $styles.colors.surface,
                 padding: EdgeInsets.symmetric(
@@ -603,4 +613,25 @@ class _VideoSurfaceState() extends State<_VideoSurface> {
 
   bool _canSkip(PlaybackState state) =>
       state.queueLength > 0 && state.currentIndex < state.queueLength - 1;
+}
+
+/// 全屏浮层的显隐封装：视觉上隐藏但保留语义树，同时放行画面手势并把
+/// 隐藏的按钮移出 Tab 序列。`Visibility` 做不到保留语义，`Opacity` 又不会
+/// 处理点击与焦点，所以这里三者一起用（#1173）。
+class const _OverlayVisibility({
+  required final bool visible,
+  required final Widget child,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    ignoring: !visible,
+    child: ExcludeFocus(
+      excluding: !visible,
+      child: Opacity(
+        opacity: visible ? 1 : 0,
+        alwaysIncludeSemantics: true,
+        child: child,
+      ),
+    ),
+  );
 }

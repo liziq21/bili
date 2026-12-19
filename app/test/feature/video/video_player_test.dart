@@ -1910,13 +1910,38 @@ void main() {
         fullscreen: true,
       );
 
-      // 控制层默认收起；单击画面唤出后应看到进度条与两端时间码（#890）。
-      expect(find.byType(Slider), findsNothing);
+      // 控制层默认收起：仍在树中保留语义，但视觉透明（#1173）。
+      // 单击画面唤出后应看到进度条与两端时间码（#890）。
+      expect(
+        tester
+            .widget<Opacity>(
+              find
+                  .ancestor(
+                    of: find.byType(Slider),
+                    matching: find.byType(Opacity),
+                  )
+                  .first,
+            )
+            .opacity,
+        0,
+      );
       await tester.tap(find.byType(PlayerGestureLayer));
       // onTap 与 onDoubleTap 共存时，首次单击要等双击判定窗结束才回调。
       await tester.pump(const Duration(milliseconds: 400));
 
-      expect(find.byType(Slider), findsOneWidget);
+      expect(
+        tester
+            .widget<Opacity>(
+              find
+                  .ancestor(
+                    of: find.byType(Slider),
+                    matching: find.byType(Opacity),
+                  )
+                  .first,
+            )
+            .opacity,
+        1,
+      );
       expect(find.text('0:00'), findsNWidgets(2));
     });
 
@@ -2147,7 +2172,20 @@ void main() {
         controller: controller,
         fullscreen: true,
       );
-      expect(find.byTooltip('Exit fullscreen'), findsNothing);
+      expect(find.byTooltip('Exit fullscreen'), findsOneWidget);
+      expect(
+        tester
+            .widget<Opacity>(
+              find
+                  .ancestor(
+                    of: find.byTooltip('Exit fullscreen'),
+                    matching: find.byType(Opacity),
+                  )
+                  .first,
+            )
+            .opacity,
+        0,
+      );
 
       await pumpSurface(
         tester,
@@ -2347,6 +2385,444 @@ void main() {
       await tester.pump(const Duration(milliseconds: 10));
       expect(surfaceBuilds, greaterThan(surfaceBuildsBefore));
     });
+  });
+
+  group('surface accessibility (#1173)', () {
+    Future<void> pumpSurfaceWithAccessibility(
+      WidgetTester tester, {
+      required VideoBloc bloc,
+      required MediaPlaybackController controller,
+      required bool fullscreen,
+      Size size = const Size(1280, 720),
+      bool accessibleNavigation = false,
+      VoidCallback? onToggleFullscreen,
+    }) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: const [
+            ...AppLocalizations.localizationsDelegates,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('en'),
+          home: Builder(
+            builder: (context) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(accessibleNavigation: accessibleNavigation),
+              child: Scaffold(
+                body: BlocProvider<VideoBloc>.value(
+                  value: bloc,
+                  child: SizedBox(
+                    width: size.width,
+                    height: size.height,
+                    child: VideoPlayer(
+                      controller: controller,
+                      fullscreen: fullscreen,
+                      onToggleFullscreen: onToggleFullscreen,
+                      // 原生 Video 会让 widget 测试挂住，换成纯 Flutter 画面。
+                      surfaceBuilder: (_) =>
+                          const ColoredBox(color: Color(0xFF000000)),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      bloc.add(const LoadMediaStream('BV123'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 10));
+      await tester.pump();
+    }
+
+    double fullscreenControlsOpacity(WidgetTester tester) => tester
+        .widget<Opacity>(
+          find
+              .ancestor(
+                of: find.byTooltip('Exit fullscreen'),
+                matching: find.byType(Opacity),
+              )
+              .first,
+        )
+        .opacity;
+
+    double portraitControlsOpacity(WidgetTester tester) => tester
+        .widget<AnimatedOpacity>(
+          find
+              .ancestor(
+                of: find.byTooltip('Fullscreen'),
+                matching: find.byType(AnimatedOpacity),
+              )
+              .first,
+        )
+        .opacity;
+
+    /// 隐藏的控制栏不能留在 Tab 序列里：透明不等于可以用键盘聚焦。
+    bool controlsExcludedFromFocus(WidgetTester tester, Finder control) =>
+        tester
+            .widget<ExcludeFocus>(
+              find
+                  .ancestor(of: control, matching: find.byType(ExcludeFocus))
+                  .first,
+            )
+            .excluding;
+
+    testWidgets(
+      'the fullscreen surface is a named button that toggles the controls',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        final fake = FakePlatformPlayer();
+        final controller = MediaPlaybackController(fake);
+        final bloc = VideoBloc(repository: _ReadyStreamRepository());
+        addTearDown(controller.dispose);
+        addTearDown(bloc.close);
+
+        await pumpSurfaceWithAccessibility(
+          tester,
+          bloc: bloc,
+          controller: controller,
+          fullscreen: true,
+        );
+
+        final surface = find.bySemanticsLabel('Show or hide player controls');
+        expect(surface, findsOneWidget);
+        final data = tester.getSemantics(surface).getSemanticsData();
+        expect(data.flagsCollection.isButton, isTrue);
+        expect(data.hasAction(SemanticsAction.tap), isTrue);
+
+        // 收起状态下语义入口仍可唤出控制栏，而不只是节点存在。
+        expect(fullscreenControlsOpacity(tester), 0);
+        tester.semantics.tap(
+          find.semantics.byLabel('Show or hide player controls'),
+        );
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(fullscreenControlsOpacity(tester), 1);
+
+        semantics.dispose();
+      },
+    );
+
+    testWidgets(
+      'activating the fullscreen surface keeps controls visible under accessible navigation',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        final fake = FakePlatformPlayer();
+        final controller = MediaPlaybackController(fake);
+        final bloc = VideoBloc(repository: _ReadyStreamRepository());
+        var fullscreenToggles = 0;
+        addTearDown(controller.dispose);
+        addTearDown(bloc.close);
+
+        await pumpSurfaceWithAccessibility(
+          tester,
+          bloc: bloc,
+          controller: controller,
+          fullscreen: true,
+          accessibleNavigation: true,
+          onToggleFullscreen: () => fullscreenToggles++,
+        );
+        expect(fullscreenControlsOpacity(tester), 1);
+
+        // 自动收起已停用，画面入口不能把控制栏藏掉。
+        tester.semantics.tap(
+          find.semantics.byLabel('Show or hide player controls'),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(fullscreenControlsOpacity(tester), 1);
+
+        // 控制栏仍可操作。
+        tester.semantics.tap(find.semantics.byLabel('Exit fullscreen'));
+        await tester.pump();
+        expect(fullscreenToggles, 1);
+
+        semantics.dispose();
+      },
+    );
+
+    testWidgets(
+      'hidden fullscreen controls are transparent and do not take taps',
+      (tester) async {
+        final fake = FakePlatformPlayer();
+        final controller = MediaPlaybackController(fake);
+        final bloc = VideoBloc(repository: _ReadyStreamRepository());
+        var fullscreenToggles = 0;
+        addTearDown(controller.dispose);
+        addTearDown(bloc.close);
+
+        await pumpSurfaceWithAccessibility(
+          tester,
+          bloc: bloc,
+          controller: controller,
+          fullscreen: true,
+          onToggleFullscreen: () => fullscreenToggles++,
+        );
+
+        // 控制栏仍在树中，但视觉透明、命中测试被忽略。
+        final exit = find.byTooltip('Exit fullscreen');
+        expect(exit, findsOneWidget);
+        expect(fullscreenControlsOpacity(tester), 0);
+        expect(controlsExcludedFromFocus(tester, exit), isTrue);
+
+        // 点在隐藏的退出全屏按钮上：穿透到画面，只唤出控制栏。
+        await tester.tap(exit, warnIfMissed: false);
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(fullscreenToggles, 0);
+        expect(fullscreenControlsOpacity(tester), 1);
+        expect(controlsExcludedFromFocus(tester, exit), isFalse);
+
+        // 4 秒后再次透明，单击画面可以恢复。
+        await tester.pump(const Duration(seconds: 4));
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(fullscreenControlsOpacity(tester), 0);
+        expect(controlsExcludedFromFocus(tester, exit), isTrue);
+        await tester.tap(find.byType(PlayerGestureLayer));
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(fullscreenControlsOpacity(tester), 1);
+      },
+    );
+
+    testWidgets(
+      'accessible navigation keeps fullscreen controls visible and operable',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        final fake = FakePlatformPlayer();
+        final controller = MediaPlaybackController(fake);
+        final bloc = VideoBloc(repository: _ReadyStreamRepository());
+        var fullscreenToggles = 0;
+        addTearDown(controller.dispose);
+        addTearDown(bloc.close);
+
+        await pumpSurfaceWithAccessibility(
+          tester,
+          bloc: bloc,
+          controller: controller,
+          fullscreen: true,
+          accessibleNavigation: true,
+          onToggleFullscreen: () => fullscreenToggles++,
+        );
+        fake.emitDuration(const Duration(minutes: 2));
+        await tester.pump();
+
+        // 自动收起的延时过去后，控制栏仍然可见。
+        await tester.pump(const Duration(seconds: 4));
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(fullscreenControlsOpacity(tester), 1);
+
+        // 浮层按钮的语义 tap 真的触发了回调。
+        expect(find.bySemanticsLabel('Exit fullscreen'), findsOneWidget);
+        tester.semantics.tap(find.semantics.byLabel('Exit fullscreen'));
+        await tester.pump();
+        expect(fullscreenToggles, 1);
+
+        // 进度条可用的语义 adjust 同样驱动 seek。
+        tester.semantics.increase(find.semantics.byLabel('Progress'));
+        await tester.pump();
+        expect(fake.seekCalls, isNotEmpty);
+
+        semantics.dispose();
+      },
+    );
+
+    testWidgets(
+      'hidden portrait controls pass taps through without a misleading surface name',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        final fake = FakePlatformPlayer();
+        final controller = MediaPlaybackController(fake);
+        final bloc = VideoBloc(repository: _ReadyStreamRepository());
+        addTearDown(controller.dispose);
+        addTearDown(bloc.close);
+
+        await pumpSurfaceWithAccessibility(
+          tester,
+          bloc: bloc,
+          controller: controller,
+          fullscreen: false,
+          size: const Size(360, 800),
+        );
+        fake.emitVideoParams(const VideoParams(dw: 1080, dh: 1920));
+        await tester.pump();
+        await tester.pump();
+
+        // 内嵌单击是播放暂停，不能播报成「显示 / 隐藏控制栏」（WCAG 2.5.3）。
+        expect(
+          find.bySemanticsLabel('Show or hide player controls'),
+          findsNothing,
+        );
+        // 控制栏自己带名称，读屏仍能操作播放 / 暂停。
+        expect(
+          find.semantics.byPredicate(
+            (node) => node.getSemanticsData().tooltip == 'Pause',
+          ),
+          findsOneWidget,
+        );
+
+        // 3 秒后浮层透明，隐藏的播放按钮不接收点击。
+        await tester.pump(const Duration(seconds: 4));
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(portraitControlsOpacity(tester), 0);
+        expect(
+          controlsExcludedFromFocus(tester, find.byTooltip('Pause')),
+          isTrue,
+        );
+        // 命中警告是预期结果：点击必须穿透隐藏的控制栏。
+        await tester.tap(find.byTooltip('Pause'), warnIfMissed: false);
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(fake.pauseCalls, isEmpty);
+        expect(portraitControlsOpacity(tester), 1);
+
+        semantics.dispose();
+      },
+    );
+
+    testWidgets('portrait controls stay visible under accessible navigation', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      final fake = FakePlatformPlayer();
+      final controller = MediaPlaybackController(fake);
+      final bloc = VideoBloc(repository: _ReadyStreamRepository());
+      addTearDown(controller.dispose);
+      addTearDown(bloc.close);
+
+      await pumpSurfaceWithAccessibility(
+        tester,
+        bloc: bloc,
+        controller: controller,
+        fullscreen: false,
+        size: const Size(360, 800),
+        accessibleNavigation: true,
+      );
+      fake.emitVideoParams(const VideoParams(dw: 1080, dh: 1920));
+      await tester.pump();
+      await tester.pump();
+
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(portraitControlsOpacity(tester), 1);
+
+      expect(find.byTooltip('Pause'), findsOneWidget);
+      tester.semantics.tap(
+        find.semantics.byPredicate(
+          (node) => node.getSemanticsData().tooltip == 'Pause',
+        ),
+      );
+      await tester.pump();
+      expect(fake.pauseCalls, hasLength(1));
+
+      semantics.dispose();
+    });
+
+    testWidgets(
+      'turning accessible navigation on reveals hidden fullscreen controls',
+      (tester) async {
+        final fake = FakePlatformPlayer();
+        final controller = MediaPlaybackController(fake);
+        final bloc = VideoBloc(repository: _ReadyStreamRepository());
+        addTearDown(controller.dispose);
+        addTearDown(bloc.close);
+
+        await pumpSurfaceWithAccessibility(
+          tester,
+          bloc: bloc,
+          controller: controller,
+          fullscreen: true,
+        );
+        await tester.tap(find.byType(PlayerGestureLayer));
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(fullscreenControlsOpacity(tester), 1);
+
+        await tester.pump(const Duration(seconds: 4));
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(fullscreenControlsOpacity(tester), 0);
+
+        // 动态开启无障碍导航：控制栏重新出现且不再自动收起。
+        await pumpSurfaceWithAccessibility(
+          tester,
+          bloc: bloc,
+          controller: controller,
+          fullscreen: true,
+          accessibleNavigation: true,
+        );
+        expect(fullscreenControlsOpacity(tester), 1);
+        await tester.pump(const Duration(seconds: 4));
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(fullscreenControlsOpacity(tester), 1);
+
+        // 组件销毁时不应留下仍在计时的自动收起定时器。
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
+
+    testWidgets('turning accessible navigation off resumes auto hide', (
+      tester,
+    ) async {
+      final fake = FakePlatformPlayer();
+      final controller = MediaPlaybackController(fake);
+      final bloc = VideoBloc(repository: _ReadyStreamRepository());
+      addTearDown(controller.dispose);
+      addTearDown(bloc.close);
+
+      await pumpSurfaceWithAccessibility(
+        tester,
+        bloc: bloc,
+        controller: controller,
+        fullscreen: true,
+        accessibleNavigation: true,
+      );
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(fullscreenControlsOpacity(tester), 1);
+
+      await pumpSurfaceWithAccessibility(
+        tester,
+        bloc: bloc,
+        controller: controller,
+        fullscreen: true,
+      );
+      expect(fullscreenControlsOpacity(tester), 1);
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(fullscreenControlsOpacity(tester), 0);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets(
+      'entering fullscreen keeps controls visible under accessible navigation',
+      (tester) async {
+        final fake = FakePlatformPlayer();
+        final controller = MediaPlaybackController(fake);
+        final bloc = VideoBloc(repository: _ReadyStreamRepository());
+        addTearDown(controller.dispose);
+        addTearDown(bloc.close);
+
+        await pumpSurfaceWithAccessibility(
+          tester,
+          bloc: bloc,
+          controller: controller,
+          fullscreen: false,
+          accessibleNavigation: true,
+        );
+
+        await pumpSurfaceWithAccessibility(
+          tester,
+          bloc: bloc,
+          controller: controller,
+          fullscreen: true,
+          accessibleNavigation: true,
+        );
+        // 进全屏会先收起控制层；读屏开启时不能停在收起状态。
+        expect(fullscreenControlsOpacity(tester), 1);
+        await tester.pump(const Duration(seconds: 4));
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(fullscreenControlsOpacity(tester), 1);
+
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
   });
 }
 
