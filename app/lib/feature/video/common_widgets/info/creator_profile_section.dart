@@ -24,11 +24,16 @@ import 'video_info_formatters.dart';
 /// name, while the previous 380dp forced the stacked layout on every two-pane
 /// column narrower than ~396dp — including the 841dp foldable, where the card
 /// grew to ~110dp and pushed the action bar below the fold (#1145).
-///
-/// The threshold scales with the system font: the follow label grows while the
-/// avatar and icon buttons stay fixed, so a card that fits the identity at 1x
-/// truncates it at 2x (#1174).
 const double _creatorActionsInlineMinWidth = 340;
+
+/// The part of [_creatorActionsInlineMinWidth] that grows with the system font:
+/// the minimum readable name (~100dp) and the follow label (~28dp at 1x).
+///
+/// The avatar, icon buttons and button padding stay fixed, so scaling the whole
+/// threshold would overstate the required width at intermediate scales. Adding
+/// the scaled text share keeps the same name budget at every scale and keeps
+/// responding above 2x instead of capping the breakpoint (#1174).
+const double _creatorActionsTextDrivenWidth = 128;
 
 class const CreatorProfileSection({super.key}) extends StatelessWidget {
   @override
@@ -97,11 +102,11 @@ class const CreatorProfileSection({super.key}) extends StatelessWidget {
       ),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final textScale = MediaQuery.textScalerOf(context)
-              .scale(1)
-              .clamp(1.0, 2.0);
-          if (constraints.maxWidth >=
-              _creatorActionsInlineMinWidth * textScale) {
+          final textScale = MediaQuery.textScalerOf(context).scale(1);
+          final inlineMinWidth =
+              _creatorActionsInlineMinWidth +
+              _creatorActionsTextDrivenWidth * (textScale - 1);
+          if (constraints.maxWidth >= inlineMinWidth) {
             return Row(
               children: [
                 Expanded(child: identity),

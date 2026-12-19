@@ -170,6 +170,28 @@ void main() {
   AppLocalizations l10nOf(WidgetTester tester) =>
       AppLocalizations.of(tester.element(find.byType(CreatorProfileSection)))!;
 
+  void expectNoTruncatedOneLineText(WidgetTester tester) {
+    final oneLineTexts = tester
+        .widgetList<Text>(
+          find.descendant(
+            of: find.byType(CreatorProfileSection),
+            matching: find.byType(Text),
+          ),
+        )
+        .where((text) => text.maxLines == 1);
+    expect(oneLineTexts, isNotEmpty);
+    for (final text in oneLineTexts) {
+      final paragraph = tester.renderObject<RenderParagraph>(
+        find.byWidget(text),
+      );
+      expect(
+        paragraph.didExceedMaxLines,
+        isFalse,
+        reason: 'truncated: ${text.data}',
+      );
+    }
+  }
+
   testWidgets('the open action navigates to the creator page in-app', (
     tester,
   ) async {
@@ -291,25 +313,41 @@ void main() {
       reason: 'actions must move below the identity at 2x',
     );
 
-    final oneLineTexts = tester
-        .widgetList<Text>(
-          find.descendant(
-            of: find.byType(CreatorProfileSection),
-            matching: find.byType(Text),
-          ),
-        )
-        .where((text) => text.maxLines == 1);
-    expect(oneLineTexts, isNotEmpty);
-    for (final text in oneLineTexts) {
-      final paragraph = tester.renderObject<RenderParagraph>(
-        find.byWidget(text),
-      );
-      expect(
-        paragraph.didExceedMaxLines,
-        isFalse,
-        reason: 'truncated: ${text.data}',
-      );
-    }
+    expectNoTruncatedOneLineText(tester);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('keeps a wide card inline at 3x when the text share still fits', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      mount(width: 640, textScale: 3, name: 'Creator', subscribers: 1234567),
+    );
+
+    final nameRect = tester.getRect(find.text('Creator'));
+    final openRect = tester.getRect(
+      find.byTooltip(l10nOf(tester).openCreatorProfile),
+    );
+    expect(openRect.top, lessThan(nameRect.bottom));
+
+    expectNoTruncatedOneLineText(tester);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('stacks a wide card at 4x when the identity no longer fits', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      mount(width: 700, textScale: 4, name: 'Creator', subscribers: 1234567),
+    );
+
+    final nameRect = tester.getRect(find.text('Creator'));
+    final openRect = tester.getRect(
+      find.byTooltip(l10nOf(tester).openCreatorProfile),
+    );
+    expect(openRect.top, greaterThanOrEqualTo(nameRect.bottom - 1));
+
+    expectNoTruncatedOneLineText(tester);
     expect(tester.takeException(), isNull);
   });
 }
