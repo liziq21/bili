@@ -1028,6 +1028,30 @@ void main() {
     expect(refresher.refreshAllCalls, 2);
   });
 
+  test('a failed refresh still starts the auto refresh cooldown', () async {
+    var now = DateTime(2026, 5, 1, 12);
+    final pending = Completer<FeedRefreshReport>();
+    final refresher = _ScriptedRefresher(pending: pending);
+    final feedCubit = cooldownCubit(refresher: refresher, now: () => now);
+    await pumpEventQueue();
+
+    // The first round fails at 12:00 instead of returning a report.
+    pending.completeError(StateError('offline'));
+    await _waitForState(feedCubit, (state) => !state.isRefreshing);
+    await pumpEventQueue();
+
+    // A resume four minutes later is skipped: failures must not turn into a
+    // request storm while the user keeps bringing the app back.
+    now = now.add(const Duration(minutes: 4));
+    await feedCubit.refresh(trigger: FeedRefreshTrigger.appResumed);
+    expect(refresher.refreshAllCalls, 1);
+
+    // Five minutes after the failed round finished the retry is allowed.
+    now = now.add(const Duration(minutes: 1));
+    await feedCubit.refresh(trigger: FeedRefreshTrigger.appResumed);
+    expect(refresher.refreshAllCalls, 2);
+  });
+
   test(
     'does not emit when a refresh finishes after the cubit is closed',
     () async {
