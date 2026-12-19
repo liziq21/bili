@@ -6,6 +6,7 @@ import 'package:app/providers/media_sources_provider.dart';
 import 'package:app/routing/source_link_navigation.dart';
 import 'package:bilibili/bilibili.dart';
 import 'package:data/data.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -70,6 +71,8 @@ final class _RecordingLauncher() implements ExternalLinkLauncher {
 VideoDetail _detail({
   String? profileUrl = 'https://space.bilibili.com/123456',
   String? avatarUrl,
+  String name = 'Creator name',
+  int? subscribers,
 }) => VideoDetail(
   video: VideoModel(
     id: 'BV1xx411c7mD',
@@ -78,9 +81,10 @@ VideoDetail _detail({
   ),
   creator: CreatorProfile(
     id: '123456',
-    name: 'Creator name',
+    name: name,
     profileUrl: profileUrl,
     thumbnailUrl: avatarUrl,
+    subscribers: subscribers,
   ),
 );
 
@@ -92,6 +96,9 @@ void main() {
     String? profileUrl = 'https://space.bilibili.com/123456',
     String? avatarUrl,
     double? width,
+    String name = 'Creator name',
+    int? subscribers,
+    double textScale = 1,
   }) {
     launcher = _RecordingLauncher();
     router = GoRouter(
@@ -99,33 +106,42 @@ void main() {
       routes: [
         GoRoute(
           path: '/',
-          builder: (context, state) => BlocProvider<VideoBloc>.value(
-            value: _MockVideoBloc(
-              VideoState(
-                videoDetail: _detail(
-                  profileUrl: profileUrl,
-                  avatarUrl: avatarUrl,
+          builder: (context, state) {
+            final content = BlocProvider<VideoBloc>.value(
+              value: _MockVideoBloc(
+                VideoState(
+                  videoDetail: _detail(
+                    profileUrl: profileUrl,
+                    avatarUrl: avatarUrl,
+                    name: name,
+                    subscribers: subscribers,
+                  ),
                 ),
               ),
-            ),
-            child: MultiProvider(
-              providers: [
-                Provider<MediaSource>.value(value: const _FakeSource()),
-                Provider<MediaSourceCatalog>.value(value: _catalog),
-                Provider<ExternalLinkLauncher>.value(value: launcher),
-              ],
-              child: withSourceLocalizationResolvers(
-                Scaffold(
-                  body: Center(
-                    child: SizedBox(
-                      width: width,
-                      child: const CreatorProfileSection(),
+              child: MultiProvider(
+                providers: [
+                  Provider<MediaSource>.value(value: const _FakeSource()),
+                  Provider<MediaSourceCatalog>.value(value: _catalog),
+                  Provider<ExternalLinkLauncher>.value(value: launcher),
+                ],
+                child: withSourceLocalizationResolvers(
+                  Scaffold(
+                    body: Center(
+                      child: SizedBox(
+                        width: width,
+                        child: const CreatorProfileSection(),
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-          ),
+            );
+            return MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: TextScaler.linear(textScale)),
+              child: content,
+            );
+          },
         ),
         GoRoute(
           path: '/space/:mid',
@@ -246,6 +262,47 @@ void main() {
     final card = tester.getSize(find.byType(CreatorProfileSection));
     // 40dp 头像 + 48dp 触控盒 + 上下各 4dp 内边距；不再额外留行间距。
     expect(card.height, lessThan(100), reason: 'height=${card.height}');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('shows the full identity at a 2x text scale on a 360dp card', (
+    tester,
+  ) async {
+    // 2 倍字号下操作区随文字变宽，昵称与关注数不能再被挤进同一行（#1174）。
+    const name = 'Creator';
+    await tester.pumpWidget(
+      mount(width: 360, textScale: 2, name: name, subscribers: 1234567),
+    );
+
+    final nameRect = tester.getRect(find.text(name));
+    final openRect = tester.getRect(
+      find.byTooltip(l10nOf(tester).openCreatorProfile),
+    );
+    expect(
+      openRect.top,
+      greaterThanOrEqualTo(nameRect.bottom - 1),
+      reason: 'actions must move below the identity at 2x',
+    );
+
+    final oneLineTexts = tester
+        .widgetList<Text>(
+          find.descendant(
+            of: find.byType(CreatorProfileSection),
+            matching: find.byType(Text),
+          ),
+        )
+        .where((text) => text.maxLines == 1);
+    expect(oneLineTexts, isNotEmpty);
+    for (final text in oneLineTexts) {
+      final paragraph = tester.renderObject<RenderParagraph>(
+        find.byWidget(text),
+      );
+      expect(
+        paragraph.didExceedMaxLines,
+        isFalse,
+        reason: 'truncated: ${text.data}',
+      );
+    }
     expect(tester.takeException(), isNull);
   });
 }

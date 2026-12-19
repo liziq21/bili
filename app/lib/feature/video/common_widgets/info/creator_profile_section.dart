@@ -24,6 +24,10 @@ import 'video_info_formatters.dart';
 /// name, while the previous 380dp forced the stacked layout on every two-pane
 /// column narrower than ~396dp — including the 841dp foldable, where the card
 /// grew to ~110dp and pushed the action bar below the fold (#1145).
+///
+/// The threshold scales with the system font: the follow label grows while the
+/// avatar and icon buttons stay fixed, so a card that fits the identity at 1x
+/// truncates it at 2x (#1174).
 const double _creatorActionsInlineMinWidth = 340;
 
 class const CreatorProfileSection({super.key}) extends StatelessWidget {
@@ -93,7 +97,11 @@ class const CreatorProfileSection({super.key}) extends StatelessWidget {
       ),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          if (constraints.maxWidth >= _creatorActionsInlineMinWidth) {
+          final textScale = MediaQuery.textScalerOf(context)
+              .scale(1)
+              .clamp(1.0, 2.0);
+          if (constraints.maxWidth >=
+              _creatorActionsInlineMinWidth * textScale) {
             return Row(
               children: [
                 Expanded(child: identity),
