@@ -24,6 +24,9 @@ class FakeLiveRoomDataSource() implements LiveRoomDetailRemoteDataSource {
   /// 最近一次 getLiveRoomStream 收到的 preferQn。
   int? lastPreferQn;
 
+  /// 每次 getLiveRoomStream 收到的 preferQn，按调用顺序。
+  final List<int?> requestedQns = [];
+
   /// getLiveRoomDetail 被调用的次数，用于验证后台刷新是否真的发生。
   int detailCalls = 0;
 
@@ -68,6 +71,7 @@ class FakeLiveRoomDataSource() implements LiveRoomDetailRemoteDataSource {
     int? preferQn,
   }) async {
     lastPreferQn = preferQn;
+    requestedQns.add(preferQn);
     final handler = streamHandler;
     if (handler != null) return handler(roomId, preferQn);
     return streamResult;
@@ -776,7 +780,8 @@ void main() {
     slowWrite.complete();
     await _pumpEventQueue(tester);
 
-    expect(dataSource.lastPreferQn, 250);
+    // 切档与重新加载各请求一次，两次都必须带上记忆的档。
+    expect(dataSource.requestedQns, [250, 250]);
   });
 
   testWidgets('Two blocs keep both remembered qualities', (tester) async {
