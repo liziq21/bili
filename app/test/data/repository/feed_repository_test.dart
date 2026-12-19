@@ -546,6 +546,40 @@ void main() {
     expect(entry.publishedAt, DateTime.utc(2026, 11, 1));
   });
 
+  test('counts a shared id once across capabilities', () async {
+    // Given a video and an article that share an entry id in the same channel.
+    await subscribe('creator-1');
+    repository = buildRepository(
+      _FakeUserVideosDataSource(
+        pagesByChannel: {
+          'creator-1': [
+            ['shared'],
+          ],
+        },
+      ),
+      articles: _FakeUserArticlesDataSource(
+        pagesByChannel: {
+          'creator-1': [
+            ['shared', 'cv1'],
+          ],
+        },
+      ),
+    );
+
+    // When the channel is loaded.
+    final result = await repository.loadIncremental(sourceId: 'bilibili');
+
+    // Then the shared id is counted once: the article load sees the video row
+    // already stored instead of treating it as fresh.
+    expect(result.newEntryCount, 2);
+    expect(
+      (await db.feedDao.getEntries(sourceId: 'bilibili'))
+          .map((entry) => entry.entryId)
+          .toSet(),
+      {'shared', 'cv1'},
+    );
+  });
+
   test('stores articles alongside videos for the same channel', () async {
     // Given a channel that publishes both videos and articles.
     await subscribe('creator-1', name: 'Channel One');
