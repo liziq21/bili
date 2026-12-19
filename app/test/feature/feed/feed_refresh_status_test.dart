@@ -87,6 +87,34 @@ void main() {
     expect(find.text(l10n.feedRefreshUpToDate), findsOneWidget);
   });
 
+  testWidgets(
+    'does not say up to date when no source actually issued a request',
+    (tester) async {
+      // Given a refresh where every source had no subscriptions or was
+      // unsupported.
+      final l10n = await _pump(
+        tester,
+        const FeedState(
+          refreshReport: FeedRefreshReport(
+            outcomes: [
+              FeedSourceRefreshOutcome(
+                sourceId: 'bilibili',
+                status: FeedSourceRefreshStatus.noSubscriptions,
+              ),
+              FeedSourceRefreshOutcome(
+                sourceId: 'youtube',
+                status: FeedSourceRefreshStatus.unsupported,
+              ),
+            ],
+          ),
+        ),
+      );
+
+      // Then the strip must not claim the feed is up to date.
+      expect(find.text(l10n.feedRefreshUpToDate), findsNothing);
+    },
+  );
+
   testWidgets('lists a failed source with its own retry action', (
     tester,
   ) async {
