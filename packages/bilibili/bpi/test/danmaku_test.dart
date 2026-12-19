@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:convert';
 
 import 'package:bpi/bpi.dart';
+import 'package:bpi/src/chopper/danmaku_client.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:test/test.dart';
@@ -155,5 +156,102 @@ void main() {
         throwsA(isA<BpiNetworkException>()),
       );
     });
+  });
+
+  group('BiliDanmakuClient response size limits', () {
+    test(
+      'rejects a body larger than the cap without buffering it all',
+      () async {
+        const chunkSize = 512;
+        const maxBytes = 4 * chunkSize;
+        const totalChunks = 50;
+        var chunksPulled = 0;
+
+        Iterable<List<int>> chunks() sync* {
+          while (chunksPulled < totalChunks) {
+            chunksPulled++;
+            yield List<int>.filled(chunkSize, 0x20);
+          }
+        }
+
+        final client = MockClient.streaming(
+          (request, bodyStream) async =>
+              http.StreamedResponse(Stream.fromIterable(chunks()), 200),
+        );
+        final danmaku = BiliDanmakuClient(client, maxResponseBytes: maxBytes);
+
+        await expectLater(
+          danmaku.fetch(cid: 1),
+          throwsA(isA<BpiSerializationException>()),
+        );
+        // The fifth chunk crosses the cap, so the stream is cancelled early.
+        expect(chunksPulled, lessThan(totalChunks));
+      },
+    );
+
+    test('accepts a body exactly at the cap', () async {
+      final bytes = utf8.encode('<i><chatid>7</chatid></i>');
+      final client = MockClient((_) async => http.Response.bytes(bytes, 200));
+      final danmaku = BiliDanmakuClient(client, maxResponseBytes: bytes.length);
+
+      final document = await danmaku.fetch(cid: 7);
+
+      expect(document.chatId, equals(7));
+    });
+
+    test('rejects a gzip bomb instead of materialising it', () async {
+      final bomb = gzip.encode(List<int>.filled(256 * 1024, 0x20));
+      final client = MockClient(
+        (_) async => http.Response.bytes(
+          bomb,
+          200,
+          headers: const {'content-encoding': 'gzip'},
+        ),
+      );
+      final danmaku = BiliDanmakuClient(client, maxResponseBytes: 64 * 1024);
+
+      await expectLater(
+        danmaku.fetch(cid: 1),
+        throwsA(isA<BpiSerializationException>()),
+      );
+    });
+
+    test('rejects a deflate bomb instead of materialising it', () async {
+      final bomb = ZLibCodec().encode(List<int>.filled(256 * 1024, 0x20));
+      final client = MockClient(
+        (_) async => http.Response.bytes(
+          bomb,
+          200,
+          headers: const {'content-encoding': 'deflate'},
+        ),
+      );
+      final danmaku = BiliDanmakuClient(client, maxResponseBytes: 64 * 1024);
+
+      await expectLater(
+        danmaku.fetch(cid: 1),
+        throwsA(isA<BpiSerializationException>()),
+      );
+    });
+
+    test(
+      'does not inflate a body the http client already decompressed',
+      () async {
+        // package:http's IO client inflates gzip but keeps the header, so a
+        // real response arrives as XML with `content-encoding: gzip`.
+        final client = MockClient(
+          (_) async => http.Response.bytes(
+            utf8.encode(loadFixture()),
+            200,
+            headers: const {'content-encoding': 'gzip'},
+          ),
+        );
+        final danmaku = BiliDanmakuClient(client);
+
+        final document = await danmaku.fetch(cid: 42164617674);
+
+        expect(document.chatId, equals(42164617674));
+        expect(document.comments, isNotEmpty);
+      },
+    );
   });
 }

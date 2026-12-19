@@ -13,11 +13,6 @@
 # 重做上限逻辑，并承担纯 Dart 解码在弹幕热路径上的开销。
 packages/bilibili/bpi/lib/src/utils/bounded_zlib.dart
 
-# 视频弹幕 XML 的 gzip / deflate 解码，同样依赖 dart:io 编解码器。此外这里用
-# Isolate.run 把解析挪出主 isolate，它在 Web 上也不可用，所以弹幕能力在 Web
-# 需要一条独立的降级路径，属于产品边界决策，单独立项处理。
-packages/bilibili/bpi/lib/src/chopper/danmaku_client.dart
-
 # 离线测试用的 fixture 客户端，用 File 读本地录制文件；运行时不走这条路径，
 # 真正的直播弹幕客户端已使用 Web 可用的 package:web_socket_channel。
 packages/bilibili/bpi/lib/src/live_danmaku_client.dart
