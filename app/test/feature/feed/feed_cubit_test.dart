@@ -78,6 +78,21 @@ void main() {
     Duration timeout = const Duration(seconds: 10),
   }) => waitForState(cubit, predicate, timeout: timeout);
 
+  /// 冷却用例共用的订阅 Feed cubit：注入可控时钟与可编排刷新器。
+  FeedCubit cooldownCubit({
+    required FeedRefresher refresher,
+    required DateTime Function() now,
+  }) {
+    final feedCubit = FeedCubit(
+      feedDao: db.feedDao,
+      subscriptionsDao: db.subscriptionsDao,
+      refresher: refresher,
+      now: now,
+    );
+    addTearDown(feedCubit.close);
+    return feedCubit;
+  }
+
   test('pulls an incremental load when the feed cubit is created', () async {
     final manager = _RecordingFeedLoadManager();
     final feedCubit = FeedCubit(
@@ -943,13 +958,7 @@ void main() {
     final refresher = _ScriptedRefresher(
       report: FeedRefreshReport(completedAt: now),
     );
-    final feedCubit = FeedCubit(
-      feedDao: db.feedDao,
-      subscriptionsDao: db.subscriptionsDao,
-      refresher: refresher,
-      now: () => now,
-    );
-    addTearDown(feedCubit.close);
+    final feedCubit = cooldownCubit(refresher: refresher, now: () => now);
     await _waitForState(feedCubit, (state) => state.refreshReport != null);
     expect(refresher.refreshAllCalls, 1);
 
@@ -967,13 +976,7 @@ void main() {
     final refresher = _ScriptedRefresher(
       report: FeedRefreshReport(completedAt: now),
     );
-    final feedCubit = FeedCubit(
-      feedDao: db.feedDao,
-      subscriptionsDao: db.subscriptionsDao,
-      refresher: refresher,
-      now: () => now,
-    );
-    addTearDown(feedCubit.close);
+    final feedCubit = cooldownCubit(refresher: refresher, now: () => now);
     await _waitForState(feedCubit, (state) => state.refreshReport != null);
 
     // When the app resumes exactly at the five minute boundary.
@@ -989,13 +992,7 @@ void main() {
     final refresher = _ScriptedRefresher(
       report: FeedRefreshReport(completedAt: now),
     );
-    final feedCubit = FeedCubit(
-      feedDao: db.feedDao,
-      subscriptionsDao: db.subscriptionsDao,
-      refresher: refresher,
-      now: () => now,
-    );
-    addTearDown(feedCubit.close);
+    final feedCubit = cooldownCubit(refresher: refresher, now: () => now);
     await _waitForState(feedCubit, (state) => state.refreshReport != null);
 
     // When the user refreshes one second after the automatic round.
@@ -1010,13 +1007,7 @@ void main() {
     var now = DateTime(2026, 5, 1, 12);
     final pending = Completer<FeedRefreshReport>();
     final refresher = _ScriptedRefresher(pending: pending);
-    final feedCubit = FeedCubit(
-      feedDao: db.feedDao,
-      subscriptionsDao: db.subscriptionsDao,
-      refresher: refresher,
-      now: () => now,
-    );
-    addTearDown(feedCubit.close);
+    final feedCubit = cooldownCubit(refresher: refresher, now: () => now);
     await pumpEventQueue();
 
     // The first refresh starts at 12:00 but only finishes two minutes later.
