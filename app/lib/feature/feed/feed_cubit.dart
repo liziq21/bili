@@ -430,7 +430,12 @@ class FeedCubit({
             clearError: true,
             isRefreshing: false,
             refreshReport: report,
-            lastRefreshAt: report.completedAt ?? state.lastRefreshAt,
+            // 与 CrossSourceFeedLoader._recordSuccess 及 retrySource 保持一致：
+            // 只有至少一个来源真正发出请求并成功时才推进「上次更新」时间，
+            // 否则无订阅/不支持的来源也会让内存态误报刚更新过。
+            lastRefreshAt: report.refreshedSourceCount > 0
+                ? (report.completedAt ?? state.lastRefreshAt)
+                : state.lastRefreshAt,
           ),
         );
         return;

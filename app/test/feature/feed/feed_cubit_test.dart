@@ -1208,6 +1208,42 @@ void main() {
 
     expect(feedCubit.state.lastRefreshAt, DateTime(2026, 4, 30, 9));
   });
+
+  test(
+    'does not claim an update when refreshAll sends no successful requests',
+    () async {
+      final previousSuccess = DateTime(2026, 4, 30, 9);
+      final refresher = _ScriptedRefresher(
+        report: FeedRefreshReport(
+          outcomes: const [
+            FeedSourceRefreshOutcome(
+              sourceId: 'bilibili',
+              status: FeedSourceRefreshStatus.noSubscriptions,
+            ),
+            FeedSourceRefreshOutcome(
+              sourceId: 'youtube',
+              status: FeedSourceRefreshStatus.unsupported,
+            ),
+          ],
+          completedAt: DateTime(2026, 5, 1, 12),
+        ),
+        storedLastSuccessAt: previousSuccess,
+      );
+      final feedCubit = FeedCubit(
+        feedDao: db.feedDao,
+        subscriptionsDao: db.subscriptionsDao,
+        refresher: refresher,
+      );
+      addTearDown(feedCubit.close);
+
+      await _waitForState(feedCubit, (state) => state.refreshReport != null);
+      await feedCubit.refresh();
+
+      // No source actually issued a successful request, so lastRefreshAt must
+      // stay aligned with CrossSourceFeedLoader._recordSuccess and retrySource.
+      expect(feedCubit.state.lastRefreshAt, previousSuccess);
+    },
+  );
 }
 
 Future<void> _waitForState(

@@ -34,7 +34,8 @@ class const FeedRefreshStatus({
       ),
       _ when report != null && report.newEntryCount > 0 =>
         l10n.feedRefreshUpdated(report.newEntryCount),
-      _ when report != null => l10n.feedRefreshUpToDate,
+      _ when report != null && report.refreshedSourceCount > 0 =>
+        l10n.feedRefreshUpToDate,
       _ => null,
     };
 
