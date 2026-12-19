@@ -9,6 +9,7 @@ import '../../database/dao/feed_dao.dart';
 import '../../database/dao/subscriptions_dao.dart';
 import '../../domain/feed_load_manager.dart';
 import '../../domain/feed_refresh_report.dart';
+import '../../domain/feed_refresh_trigger.dart';
 
 import 'feed_state.dart';
 
@@ -35,6 +36,12 @@ class FeedCubit({
   /// 页面持有的条目数因此是 `pageSize × 已加载页数`，与表里存了多少历史无关
   /// （#1157）。`feed_entry` 不做保留期清理，历史会一直增长，读取必须有界。
   final int pageSize = 50,
+
+  /// 当前时刻的来源，供自动刷新冷却判断。
+  ///
+  /// 注入而不是直接读 [DateTime.now]：5 分钟边界要能在测试里用可控时间稳定
+  /// 验证，而不是真实等待。
+  final DateTime Function() now = DateTime.now,
 }) extends Cubit<FeedState> {
   this
     : _feedDao = feedDao,
@@ -46,10 +53,14 @@ class FeedCubit({
     _watch();
     unawaited(_readLastRefreshAt());
     // 进入订阅动态页即拉一次增量：桌面端没有下拉手势入口，只靠启动时
-    // 的一次拉取会让新关注频道的投稿一直空着。加载入口对并发触发去重，
-    // 与启动加载撞在一起也不会重复请求。
-    unawaited(refresh());
+    // 的一次拉取会让新关注频道的投稿一直空着。初始化不受自动刷新冷却
+    // 限制，但并发触发仍由 [refresh] 的在途合并去重。
+    unawaited(refresh(trigger: FeedRefreshTrigger.initial));
   }
+
+  /// 自动刷新的最小间隔：距上一次刷新完成不足该时长时，回到前台触发的
+  /// 自动刷新会被跳过。用户主动刷新不受此限制。
+  static const autoRefreshCooldown = Duration(minutes: 5);
 
   final FeedDao _feedDao;
   final SubscriptionsDao _subscriptionsDao;
@@ -62,6 +73,12 @@ class FeedCubit({
   bool _isRefreshing = false;
   bool _refreshFailed = false;
   Future<void>? _inFlightRefresh;
+
+  /// 最近一次刷新完成的时刻，用于自动刷新冷却。
+  ///
+  /// 按「完成」而不是「开始」计时：失败或部分失败同样会刷新时间戳，避免
+  /// 反复切前台时形成请求风暴。null 表示本次进程还没刷新过。
+  DateTime? _lastRefreshCompletedAt;
 
   List<FeedEntryEntity> _entries = const [];
   List<LocalSubscriptionEntity> _subscriptions = const [];
@@ -360,13 +377,29 @@ class FeedCubit({
   /// 空 feed 的加载失败会写入 [FeedState.error]，让页面显示失败态而不是
   /// 误导性的「暂无更新」；已有缓存时只记日志，不把内容替换成错误页。
   /// 并发触发复用同一个进行中的刷新，不会打出两轮请求。
-  Future<void> refresh() {
+  ///
+  /// [trigger] 决定这次请求是否需要过冷却：只有 [FeedRefreshTrigger.appResumed]
+  /// 会被跳过；初始化与用户主动刷新始终发出请求。默认值是手动触发，避免
+  /// 忘记传参时把用户的刷新请求静默丢掉。
+  Future<void> refresh({
+    FeedRefreshTrigger trigger = FeedRefreshTrigger.manual,
+  }) {
     final existing = _inFlightRefresh;
     if (existing != null) return existing;
     if (!canRefresh) return Future<void>.value();
+    if (trigger == FeedRefreshTrigger.appResumed && _autoRefreshCoolingDown) {
+      return Future<void>.value();
+    }
     final future = _refresh();
     _inFlightRefresh = future;
     return future.whenComplete(() => _inFlightRefresh = null);
+  }
+
+  /// 距上次刷新完成是否还不足 [autoRefreshCooldown]。
+  bool get _autoRefreshCoolingDown {
+    final completedAt = _lastRefreshCompletedAt;
+    if (completedAt == null) return false;
+    return now().difference(completedAt) < autoRefreshCooldown;
   }
 
   Future<void> _refresh() async {
@@ -419,6 +452,8 @@ class FeedCubit({
         ),
       );
       return;
+    } finally {
+      _lastRefreshCompletedAt = now();
     }
     _isRefreshing = false;
     _refreshFailed = false;

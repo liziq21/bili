@@ -5,6 +5,7 @@ import 'package:app/database/app_database.dart';
 import 'package:app/database/table/local_library.dart';
 import 'package:app/domain/feed_load_manager.dart';
 import 'package:app/domain/feed_refresh_report.dart';
+import 'package:app/domain/feed_refresh_trigger.dart';
 import 'package:app/feature/feed/feed_cubit.dart';
 import 'package:drift/drift.dart' hide isNotNull, isNull;
 import 'package:drift/native.dart';
@@ -76,6 +77,21 @@ void main() {
     bool Function(FeedState state) predicate, {
     Duration timeout = const Duration(seconds: 10),
   }) => waitForState(cubit, predicate, timeout: timeout);
+
+  /// 冷却用例共用的订阅 Feed cubit：注入可控时钟与可编排刷新器。
+  FeedCubit cooldownCubit({
+    required FeedRefresher refresher,
+    required DateTime Function() now,
+  }) {
+    final feedCubit = FeedCubit(
+      feedDao: db.feedDao,
+      subscriptionsDao: db.subscriptionsDao,
+      refresher: refresher,
+      now: now,
+    );
+    addTearDown(feedCubit.close);
+    return feedCubit;
+  }
 
   test('pulls an incremental load when the feed cubit is created', () async {
     final manager = _RecordingFeedLoadManager();
@@ -913,6 +929,150 @@ void main() {
     // Then the in-flight refresh is shared instead of started twice.
     expect(refresher.refreshAllCalls, 1);
   });
+
+  test(
+    'merges a resume that lands while the initial refresh is in flight',
+    () async {
+      final pending = Completer<FeedRefreshReport>();
+      final refresher = _ScriptedRefresher(pending: pending);
+      final feedCubit = FeedCubit(
+        feedDao: db.feedDao,
+        subscriptionsDao: db.subscriptionsDao,
+        refresher: refresher,
+      );
+      addTearDown(feedCubit.close);
+      await pumpEventQueue();
+
+      // When the app resumes before the constructor's refresh has finished.
+      final resume = feedCubit.refresh(trigger: FeedRefreshTrigger.appResumed);
+      pending.complete(const FeedRefreshReport());
+      await resume;
+
+      // Then the initialization round is reused, not repeated.
+      expect(refresher.refreshAllCalls, 1);
+    },
+  );
+
+  test('skips an automatic refresh on resume within the cooldown', () async {
+    var now = DateTime(2026, 5, 1, 12);
+    final refresher = _ScriptedRefresher(
+      report: FeedRefreshReport(completedAt: now),
+    );
+    final feedCubit = cooldownCubit(refresher: refresher, now: () => now);
+    await _waitForState(feedCubit, (state) => state.refreshReport != null);
+    expect(refresher.refreshAllCalls, 1);
+
+    // When the app returns to the foreground one second before the cooldown
+    // elapses.
+    now = now.add(const Duration(minutes: 5) - const Duration(seconds: 1));
+    await feedCubit.refresh(trigger: FeedRefreshTrigger.appResumed);
+
+    // Then no second round of requests goes out.
+    expect(refresher.refreshAllCalls, 1);
+  });
+
+  test('refreshes on resume once the cooldown has elapsed', () async {
+    var now = DateTime(2026, 5, 1, 12);
+    final refresher = _ScriptedRefresher(
+      report: FeedRefreshReport(completedAt: now),
+    );
+    final feedCubit = cooldownCubit(refresher: refresher, now: () => now);
+    await _waitForState(feedCubit, (state) => state.refreshReport != null);
+
+    // When the app resumes exactly at the five minute boundary.
+    now = now.add(FeedCubit.autoRefreshCooldown);
+    await feedCubit.refresh(trigger: FeedRefreshTrigger.appResumed);
+
+    // Then the automatic refresh is allowed again.
+    expect(refresher.refreshAllCalls, 2);
+  });
+
+  test('manual refresh bypasses the auto refresh cooldown', () async {
+    var now = DateTime(2026, 5, 1, 12);
+    final refresher = _ScriptedRefresher(
+      report: FeedRefreshReport(completedAt: now),
+    );
+    final feedCubit = cooldownCubit(refresher: refresher, now: () => now);
+    await _waitForState(feedCubit, (state) => state.refreshReport != null);
+
+    // When the user refreshes one second after the automatic round.
+    now = now.add(const Duration(seconds: 1));
+    await feedCubit.refresh(trigger: FeedRefreshTrigger.manual);
+
+    // Then the request goes out anyway.
+    expect(refresher.refreshAllCalls, 2);
+  });
+
+  test('starts the auto refresh cooldown when a refresh completes', () async {
+    var now = DateTime(2026, 5, 1, 12);
+    final pending = Completer<FeedRefreshReport>();
+    final refresher = _ScriptedRefresher(pending: pending);
+    final feedCubit = cooldownCubit(refresher: refresher, now: () => now);
+    await pumpEventQueue();
+
+    // The first refresh starts at 12:00 but only finishes two minutes later.
+    now = now.add(const Duration(minutes: 2));
+    pending.complete(const FeedRefreshReport());
+    await _waitForState(feedCubit, (state) => !state.isRefreshing);
+    await pumpEventQueue();
+
+    // A resume four minutes after completion is still inside the cooldown,
+    // even though it is more than five minutes after the refresh started.
+    now = DateTime(2026, 5, 1, 12, 6);
+    await feedCubit.refresh(trigger: FeedRefreshTrigger.appResumed);
+    expect(refresher.refreshAllCalls, 1);
+
+    // Five minutes after completion the automatic refresh is allowed.
+    now = DateTime(2026, 5, 1, 12, 7);
+    await feedCubit.refresh(trigger: FeedRefreshTrigger.appResumed);
+    expect(refresher.refreshAllCalls, 2);
+  });
+
+  test('a failed refresh still starts the auto refresh cooldown', () async {
+    var now = DateTime(2026, 5, 1, 12);
+    final pending = Completer<FeedRefreshReport>();
+    final refresher = _ScriptedRefresher(pending: pending);
+    final feedCubit = cooldownCubit(refresher: refresher, now: () => now);
+    await pumpEventQueue();
+
+    // The first round fails at 12:00 instead of returning a report.
+    pending.completeError(StateError('offline'));
+    await _waitForState(feedCubit, (state) => !state.isRefreshing);
+    await pumpEventQueue();
+
+    // A resume four minutes later is skipped: failures must not turn into a
+    // request storm while the user keeps bringing the app back.
+    now = now.add(const Duration(minutes: 4));
+    await feedCubit.refresh(trigger: FeedRefreshTrigger.appResumed);
+    expect(refresher.refreshAllCalls, 1);
+
+    // Five minutes after the failed round finished the retry is allowed.
+    now = now.add(const Duration(minutes: 1));
+    await feedCubit.refresh(trigger: FeedRefreshTrigger.appResumed);
+    expect(refresher.refreshAllCalls, 2);
+  });
+
+  test(
+    'does not emit when a refresh finishes after the cubit is closed',
+    () async {
+      final pending = Completer<FeedRefreshReport>();
+      final refresher = _ScriptedRefresher(pending: pending);
+      final feedCubit = FeedCubit(
+        feedDao: db.feedDao,
+        subscriptionsDao: db.subscriptionsDao,
+        refresher: refresher,
+      );
+      addTearDown(feedCubit.close);
+      await pumpEventQueue();
+
+      await feedCubit.close();
+      pending.complete(const FeedRefreshReport());
+      await pumpEventQueue();
+
+      // Then the late result is dropped instead of emitted on a closed cubit.
+      expect(feedCubit.state.refreshReport, isNull);
+    },
+  );
 
   test(
     'keeps entries and exposes failed sources on a partial failure',

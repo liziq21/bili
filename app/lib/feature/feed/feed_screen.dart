@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../database/app_database.dart';
 import '../../design/design.dart';
+import '../../domain/feed_refresh_trigger.dart';
 import '../../l10n/localization_file/app_localizations.dart';
 import '../../l10n/source_name_resolver.dart';
 import '../../main.dart';
@@ -25,8 +26,9 @@ import 'widgets/feed_refresh_status.dart';
 /// 不会被当成视频。
 ///
 /// 页面只读本地数据（[FeedCubit] 订阅两个 Drift 查询流），远端拉取由
-/// [CrossSourceFeedLoader] 在进入页面、分支重新可见、下拉刷新与应用栏刷新时
-/// 逐来源完成，因此这里没有「加载更多」：条目不是分页来的，是增量落库来的。
+/// [CrossSourceFeedLoader] 在进入页面、应用回到前台（受 5 分钟自动刷新冷却
+/// 限制）、下拉刷新与应用栏刷新时逐来源完成，因此这里没有「加载更多」：条目
+/// 不是分页来的，是增量落库来的。
 ///
 /// 默认展示所有来源；应用栏的筛选只在页面内收窄时间线，不改变订阅关系，
 /// 也不改变全局选中的来源。
@@ -38,7 +40,7 @@ class const FeedScreen({
   final ValueChanged<FeedEntryEntity>? onOpenEntry,
 }) extends StatelessWidget {
   Future<void> _onRefresh(BuildContext context) =>
-      context.read<FeedCubit>().refresh();
+      context.read<FeedCubit>().refresh(trigger: FeedRefreshTrigger.manual);
 
   Future<void> _onEntryTap(BuildContext context, FeedEntryEntity entry) async {
     // 先标记已读再跳转：跳转会卸载页面，await 之后再取 messenger / cubit
@@ -82,7 +84,7 @@ class const FeedScreen({
     final colorScheme = Theme.of(context).colorScheme;
     final cubit = context.read<FeedCubit>();
 
-    return _RefreshOnVisible(
+    return _RefreshOnResume(
       child: Scaffold(
         appBar: AppBar(
           titleSpacing: $styles.insets.sm,
@@ -333,20 +335,22 @@ class const FeedScreen({
   ];
 }
 
+/// 应用回到前台时补一次自动增量刷新。
+///
 /// 订阅动态分支被 `StatefulShellRoute.indexedStack` 保留：从其他分支切回时
-/// `FeedCubit` 不会重建，构造函数里的首次加载也不会再跑。分支容器用
-/// [TickerMode] 标记可见性，这里监听它由关到开，补一次增量加载。
-class const _RefreshOnVisible({required final Widget child})
+/// `FeedCubit` 不会重建，构造函数里的首次加载也不会再跑。切换分支本身不代表
+/// 数据已经过期，因此这里**不**监听可见性——短时间内反复切换不该放大请求量
+/// （#1172）。只有应用从后台回到前台才触发，频率与并发由 [FeedCubit] 的冷却
+/// 与在途合并统一处理，这个 Widget 不维护自己的计时状态。
+class const _RefreshOnResume({required final Widget child})
     extends StatefulWidget {
   @override
-  State<_RefreshOnVisible> createState() => _RefreshOnVisibleState();
+  State<_RefreshOnResume> createState() => _RefreshOnResumeState();
 }
 
-class _RefreshOnVisibleState()
-    extends State<_RefreshOnVisible>
+class _RefreshOnResumeState()
+    extends State<_RefreshOnResume>
     with WidgetsBindingObserver {
-  bool? _wasVisible;
-
   @override
   void initState() {
     super.initState();
@@ -359,24 +363,17 @@ class _RefreshOnVisibleState()
     super.dispose();
   }
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final visible = TickerMode.valuesOf(context).enabled;
-    if (_wasVisible == false && visible) {
-      unawaited(context.read<FeedCubit>().refresh());
-    }
-    _wasVisible = visible;
-  }
-
   /// 回到前台时补一次检查。
   ///
   /// 只在这一刻拉一次，不排任何定时任务：产品边界是「前台更新 + 手动刷新」，
-  /// 后台轮询不在范围内。并发触发由 [FeedCubit.refresh] 合并成一次。
+  /// 后台轮询不在范围内。是否真的发请求由 [FeedCubit] 按自动刷新冷却决定；
+  /// 在途刷新由 [FeedCubit.refresh] 合并成一次。
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed || !mounted) return;
-    unawaited(context.read<FeedCubit>().refresh());
+    unawaited(
+      context.read<FeedCubit>().refresh(trigger: FeedRefreshTrigger.appResumed),
+    );
   }
 
   @override
