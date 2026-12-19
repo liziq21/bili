@@ -9,6 +9,7 @@ import 'package:model/model.dart';
 
 import '../../../data/repository/app_live_room_repository.dart';
 import '../../../datastore/preferences_data_source.dart';
+import 'live_quality_writes.dart';
 
 part 'live_event.dart';
 part 'live_state.dart';
@@ -233,9 +234,12 @@ class LiveBloc({
 
   /// 读每房间记住的直播清晰度。读失败或无记忆时返回 null（源取默认档）。
   Future<int?> _readRememberedQn(int roomId) async {
-    if (_preferences == null) return null;
+    final preferences = _preferences;
+    if (preferences == null) return null;
+    // 排队中的写入先落地，否则刚切完档就重新加载会读到旧档。
+    await LiveQualityWrites.settled(preferences);
     try {
-      final result = await _preferences.get<String>(
+      final result = await preferences.get<String>(
         PreferencesKey.liveQualityByRoom,
       );
       switch (result) {
@@ -251,18 +255,15 @@ class LiveBloc({
     }
   }
 
-  /// 清晰度写入队列的尾部：每次写入接在上一次之后，完成顺序与调用顺序一致。
-  ///
-  /// 事件处理器并发执行，两次切档的写入可能乱序完成；串行化后旧值不会在
-  /// 新值之后落地，落库的清晰度始终对应最后播放的那一档。
-  Future<void> _qualityWriteTail = Future.value();
-
+  /// 记忆清晰度；同一份偏好上的写入由 [LiveQualityWrites] 串行化，旧值不会
+  /// 在新值之后落地。
   Future<void> _rememberQn(int roomId, int qn) {
-    final write = _qualityWriteTail
-        .then((_) => _persistRememberedQn(roomId, qn))
-        .catchError((Object _) {});
-    _qualityWriteTail = write;
-    return write;
+    final preferences = _preferences;
+    if (preferences == null) return Future<void>.value();
+    return LiveQualityWrites.run(
+      preferences,
+      () => _persistRememberedQn(roomId, qn),
+    );
   }
 
   /// 把选中的清晰度记为该房间的上次选择。

@@ -747,4 +747,68 @@ void main() {
       jsonEncode({'21144080': 400}),
     ]);
   });
+
+  testWidgets('A reload waits for the pending quality write', (tester) async {
+    final dataSource = FakeLiveRoomDataSource();
+    dataSource.streamHandler = (roomId, preferQn) async => Result.success(
+      MediaStream(
+        videoUrl: 'https://example.com/live_${preferQn ?? 150}.m3u8',
+        streamId: preferQn ?? 150,
+        qualityLabel: 'q${preferQn ?? 150}',
+      ),
+    );
+    final preferences = _GatedPreferencesDataSource();
+    final slowWrite = Completer<void>();
+    preferences.gates.add(slowWrite);
+    final bloc = LiveBloc(
+      repository: AppLiveRoomRepository(dataSource),
+      preferences: preferences,
+    );
+    addTearDown(bloc.close);
+
+    bloc.add(SwitchLiveQuality(21144080, 250));
+    await _pumpEventQueue(tester);
+
+    // 切档的写入还没落地就重新加载：加载要等写入落地后再读记忆的档。
+    bloc.add(LoadLiveStream(21144080));
+    await _pumpEventQueue(tester);
+
+    slowWrite.complete();
+    await _pumpEventQueue(tester);
+
+    expect(dataSource.lastPreferQn, 250);
+  });
+
+  testWidgets('Two blocs keep both remembered qualities', (tester) async {
+    final dataSource = FakeLiveRoomDataSource();
+    dataSource.streamHandler = (roomId, preferQn) async => Result.success(
+      MediaStream(
+        videoUrl: 'https://example.com/live_$preferQn.m3u8',
+        streamId: preferQn,
+        qualityLabel: 'q$preferQn',
+      ),
+    );
+    final preferences = _GatedPreferencesDataSource();
+    final slowWrite = Completer<void>();
+    preferences.gates.add(slowWrite);
+    final repository = AppLiveRoomRepository(dataSource);
+    final first = LiveBloc(repository: repository, preferences: preferences);
+    final second = LiveBloc(repository: repository, preferences: preferences);
+    addTearDown(first.close);
+    addTearDown(second.close);
+
+    // 两个直播间页面同时在栈里：各自的读改写不能覆盖对方写入的房间。
+    first.add(SwitchLiveQuality(1, 250));
+    await _pumpEventQueue(tester);
+    second.add(SwitchLiveQuality(2, 400));
+    await _pumpEventQueue(tester);
+
+    slowWrite.complete();
+    await _pumpEventQueue(tester);
+
+    expect(
+      preferences.storedValue('LIVE_QUALITY_BY_ROOM'),
+      jsonEncode({'1': 250, '2': 400}),
+    );
+  });
 }
