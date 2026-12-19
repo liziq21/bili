@@ -732,39 +732,42 @@ void main() {
     expect(find.text(l10n.feedEmptyDescription), findsOneWidget);
   });
 
-  testWidgets('refreshes when the retained branch becomes visible again', (
-    tester,
-  ) async {
-    final manager = _RecordingFeedLoadManager();
-    final feedCubit = FeedCubit(
-      feedDao: db.feedDao,
-      subscriptionsDao: db.subscriptionsDao,
-      sourceId: 'bilibili',
-      feedLoadManager: manager,
-    );
-    extraCubits.add(feedCubit);
+  testWidgets(
+    'does not refresh when the retained branch becomes visible again',
+    (tester) async {
+      final manager = _RecordingFeedLoadManager();
+      final feedCubit = FeedCubit(
+        feedDao: db.feedDao,
+        subscriptionsDao: db.subscriptionsDao,
+        sourceId: 'bilibili',
+        feedLoadManager: manager,
+      );
+      extraCubits.add(feedCubit);
 
-    Widget build({required bool visible}) => TickerMode(
-      enabled: visible,
-      child: BlocProvider<FeedCubit>.value(
-        value: feedCubit,
-        child: MaterialApp(
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: const FeedScreen(),
+      Widget build({required bool visible}) => TickerMode(
+        enabled: visible,
+        child: BlocProvider<FeedCubit>.value(
+          value: feedCubit,
+          child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const FeedScreen(),
+          ),
         ),
-      ),
-    );
+      );
 
-    await tester.pumpWidget(build(visible: false));
-    await settleUntil(tester, () => !feedCubit.state.isLoading);
-    final loadsOnEntry = manager.loadedSourceIds.length;
-    expect(loadsOnEntry, 1);
+      await tester.pumpWidget(build(visible: false));
+      await settleUntil(tester, () => !feedCubit.state.isLoading);
+      final loadsOnEntry = manager.loadedSourceIds.length;
+      expect(loadsOnEntry, 1);
 
-    await tester.pumpWidget(build(visible: true));
-    await tester.pump();
-    expect(manager.loadedSourceIds.length, loadsOnEntry + 1);
-  });
+      // Switching back to the feed tab only shows the local data: the branch
+      // becoming visible again is not a reason to hit the network (#1172).
+      await tester.pumpWidget(build(visible: true));
+      await tester.pump();
+      expect(manager.loadedSourceIds.length, loadsOnEntry);
+    },
+  );
 
   testWidgets('the app bar refresh action triggers an incremental load', (
     tester,
@@ -1116,27 +1119,38 @@ void main() {
       20,
     );
   });
-  testWidgets('refreshes once when the app returns to the foreground', (
+  testWidgets('refreshes on resume only after the auto refresh cooldown', (
     tester,
   ) async {
-    // Given a feed page whose first refresh has already run.
+    // Given a feed page whose first refresh already finished at 12:00.
+    var now = DateTime(2026, 5, 1, 12);
     final refresher = _CountingRefresher();
     final feedCubit = FeedCubit(
       feedDao: db.feedDao,
       subscriptionsDao: db.subscriptionsDao,
       refresher: refresher,
+      now: () => now,
     );
     extraCubits.add(feedCubit);
     await pumpFeed(tester, target: feedCubit);
     await settleUntil(tester, () => refresher.calls == 1);
 
-    // When the app comes back to the foreground.
+    // When the app returns to the foreground within the cooldown.
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+
+    // Then no second round of requests goes out.
+    expect(refresher.calls, 1);
+
+    // When it returns again five minutes after the last completion.
+    now = now.add(const Duration(minutes: 5));
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await settleUntil(tester, () => refresher.calls == 2);
 
     // Then exactly one extra check ran on resume, and nothing polls after it:
-    // ten minutes of clock time add no further request.
+    // ten more minutes of clock time add no further request.
     expect(refresher.calls, 2);
     await tester.pump(const Duration(minutes: 10));
     expect(refresher.calls, 2);
