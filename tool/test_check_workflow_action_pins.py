@@ -241,6 +241,52 @@ class IterUsesTest(unittest.TestCase):
         values = [value for _, value in pins.iter_uses(text.splitlines())]
         self.assertEqual(values, [PINNED])
 
+    def test_quoted_uses_text_in_flow_run_is_ignored(self):
+        text = (
+            "      - {run: 'echo \"{uses: owner/repo@main}\"'}\n"
+        )
+        self.assertEqual(list(pins.iter_uses(text.splitlines())), [])
+
+    def test_extra_spaces_after_list_marker_keep_sibling_uses(self):
+        text = (
+            '      -   with:\n'
+            '            fetch-depth: 1\n'
+            '          uses: owner/repo@main\n'
+        )
+        values = [value for _, value in pins.iter_uses(text.splitlines())]
+        self.assertEqual(values, ['owner/repo@main'])
+
+    def test_quoted_job_id_flow_mapping_is_found(self):
+        text = '  "build": {uses: owner/repo/.github/workflows/build.yml@main}\n'
+        values = [value for _, value in pins.iter_uses(text.splitlines())]
+        self.assertEqual(values, ['owner/repo/.github/workflows/build.yml@main'])
+
+    def test_job_id_matching_input_key_is_checked(self):
+        text = (
+            'jobs:\n'
+            '  matrix:\n'
+            '    uses: owner/repo/.github/workflows/build.yml@main\n'
+        )
+        values = [value for _, value in pins.iter_uses(text.splitlines())]
+        self.assertEqual(values, ['owner/repo/.github/workflows/build.yml@main'])
+
+    def test_flow_job_id_matching_input_key_is_checked(self):
+        text = (
+            'jobs:\n'
+            '  matrix: {uses: owner/repo/.github/workflows/build.yml@main}\n'
+        )
+        values = [value for _, value in pins.iter_uses(text.splitlines())]
+        self.assertEqual(values, ['owner/repo/.github/workflows/build.yml@main'])
+
+    def test_flow_matrix_under_strategy_is_ignored(self):
+        text = (
+            'jobs:\n'
+            '  build:\n'
+            '    strategy:\n'
+            '      matrix: {uses: production}\n'
+        )
+        self.assertEqual(list(pins.iter_uses(text.splitlines())), [])
+
     def test_quoted_value_in_flow_mapping_is_found(self):
         text = '      - { name: review, uses: "owner/repo@main" }\n'
         values = [value for _, value in pins.iter_uses(text.splitlines())]
@@ -536,6 +582,16 @@ class CheckTextTest(unittest.TestCase):
         problems = pins.check_text(text, 'w.yml')
         self.assertEqual(len(problems), 2)
         self.assertTrue(any('pull_request_target passes a secret' in p for p in problems))
+
+    def test_quoted_job_id_block_mapping_reports_unpinned_action(self):
+        text = (
+            'jobs:\n'
+            '  "build":\n'
+            '    uses: owner/repo/.github/workflows/build.yml@main\n'
+        )
+        problems = pins.check_text(text, 'w.yml')
+        self.assertEqual(len(problems), 1)
+        self.assertIn('w.yml:3:', problems[0])
 
     def test_flow_mapping_inside_a_comment_is_not_reported(self):
         text = (

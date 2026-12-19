@@ -143,7 +143,7 @@ def _flow_parent_key(line: str, index: int) -> str | None:
     before = line[:index].rstrip()
     if not before.endswith(':'):
         return None
-    match = re.search(r'([A-Za-z_][\w.-]*)$', before[:-1].rstrip())
+    match = re.search(r'["\']?([A-Za-z_][\w.-]*)["\']?$', before[:-1].rstrip())
     return match.group(1) if match is not None else None
 
 
@@ -171,12 +171,15 @@ def _line_key(code: str) -> tuple[str | None, int]:
     stripped = code.lstrip()
     indent = len(code) - len(stripped)
     match = _BLOCK_KEY_RE.match(stripped)
-    key = match.group('key') if match is not None else None
-    # A `- key:` list item's mapping sits two columns past the marker.
-    return key, indent + (2 if stripped.startswith('- ') else 0)
+    if match is None:
+        return None, indent
+    # The key column follows the list marker and any extra spacing.
+    return match.group('key'), indent + match.start('key')
 
 
-def _uses_values(code: str, nested_input: bool) -> list[str]:
+def _uses_values(
+    code: str, nested_input: bool, job_context: bool
+) -> list[str]:
     """Return the `uses` values on one line, honouring the input-mapping rule."""
     values: list[str] = []
     if not nested_input:
@@ -186,7 +189,7 @@ def _uses_values(code: str, nested_input: bool) -> list[str]:
         elif _USES_EMPTY_RE.match(code) is not None:
             values.append('')
     if _has_flow_collection(code):
-        values.extend(_iter_flow_uses(code))
+        values.extend(_iter_flow_uses(code, job_context))
     return values
 
 
@@ -251,7 +254,7 @@ def _read_flow_value(line: str, start: int) -> tuple[str, int]:
     return _clean_value(line[start:index]), index
 
 
-def _iter_flow_uses(line: str) -> Iterator[str]:
+def _iter_flow_uses(line: str, job_context: bool = False) -> Iterator[str]:
     """Yield `uses` values that can be step or job action references.
 
     A `uses` key names an action when its mapping is a sequence element
@@ -265,13 +268,6 @@ def _iter_flow_uses(line: str) -> Iterator[str]:
     index = 0
     while index < len(line):
         char = line[index]
-        if stack and stack[-1][1] and _is_flow_key_start(line, index):
-            match = _USES_FLOW_KEY_RE.match(line, index)
-            if match is not None:
-                value, end = _read_flow_value(line, match.end())
-                yield value
-                index = end
-                continue
         if quote is not None:
             if quote == '"' and char == '\\':
                 index += 2
@@ -280,6 +276,13 @@ def _iter_flow_uses(line: str) -> Iterator[str]:
                 quote = None
             index += 1
             continue
+        if stack and stack[-1][1] and _is_flow_key_start(line, index):
+            match = _USES_FLOW_KEY_RE.match(line, index)
+            if match is not None:
+                value, end = _read_flow_value(line, match.end())
+                yield value
+                index = end
+                continue
         if char in {'"', "'"} and _starts_quoted_scalar(line, index):
             quote = char
             index += 1
@@ -291,8 +294,15 @@ def _iter_flow_uses(line: str) -> Iterator[str]:
             previous = line[:index].rstrip()
             element = not previous or previous[-1] in '[,-'
             key = _flow_parent_key(line, index)
+            # The first mapping on a line under `jobs` is a job mapping even
+            # when its id collides with an input key name (`matrix`, `env`).
+            top_level = not stack
+            parent_jobs = bool(stack) and stack[-1][2] == 'jobs'
             action = char == '{' and (
-                element or (key is not None and key not in _FLOW_NON_ACTION_KEYS)
+                element
+                or parent_jobs
+                or (top_level and job_context)
+                or (key is not None and key not in _FLOW_NON_ACTION_KEYS)
             )
             stack.append((char, action, key))
             index += 1
@@ -324,7 +334,7 @@ def iter_uses(lines: list[str]) -> Iterator[tuple[int, str]]:
     assumption that it is covered.
     """
     boundary: int | None = None
-    parents: list[tuple[int, str]] = []
+    parents: list[tuple[int, str, str | None]] = []
     seen: set[tuple[int, str]] = set()
     for line_number, line in enumerate(lines, 1):
         skip, boundary = _block_scalar_body(line, boundary)
@@ -337,9 +347,15 @@ def iter_uses(lines: list[str]) -> Iterator[tuple[int, str]]:
         key, indent = _line_key(code)
         while parents and parents[-1][0] >= indent:
             parents.pop()
-        nested_input = bool(parents) and parents[-1][1] in _INPUT_MAPPING_KEYS
+        parent_key = parents[-1][1] if parents else None
+        # A job id under `jobs` may collide with an input key name.
+        nested_input = (
+            parent_key in _INPUT_MAPPING_KEYS
+            and (parents[-1][2] if parents else None) != 'jobs'
+        )
 
-        for raw in _uses_values(code, nested_input):
+        job_context = parent_key == 'jobs'
+        for raw in _uses_values(code, nested_input, job_context):
             value = _clean_value(raw)
             if (line_number, value) in seen:
                 continue
@@ -347,7 +363,7 @@ def iter_uses(lines: list[str]) -> Iterator[tuple[int, str]]:
             yield line_number, value
 
         if key is not None:
-            parents.append((indent, key))
+            parents.append((indent, key, parent_key))
         scalar_match = _BLOCK_SCALAR_KEY_RE.match(code)
         if scalar_match is not None:
             boundary = scalar_match.start('key')
