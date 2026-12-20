@@ -27,9 +27,10 @@ Environment:
 
 from __future__ import annotations
 
+# Git is invoked with a literal argv list (no shell); callers pass a validated ref.
 import argparse
 import os
-import subprocess
+import subprocess  # nosec B404
 import sys
 from pathlib import Path
 from typing import Callable

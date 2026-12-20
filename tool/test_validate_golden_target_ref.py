@@ -8,9 +8,11 @@ Run from the repo root:
 from __future__ import annotations
 
 import os
-import subprocess
+import shutil
+import subprocess  # nosec B404
 import sys
 import tempfile
+import types
 import unittest
 from pathlib import Path
 
@@ -22,8 +24,9 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = REPO_ROOT / '.github' / 'workflows' / 'rerecord-goldens.yml'
 
 
+# Test helpers run git with a literal argv list; no shell is involved.
 def _git(*args: str, cwd: Path) -> None:
-    subprocess.run(
+    subprocess.run(  # nosemgrep  # nosec B603 B607
         ['git', '-c', 'user.email=a@b.c', '-c', 'user.name=t', *args],
         cwd=cwd,
         check=True,
@@ -37,11 +40,11 @@ def _make_remote_with_branch(branch: str) -> tuple[Path, Path]:
     root = Path(tempfile.mkdtemp())
     work = root / 'work'
     remote = root / 'remote.git'
-    subprocess.run(
+    subprocess.run(  # nosemgrep  # nosec B603 B607
         ['git', 'init', '-q', '-b', branch, str(work)], check=True, capture_output=True
     )
     _git('commit', '-q', '--allow-empty', '-m', 'x', cwd=work)
-    subprocess.run(
+    subprocess.run(  # nosemgrep  # nosec B603 B607
         ['git', 'init', '-q', '--bare', str(remote)], check=True, capture_output=True
     )
     _git('remote', 'add', 'origin', str(remote), cwd=work)
@@ -104,7 +107,7 @@ class RemoteBranchExistsTest(unittest.TestCase):
             self.assertTrue(ref.remote_branch_exists(str(remote), 'feature/example'))
             self.assertFalse(ref.remote_branch_exists(str(remote), 'feature/missing'))
         finally:
-            subprocess.run(['rm', '-rf', str(work.parent)], check=False)
+            shutil.rmtree(work.parent, ignore_errors=True)
 
     def test_bad_remote_raises_instead_of_reporting_missing(self) -> None:
         with self.assertRaises(RuntimeError):
@@ -117,7 +120,7 @@ class RemoteBranchExistsTest(unittest.TestCase):
 
         def runner(argv, **kwargs):  # type: ignore[no-untyped-def]
             seen.append(list(argv))
-            return subprocess.CompletedProcess(argv, 2, '', '')
+            return types.SimpleNamespace(returncode=2, stdout='', stderr='')
 
         ref.remote_branch_exists(
             'https://example.test/r.git', '--upload-pack=x', runner=runner
@@ -134,7 +137,7 @@ class WriteOutputTest(unittest.TestCase):
         self.output = self.dir / 'out'
 
     def tearDown(self) -> None:
-        subprocess.run(['rm', '-rf', str(self.dir)], check=False)
+        shutil.rmtree(self.dir, ignore_errors=True)
 
     def test_appends_single_line(self) -> None:
         ref.write_output(self.output, 'slug', 'feature-example')
@@ -160,7 +163,7 @@ class MainTest(unittest.TestCase):
         self.output = self.dir / 'github_output'
 
     def tearDown(self) -> None:
-        subprocess.run(['rm', '-rf', str(self.dir)], check=False)
+        shutil.rmtree(self.dir, ignore_errors=True)
 
     def _run(self, target_ref: str) -> int:
         old = {key: os.environ.get(key) for key in ('TARGET_REF', 'GITHUB_OUTPUT')}
