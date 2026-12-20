@@ -20,6 +20,10 @@ jobs:
       security-events: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          # 只读 job：不把 GITHUB_TOKEN 写进 .git/config，避免后续步骤或第三方
+          # action 意外以仓库凭据执行 git 写操作。
+          persist-credentials: false
       - uses: dart-lang/setup-dart@6afc89df92d6eb3834022f73cd65adc8cdfcb92d # v1
       - run: dart install skills_lint
       - run: echo "$HOME/.local/state/Dart/install/bin" >> $GITHUB_PATH

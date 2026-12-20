@@ -26,13 +26,29 @@ jobs:
     environment: Actions
     runs-on: ubuntu-latest
     steps:
-      # 生成的 PR 分支名不能含 '/'，否则会变成嵌套 ref。
-      - name: Resolve target ref
+      # target_ref 是不可信输入：本 job 持有 contents: write 并会开 PR。必须在
+      # 安装 Flutter、跑测试、上传 artifact、创建 PR 之前，证明它是远端存在的一个
+      # 分支（不接受 tag、任意 SHA 或其他 ref 类型）。校验脚本取自 workflow
+      # revision（github.workflow_sha），与下方的 golden 变更守卫同一策略：不让
+      # 被校验的分支自带一份放行的校验。生成的 PR 分支名 slug 由通过校验的分支
+      # 派生，不由原始输入派生。
+      - name: Fetch target ref validator
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/target-ref-guard"
+          curl -fsSL \
+            -H "Authorization: Bearer ${GITHUB_TOKEN}" \
+            -H 'Accept: application/vnd.github.raw' \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/contents/tool/validate_golden_target_ref.py?ref=${{ github.workflow_sha }}" \
+            -o "$RUNNER_TEMP/target-ref-guard/validate_golden_target_ref.py"
+
+      - name: Validate target ref
         id: target
         env:
           TARGET_REF: ${{ inputs.target_ref }}
-        run: |
-          printf 'slug=%s\n' "${TARGET_REF//\//-}" >> "$GITHUB_OUTPUT"
+          REMOTE_URL: https://github.com/${{ github.repository }}.git
+        run: python3 "$RUNNER_TEMP/target-ref-guard/validate_golden_target_ref.py"
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
