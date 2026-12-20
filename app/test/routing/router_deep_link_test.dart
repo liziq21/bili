@@ -65,6 +65,15 @@ void main() {
       expect(fallbackFor('/search?keyword=bob&source='), '/search?keyword=bob');
     });
 
+    test('drops a whitespace-only source as well', () {
+      // 纯空白会被目录查找判为未知来源，与「没有 source」等价处理。
+      expect(fallbackFor('/video/123?source=%20'), '/video/123');
+      expect(
+        fallbackFor('/search?keyword=bob&source=%20%20'),
+        '/search?keyword=bob',
+      );
+    });
+
     test('keeps repeated query parameters when dropping an empty source', () {
       // 播放队列把多条视频 id 编码成重复键，重建 location 时不能把它们折叠成一条。
       expect(
@@ -111,7 +120,7 @@ void main() {
       addTearDown(subscription.cancel);
 
       final testRouter = GoRouter(
-        initialLocation: '/no-such-page?token=secret',
+        initialLocation: '/no-such-page?token=secret#private-fragment',
         redirect: (_, state) => deepLinkFallbackLocation(state.uri),
         errorBuilder: (_, state) => RouteErrorScreen(state: state),
         routes: [
@@ -138,7 +147,7 @@ void main() {
 
       // 兜底页是项目自己的 404 屏，而不是 go_router 的默认错误屏。
       expect(find.text('Page Not Found'), findsOneWidget);
-      // 脱敏：query 值不得出现在页面上。
+      // 脱敏：query 值、fragment 与 user-info 都不得出现在页面上。
       expect(find.textContaining('secret'), findsNothing);
       // 诊断日志保留，且只记一次（重建不会重复刷）。
       expect(records, hasLength(1));
@@ -147,8 +156,46 @@ void main() {
         'Routing exception for path: /no-such-page',
       );
 
+      expect(find.textContaining('private-fragment'), findsNothing);
+
       await tester.pump();
       expect(records, hasLength(1));
+    });
+
+    testWidgets('a trailing slash with an empty source still opens the video', (
+      tester,
+    ) async {
+      // go_router 在匹配前用 normalizeUri 去掉末尾斜杠，重定向目标不需要自己
+      // 规范化；这条用例把该行为钉住。
+      final testRouter = GoRouter(
+        initialLocation: '/video/123/?source=',
+        redirect: (_, state) => deepLinkFallbackLocation(state.uri),
+        errorBuilder: (_, state) => RouteErrorScreen(state: state),
+        routes: [
+          GoRoute(
+            path: '/video/:id',
+            builder: (_, state) =>
+                Scaffold(body: Text('video ${state.pathParameters['id']}')),
+          ),
+        ],
+      );
+      addTearDown(testRouter.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp.router(
+          routerConfig: testRouter,
+          localizationsDelegates: const [
+            ...AppLocalizations.localizationsDelegates,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('en'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('video 123'), findsOneWidget);
+      expect(find.text('Page Not Found'), findsNothing);
     });
 
     testWidgets('a route constructor exception renders the fallback screen', (

@@ -21,6 +21,23 @@ void main() {
       expect(sanitized, isNot(contains('\x00')));
     });
 
+    test('sanitizeUriString drops user-info and the fragment', () {
+      final sanitized = NotFoundScreen.sanitizeUriString(
+        'https://user:pass@example.test/missing?token=secret#access_token=abc',
+      );
+
+      // 凭据与 fragment 里的 token 都不得出现在 404 页上。
+      expect(sanitized, isNot(contains('user:')));
+      expect(sanitized, isNot(contains('pass')));
+      expect(sanitized, isNot(contains('access_token')));
+      expect(sanitized, contains('https://example.test/missing'));
+      expect(sanitized, contains('token=REDACTED'));
+    });
+
+    test('sanitizeUriString drops a fragment even without a query', () {
+      expect(NotFoundScreen.sanitizeUriString('/missing#private'), '/missing');
+    });
+
     test('logRoutingException logs only safe path diagnostics', () {
       final logRecords = <LogRecord>[];
       final subscription = Logger('Router').onRecord.listen(logRecords.add);

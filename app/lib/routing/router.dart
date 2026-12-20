@@ -216,9 +216,11 @@ String? deepLinkFallbackLocation(Uri uri) {
     return Routes.searchEntry;
   }
 
-  // 其余路由的 source 是可选参数。`?source=` 会解析成空串，空串既不是有效来源
-  // 也不该被当成「显式指定来源」，去掉它让路由回落到持久化的选择。
-  if (query['source']?.isEmpty ?? false) {
+  // 其余路由的 source 是可选参数。`?source=` 会解析成空串（纯空白同理），空值
+  // 既不是有效来源也不该被当成「显式指定来源」：去掉它，让路由与「没有 source」
+  // 走同一条回落路径，而不是把空串喂给目录查找后停在「无可用来源」。
+  final source = query['source'];
+  if (source != null && source.trim().isEmpty) {
     return _withoutQueryValue(uri, 'source');
   }
 

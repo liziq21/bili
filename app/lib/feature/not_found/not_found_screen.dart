@@ -15,18 +15,27 @@ class const NotFoundScreen({
 }) extends StatelessWidget {
   static final RegExp _controlChars = RegExp(r'[\x00-\x1F\x7F]');
 
-  /// Sanitizes raw URI input by stripping control characters and masking
-  /// sensitive query parameter values to prevent credential exposure in 404 UI.
+  /// Sanitizes raw URI input for the 404 UI: control characters and user-info
+  /// are stripped, query parameter values are masked, and the fragment is
+  /// dropped. Fragments carry tokens in OAuth redirects (`#access_token=...`)
+  /// and user-info carries credentials, so neither may reach the screen even
+  /// though [sanitizedRoutingPath] already omits them from the log line.
   static String sanitizeUriString(String input) {
-    var sanitized = input.replaceAll(_controlChars, '').trim();
+    final sanitized = input.replaceAll(_controlChars, '').trim();
     final parsed = Uri.tryParse(sanitized);
-    if (parsed != null && parsed.hasQuery) {
-      final maskedQueryParams = <String, String>{
-        for (final key in parsed.queryParameters.keys) key: 'REDACTED',
-      };
-      sanitized = parsed.replace(queryParameters: maskedQueryParams).toString();
-    }
-    return sanitized;
+    if (parsed == null) return sanitized;
+
+    final maskedQueryParams = <String, String>{
+      for (final key in parsed.queryParameters.keys) key: 'REDACTED',
+    };
+    // 空的 scheme / host 必须传 null：传空串会让 Uri 拼出 `///path`，
+    // 而 [sanitizedRoutingPath] 直接喂进来的是只有 path 的 location。
+    return Uri(
+      scheme: parsed.scheme.isEmpty ? null : parsed.scheme,
+      host: parsed.host.isEmpty ? null : parsed.host,
+      path: parsed.path,
+      queryParameters: maskedQueryParams.isEmpty ? null : maskedQueryParams,
+    ).toString();
   }
 
   @override
