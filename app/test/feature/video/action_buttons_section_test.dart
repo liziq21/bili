@@ -1,3 +1,4 @@
+import 'package:app/datastore/preferences_data_source.dart';
 import 'package:app/design/design.dart';
 import 'package:app/feature/video/bloc/video_bloc.dart';
 import 'package:app/feature/video/common_widgets/info/action_buttons_section.dart';
@@ -6,7 +7,10 @@ import 'package:data/data.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:model/model.dart' show Result;
 import 'package:provider/provider.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
 class _MockVideoBloc(super.initialState)
     extends Cubit<VideoState>
@@ -41,6 +45,26 @@ class const _FakeSource() extends MediaSource {
   SourceCapabilities get capabilities => const SourceCapabilities();
 }
 
+class const _DanmakuSource() extends DanmakuRemoteDataSource {
+  @override
+  String get sourceId => 'bilibili';
+
+  @override
+  Future<Result<List<DanmakuComment>, Exception>> getDanmaku(
+    String videoId,
+  ) async => const Result.success(<DanmakuComment>[]);
+}
+
+class const _DanmakuMediaSource() extends MediaSource {
+  @override
+  String get id => 'bilibili';
+
+  @override
+  SourceCapabilities get capabilities => const SourceCapabilities(
+    video: VideoCapabilities(danmaku: _DanmakuSource()),
+  );
+}
+
 final _detail = VideoDetail(
   video: const VideoModel(
     id: 'BV1xx411c7mD',
@@ -52,21 +76,28 @@ final _detail = VideoDetail(
   shareCount: 5,
 );
 
-Widget _mount() => BlocProvider<VideoBloc>.value(
-  value: _MockVideoBloc(VideoState(videoDetail: _detail)),
-  child: Provider<MediaSource>.value(
-    value: const _FakeSource(),
-    child: MaterialApp(
-      localizationsDelegates: const [
-        ...AppLocalizations.localizationsDelegates,
-        ...GlobalMaterialLocalizations.delegates,
-      ],
-      supportedLocales: AppLocalizations.supportedLocales,
-      locale: const Locale('zh'),
-      home: const Scaffold(body: ActionButtonsSection()),
+Widget _mount({
+  PreferencesDataSource? preferences,
+  MediaSource source = const _FakeSource(),
+}) {
+  final tree = BlocProvider<VideoBloc>.value(
+    value: _MockVideoBloc(VideoState(videoDetail: _detail)),
+    child: Provider<MediaSource>.value(
+      value: source,
+      child: MaterialApp(
+        localizationsDelegates: const [
+          ...AppLocalizations.localizationsDelegates,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('zh'),
+        home: const Scaffold(body: ActionButtonsSection()),
+      ),
     ),
-  ),
-);
+  );
+  if (preferences == null) return tree;
+  return Provider<PreferencesDataSource>.value(value: preferences, child: tree);
+}
 
 void main() {
   testWidgets('the read-only like action draws no button surface', (
@@ -103,4 +134,40 @@ void main() {
       findsNothing,
     );
   });
+
+  testWidgets(
+    'reflects a persisted danmaku-off value when it subscribes after the '
+    'first reader',
+    (tester) async {
+      // Given danmaku switched off in preferences and a consumer (the player
+      // overlay) that already subscribed and read the current value.
+      SharedPreferencesAsyncPlatform.instance =
+          InMemorySharedPreferencesAsync.withData({
+            PreferencesKey.danmakuEnabled.name: false,
+          });
+      final preferences = PreferencesDataSource();
+      addTearDown(preferences.dispose);
+
+      final firstValues = <bool>[];
+      final firstSub = preferences
+          .streamOf(PreferencesKey.danmakuEnabled)
+          .listen(firstValues.add);
+      addTearDown(firstSub.cancel);
+      await tester.pump();
+      expect(firstValues, [false]);
+
+      // When the action bar mounts and joins the existing stream.
+      await tester.pumpWidget(
+        _mount(preferences: preferences, source: const _DanmakuMediaSource()),
+      );
+      await tester.pump();
+
+      // Then it shows the persisted state instead of its `true` default.
+      final l10n = AppLocalizations.of(
+        tester.element(find.byType(ActionButtonsSection)),
+      )!;
+      expect(find.text(l10n.danmakuStateOff), findsOneWidget);
+      expect(find.text(l10n.danmakuStateOn), findsNothing);
+    },
+  );
 }

@@ -10,26 +10,41 @@ class PreferencesDataSource({SharedPreferencesAsync? sharedPreferences}) {
   this : _pref = sharedPreferences ?? .new();
 
   final SharedPreferencesAsync _pref;
-  //final _log = Logger('PreferencesDataSource');
-  StreamController<UserData>? _controller;
 
-  final Map<PreferencesKey, StreamController<Object?>> _keyControllers = {};
+  final Map<PreferencesKey, _ReplayStream<Object?>> _keyStreams = {};
 
-  final Map<PreferencesKeySet, StreamController<Object?>> _keySetControllers =
-      {};
+  final Map<PreferencesKeySet, _ReplayStream<Object?>> _keySetStreams = {};
 
-  Stream<UserData> get data {
-    _controller ??= .broadcast(onListen: _readAndEmitData);
-    return _controller!.stream;
-  }
+  _ReplayStream<UserData>? _dataStream;
+
+  Stream<UserData> get data => Stream<UserData>.multi((controller) {
+    final stream = _dataStream ??= _ReplayStream(_readData);
+    stream.attach(
+      controller,
+      onDetach: () {
+        if (identical(_dataStream, stream) && stream.isEmpty) {
+          _dataStream = null;
+        }
+      },
+    );
+  });
 
   void dispose() {
-    for (final controller in _keyControllers.values) {
-      controller.close();
+    // 先清空缓存再关闭：close 会触发订阅者取消，清理回调那时已找不到这些流，
+    // 不会去改正在遍历的 map。
+    final keyStreams = [..._keyStreams.values];
+    _keyStreams.clear();
+    final keySetStreams = [..._keySetStreams.values];
+    _keySetStreams.clear();
+    final dataStream = _dataStream;
+    _dataStream = null;
+    for (final stream in keyStreams) {
+      stream.dispose();
     }
-    _keyControllers.clear();
-    _controller?.close();
-    _controller = null;
+    for (final stream in keySetStreams) {
+      stream.dispose();
+    }
+    dataStream?.dispose();
   }
 
   Future<Result<T, Exception>> get<T>(PreferencesKey<T> key) async {
@@ -46,14 +61,12 @@ class PreferencesDataSource({SharedPreferencesAsync? sharedPreferences}) {
   ) async {
     try {
       await prefKey._setData(_pref, value);
-      await _readAndEmitData();
-      if (_keyControllers.containsKey(prefKey)) {
-        _keyControllers[prefKey]!.add(value ?? prefKey.defaultValue);
-      }
-      for (final MapEntry(:key, :value) in _keySetControllers.entries) {
+      await _emitData();
+      _keyStreams[prefKey]?.publish(value ?? prefKey.defaultValue);
+      // 快照遍历：下面的 await 期间可能有订阅者加入或离开。
+      for (final MapEntry(:key, :value) in [..._keySetStreams.entries]) {
         if (key.keys.contains(prefKey)) {
-          final updatedSetData = await _getSetData(key);
-          value.add(updatedSetData);
+          value.publish(await _getSetData(key));
         }
       }
       return .success(null);
@@ -62,62 +75,36 @@ class PreferencesDataSource({SharedPreferencesAsync? sharedPreferences}) {
     }
   }
 
-  Stream<R> _getOrCreateStream<K, R>({
-    required Map<K, StreamController<Object?>> cacheMap,
-    required K cacheKey,
-    required Future<R> Function() fetchInitialData,
-  }) {
-    if (cacheMap.containsKey(cacheKey)) {
-      return cacheMap[cacheKey]!.stream as Stream<R>;
-    }
-
-    late final StreamController<R> controller;
-    // ignore: close_sinks
-    controller = StreamController<R>.broadcast(
-      onListen: () async {
-        try {
-          final initialData = await fetchInitialData();
-          // The listener may have been cancelled and a new controller cached
-          // under the same key while this read was in flight.
-          if (identical(cacheMap[cacheKey], controller) &&
-              !controller.isClosed) {
-            controller.add(initialData);
-          }
-        } on Object catch (error, stackTrace) {
-          // Surface the failure to subscribers instead of leaving it as an
-          // unhandled async error from this callback.
-          if (identical(cacheMap[cacheKey], controller) &&
-              !controller.isClosed) {
-            controller.addError(error, stackTrace);
-          }
-        }
-      },
-      onCancel: () {
-        if (identical(cacheMap[cacheKey], controller)) {
-          cacheMap.remove(cacheKey);
+  Stream<T> streamOf<T>(PreferencesKey<T> key) => Stream<T>.multi((controller) {
+    final stream = _keyStreams.putIfAbsent(
+      key,
+      () => _ReplayStream<T>(() => key._getData(_pref)),
+    ) as _ReplayStream<T>;
+    stream.attach(
+      controller,
+      onDetach: () {
+        if (identical(_keyStreams[key], stream) && stream.isEmpty) {
+          _keyStreams.remove(key);
         }
       },
     );
+  });
 
-    cacheMap[cacheKey] = controller;
-    return controller.stream;
-  }
-
-  Stream<T> streamOf<T>(PreferencesKey<T> key) {
-    return _getOrCreateStream<PreferencesKey, T>(
-      cacheMap: _keyControllers,
-      cacheKey: key,
-      fetchInitialData: () => key._getData(_pref),
-    );
-  }
-
-  Stream<T> streamOfSet<T>(PreferencesKeySet<T> keySet) {
-    return _getOrCreateStream<PreferencesKeySet, T>(
-      cacheMap: _keySetControllers,
-      cacheKey: keySet,
-      fetchInitialData: () => _getSetData(keySet),
-    );
-  }
+  Stream<T> streamOfSet<T>(PreferencesKeySet<T> keySet) =>
+      Stream<T>.multi((controller) {
+        final stream = _keySetStreams.putIfAbsent(
+          keySet,
+          () => _ReplayStream<T>(() => _getSetData(keySet)),
+        ) as _ReplayStream<T>;
+        stream.attach(
+          controller,
+          onDetach: () {
+            if (identical(_keySetStreams[keySet], stream) && stream.isEmpty) {
+              _keySetStreams.remove(keySet);
+            }
+          },
+        );
+      });
 
   Future<T> _getSetData<T>(PreferencesKeySet<T> keySet) async {
     final keys = await _pref.getAll(
@@ -126,19 +113,105 @@ class PreferencesDataSource({SharedPreferencesAsync? sharedPreferences}) {
     return keySet.fromJson(keys);
   }
 
-  Future<void> _readAndEmitData() async {
-    UserData? data;
-    Object? error;
+  Future<UserData> _readData() async => UserData.fromJson(await _pref.getAll());
+
+  Future<void> _emitData() async {
+    final stream = _dataStream;
+    if (stream == null) return;
     try {
-      data = UserData.fromJson(await _pref.getAll());
-    } on Object catch (e) {
-      error = e;
+      stream.publish(await _readData());
+    } on Object catch (error, stackTrace) {
+      stream.publishError(error, stackTrace);
     }
-    if (error != null) {
-      _controller?.addError(error);
+  }
+}
+
+/// 单个偏好项（或偏好项集合、全局 [UserData]）的订阅中心。
+///
+/// 广播 controller 的 `onListen` 只在订阅者 0→1 时触发，后加入的订阅者拿不到
+/// 当前值。这里给每个订阅者单独一条流：订阅时先回放最后一次已知值，之后共享
+/// 同一条发布路径。初始读取与写入用 [_version] 排序——读取在写入之后返回时
+/// 版本已变，旧快照直接丢弃，不会把新值覆盖回旧值。
+final class _ReplayStream<T>(final Future<T> Function() _read) {
+  final Set<MultiStreamController<T>> _listeners = {};
+  T? _value;
+  bool _hasValue = false;
+  bool _reading = false;
+  bool _closed = false;
+  int _version = 0;
+
+  bool get isEmpty => _listeners.isEmpty;
+
+  /// 接上一个订阅者：已有已知值就立即回放，否则读取当前值。
+  void attach(
+    MultiStreamController<T> controller, {
+    required void Function() onDetach,
+  }) {
+    if (_closed) {
+      controller.close();
       return;
     }
-    _controller?.add(data!);
+    _listeners.add(controller);
+    controller.onCancel = () {
+      _listeners.remove(controller);
+      if (_listeners.isEmpty) onDetach();
+    };
+    if (_hasValue) {
+      controller.add(_value as T);
+    } else {
+      _readLatest();
+    }
+  }
+
+  /// 发布新的已知值，并让仍在路上的初始读取失效。
+  void publish(T value) {
+    if (_closed) return;
+    _version++;
+    _value = value;
+    _hasValue = true;
+    _send((listener) => listener.add(value));
+  }
+
+  /// 把读取失败交给当前订阅者；失败不缓存，后续订阅者会重新读取。
+  void publishError(Object error, StackTrace stackTrace) {
+    if (_closed) return;
+    _version++;
+    _send((listener) => listener.addError(error, stackTrace));
+  }
+
+  void dispose() {
+    if (_closed) return;
+    _closed = true;
+    final listeners = [..._listeners];
+    _listeners.clear();
+    for (final listener in listeners) {
+      listener.close();
+    }
+  }
+
+  void _send(void Function(MultiStreamController<T>) deliver) {
+    for (final listener in [..._listeners]) {
+      if (listener.isClosed) continue;
+      deliver(listener);
+    }
+  }
+
+  void _readLatest() {
+    if (_reading || _hasValue || _closed) return;
+    _reading = true;
+    final version = _version;
+    unawaited(
+      _read().then(
+        (value) {
+          _reading = false;
+          if (version == _version) publish(value);
+        },
+        onError: (Object error, StackTrace stackTrace) {
+          _reading = false;
+          if (version == _version) publishError(error, stackTrace);
+        },
+      ),
+    );
   }
 }
 
