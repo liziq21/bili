@@ -156,3 +156,10 @@
 - Dart 3.14.2 formatter produced **0 changes across 657 files** (`dart format --output=none --set-exit-if-changed .`), so no repo-wide reformat was needed for this bump.
 - Verified locally with fresh Flutter 3.50.2 (`/home/openhands/sdk/flutter`): analyze clean; app suite **1346 tests** passed; bilibili/youtube/data/bpi/ypi passed (`packages/model` has no tests, so `dart test` errors there — not a regression). CI required checks all green; merged `--squash --delete-branch`, `mergeStateStatus: CLEAN`.
 
+## #1214 done (2026-12-20, PR #1228, merge `a9de4a3`)
+
+- Dart: cancelling a subscription whose `async*` generator is suspended in `await for` does **not** cancel the inner stream, run `finally`, or complete `cancel()`; `yield*` does all three. Live danmaku data source switched to `yield*` so leaving a live room closes the socket. Details in `2026-12-20.md`.
+- Test seams for WS code: `channelFactory` on the client, `wsClientFactory` on the data source; hand-written fake channel + `fake_async` (now a `bpi` dev_dependency).
+- New test files must be added to `tool/test_matrix.py` `TEST_MATRIX`; `--report` regenerates the doc but `--check` fails until the mapping has the entry.
+- GraphQL thread replies need `$t:ID!` (`String!` → type mismatch); resolve-thread still succeeds, so check each mutation's own response.
+- kilo-code-bot false-positives on `new()` constructors (Dart 3.13 concise syntax); reverting to the class name trips `unnecessary_type_name_in_constructor` under `--fatal-infos`.
