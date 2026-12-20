@@ -23,24 +23,30 @@ void main() {
   Widget harness({
     String? sourceName,
     List<MediaSourceDefinition>? definitions,
+    TextScaler textScaler = TextScaler.noScaling,
     required ValueChanged<String?> onSourceChanged,
   }) => MaterialApp(
     localizationsDelegates: AppLocalizations.localizationsDelegates,
     supportedLocales: AppLocalizations.supportedLocales,
     locale: const Locale('zh'),
-    home: Provider<MediaSourceCatalog>.value(
-      value: MediaSourceCatalog(
-        definitions ??
-            [
-              _definition('bilibili', 'Bilibili'),
-              _definition('youtube', 'YouTube'),
-            ],
-      ),
-      child: AppScaffold(
-        child: Scaffold(
-          body: LibraryScopeBar(
-            sourceName: sourceName,
-            onSourceChanged: onSourceChanged,
+    home: Builder(
+      builder: (context) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(textScaler: textScaler),
+        child: Provider<MediaSourceCatalog>.value(
+          value: MediaSourceCatalog(
+            definitions ??
+                [
+                  _definition('bilibili', 'Bilibili'),
+                  _definition('youtube', 'YouTube'),
+                ],
+          ),
+          child: AppScaffold(
+            child: Scaffold(
+              body: LibraryScopeBar(
+                sourceName: sourceName,
+                onSourceChanged: onSourceChanged,
+              ),
+            ),
           ),
         ),
       ),
@@ -149,6 +155,37 @@ void main() {
 
     // 列表可滚动：最后一个来源需要滚动才能看到。
     await tester.drag(find.byType(SimpleDialog), const Offset(0, -400));
+    await tester.pumpAndSettle();
+    expect(
+      find.text(optionLabel(tester, 'source13', 'Source 13')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('fits a landscape phone at 2x text', (tester) async {
+    tester.view.physicalSize = const Size(480, 320);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      harness(
+        definitions: [
+          for (var i = 0; i < 14; i++) _definition('source$i', 'Source $i'),
+        ],
+        textScaler: const TextScaler.linear(2),
+        onSourceChanged: (_) {},
+      ),
+    );
+
+    await tester.tap(find.byType(TextButton));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    final dialog = tester.getRect(find.byType(SimpleDialog));
+    expect(dialog.height, lessThanOrEqualTo(320));
+    expect(dialog.width, lessThanOrEqualTo(480));
+
+    await tester.drag(find.byType(SimpleDialog), const Offset(0, -1200));
     await tester.pumpAndSettle();
     expect(
       find.text(optionLabel(tester, 'source13', 'Source 13')),

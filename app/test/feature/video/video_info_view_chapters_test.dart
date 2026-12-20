@@ -126,6 +126,54 @@ void main() {
     );
   });
 
+  /// 把 [VideoInfoView] 连同它需要的 bloc 与播放器一起铺进测试树。
+  ///
+  /// 章节块只关心「详情已在屏上」的渲染；加载与失败流程由其它测试覆盖。
+  Future<void> pumpChaptersView(
+    WidgetTester tester, {
+    VideoDetail? videoDetail,
+    TextScaler textScaler = TextScaler.noScaling,
+    Size? size,
+  }) async {
+    if (size != null) {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+    }
+    final mockBloc = _MockVideoBloc(
+      VideoState(isLoading: false, videoDetail: videoDetail ?? detail),
+    );
+    addTearDown(mockBloc.close);
+    final controller = _RecordingPlaybackController();
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: const [
+          ...AppLocalizations.localizationsDelegates,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('zh'),
+        home: Builder(
+          builder: (context) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(textScaler: textScaler),
+            child: Scaffold(
+              body: MultiProvider(
+                providers: [
+                  BlocProvider<VideoBloc>.value(value: mockBloc),
+                  Provider<MediaPlaybackController>.value(value: controller),
+                ],
+                child: const VideoInfoView(),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+  }
+
   testWidgets('renders chapters with Tooltip and Semantics', (tester) async {
     final mockBloc = _MockVideoBloc(
       VideoState(isLoading: false, videoDetail: detail),
@@ -405,33 +453,7 @@ void main() {
   testWidgets('renders chapters as ListTiles inside a surface-colored card', (
     tester,
   ) async {
-    final mockBloc = _MockVideoBloc(
-      VideoState(isLoading: false, videoDetail: detail),
-    );
-    addTearDown(mockBloc.close);
-    final controller = _RecordingPlaybackController();
-    addTearDown(controller.dispose);
-
-    await tester.pumpWidget(
-      MaterialApp(
-        localizationsDelegates: const [
-          ...AppLocalizations.localizationsDelegates,
-          ...GlobalMaterialLocalizations.delegates,
-        ],
-        supportedLocales: AppLocalizations.supportedLocales,
-        locale: const Locale('zh'),
-        home: Scaffold(
-          body: MultiProvider(
-            providers: [
-              BlocProvider<VideoBloc>.value(value: mockBloc),
-              Provider<MediaPlaybackController>.value(value: controller),
-            ],
-            child: const VideoInfoView(),
-          ),
-        ),
-      ),
-    );
-    await tester.pump();
+    await pumpChaptersView(tester);
 
     final card = tester.widget<Card>(find.byType(Card));
     // `Card.filled` 默认是 `surfaceContainerHighest`；信息块在设计中是
@@ -451,50 +473,19 @@ void main() {
   testWidgets(
     'keeps the timestamp and title apart at 2x text on a narrow screen',
     (tester) async {
-      tester.view.physicalSize = const Size(320, 640);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      detail = VideoDetail(
-        video: VideoModel(
-          id: 'BV1main',
-          url: 'https://example.com/main',
-          title: '测试视频',
-        ),
-        chapters: const [VideoChapter(title: '第一章', startSeconds: 83)],
-      );
-      final mockBloc = _MockVideoBloc(
-        VideoState(isLoading: false, videoDetail: detail),
-      );
-      addTearDown(mockBloc.close);
-      final controller = _RecordingPlaybackController();
-      addTearDown(controller.dispose);
-
-      await tester.pumpWidget(
-        MaterialApp(
-          localizationsDelegates: const [
-            ...AppLocalizations.localizationsDelegates,
-            ...GlobalMaterialLocalizations.delegates,
-          ],
-          supportedLocales: AppLocalizations.supportedLocales,
-          locale: const Locale('zh'),
-          home: Builder(
-            builder: (context) => MediaQuery(
-              data: MediaQuery.of(context)
-                  .copyWith(textScaler: const TextScaler.linear(2)),
-              child: Scaffold(
-                body: MultiProvider(
-                  providers: [
-                    BlocProvider<VideoBloc>.value(value: mockBloc),
-                    Provider<MediaPlaybackController>.value(value: controller),
-                  ],
-                  child: const VideoInfoView(),
-                ),
-              ),
-            ),
+      await pumpChaptersView(
+        tester,
+        videoDetail: VideoDetail(
+          video: VideoModel(
+            id: 'BV1main',
+            url: 'https://example.com/main',
+            title: '测试视频',
           ),
+          chapters: const [VideoChapter(title: '第一章', startSeconds: 83)],
         ),
+        textScaler: const TextScaler.linear(2),
+        size: const Size(320, 640),
       );
-      await tester.pump();
 
       expect(tester.takeException(), isNull);
       final timeRect = tester.getRect(find.text('1:23'));
