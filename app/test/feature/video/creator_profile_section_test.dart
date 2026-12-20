@@ -16,6 +16,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../helpers/clipboard.dart';
 import '../../helpers/source_localization.dart';
 
 class _MockVideoBloc(super.initialState)
@@ -216,16 +217,7 @@ void main() {
   });
 
   testWidgets('the copy action copies without navigating', (tester) async {
-    final clipboardCalls = <MethodCall>[];
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
-      if (call.method == 'Clipboard.setData') clipboardCalls.add(call);
-      return null;
-    });
-    addTearDown(
-      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
-    );
+    final clipboardCalls = mockClipboardWrites();
 
     await tester.pumpWidget(mount());
 
@@ -240,29 +232,10 @@ void main() {
   });
 
   group('copying the creator link', () {
-    late List<MethodCall> clipboardCalls;
-    late TestDefaultBinaryMessenger messenger;
-
-    void mockClipboard({Completer<void>? gate, Object? error}) {
-      clipboardCalls = <MethodCall>[];
-      messenger =
-          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
-        if (call.method != 'Clipboard.setData') return null;
-        clipboardCalls.add(call);
-        if (gate != null) await gate.future;
-        if (error != null) throw error;
-        return null;
-      });
-      addTearDown(
-        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
-      );
-    }
-
     testWidgets('reports success only after the write lands', (tester) async {
       // Given a clipboard write that has not finished yet.
       final gate = Completer<void>();
-      mockClipboard(gate: gate);
+      final clipboardCalls = mockClipboardWrites(gate: gate);
       await tester.pumpWidget(mount());
       final l10n = l10nOf(tester);
 
@@ -285,7 +258,9 @@ void main() {
       tester,
     ) async {
       // Given a clipboard write that fails.
-      mockClipboard(error: PlatformException(code: 'clipboard_unavailable'));
+      mockClipboardWrites(
+        error: PlatformException(code: 'clipboard_unavailable'),
+      );
       await tester.pumpWidget(mount());
       final l10n = l10nOf(tester);
 
@@ -302,7 +277,7 @@ void main() {
     ) async {
       // Given a pending write and a section that leaves the tree while it runs.
       final gate = Completer<void>();
-      mockClipboard(gate: gate);
+      mockClipboardWrites(gate: gate);
       await tester.pumpWidget(mount());
       final l10n = l10nOf(tester);
 

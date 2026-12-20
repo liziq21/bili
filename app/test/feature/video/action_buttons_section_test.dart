@@ -15,6 +15,8 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
+import '../../helpers/clipboard.dart';
+
 class _MockVideoBloc(super.initialState)
     extends Cubit<VideoState>
     implements VideoBloc {
@@ -175,25 +177,6 @@ void main() {
   );
 
   group('copying the video link', () {
-    late List<MethodCall> clipboardCalls;
-    late TestDefaultBinaryMessenger messenger;
-
-    void mockClipboard({Completer<void>? gate, Object? error}) {
-      clipboardCalls = <MethodCall>[];
-      messenger =
-          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
-        if (call.method != 'Clipboard.setData') return null;
-        clipboardCalls.add(call);
-        if (gate != null) await gate.future;
-        if (error != null) throw error;
-        return null;
-      });
-      addTearDown(
-        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
-      );
-    }
-
     Future<void> tapShare(WidgetTester tester) async {
       await tester.tap(find.byIcon(AppIcons.share));
       await tester.pump();
@@ -202,7 +185,7 @@ void main() {
     testWidgets('reports success only after the write lands', (tester) async {
       // Given a clipboard write that has not finished yet.
       final gate = Completer<void>();
-      mockClipboard(gate: gate);
+      final clipboardCalls = mockClipboardWrites(gate: gate);
       await tester.pumpWidget(_mount());
       final l10n = AppLocalizations.of(
         tester.element(find.byType(ActionButtonsSection)),
@@ -227,7 +210,9 @@ void main() {
       tester,
     ) async {
       // Given a clipboard write that fails.
-      mockClipboard(error: PlatformException(code: 'clipboard_unavailable'));
+      mockClipboardWrites(
+        error: PlatformException(code: 'clipboard_unavailable'),
+      );
       await tester.pumpWidget(_mount());
       final l10n = AppLocalizations.of(
         tester.element(find.byType(ActionButtonsSection)),
@@ -243,7 +228,7 @@ void main() {
     testWidgets('stays silent when the bar unmounts mid-write', (tester) async {
       // Given a pending write and a bar that leaves the tree while it runs.
       final gate = Completer<void>();
-      mockClipboard(gate: gate);
+      mockClipboardWrites(gate: gate);
       await tester.pumpWidget(_mount());
       final l10n = AppLocalizations.of(
         tester.element(find.byType(ActionButtonsSection)),
