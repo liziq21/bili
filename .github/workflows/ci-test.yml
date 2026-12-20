@@ -73,6 +73,9 @@ jobs:
         uses: github/codeql-action/upload-sarif@1c5b675653bb5c22dbe9b12b556ec555138e09fd # v4
         with:
           sarif_file: flutter_analyze.sarif
+          # 每个 Flutter SDK 版本一个稳定 category：同一版本重跑复用同一类别，
+          # 不同版本互不覆盖。不含 run_id，避免每次运行新建分析类别。
+          category: dart-analyzer-flutter-${{ matrix.release.flutter }}
 
   # 主测试 job：仅跑 app 测试，保留 "Run Flutter Test" 名称供 ruleset 识别
   flutter_test:
