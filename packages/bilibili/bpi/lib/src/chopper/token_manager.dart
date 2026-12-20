@@ -74,6 +74,10 @@ class TokenManager {
     }
 
     final completer = Completer<String>();
+    // 单调用方失败时没人 await 这个 future，`completeError` 会变成未处理的
+    // 异步错误；`ignore()` 只吞掉「无人监听」的那次上报，并发等待方
+    // `await existingLock.future` 仍会收到同一个错误。
+    completer.future.ignore();
     _refreshLocks[key] = completer;
 
     try {

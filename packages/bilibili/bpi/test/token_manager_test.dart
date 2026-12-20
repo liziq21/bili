@@ -67,6 +67,72 @@ void main() {
     expect(fetchCount, 1);
   });
 
+  group('a failed refresh', () {
+    test('surfaces the error to a single caller only once', () async {
+      // 单调用方失败时 completer.future 没人 await：修复前 `completeError`
+      // 会作为未处理的异步错误让测试失败（#1215）。
+      final manager = TokenManager(clock: () => now);
+
+      await expectLater(
+        manager.getOrRefreshWbiKey(
+          key: 'wbi',
+          fetcher: () async => throw StateError('boom'),
+        ),
+        throwsStateError,
+      );
+
+      // 失败不写入 token，下一次调用必须重新取。
+      expect(await manager.getAccessToken('wbi'), isNull);
+    });
+
+    test('reaches every concurrent caller with the same error', () async {
+      final manager = TokenManager(clock: () => now);
+      var fetchCount = 0;
+
+      Future<String> fetcher() async {
+        fetchCount++;
+        await Future<void>.delayed(Duration.zero);
+        throw StateError('boom');
+      }
+
+      final results = await Future.wait([
+        manager
+            .getOrRefreshWbiKey(key: 'wbi', fetcher: fetcher)
+            .then<Object>((value) => value, onError: (Object error) => error),
+        manager
+            .getOrRefreshWbiKey(key: 'wbi', fetcher: fetcher)
+            .then<Object>((value) => value, onError: (Object error) => error),
+      ]);
+
+      expect(fetchCount, 1);
+      expect(results, everyElement(isA<StateError>()));
+    });
+
+    test('does not poison the lock for the next attempt', () async {
+      // 失败路径必须清掉锁：否则后续调用会一直等待一个已完成的 future。
+      final manager = TokenManager(clock: () => now);
+      var attempts = 0;
+
+      Future<String> fetcher() async {
+        attempts++;
+        if (attempts == 1) throw StateError('boom');
+        return 'fresh';
+      }
+
+      await expectLater(
+        manager.getOrRefreshWbiKey(key: 'wbi', fetcher: fetcher),
+        throwsStateError,
+      );
+      final key = await manager.getOrRefreshWbiKey(
+        key: 'wbi',
+        fetcher: fetcher,
+      );
+
+      expect(key, 'fresh');
+      expect(attempts, 2);
+    });
+  });
+
   test('invalidates a token without removing an active refresh lock', () async {
     final manager = TokenManager(clock: () => now);
     final completer = Future<String>.delayed(
