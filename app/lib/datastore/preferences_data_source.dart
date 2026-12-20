@@ -32,7 +32,8 @@ class PreferencesDataSource({SharedPreferencesAsync? sharedPreferences}) {
   void dispose() {
     // 先清空缓存再关闭：close 会触发订阅者取消，清理回调那时已找不到这些流，
     // 不会去改正在遍历的 map。
-    _pendingKeyWrites.clear();
+    // 不清理 _pendingKeyWrites：已排队的写入仍会按调用顺序落盘，dispose 之后
+    // 的新写入必须排在它们后面，否则旧值会覆盖新值；落盘后由 whenComplete 清理。
     final keyStreams = [..._keyStreams.values];
     _keyStreams.clear();
     final keySetStreams = [..._keySetStreams.values];
@@ -80,6 +81,8 @@ class PreferencesDataSource({SharedPreferencesAsync? sharedPreferences}) {
     PreferencesKey<T> prefKey,
     T? value,
   ) async {
+    Object? firstError;
+    StackTrace? firstStackTrace;
     try {
       await prefKey._setData(_pref, value);
       await _emitData();
@@ -90,10 +93,17 @@ class PreferencesDataSource({SharedPreferencesAsync? sharedPreferences}) {
         try {
           value.publish(await _getSetData(key));
         } on Object catch (error, stackTrace) {
-          // 聚合读取失败：交给订阅者并让缓存失效，否则后加入者会一直拿到旧聚合。
+          // 每个受影响的集合都要拿到错误并失效缓存；只处理第一个会让其余集合
+          // 一直回放过期聚合。第一个错误作为 set 的失败结果。
           value.publishError(error, stackTrace);
-          rethrow;
+          firstError ??= error;
+          firstStackTrace ??= stackTrace;
         }
+      }
+      if (firstError != null) {
+        return .error(
+          _asException(firstError, firstStackTrace ?? StackTrace.current),
+        );
       }
       return .success(null);
     } on Object catch (error, stackTrace) {

@@ -688,6 +688,30 @@ void main() {
       final stored = await dataSource.get(PreferencesKey.sourceId);
       expect(stored.getOrThrow(), 'fast');
     });
+
+    test('a write queued before dispose still precedes a later one', () async {
+      final platform = _GatedStringWritePlatform();
+      SharedPreferencesAsyncPlatform.instance = platform;
+      final dataSource = PreferencesDataSource(
+        sharedPreferences: SharedPreferencesAsync(),
+      );
+      addTearDown(dataSource.dispose);
+
+      // Given one write blocked on the platform and another queued behind it.
+      final slow = dataSource.set(PreferencesKey.sourceId, 'slow');
+      final queued = dataSource.set(PreferencesKey.sourceId, 'old');
+      await platform.started;
+
+      // When the source is disposed and a new write is issued on the same key.
+      dataSource.dispose();
+      final fresh = dataSource.set(PreferencesKey.sourceId, 'new');
+      platform.release();
+      await Future.wait([slow, queued, fresh]);
+
+      // Then the queued write is not lost from the ordering: the newest wins.
+      final stored = await dataSource.get(PreferencesKey.sourceId);
+      expect(stored.getOrThrow(), 'new');
+    });
   });
 
   group('refresh failure', () {
@@ -757,6 +781,51 @@ void main() {
 
         expect(values, ['bilibili']);
         await sub.cancel();
+      },
+    );
+
+    test(
+      'every affected key-set is invalidated when a refresh fails',
+      () async {
+        final platform = _ToggleableReadFailurePlatform();
+        SharedPreferencesAsyncPlatform.instance = platform;
+        final dataSource = PreferencesDataSource(
+          sharedPreferences: SharedPreferencesAsync(),
+        );
+        addTearDown(dataSource.dispose);
+
+        // _SourceAndThemeSet 没有重写相等性，两个实例是两个独立的缓存条目。
+        final firstSet = _SourceAndThemeSet();
+        final secondSet = _SourceAndThemeSet();
+        final firstErrors = <Object>[];
+        final secondErrors = <Object>[];
+        final subA = dataSource
+            .streamOfSet(firstSet)
+            .listen((_) {}, onError: firstErrors.add);
+        final subB = dataSource
+            .streamOfSet(secondSet)
+            .listen((_) {}, onError: secondErrors.add);
+        await _settle();
+        expect(firstErrors, isEmpty);
+        expect(secondErrors, isEmpty);
+
+        platform.failReads = true;
+        final result = await dataSource.set(
+          PreferencesKey.sourceId,
+          'bilibili',
+        );
+        await _settle();
+
+        // 每个受影响的集合都要收到错误并失效缓存，而不是只有第一个。
+        expect(result.isError(), isTrue);
+        expect(firstErrors, hasLength(1));
+        expect(secondErrors, hasLength(1));
+
+        platform.failReads = false;
+        final late = await dataSource.streamOfSet(secondSet).first;
+        expect(late, 'bilibili/-');
+        await subA.cancel();
+        await subB.cancel();
       },
     );
 
