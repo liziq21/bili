@@ -308,5 +308,10 @@ void main() {
     for (final gap in gaps) {
       expect(gap, closeTo(gaps.first, 1));
     }
+    // 等距本身不足以区分 spaceAround 与居中紧排：后者相邻间距同样相等。
+    // 首尾按钮必须贴住两端，才说明剩余空间被均分到了外侧。
+    final bar = tester.getRect(find.byType(ActionButtonsSection));
+    expect(centers.first.dx, lessThan(bar.left + bar.width * 0.25));
+    expect(centers.last.dx, greaterThan(bar.right - bar.width * 0.25));
   });
 }
