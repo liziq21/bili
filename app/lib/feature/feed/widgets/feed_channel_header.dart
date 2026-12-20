@@ -135,8 +135,8 @@ class const FeedChannelHeader({
 
 /// 未读计数角标
 ///
-/// 只显示数字，读屏文案交给 [label]：视觉上仍是紧凑的数字块，语义是
-/// 「3 条未读」。
+/// 视觉上交给 Material 3 [Badge.count]（超过 999 显示 `999+`），读屏文案交给
+/// [label]：`excludeSemantics` 让数字不再单独播报一次，整行只读「3 条未读」。
 class const UnreadBadge({
   super.key,
   required final int count,
@@ -147,22 +147,12 @@ class const UnreadBadge({
     final colorScheme = Theme.of(context).colorScheme;
     return Semantics(
       label: label,
-      child: Container(
-        padding: EdgeInsets.symmetric(
-          horizontal: $styles.insets.xs,
-          vertical: 2,
-        ),
-        decoration: BoxDecoration(
-          color: colorScheme.primaryContainer,
-          borderRadius: BorderRadius.circular($styles.corners.sm),
-        ),
-        child: Text(
-          '$count',
-          style: $styles.text.bodySmall.copyWith(
-            fontWeight: FontWeight.bold,
-            color: colorScheme.onPrimaryContainer,
-          ),
-        ),
+      excludeSemantics: true,
+      child: Badge.count(
+        count: count,
+        backgroundColor: colorScheme.primaryContainer,
+        textColor: colorScheme.onPrimaryContainer,
+        textStyle: $styles.text.bodySmall.copyWith(fontWeight: FontWeight.bold),
       ),
     );
   }

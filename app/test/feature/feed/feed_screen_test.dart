@@ -866,8 +866,12 @@ void main() {
     await pumpFeed(tester);
     await settleUntil(tester, () => cubit.state.unreadCount == 1);
 
+    // 频道头部的未读角标也是 Material `Badge`，这里只看 AppBar 里的总数。
     expect(
-      find.descendant(of: find.byType(Badge), matching: find.text('1')),
+      find.descendant(
+        of: find.byType(AppBar),
+        matching: find.widgetWithText(Badge, '1'),
+      ),
       findsOneWidget,
     );
   });
