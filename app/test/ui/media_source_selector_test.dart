@@ -26,14 +26,19 @@ void main() {
     ),
   ];
 
-  Widget buildSelector(ValueChanged<String> onSourceChanged) => MaterialApp(
-    locale: const Locale('en'),
+  /// 把被测选择器放进注册了本地化委托的应用里。
+  Widget app(Widget home, {Locale locale = const Locale('en')}) => MaterialApp(
+    locale: locale,
     localizationsDelegates: const [
       ...AppLocalizations.localizationsDelegates,
       ...GlobalMaterialLocalizations.delegates,
     ],
     supportedLocales: AppLocalizations.supportedLocales,
-    home: Scaffold(
+    home: home,
+  );
+
+  Widget buildSelector(ValueChanged<String> onSourceChanged) => app(
+    Scaffold(
       appBar: AppBar(
         title: MediaSourceSelector(
           sources: sources,
@@ -80,14 +85,8 @@ void main() {
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(
-      MaterialApp(
-        locale: const Locale('en'),
-        localizationsDelegates: const [
-          ...AppLocalizations.localizationsDelegates,
-          ...GlobalMaterialLocalizations.delegates,
-        ],
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: Scaffold(
+      app(
+        Scaffold(
           appBar: AppBar(
             title: MediaSourceSelector(
               sources: [
@@ -120,14 +119,8 @@ void main() {
       required List<MediaSourceDefinition> sources,
       required String? activeSourceId,
       ValueChanged<String>? onSourceChanged,
-    }) => MaterialApp(
-      locale: const Locale('en'),
-      localizationsDelegates: const [
-        ...AppLocalizations.localizationsDelegates,
-        ...GlobalMaterialLocalizations.delegates,
-      ],
-      supportedLocales: AppLocalizations.supportedLocales,
-      home: Scaffold(
+    }) => app(
+      Scaffold(
         appBar: AppBar(
           title: MediaSourceSelector(
             sources: sources,
@@ -218,14 +211,9 @@ void main() {
   });
 
   group('with a width limit', () {
-    Widget buildBounded(double maxWidth) => MaterialApp(
+    Widget buildBounded(double maxWidth) => app(
       locale: const Locale('zh'),
-      localizationsDelegates: const [
-        ...AppLocalizations.localizationsDelegates,
-        ...GlobalMaterialLocalizations.delegates,
-      ],
-      supportedLocales: AppLocalizations.supportedLocales,
-      home: Scaffold(
+      Scaffold(
         body: Align(
           alignment: AlignmentDirectional.centerStart,
           child: MediaSourceSelector(
