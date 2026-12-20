@@ -143,6 +143,8 @@
 - **A PR based on a feature branch cannot merge** ("base branch policy prohibits the merge" — required checks are main-only). Commit the CI-recorded golden blob directly instead; `Check Golden Provenance` still passes when the rerecord run's head is an ancestor of the PR head.
 - `MediaQuery` inside `MaterialApp.home` does not reach `showDialog` routes; use `tester.platformDispatcher.textScaleFactorTestValue` for dialog text-scale tests and assert via `MediaQuery.textScalerOf(el).scale(100)` (`SystemTextScaler`, not `TextScaler.linear`). `find.text` matches off-viewport `SimpleDialogOption`s — prove scrolling with `.hitTestable()`.
 - App suite is now **2069 tests**; CI matrix also runs **3.50.3 / 3.14.3** while required checks stay the 3.50.2 pair.
+- **`packages/*` tests never run on PRs**: `test_matrix_report` in `.github/workflows/ci-test.yml` is gated on `push` to `main`; PR CI only runs app tests + format/analyze. Run the package suite locally and say so in the PR body.
+- Unhandled `Completer.completeError` is reproducible in `package:test` without zone hooks: an un-listened error fails the test with `Bad state: …`. `future.ignore()` suppresses only that report and keeps `await future` throwing.
 - **`diffThreshold: 0.01` hides small UI changes** (a 14dp icon ≈ 0.02% of a tall golden), so goldens can compare green while the baseline still shows the old UI. Re-record via `rerecord-goldens.yml` anyway (it needs **both** `reason` and `target_ref`, else 422) and commit the artifact blob directly.
 
 ## SDK bump to Flutter 3.50.2 / Dart 3.14.2 done (2026-12-07, PR #948, merge `4c9a430`)
