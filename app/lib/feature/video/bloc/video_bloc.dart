@@ -148,6 +148,7 @@ class VideoBloc({
   ) async {
     final detail = state.videoDetail;
     if (detail == null) return;
+    _clearActionFailure(emit);
     final local = _localLibraryRepository;
     final sourceId = _sourceId;
     if (local == null || sourceId == null) {
@@ -193,6 +194,7 @@ class VideoBloc({
   ) async {
     final detail = state.videoDetail;
     if (detail == null || detail.creator == null) return;
+    _clearActionFailure(emit);
     final local = _localLibraryRepository;
     final sourceId = _sourceId;
     if (local == null || sourceId == null) {
@@ -222,6 +224,18 @@ class VideoBloc({
             actionFailure: VideoActionFailure.follow,
           ),
         );
+    }
+  }
+
+  /// 清掉上一次的失败类别，让同类失败连续出现时也能再提示一次。
+  ///
+  /// [VideoState] 是 Equatable：连续 emit 相同的 `actionFailure` 会被 Cubit 丢弃，
+  /// `BlocListener.listenWhen` 因此收不到第二次变化，用户连点两次只看到第一次的
+  /// 提示。先清空再上报，第二次点击才有可观察的状态变化。上一次没有失败时这条
+  /// emit 与当前状态相等，会被 Cubit 直接丢弃，不产生额外重建。
+  void _clearActionFailure(Emitter<VideoState> emit) {
+    if (state.actionFailure != null) {
+      emit(state.copyWith(actionFailure: null));
     }
   }
 

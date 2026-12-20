@@ -311,9 +311,9 @@ void main() {
     });
 
     test('actionFailure participates in equality', () {
-      // Equatable 按 props 去重：actionFailure 若不在 props 里，两次相同的
-      // 失败会被判为同一个状态，BlocListener 的 listenWhen 收不到第二次变化，
-      // 用户连点两次收藏只会看到第一次的提示。
+      // Equatable 按 props 去重：actionFailure 若不在 props 里，换了类别的两次
+      // 失败会被判为同一个状态，BlocListener 的 listenWhen 收不到变化。同类失败
+      // 连续出现的情况由处理器先清空再上报覆盖（见下方「重复点击」用例）。
       const base = VideoState();
 
       expect(base, const VideoState());
@@ -635,6 +635,29 @@ void main() {
       expect(videoBloc.state.videoDetail!.favoriteCount, loaded.favoriteCount);
     });
 
+    test('a repeated unavailable favorite is reported again', () async {
+      // 连点两次必须提示两次：处理器先清空上一次的类别，再上报新的失败，
+      // 否则 Equatable 会丢掉第二次 emit，BlocListener 收不到变化。
+      videoBloc.add(const LoadVideoDetail('test_id'));
+      await videoBloc.stream.firstWhere((s) => !s.isLoading);
+
+      videoBloc.add(const ToggleVideoFavorite());
+      await videoBloc.stream.firstWhere(
+        (s) => s.actionFailure == VideoActionFailure.localLibraryUnavailable,
+      );
+
+      videoBloc.add(const ToggleVideoFavorite());
+      await expectLater(
+        videoBloc.stream.where((s) => s.actionFailure != null),
+        emits(
+          predicate<VideoState>(
+            (s) =>
+                s.actionFailure == VideoActionFailure.localLibraryUnavailable,
+          ),
+        ),
+      );
+    });
+
     test('subscribe without a local library reports the capability', () async {
       videoBloc.add(const LoadVideoDetail('test_id'));
       await videoBloc.stream.firstWhere((s) => !s.isLoading);
@@ -752,17 +775,19 @@ void main() {
         await pumpEventQueue();
         expect(bloc.state.actionFailure, VideoActionFailure.favorite);
 
-        // The next optimistic emit must not carry the stale message forward,
-        // otherwise a later successful toggle still shows the old failure.
+        // The next toggle first clears the stale category, then emits the
+        // optimistic state; neither may carry the old message forward, or a
+        // later successful toggle still shows the previous failure.
         bloc.add(const ToggleVideoFavorite());
         await expectLater(
           bloc.stream,
-          emits(
+          emitsInOrder([
+            predicate<VideoState>((s) => s.actionFailure == null),
             predicate<VideoState>(
               (s) =>
                   s.videoDetail!.isFavorited == true && s.actionFailure == null,
             ),
-          ),
+          ]),
         );
       },
     );
