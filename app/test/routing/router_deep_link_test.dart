@@ -1,0 +1,188 @@
+import 'package:app/l10n/localization_file/app_localizations.dart';
+import 'package:app/routing/router.dart';
+import 'package:app/routing/routes.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:logging/logging.dart';
+import 'package:material_ui/material_ui.dart';
+
+/// #1196 深链容错：缺参链接与未知路径都必须落到明确的兜底页面，且不产生
+/// 未捕获异常、不形成重定向循环。
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  group('deepLinkFallbackLocation', () {
+    String? fallbackFor(String location) =>
+        deepLinkFallbackLocation(Uri.parse(location));
+
+    test('passes a complete feed entry link through', () {
+      expect(fallbackFor('/feed/entry?source=a&channel=b&entry=c'), isNull);
+    });
+
+    test(
+      'sends a feed entry link missing any required parameter to the feed',
+      () {
+        for (final location in <String>[
+          '/feed/entry?channel=b&entry=c',
+          '/feed/entry?source=a&entry=c',
+          '/feed/entry?source=a&channel=b',
+          '/feed/entry',
+        ]) {
+          expect(fallbackFor(location), Routes.feed, reason: location);
+        }
+      },
+    );
+
+    test(
+      'sends a feed entry link with a blank required parameter to the feed',
+      () {
+        for (final location in <String>[
+          '/feed/entry?source=&channel=b&entry=c',
+          '/feed/entry?source=a&channel=&entry=c',
+          '/feed/entry?source=a&channel=b&entry=%20',
+        ]) {
+          expect(fallbackFor(location), Routes.feed, reason: location);
+        }
+      },
+    );
+
+    test('sends a search link without a keyword to the search entry', () {
+      expect(fallbackFor('/search'), Routes.searchEntry);
+      expect(fallbackFor('/search?source=a'), Routes.searchEntry);
+    });
+
+    test('sends a search link with a blank keyword to the search entry', () {
+      expect(fallbackFor('/search?keyword='), Routes.searchEntry);
+      expect(fallbackFor('/search?keyword=%20%20'), Routes.searchEntry);
+    });
+
+    test('passes a search link with a keyword through', () {
+      expect(fallbackFor('/search?keyword=bob&source=a'), isNull);
+    });
+
+    test('drops an empty source so the route uses the persisted one', () {
+      expect(fallbackFor('/video/123?source='), '/video/123');
+      expect(fallbackFor('/search?keyword=bob&source='), '/search?keyword=bob');
+    });
+
+    test('keeps repeated query parameters when dropping an empty source', () {
+      // 播放队列把多条视频 id 编码成重复键，重建 location 时不能把它们折叠成一条。
+      expect(
+        fallbackFor('/video/123?source=&queue-video-ids=a&queue-video-ids=b'),
+        '/video/123?queue-video-ids=a&queue-video-ids=b',
+      );
+    });
+
+    test('leaves unrelated routes alone', () {
+      for (final location in <String>[
+        '/',
+        '/feed',
+        '/search_entry',
+        '/video/123',
+        '/video/123?source=a',
+        '/space/42?source=a',
+        '/404',
+      ]) {
+        expect(fallbackFor(location), isNull, reason: location);
+      }
+    });
+
+    test('every fallback target passes through unchanged', () {
+      // 不循环的判据：兜底目标自身必须返回 null，否则重定向会一直转下去。
+      for (final target in <String>[Routes.feed, Routes.searchEntry]) {
+        expect(fallbackFor(target), isNull, reason: target);
+      }
+      // 去掉空 source 之后的新 location 也必须放行。
+      final stripped = fallbackFor('/video/123?source=')!;
+      expect(fallbackFor(stripped), isNull, reason: stripped);
+    });
+  });
+
+  group('router error fallback', () {
+    testWidgets('an unknown location renders the 404 screen and logs once', (
+      tester,
+    ) async {
+      final records = <LogRecord>[];
+      final subscription = Logger('Router').onRecord.listen(records.add);
+      addTearDown(subscription.cancel);
+
+      final testRouter = GoRouter(
+        initialLocation: '/no-such-page?token=secret',
+        redirect: (_, state) => deepLinkFallbackLocation(state.uri),
+        errorBuilder: (_, state) => RouteErrorScreen(state: state),
+        routes: [
+          GoRoute(
+            path: Routes.home,
+            builder: (_, _) => const Scaffold(body: Text('home')),
+          ),
+        ],
+      );
+      addTearDown(testRouter.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp.router(
+          routerConfig: testRouter,
+          localizationsDelegates: const [
+            ...AppLocalizations.localizationsDelegates,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('en'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 兜底页是项目自己的 404 屏，而不是 go_router 的默认错误屏。
+      expect(find.text('Page Not Found'), findsOneWidget);
+      // 脱敏：query 值不得出现在页面上。
+      expect(find.textContaining('secret'), findsNothing);
+      // 诊断日志保留，且只记一次（重建不会重复刷）。
+      expect(records, hasLength(1));
+      expect(
+        records.single.message,
+        'Routing exception for path: /no-such-page',
+      );
+
+      await tester.pump();
+      expect(records, hasLength(1));
+    });
+
+    testWidgets(
+      'a feed entry deep link without its parameters lands on the feed',
+      (tester) async {
+        final testRouter = GoRouter(
+          initialLocation: '/feed/entry?source=a',
+          redirect: (_, state) => deepLinkFallbackLocation(state.uri),
+          errorBuilder: (_, state) => RouteErrorScreen(state: state),
+          routes: [
+            GoRoute(
+              path: Routes.home,
+              builder: (_, _) => const Scaffold(body: Text('home')),
+            ),
+            GoRoute(
+              path: Routes.feed,
+              builder: (_, _) => const Scaffold(body: Text('feed')),
+            ),
+          ],
+        );
+        addTearDown(testRouter.dispose);
+
+        await tester.pumpWidget(
+          MaterialApp.router(
+            routerConfig: testRouter,
+            localizationsDelegates: const [
+              ...AppLocalizations.localizationsDelegates,
+              ...GlobalMaterialLocalizations.delegates,
+            ],
+            supportedLocales: AppLocalizations.supportedLocales,
+            locale: const Locale('en'),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('feed'), findsOneWidget);
+        expect(find.text('Page Not Found'), findsNothing);
+      },
+    );
+  });
+}
