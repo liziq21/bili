@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:app/datastore/preferences_data_source.dart';
 import 'package:app/datastore/preferences_key_set.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -105,6 +107,108 @@ final class _ThrowingPlatform() extends SharedPreferencesAsyncPlatform {
     ClearPreferencesParameters parameters,
     SharedPreferencesOptions options,
   ) async {}
+}
+
+/// 平台假件：第一次 [getBool] 立刻取到快照后阻塞返回，制造「初始读取已经
+/// 拿到旧值、却在写入之后才回到数据源」的竞态窗口。
+final class _GatedBoolReadPlatform(final SharedPreferencesAsyncPlatform _delegate)
+    extends SharedPreferencesAsyncPlatform {
+  final Completer<void> _started = Completer<void>();
+  final Completer<void> _released = Completer<void>();
+  bool _gated = false;
+
+  /// 第一次被门控的读取已经取到快照。
+  Future<void> get started => _started.future;
+
+  /// 放行被门控的读取，让它带着写入之前的快照返回。
+  void release() => _released.complete();
+
+  @override
+  Future<bool?> getBool(String key, SharedPreferencesOptions options) async {
+    final snapshot = await _delegate.getBool(key, options);
+    if (_gated) return snapshot;
+    _gated = true;
+    _started.complete();
+    await _released.future;
+    return snapshot;
+  }
+
+  @override
+  Future<Map<String, Object>> getPreferences(
+    GetPreferencesParameters parameters,
+    SharedPreferencesOptions options,
+  ) => _delegate.getPreferences(parameters, options);
+
+  @override
+  Future<Set<String>> getKeys(
+    GetPreferencesParameters parameters,
+    SharedPreferencesOptions options,
+  ) => _delegate.getKeys(parameters, options);
+
+  @override
+  Future<String?> getString(String key, SharedPreferencesOptions options) =>
+      _delegate.getString(key, options);
+
+  @override
+  Future<double?> getDouble(String key, SharedPreferencesOptions options) =>
+      _delegate.getDouble(key, options);
+
+  @override
+  Future<int?> getInt(String key, SharedPreferencesOptions options) =>
+      _delegate.getInt(key, options);
+
+  @override
+  Future<List<String>?> getStringList(
+    String key,
+    SharedPreferencesOptions options,
+  ) => _delegate.getStringList(key, options);
+
+  @override
+  Future<void> setString(
+    String key,
+    String value,
+    SharedPreferencesOptions options,
+  ) => _delegate.setString(key, value, options);
+
+  @override
+  Future<void> setBool(
+    String key,
+    bool value,
+    SharedPreferencesOptions options,
+  ) => _delegate.setBool(key, value, options);
+
+  @override
+  Future<void> setDouble(
+    String key,
+    double value,
+    SharedPreferencesOptions options,
+  ) => _delegate.setDouble(key, value, options);
+
+  @override
+  Future<void> setInt(
+    String key,
+    int value,
+    SharedPreferencesOptions options,
+  ) => _delegate.setInt(key, value, options);
+
+  @override
+  Future<void> setStringList(
+    String key,
+    List<String> value,
+    SharedPreferencesOptions options,
+  ) => _delegate.setStringList(key, value, options);
+
+  @override
+  Future<void> clear(
+    ClearPreferencesParameters parameters,
+    SharedPreferencesOptions options,
+  ) => _delegate.clear(parameters, options);
+}
+
+/// 让已排队的微任务与零延迟异步读取全部落地。
+Future<void> _settle() async {
+  await Future<void>.delayed(Duration.zero);
+  await Future<void>.delayed(Duration.zero);
 }
 
 void main() {
@@ -360,7 +464,170 @@ void main() {
     );
   });
 
+  group('multi-subscriber initial value', () {
+    test('replays the current value to a subscriber that joins later', () async {
+      // Given a first subscriber that already received the persisted value.
+      final first = <bool>[];
+      final initial = Completer<void>();
+      final firstSub = ds
+          .streamOf(PreferencesKey.useDynamicColor)
+          .listen((value) {
+            first.add(value);
+            if (!initial.isCompleted) initial.complete();
+          });
+      await initial.future;
+      expect(first, [true]);
+
+      // When a second subscriber joins the same key.
+      final late = <bool>[];
+      final lateSub = ds
+          .streamOf(PreferencesKey.useDynamicColor)
+          .listen(late.add);
+      await _settle();
+
+      // Then it gets the current value too, and both keep receiving updates.
+      expect(late, [true]);
+
+      await ds.set(PreferencesKey.useDynamicColor, false);
+      await _settle();
+
+      await firstSub.cancel();
+      await lateSub.cancel();
+      expect(first, [true, false]);
+      expect(late, [true, false]);
+    });
+
+    test('replays the current aggregate to a late key-set subscriber', () async {
+      // 同一个 keySet 实例才是同一个缓存键；每次 new 一个实例会各自建流。
+      final keySet = _SourceAndThemeSet();
+      final first = <String>[];
+      final initial = Completer<void>();
+      final firstSub = ds.streamOfSet(keySet).listen((value) {
+        first.add(value);
+        if (!initial.isCompleted) initial.complete();
+      });
+      await initial.future;
+      expect(first, ['-/-']);
+
+      final late = <String>[];
+      final lateSub = ds.streamOfSet(keySet).listen(late.add);
+      await _settle();
+      expect(late, ['-/-']);
+
+      await ds.set(PreferencesKey.sourceId, 'bilibili');
+      await _settle();
+
+      await firstSub.cancel();
+      await lateSub.cancel();
+      expect(late, ['-/-', 'bilibili/-']);
+    });
+
+    test('replays the latest UserData to a late data subscriber', () async {
+      final first = <String?>[];
+      final initial = Completer<void>();
+      final firstSub = ds.data.listen((data) {
+        first.add(data.sourceId);
+        if (!initial.isCompleted) initial.complete();
+      });
+      await initial.future;
+      expect(first, [null]);
+
+      final late = <String?>[];
+      final lateSub = ds.data.listen((data) => late.add(data.sourceId));
+      await _settle();
+      expect(late, [null]);
+
+      await firstSub.cancel();
+      await lateSub.cancel();
+    });
+
+    test('an in-flight initial read cannot overwrite a newer write', () async {
+      // Given an initial read that already captured the pre-write value but has
+      // not returned to the data source yet.
+      final gated = _GatedBoolReadPlatform(
+        InMemorySharedPreferencesAsync.empty(),
+      );
+      SharedPreferencesAsyncPlatform.instance = gated;
+      final dataSource = PreferencesDataSource(
+        sharedPreferences: SharedPreferencesAsync(),
+      );
+      addTearDown(dataSource.dispose);
+
+      final values = <bool>[];
+      final sub = dataSource
+          .streamOf(PreferencesKey.useDynamicColor)
+          .listen(values.add);
+      await gated.started;
+
+      // When a write lands while that read is still blocked.
+      await dataSource.set(PreferencesKey.useDynamicColor, false);
+      expect(values, [false]);
+
+      // Then the stale snapshot is dropped instead of overriding the write.
+      gated.release();
+      await _settle();
+
+      await sub.cancel();
+      expect(values, [false]);
+    });
+  });
+
   group('dispose', () {
+    test('closes single-value and key-set streams', () async {
+      var keyDone = false;
+      var keySetDone = false;
+      final keySub = ds
+          .streamOf(PreferencesKey.useDynamicColor)
+          .listen((_) {}, onDone: () => keyDone = true);
+      final keySetSub = ds
+          .streamOfSet(_SourceAndThemeSet())
+          .listen((_) {}, onDone: () => keySetDone = true);
+      await _settle();
+
+      ds.dispose();
+      await _settle();
+
+      expect(keyDone, isTrue);
+      expect(keySetDone, isTrue);
+      await keySub.cancel();
+      await keySetSub.cancel();
+    });
+
+    test('does not close a stream created after dispose', () async {
+      final before = ds
+          .streamOf(PreferencesKey.useDynamicColor)
+          .listen((_) {});
+      await _settle();
+      ds.dispose();
+
+      await ds.set(PreferencesKey.useDynamicColor, false);
+
+      // 重新订阅必须读到当前值，且不会被上一次 dispose 的关闭影响。
+      final value = await ds.streamOf(PreferencesKey.useDynamicColor).first;
+      expect(value, isFalse);
+      await before.cancel();
+    });
+
+    test('disposing while the initial read is in flight raises no error', () async {
+      final gated = _GatedBoolReadPlatform(
+        InMemorySharedPreferencesAsync.empty(),
+      );
+      SharedPreferencesAsyncPlatform.instance = gated;
+      final dataSource = PreferencesDataSource(
+        sharedPreferences: SharedPreferencesAsync(),
+      );
+      final sub = dataSource
+          .streamOf(PreferencesKey.useDynamicColor)
+          .listen((_) {});
+      await gated.started;
+
+      dataSource.dispose();
+      gated.release();
+      await _settle();
+
+      await sub.cancel();
+    });
+
     test('rebuilds a usable data stream after dispose', () async {
       // 必须先访问 data 把 controller 建出来：否则 dispose 时 _controller
       // 本就是 null，「置空」与否无观测差异，这条用例就成假绿。
