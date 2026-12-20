@@ -232,12 +232,17 @@ String _withoutTrailingSlash(String path) =>
 
 bool _isBlank(String? value) => value == null || value.trim().isEmpty;
 
-/// 去掉一个 query 参数，保留其余参数的重复键（`queue-video-ids` 是多值）。
+/// 去掉一个 query 参数，保留其余参数的重复键（`queue-video-ids` 是多值）
+/// 与 fragment。
 String _withoutQueryValue(Uri uri, String key) {
   final remaining = Map<String, List<String>>.from(uri.queryParametersAll)
     ..remove(key);
   final query = Uri(queryParameters: remaining).query;
-  return Uri(path: uri.path, query: query.isEmpty ? null : query).toString();
+  return Uri(
+    path: uri.path,
+    query: query.isEmpty ? null : query,
+    fragment: uri.fragment.isEmpty ? null : uri.fragment,
+  ).toString();
 }
 
 final GoRouter router = GoRouter(

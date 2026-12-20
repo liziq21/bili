@@ -73,6 +73,10 @@ void main() {
       );
     });
 
+    test('keeps the fragment when dropping an empty source', () {
+      expect(fallbackFor('/video/123?source=#t=42'), '/video/123#t=42');
+    });
+
     test('leaves unrelated routes alone', () {
       for (final location in <String>[
         '/',
@@ -145,6 +149,41 @@ void main() {
 
       await tester.pump();
       expect(records, hasLength(1));
+    });
+
+    testWidgets('a route constructor exception renders the fallback screen', (
+      tester,
+    ) async {
+      // 生成的 `_fromState` 通过 `GoRouteData.$route(factory:)` 注册，构造期抛出的
+      // 异常由 go_router 转成 GoException 并交给 errorBuilder。
+      final testRouter = GoRouter(
+        initialLocation: '/explodes',
+        errorBuilder: (_, state) => RouteErrorScreen(state: state),
+        routes: [
+          GoRouteData.$route<GoRouteData>(
+            path: '/explodes',
+            factory: (state) => throw StateError('boom'),
+          ),
+        ],
+      );
+      addTearDown(testRouter.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp.router(
+          routerConfig: testRouter,
+          localizationsDelegates: const [
+            ...AppLocalizations.localizationsDelegates,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('en'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Page Not Found'), findsOneWidget);
+      // 异常原文不得出现在页面上。
+      expect(find.textContaining('boom'), findsNothing);
     });
 
     testWidgets(
