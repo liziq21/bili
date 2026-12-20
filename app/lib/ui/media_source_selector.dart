@@ -46,9 +46,29 @@ class const MediaSourceSelector({
         names.sourceName(context, source.id, fallback: source.fallbackName),
     ];
 
+    // 空清单没有可选项，一个没有条目的下拉既显示不了当前值也打不开菜单。
+    // 这里只报告「没有可切换的来源」，不读取 `sources.first`。
+    if (sources.isEmpty) return const SizedBox.shrink();
+
+    // 持久化的来源可能已被移除：此时把 `value` 置空让按钮显示提示，避免
+    // `DropdownButton` 的 value/items 匹配断言。不能在这里调用
+    // `onSourceChanged`——换源只能由用户操作触发，静默改写外层状态会让
+    // 「已选来源」与用户看到的按钮不一致。
+    final hasActiveSource = sources.any(
+      (source) => source.id == activeSourceId,
+    );
+
     final dropdown = DropdownButtonHideUnderline(
       child: DropdownButton<String>(
-        value: activeSourceId,
+        value: hasActiveSource ? activeSourceId : null,
+        hint: hasActiveSource
+            ? null
+            : Text(
+                l10n?.selectSource ?? 'Select source',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: labelStyle,
+              ),
         isDense: true,
         // 展开让条目拿到有界宽度，省略才会生效；没有宽度上限的调用点保持按
         // 内容定宽，不占用顶栏剩余空间。
