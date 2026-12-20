@@ -251,6 +251,37 @@ final class _ToggleableReadFailurePlatform()
   }
 }
 
+/// 平台假件：门控第一次 [getPreferences] 的返回时机，并可开关后续读取的失败，
+/// 用于验证「在途初始读取被写入作废后仍能重新读取」。
+final class _GatedReadPlatform() extends InMemorySharedPreferencesAsync {
+  this : super.empty();
+
+  bool failReads = false;
+  bool _gated = false;
+  final Completer<void> _started = Completer<void>();
+  final Completer<void> _released = Completer<void>();
+
+  /// 被门控的读取已经发出请求。
+  Future<void> get started => _started.future;
+
+  /// 放行被门控的读取。
+  void release() => _released.complete();
+
+  @override
+  Future<Map<String, Object>> getPreferences(
+    GetPreferencesParameters parameters,
+    SharedPreferencesOptions options,
+  ) async {
+    if (!_gated) {
+      _gated = true;
+      _started.complete();
+      await _released.future;
+    }
+    if (failReads) throw Exception('simulated platform read failure');
+    return super.getPreferences(parameters, options);
+  }
+}
+
 /// 让已排队的微任务与零延迟异步读取全部落地。
 Future<void> _settle() async {
   await Future<void>.delayed(Duration.zero);
@@ -694,6 +725,41 @@ void main() {
       expect(result.isError(), isFalse);
     });
 
+    test(
+      'recovers after a failed refresh discards the in-flight read',
+      () async {
+        final platform = _GatedReadPlatform();
+        SharedPreferencesAsyncPlatform.instance = platform;
+        final dataSource = PreferencesDataSource(
+          sharedPreferences: SharedPreferencesAsync(),
+        );
+        addTearDown(dataSource.dispose);
+
+        final values = <String?>[];
+        final errors = <Object>[];
+        final sub = dataSource.data.listen(
+          (data) => values.add(data.sourceId),
+          onError: errors.add,
+        );
+        await platform.started;
+
+        // 初始读取还在路上时写入成功，但这次刷新读取失败。
+        platform.failReads = true;
+        await dataSource.set(PreferencesKey.sourceId, 'bilibili');
+        await _settle();
+        expect(errors, hasLength(1));
+        expect(values, isEmpty);
+
+        // 放行被作废的读取后，数据源应重新读取并给出当前值。
+        platform.failReads = false;
+        platform.release();
+        await _settle();
+
+        expect(values, ['bilibili']);
+        await sub.cancel();
+      },
+    );
+
     test('a key-set refresh failure is delivered and not replayed', () async {
       final platform = _ToggleableReadFailurePlatform();
       SharedPreferencesAsyncPlatform.instance = platform;
@@ -808,12 +874,12 @@ void main() {
 
       ds.dispose();
       await _settle();
-      await before.cancel();
 
       // dispose 只置空引用、不置新值，所以重取应重新读盘并发射当前数据。
       final value = await ds.data.first;
       expect(value.sourceId, isNull);
       expect(value.useDynamicColor, isTrue);
+      await before.cancel();
     });
 
     test('still receives writes on the rebuilt stream after dispose', () async {
@@ -821,7 +887,6 @@ void main() {
       await _settle();
       ds.dispose();
       await _settle();
-      await before.cancel();
 
       final values = <String?>[];
       final sub = ds.data.listen((d) => values.add(d.sourceId));
@@ -830,6 +895,7 @@ void main() {
       await Future<void>.delayed(Duration.zero);
 
       await sub.cancel();
+      await before.cancel();
       // 若 dispose 未置空 _dataStream，这里拿到的是已关闭的流，永远收不到写入。
       expect(values, [null, 'bilibili']);
     });

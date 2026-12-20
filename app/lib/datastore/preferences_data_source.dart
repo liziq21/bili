@@ -233,11 +233,21 @@ final class _ReplayStream<T>(final Future<T> Function() _read) {
       _read().then(
         (value) {
           _reading = false;
-          if (version == _version) publish(value);
+          if (version == _version) {
+            publish(value);
+          } else if (!_hasValue && _listeners.isNotEmpty) {
+            // 快照被写入超越、而失败的那次刷新没有留下可回放的值：重新读取，
+            // 否则订阅者会停在「只收到过错误」的状态直到下一次写入。
+            _readLatest();
+          }
         },
         onError: (Object error, StackTrace stackTrace) {
           _reading = false;
-          if (version == _version) publishError(error, stackTrace);
+          if (version == _version) {
+            publishError(error, stackTrace);
+          } else if (!_hasValue && _listeners.isNotEmpty) {
+            _readLatest();
+          }
         },
       ),
     );
