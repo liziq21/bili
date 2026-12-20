@@ -312,6 +312,30 @@ void main() {
     );
   });
 
+  testWidgets('renders no badge the source never reported', (tester) async {
+    // #1217：`CreatorProfile` 没有认证字段，视频详情端点也不返回认证状态，
+    // 昵称旁的勾标曾经无条件渲染，把所有 UP 主都画成已认证。身份区只允许
+    // 头像占位和两个链接动作的图标。
+    await tester.pumpWidget(mount());
+
+    expect(
+      tester
+          .widgetList<Icon>(
+            find.descendant(
+              of: find.byType(CreatorProfileSection),
+              matching: find.byType(Icon),
+            ),
+          )
+          .map((icon) => icon.icon),
+      unorderedEquals([
+        AppIcons.avatarFallback,
+        AppIcons.openInNew,
+        AppIcons.copy,
+        AppIcons.add,
+      ]),
+    );
+  });
+
   testWidgets('hides both link actions when the source has no profile url', (
     tester,
   ) async {

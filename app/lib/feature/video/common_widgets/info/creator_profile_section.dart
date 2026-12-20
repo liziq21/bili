@@ -30,11 +30,14 @@ const double _creatorActionsInlineMinWidth = 340;
 /// The part of [_creatorActionsInlineMinWidth] that grows with the system font:
 /// the minimum readable name (~100dp) and the follow label (~28dp at 1x).
 ///
-/// The avatar, icon buttons, button padding and the name row's icon stay fixed,
-/// so scaling the whole threshold would overstate the required width at
-/// intermediate scales. Adding the scaled text share keeps the same name budget
-/// at every scale and keeps responding above 2x instead of capping the
-/// breakpoint (#1174).
+/// The avatar, icon buttons and button padding stay fixed, so scaling the whole
+/// threshold would overstate the required width at intermediate scales. Adding
+/// the scaled text share keeps the same name budget at every scale and keeps
+/// responding above 2x instead of capping the breakpoint (#1174).
+///
+/// [_creatorActionsInlineMinWidth] was calibrated while the name row still drew
+/// a 14dp verification badge (plus its 4dp gap); #1217 removed that badge but
+/// left the threshold alone, so the inline budget is ~18dp conservative.
 ///
 /// Below 1x the threshold stays at [_creatorActionsInlineMinWidth]: the fixed
 /// parts do not shrink with the font, so reducing the budget would understate
@@ -182,21 +185,16 @@ class const CreatorProfileSection({super.key}) extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Flexible(
-              child: Text(
-                creator.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: $styles.text.bodySmallBold.copyWith(
-                  color: $styles.colors.onSurfaceStrong,
-                ),
-              ),
-            ),
-            const Gap(4),
-            Icon(AppIcons.verified, size: 14, color: $styles.colors.secondary),
-          ],
+        // 不渲染认证勾标：`CreatorProfile` 没有认证字段，视频详情端点
+        // （`/x/web-interface/view` 的 `owner`）也不返回认证状态。无条件画
+        // 一个勾标等于替平台声明一个它从没给过的状态。
+        Text(
+          creator.name,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: $styles.text.bodySmallBold.copyWith(
+            color: $styles.colors.onSurfaceStrong,
+          ),
         ),
         // 关注数只有接口给了才显示；详情端点不带这个字段时整行省略，
         // 不用示例数字冒充。
