@@ -153,13 +153,106 @@ void logRoutingException(GoRouterState state) {
   _log.severe('Routing exception for path: ${sanitizedRoutingPath(state)}');
 }
 
+/// 渲染「这个 location 没有可用页面」的兜底屏。
+///
+/// [NotFoundRouteData]（显式 `/404`）与 [RouteErrorScreen]（路由异常兜底）共用：
+/// 两者展示的是同一件事，文案与脱敏规则不能分叉。
+Widget notFoundScreenFor(BuildContext context, Uri? uri) {
+  return NotFoundScreen(
+    l10n: AppLocalizations.of(context)!,
+    uri: uri.toString(),
+    path:
+        "${uri?.path ?? ''}\nHost: ${uri?.host ?? ''}\nScheme: ${uri?.scheme ?? ''}",
+  );
+}
+
+/// 路由异常（未知路径、路由构造异常）的用户可见兜底页。
+///
+/// 用 [GoRouter.errorBuilder] 而不是 `onException`：GoRouter 断言
+/// `onException` / `errorBuilder` / `errorPageBuilder` 只能提供一个，而
+/// `errorBuilder` 就地渲染、不再发起一次导航，因此不可能形成重定向循环。它也
+/// 顶替掉 go_router 的默认错误屏——那一屏会把异常原文（含 query 与 fragment）
+/// 直接显示给用户。
+class const RouteErrorScreen({super.key, required final GoRouterState state})
+    extends StatefulWidget {
+  @override
+  State<RouteErrorScreen> createState() => _RouteErrorScreenState();
+}
+
+class _RouteErrorScreenState() extends State<RouteErrorScreen> {
+  @override
+  void initState() {
+    super.initState();
+    // 只记一次：build 会随主题、locale 重建，写在 build 里会重复刷日志。
+    logRoutingException(widget.state);
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      notFoundScreenFor(context, widget.state.uri);
+}
+
+/// 深链必填参数的兜底目标；`null` 表示放行。
+///
+/// GoRouter 的顶层 `redirect` 在路由匹配与 `fromState` 构造之前运行，因此这里
+/// 是唯一能在生成代码强解包（`queryParameters['x']!`）之前拦住缺参链接的地方。
+/// 保持纯函数：兜底目标自身必须能再次通过这里，这是「不会重定向循环」的可验证
+/// 条件。
+String? deepLinkFallbackLocation(Uri uri) {
+  final path = _withoutTrailingSlash(uri.path);
+  final query = uri.queryParameters;
+
+  if (path == Routes.feedEntryDetail &&
+      (_isBlank(query['source']) ||
+          _isBlank(query['channel']) ||
+          _isBlank(query['entry']))) {
+    // 条目详情靠三段标识定位一条本地条目，缺任何一段都查不到东西：回到 Feed
+    // 列表，而不是抛异常，也不是让详情页停在「条目不存在」的空态。
+    return Routes.feed;
+  }
+
+  if (path == Routes.search && _isBlank(query['keyword'])) {
+    // 没有关键词就没有可查的东西：回到搜索入口让用户重新输入。
+    return Routes.searchEntry;
+  }
+
+  // 其余路由的 source 是可选参数。`?source=` 会解析成空串（纯空白同理），空值
+  // 既不是有效来源也不该被当成「显式指定来源」：去掉它，让路由与「没有 source」
+  // 走同一条回落路径，而不是把空串喂给目录查找后停在「无可用来源」。
+  final source = query['source'];
+  if (source != null && source.trim().isEmpty) {
+    return _withoutQueryValue(uri, 'source');
+  }
+
+  return null;
+}
+
+String _withoutTrailingSlash(String path) =>
+    path.length > 1 && path.endsWith('/')
+    ? path.substring(0, path.length - 1)
+    : path;
+
+bool _isBlank(String? value) => value == null || value.trim().isEmpty;
+
+/// 去掉一个 query 参数，保留其余参数的重复键（`queue-video-ids` 是多值）
+/// 与 fragment。
+String _withoutQueryValue(Uri uri, String key) {
+  final remaining = Map<String, List<String>>.from(uri.queryParametersAll)
+    ..remove(key);
+  final query = Uri(queryParameters: remaining).query;
+  return Uri(
+    path: uri.path,
+    query: query.isEmpty ? null : query,
+    fragment: uri.fragment.isEmpty ? null : uri.fragment,
+  ).toString();
+}
+
 final GoRouter router = GoRouter(
   // Security Hardening: Restrict diagnostic logging to non-release builds
   // to prevent leaking internal navigation traces, deep-link queries, and UI parameters.
   debugLogDiagnostics: !kReleaseMode,
-  onException: (_, GoRouterState state, GoRouter router) {
-    logRoutingException(state);
-  },
+  redirect: (_, GoRouterState state) => deepLinkFallbackLocation(state.uri),
+  errorBuilder: (_, GoRouterState state) => RouteErrorScreen(state: state),
   routes: [
     // 底部导航的四个主分支。用 indexedStack 而非普通 ShellRoute：切分支时
     // 保留各分支的导航栈，从详情页返回时回到离开前的那一屏而不是分支根。

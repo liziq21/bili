@@ -74,7 +74,11 @@ class const SearchRouteData({
           ],
           child: SearchResultScreen(
             query: keyword,
-            onBackClick: () => context.pop(),
+            // 深链冷启动时结果页就是栈底，`pop` 无处可退（#1196）。回到搜索
+            // 入口分支，与 [FeedEntryDetailRouteData] 的栈底处理一致。
+            onBackClick: () => context.canPop()
+                ? context.pop()
+                : context.go(Routes.searchEntry),
             source: effectiveSource.id,
             onVideo: context.defaultNavigateToVideo,
             onSpace: context.defaultNavigateToSpace,

@@ -22,6 +22,7 @@ import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:app/providers/media_sources_provider.dart';
 import 'package:app/providers/service_source_providers.dart';
 import 'package:app/routing/router.dart';
+import 'package:app/routing/routes.dart';
 import 'package:app/ui/video_card.dart';
 import 'package:data/data.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -590,6 +591,53 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(SearchResultScreen), findsNothing);
       expect(find.text('open results'), findsOneWidget);
+    });
+
+    testWidgets('cold start on results returns to the search entry', (
+      tester,
+    ) async {
+      // 深链冷启动时结果页就是栈底：`pop` 无处可退，返回键会变成死键（#1196）。
+      final appBloc = AppBloc(userDataRepository: FakeUserDataRepository());
+      final catalog = MediaSourceCatalog([
+        MediaSourceDefinition(
+          id: 'source_a',
+          fallbackName: 'A',
+          create: () => FakeMediaSource('source_a'),
+        ),
+      ]);
+      final testRouter = GoRouter(
+        initialLocation: '/search?keyword=alpha&source=source_a',
+        routes: [
+          GoRoute(
+            path: Routes.searchEntry,
+            builder: (_, _) => const Scaffold(body: Text('search entry')),
+          ),
+          $searchRouteData,
+        ],
+      );
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            Provider<VideoSearchRepository>.value(
+              value: _EmptyVideoSearchRepository(),
+            ),
+          ],
+          child: _RouterTestWrapper(
+            appBloc: appBloc,
+            catalog: catalog,
+            router: testRouter,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(SearchResultScreen), findsOneWidget);
+
+      await tester.tap(find.byIcon(AppIcons.back));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(SearchResultScreen), findsNothing);
+      expect(find.text('search entry'), findsOneWidget);
     });
 
     testWidgets('refining a search replaces the results page', (tester) async {
