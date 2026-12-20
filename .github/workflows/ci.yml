@@ -6,8 +6,9 @@ on:
       - main
   # target 分支不限：rerecord-goldens.yml 在功能分支上录出的基线 PR 目标不是 main，
   # 限定 [main] 会让这类 PR 跳过全部检查，可以无门禁合入。
+  # 不监听 labeled/unlabeled：标签变化不改变代码，没有条件逻辑依赖这两个事件。
   pull_request:
-    types: [opened, synchronize, reopened, labeled, unlabeled]
+    types: [opened, synchronize, reopened]
 
 # 并发只在调用方（本文件）声明——被调用的可复用 workflow 绝不能自带 concurrency：
 # 在 workflow_call 上下文里 github.workflow 解析成调用方名（CI），各子 workflow
@@ -20,8 +21,9 @@ concurrency:
 
 # 调用方 workflow 的 permissions 是调用链的权限上限——被调用的可复用 workflow
 # 的 job 权限不能超过这里。各被调用 workflow 的 job 各自声明了所需权限，
-# 这里取并集作为上限（security-events/actions 仅 SARIF 上传需要；
-# contents/pull-requests 的 write 仅供 changelog job 用 uhibot token 推送与开 PR）。
+# 这里取并集作为上限（security-events/actions 仅 SARIF 上传需要）。
+# contents/pull-requests 顶层只给 read：changelog job 在调用位置用 job 级
+# permissions 就地提权到 write（见文件末尾），其余 job 仍受顶层只读约束。
 permissions:
   contents: read
   security-events: write # for github/codeql-action/upload-sarif to upload SARIF results
