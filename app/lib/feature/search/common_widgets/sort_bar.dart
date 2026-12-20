@@ -15,8 +15,14 @@ class const SortBar({
   Widget build(BuildContext context) {
     if (sortOptions.isEmpty) return const SizedBox.shrink();
     final labels = context.read<SearchLabelResolver?>();
+    // 换来源后旧来源的排序值可能已不在新清单里：只把真实存在的选项交给
+    // DropdownButton，否则 value 与 items 不匹配会触发断言。
+    final active = current;
+    final selected = active != null && sortOptions.contains(active)
+        ? active
+        : sortOptions.first;
     return DropdownButton<SortOption>(
-      value: current ?? sortOptions.first,
+      value: selected,
       onChanged: onChanged,
       items: sortOptions.map((option) {
         return DropdownMenuItem<SortOption>(

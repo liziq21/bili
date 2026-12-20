@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:app/datastore/preferences_data_source.dart';
 import 'package:app/design/design.dart';
 import 'package:app/feature/video/bloc/video_bloc.dart';
 import 'package:app/feature/video/common_widgets/info/action_buttons_section.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:data/data.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -11,6 +14,8 @@ import 'package:model/model.dart' show Result;
 import 'package:provider/provider.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+
+import '../../helpers/clipboard.dart';
 
 class _MockVideoBloc(super.initialState)
     extends Cubit<VideoState>
@@ -170,4 +175,74 @@ void main() {
       expect(find.text(l10n.danmakuStateOn), findsNothing);
     },
   );
+
+  group('copying the video link', () {
+    Future<void> tapShare(WidgetTester tester) async {
+      await tester.tap(find.byIcon(AppIcons.share));
+      await tester.pump();
+    }
+
+    testWidgets('reports success only after the write lands', (tester) async {
+      // Given a clipboard write that has not finished yet.
+      final gate = Completer<void>();
+      final clipboardCalls = mockClipboardWrites(gate: gate);
+      await tester.pumpWidget(_mount());
+      final l10n = AppLocalizations.of(
+        tester.element(find.byType(ActionButtonsSection)),
+      )!;
+
+      // When the share action is tapped.
+      await tapShare(tester);
+
+      // Then no success is claimed while the write is still pending.
+      expect(clipboardCalls, hasLength(1));
+      expect(find.text(l10n.trackCopiedToClipboard), findsNothing);
+
+      gate.complete();
+      await tester.pump();
+
+      // And the success snackbar follows the completed write.
+      expect(find.text(l10n.trackCopiedToClipboard), findsOneWidget);
+      expect(find.text(l10n.copyLinkFailed), findsNothing);
+    });
+
+    testWidgets('reports a failure instead of success when the write fails', (
+      tester,
+    ) async {
+      // Given a clipboard write that fails.
+      mockClipboardWrites(
+        error: PlatformException(code: 'clipboard_unavailable'),
+      );
+      await tester.pumpWidget(_mount());
+      final l10n = AppLocalizations.of(
+        tester.element(find.byType(ActionButtonsSection)),
+      )!;
+
+      await tapShare(tester);
+
+      // Then the user is told the copy failed, not that it worked.
+      expect(find.text(l10n.copyLinkFailed), findsOneWidget);
+      expect(find.text(l10n.trackCopiedToClipboard), findsNothing);
+    });
+
+    testWidgets('stays silent when the bar unmounts mid-write', (tester) async {
+      // Given a pending write and a bar that leaves the tree while it runs.
+      final gate = Completer<void>();
+      mockClipboardWrites(gate: gate);
+      await tester.pumpWidget(_mount());
+      final l10n = AppLocalizations.of(
+        tester.element(find.byType(ActionButtonsSection)),
+      )!;
+
+      await tapShare(tester);
+      await tester.pumpWidget(const SizedBox());
+      gate.complete();
+      await tester.pump();
+
+      // Then nothing is shown through the disposed messenger and nothing throws.
+      expect(tester.takeException(), isNull);
+      expect(find.text(l10n.trackCopiedToClipboard), findsNothing);
+      expect(find.text(l10n.copyLinkFailed), findsNothing);
+    });
+  });
 }

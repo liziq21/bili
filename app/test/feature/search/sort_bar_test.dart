@@ -9,22 +9,25 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-Widget _host({required String sourceId, required List<SortOption> options}) =>
-    MaterialApp(
-      localizationsDelegates: [
-        ...AppLocalizations.localizationsDelegates,
-        ...GlobalMaterialLocalizations.delegates,
-        ...sourceLocalizationsDelegates,
-      ],
-      supportedLocales: AppLocalizations.supportedLocales,
-      locale: const Locale('en'),
-      home: Provider<SearchLabelResolver>.value(
-        value: searchLabelResolver,
-        child: Scaffold(
-          body: SortBar(sourceId: sourceId, sortOptions: options),
-        ),
-      ),
-    );
+Widget _host({
+  required String sourceId,
+  required List<SortOption> options,
+  SortOption? current,
+}) => MaterialApp(
+  localizationsDelegates: [
+    ...AppLocalizations.localizationsDelegates,
+    ...GlobalMaterialLocalizations.delegates,
+    ...sourceLocalizationsDelegates,
+  ],
+  supportedLocales: AppLocalizations.supportedLocales,
+  locale: const Locale('en'),
+  home: Provider<SearchLabelResolver>.value(
+    value: searchLabelResolver,
+    child: Scaffold(
+      body: SortBar(sourceId: sourceId, sortOptions: options, current: current),
+    ),
+  ),
+);
 
 void main() {
   testWidgets('resolves sort labels inside the scoped source', (tester) async {
@@ -51,5 +54,73 @@ void main() {
     expect(find.text(ArticleSearchSort.pubdate.label), findsOneWidget);
     // An unregistered source falls back to display copy, never the API token.
     expect(find.text(ArticleSearchSort.pubdate.value), findsNothing);
+  });
+
+  group('value selection', () {
+    SortOption? selectedValue(WidgetTester tester) => tester
+        .widget<DropdownButton<SortOption>>(
+          find.byType(DropdownButton<SortOption>),
+        )
+        .value;
+
+    testWidgets('renders nothing for an empty option list', (tester) async {
+      // Given no options to offer.
+      await tester.pumpWidget(_host(sourceId: 'bilibili', options: const []));
+
+      // Then no dropdown is built and nothing reads the first element.
+      expect(tester.takeException(), isNull);
+      expect(find.byType(DropdownButton<SortOption>), findsNothing);
+    });
+
+    testWidgets('keeps a current option that is in the list', (tester) async {
+      await tester.pumpWidget(
+        _host(
+          sourceId: 'bilibili',
+          options: const [
+            ArticleSearchSort.totalrank,
+            ArticleSearchSort.pubdate,
+          ],
+          current: ArticleSearchSort.pubdate,
+        ),
+      );
+
+      expect(selectedValue(tester), ArticleSearchSort.pubdate);
+    });
+
+    testWidgets('falls back to the first option for a null current', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _host(
+          sourceId: 'bilibili',
+          options: const [
+            ArticleSearchSort.totalrank,
+            ArticleSearchSort.pubdate,
+          ],
+        ),
+      );
+
+      expect(selectedValue(tester), ArticleSearchSort.totalrank);
+    });
+
+    testWidgets('falls back to the first option for a foreign current', (
+      tester,
+    ) async {
+      // Given a sort value left over from another source's option list.
+      await tester.pumpWidget(
+        _host(
+          sourceId: 'bilibili',
+          options: const [
+            ArticleSearchSort.totalrank,
+            ArticleSearchSort.pubdate,
+          ],
+          current: LiveRoomSearchSort.online,
+        ),
+      );
+
+      // Then the dropdown shows a value it actually lists instead of asserting.
+      expect(tester.takeException(), isNull);
+      expect(selectedValue(tester), ArticleSearchSort.totalrank);
+    });
   });
 }

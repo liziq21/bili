@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:app/design/design.dart';
 import 'package:app/feature/video/bloc/video_bloc.dart';
 import 'package:app/feature/video/common_widgets/info/creator_profile_section.dart';
@@ -14,6 +16,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../helpers/clipboard.dart';
 import '../../helpers/source_localization.dart';
 
 class _MockVideoBloc(super.initialState)
@@ -214,16 +217,7 @@ void main() {
   });
 
   testWidgets('the copy action copies without navigating', (tester) async {
-    final clipboardCalls = <MethodCall>[];
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
-      if (call.method == 'Clipboard.setData') clipboardCalls.add(call);
-      return null;
-    });
-    addTearDown(
-      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
-    );
+    final clipboardCalls = mockClipboardWrites();
 
     await tester.pumpWidget(mount());
 
@@ -235,6 +229,69 @@ void main() {
       'https://space.bilibili.com/123456',
     );
     expect(find.textContaining('space:'), findsNothing);
+  });
+
+  group('copying the creator link', () {
+    testWidgets('reports success only after the write lands', (tester) async {
+      // Given a clipboard write that has not finished yet.
+      final gate = Completer<void>();
+      final clipboardCalls = mockClipboardWrites(gate: gate);
+      await tester.pumpWidget(mount());
+      final l10n = l10nOf(tester);
+
+      // When the copy action is tapped.
+      await tester.tap(find.byTooltip(l10n.copyCreatorLink));
+      await tester.pump();
+
+      // Then no success is claimed while the write is still pending.
+      expect(clipboardCalls, hasLength(1));
+      expect(find.text(l10n.trackCopiedToClipboard), findsNothing);
+
+      gate.complete();
+      await tester.pump();
+
+      expect(find.text(l10n.trackCopiedToClipboard), findsOneWidget);
+      expect(find.text(l10n.copyLinkFailed), findsNothing);
+    });
+
+    testWidgets('reports a failure instead of success when the write fails', (
+      tester,
+    ) async {
+      // Given a clipboard write that fails.
+      mockClipboardWrites(
+        error: PlatformException(code: 'clipboard_unavailable'),
+      );
+      await tester.pumpWidget(mount());
+      final l10n = l10nOf(tester);
+
+      await tester.tap(find.byTooltip(l10n.copyCreatorLink));
+      await tester.pump();
+
+      // Then the user is told the copy failed, not that it worked.
+      expect(find.text(l10n.copyLinkFailed), findsOneWidget);
+      expect(find.text(l10n.trackCopiedToClipboard), findsNothing);
+    });
+
+    testWidgets('stays silent when the section unmounts mid-write', (
+      tester,
+    ) async {
+      // Given a pending write and a section that leaves the tree while it runs.
+      final gate = Completer<void>();
+      mockClipboardWrites(gate: gate);
+      await tester.pumpWidget(mount());
+      final l10n = l10nOf(tester);
+
+      await tester.tap(find.byTooltip(l10n.copyCreatorLink));
+      await tester.pump();
+      await tester.pumpWidget(const SizedBox());
+      gate.complete();
+      await tester.pump();
+
+      // Then nothing is shown through the disposed messenger and nothing throws.
+      expect(tester.takeException(), isNull);
+      expect(find.text(l10n.trackCopiedToClipboard), findsNothing);
+      expect(find.text(l10n.copyLinkFailed), findsNothing);
+    });
   });
 
   testWidgets('keeps the avatar placeholder when the image cannot load', (

@@ -231,17 +231,33 @@ class const _ActionButtonsRow({
     tooltip: l10n.shareVideo,
     isActive: false,
     color: $styles.colors.accentFill,
-    onTap: () {
-      final messenger = ScaffoldMessenger.of(context);
-      unawaited(Clipboard.setData(ClipboardData(text: video.url)));
+    onTap: () => unawaited(_copyVideoLink(context)),
+  );
+
+  /// 复制视频链接。写入成功才提示「已复制」；失败时给出失败反馈，避免用户
+  /// 以为链接已在剪贴板里。
+  Future<void> _copyVideoLink(BuildContext context) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await Clipboard.setData(ClipboardData(text: video.url));
+    } on Object {
+      if (!context.mounted) return;
       messenger.showSnackBar(
         SnackBar(
-          content: Text(l10n.trackCopiedToClipboard),
+          content: Text(l10n.copyLinkFailed),
           duration: $styles.snackBarDuration,
         ),
       );
-    },
-  );
+      return;
+    }
+    if (!context.mounted) return;
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(l10n.trackCopiedToClipboard),
+        duration: $styles.snackBarDuration,
+      ),
+    );
+  }
 
   Widget _danmakuButton() => _ActionButton(
     icon: danmakuEnabled ? AppIcons.danmakuOn : AppIcons.danmakuOff,
