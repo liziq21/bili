@@ -182,21 +182,16 @@ class const CreatorProfileSection({super.key}) extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Flexible(
-              child: Text(
-                creator.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: $styles.text.bodySmallBold.copyWith(
-                  color: $styles.colors.onSurfaceStrong,
-                ),
-              ),
-            ),
-            const Gap(4),
-            Icon(AppIcons.verified, size: 14, color: $styles.colors.secondary),
-          ],
+        // 不渲染认证勾标：`CreatorProfile` 没有认证字段，视频详情端点
+        // （`/x/web-interface/view` 的 `owner`）也不返回认证状态。无条件画
+        // 一个勾标等于替平台声明一个它从没给过的状态。
+        Text(
+          creator.name,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: $styles.text.bodySmallBold.copyWith(
+            color: $styles.colors.onSurfaceStrong,
+          ),
         ),
         // 关注数只有接口给了才显示；详情端点不带这个字段时整行省略，
         // 不用示例数字冒充。

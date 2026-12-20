@@ -59,7 +59,6 @@ abstract final class AppIcons() {
   static const IconData unreadFilter = Icons.radio_button_unchecked_rounded;
   static const IconData unreadFilterSelected =
       Icons.radio_button_checked_rounded;
-  static const IconData verified = Icons.verified_rounded;
   static const IconData visibility = Icons.visibility_rounded;
 
   // 媒体与内容。
