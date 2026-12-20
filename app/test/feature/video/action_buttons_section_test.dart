@@ -84,6 +84,7 @@ final _detail = VideoDetail(
 Widget _mount({
   PreferencesDataSource? preferences,
   MediaSource source = const _FakeSource(),
+  double textScale = 1,
 }) {
   final tree = BlocProvider<VideoBloc>.value(
     value: _MockVideoBloc(VideoState(videoDetail: _detail)),
@@ -96,7 +97,13 @@ Widget _mount({
         ],
         supportedLocales: AppLocalizations.supportedLocales,
         locale: const Locale('zh'),
-        home: const Scaffold(body: ActionButtonsSection()),
+        home: Builder(
+          builder: (context) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: TextScaler.linear(textScale)),
+            child: const Scaffold(body: ActionButtonsSection()),
+          ),
+        ),
       ),
     ),
   );
@@ -244,5 +251,28 @@ void main() {
       expect(find.text(l10n.trackCopiedToClipboard), findsNothing);
       expect(find.text(l10n.copyLinkFailed), findsNothing);
     });
+  });
+
+  testWidgets('fits five buttons at 320dp with 2x text', (tester) async {
+    // #1191：静态审查怀疑固定 Row 在窄屏 + 大字号下溢出，先测再决定是否改布局。
+    tester.view.physicalSize = const Size(320, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      _mount(source: const _DanmakuMediaSource(), textScale: 2),
+    );
+    await tester.pump();
+
+    expect(tester.takeException(), isNull);
+    for (final icon in [
+      AppIcons.like,
+      AppIcons.favorite,
+      AppIcons.playlistAdd,
+      AppIcons.share,
+      AppIcons.danmakuOn,
+    ]) {
+      expect(find.byIcon(icon), findsOneWidget, reason: '$icon missing');
+    }
   });
 }

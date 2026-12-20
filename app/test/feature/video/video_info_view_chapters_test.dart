@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ui' show SemanticsAction;
 
 import 'package:app/feature/video/bloc/video_bloc.dart';
+import 'package:app/feature/video/common_widgets/info/chapters_section.dart';
 import 'package:app/feature/video/common_widgets/video_info_view.dart';
 import 'package:app/player/media_playback_controller.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
@@ -34,6 +35,9 @@ class _MockVideoBloc(super.initialState)
 
   @override
   void onTransition(Transition<VideoEvent, VideoState> transition) {}
+
+  /// 模拟 bloc 推新状态（例如章节随后端数据到达）。
+  void publish(VideoState state) => emit(state);
 }
 
 class _RecordingPlaybackController([
@@ -48,15 +52,27 @@ class _RecordingPlaybackController([
       );
 
   Duration? seekedTo;
-  final StreamController<PlaybackState> _states =
-      StreamController<PlaybackState>.broadcast();
+
+  /// `states` 被读取的次数：每次读取都会派生出一条新的时长流。
+  int statesAccesses = 0;
+
+  /// 对 `states` 的实际订阅次数：退订后重订会再计一次。
+  int subscriptions = 0;
+
+  late final StreamController<PlaybackState> _states =
+      StreamController<PlaybackState>.broadcast(
+        onListen: () => subscriptions++,
+      );
   PlaybackState _state;
 
   @override
   PlaybackState get state => _state;
 
   @override
-  Stream<PlaybackState> get states => _states.stream;
+  Stream<PlaybackState> get states {
+    statesAccesses++;
+    return _states.stream;
+  }
 
   /// 模拟播放器在打开媒体后把时长告诉 UI。
   void emitDuration(Duration value) {
@@ -442,5 +458,114 @@ void main() {
     expect(time.width, greaterThan(44));
     // 单行高度，而不是在 44dp 里折成三行。
     expect(time.height, lessThan(40));
+  });
+
+  group('duration stream lifetime', () {
+    Widget mount({
+      required _MockVideoBloc bloc,
+      required MediaPlaybackController controller,
+      Locale locale = const Locale('zh'),
+    }) => MaterialApp(
+      localizationsDelegates: const [
+        ...AppLocalizations.localizationsDelegates,
+        ...GlobalMaterialLocalizations.delegates,
+      ],
+      supportedLocales: AppLocalizations.supportedLocales,
+      locale: locale,
+      home: Scaffold(
+        body: MultiProvider(
+          providers: [
+            BlocProvider<VideoBloc>.value(value: bloc),
+            Provider<MediaPlaybackController>.value(value: controller),
+          ],
+          child: const VideoInfoView(),
+        ),
+      ),
+    );
+
+    /// 章节行是否可跳转，取自带该章节语义标签的节点。
+    bool canSeekChapter(WidgetTester tester) => tester
+        .widgetList<Semantics>(find.byType(Semantics))
+        .firstWhere((node) => node.properties.label == '1:23 总结')
+        .properties
+        .button!;
+
+    Stream<Duration> durationsOf(WidgetTester tester) => tester
+        .widget<StreamBuilder<Duration>>(
+          find.descendant(
+            of: find.byType(ChaptersSection),
+            matching: find.byType(StreamBuilder<Duration>),
+          ),
+        )
+        .stream!;
+
+    testWidgets('a parent rebuild reuses the duration stream', (tester) async {
+      // Given chapters rendered against one controller.
+      final bloc = _MockVideoBloc(
+        VideoState(isLoading: false, videoDetail: detail),
+      );
+      addTearDown(bloc.close);
+      final controller = _RecordingPlaybackController();
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(mount(bloc: bloc, controller: controller));
+      await tester.pump();
+
+      final stream = durationsOf(tester);
+      final accesses = controller.statesAccesses;
+      final subscriptions = controller.subscriptions;
+      expect(accesses, 1);
+      expect(subscriptions, 1);
+
+      // When the locale changes, which rebuilds the section through
+      // `AppLocalizations` without touching the controller.
+      await tester.pumpWidget(
+        mount(bloc: bloc, controller: controller, locale: const Locale('en')),
+      );
+      await tester.pumpAndSettle();
+
+      // Then the rebuild happened but the derived stream was not recreated.
+      expect(find.text('Chapters'), findsOneWidget);
+      expect(identical(durationsOf(tester), stream), isTrue);
+      expect(controller.statesAccesses, accesses);
+      expect(controller.subscriptions, subscriptions);
+    });
+
+    testWidgets('swapping the controller switches the duration stream', (
+      tester,
+    ) async {
+      // Given chapters that cannot seek because the player has no duration.
+      final bloc = _MockVideoBloc(
+        VideoState(isLoading: false, videoDetail: detail),
+      );
+      addTearDown(bloc.close);
+      final silent = _RecordingPlaybackController(Duration.zero);
+      addTearDown(silent.dispose);
+
+      await tester.pumpWidget(mount(bloc: bloc, controller: silent));
+      await tester.pump();
+      final stream = durationsOf(tester);
+
+      expect(canSeekChapter(tester), isFalse);
+      await tester.tap(find.text('总结'));
+      await tester.pump();
+      expect(silent.seekedTo, isNull);
+
+      // When the controller instance is replaced by one that knows the duration.
+      final ready = _RecordingPlaybackController(const Duration(seconds: 300));
+      addTearDown(ready.dispose);
+      await tester.pumpWidget(mount(bloc: bloc, controller: ready));
+      await tester.pump();
+
+      // Then the section moved to the new controller's stream, dropped the old
+      // duration snapshot and can seek again.
+      expect(ready.statesAccesses, 1);
+      expect(identical(durationsOf(tester), stream), isFalse);
+      expect(canSeekChapter(tester), isTrue);
+
+      await tester.tap(find.text('总结'));
+      await tester.pump();
+      expect(ready.seekedTo, const Duration(seconds: 83));
+    });
   });
 }
