@@ -17,7 +17,9 @@ import '../main.dart';
 class const MediaSourceSelector({
   super.key,
   required final List<MediaSourceDefinition> sources,
-  required final String activeSourceId,
+
+  /// 当前来源；null 表示没有有效选中值（尚未选择或已选来源不再可用）。
+  required final String? activeSourceId,
   required final ValueChanged<String> onSourceChanged,
 
   /// 选择器整体可占用的最大宽度；null 表示按内容宽度。
@@ -31,11 +33,13 @@ class const MediaSourceSelector({
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final l10n = AppLocalizations.of(context);
+    // 文案全部来自 ARB：缺少委托时在这里直接抛出，而不是静默渲染英文副本
+    // （localization_contract_test 会拦截可空回退）。
+    final l10n = AppLocalizations.of(context)!;
     final names =
         context.read<SourceNameResolver?>() ?? fallbackSourceNameResolver;
 
-    final semanticLabel = l10n?.switchDataSource ?? 'Switch source';
+    final semanticLabel = l10n.switchDataSource;
     final maxWidth = this.maxWidth;
     final labelStyle = $styles.text.title2.copyWith(
       fontWeight: FontWeight.bold,
@@ -46,9 +50,29 @@ class const MediaSourceSelector({
         names.sourceName(context, source.id, fallback: source.fallbackName),
     ];
 
+    // 空清单没有可选项，一个没有条目的下拉既显示不了当前值也打不开菜单。
+    // 这里只报告「没有可切换的来源」，不读取 `sources.first`。
+    if (sources.isEmpty) return const SizedBox.shrink();
+
+    // 持久化的来源可能已被移除：此时把 `value` 置空让按钮显示提示，避免
+    // `DropdownButton` 的 value/items 匹配断言。不能在这里调用
+    // `onSourceChanged`——换源只能由用户操作触发，静默改写外层状态会让
+    // 「已选来源」与用户看到的按钮不一致。
+    final activeId = activeSourceId;
+    final hasActiveSource =
+        activeId != null && sources.any((source) => source.id == activeId);
+
     final dropdown = DropdownButtonHideUnderline(
       child: DropdownButton<String>(
-        value: activeSourceId,
+        value: hasActiveSource ? activeId : null,
+        hint: hasActiveSource
+            ? null
+            : Text(
+                l10n.selectSource,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: labelStyle,
+              ),
         isDense: true,
         // 展开让条目拿到有界宽度，省略才会生效；没有宽度上限的调用点保持按
         // 内容定宽，不占用顶栏剩余空间。
@@ -81,12 +105,12 @@ class const MediaSourceSelector({
     );
 
     return Tooltip(
-      message: l10n?.switchDataSource ?? 'Switch source',
+      message: l10n.switchDataSource,
       // 不排除子语义：`DropdownButton` 自己的选中值与 tap 动作必须保留，否则
       // 读屏用户听得到当前来源却打不开菜单。这里只补 label/hint 作上下文。
       child: Semantics(
         label: semanticLabel,
-        hint: l10n?.switchVideoMediaSource ?? 'Switch video and media source',
+        hint: l10n.switchVideoMediaSource,
         // `isDense` 把 `DropdownButton` 压到文字行高（默认 24dp），它内部的
         // `InkWell` 就是命中区，所以换源入口比旁边的 48dp 菜单按钮难点中得多。
         // 这里把宽高下限都抬到 48dp；短来源名不会把命中区压窄，大字号下

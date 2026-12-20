@@ -26,14 +26,19 @@ void main() {
     ),
   ];
 
-  Widget buildSelector(ValueChanged<String> onSourceChanged) => MaterialApp(
-    locale: const Locale('en'),
+  /// 把被测选择器放进注册了本地化委托的应用里。
+  Widget app(Widget home, {Locale locale = const Locale('en')}) => MaterialApp(
+    locale: locale,
     localizationsDelegates: const [
       ...AppLocalizations.localizationsDelegates,
       ...GlobalMaterialLocalizations.delegates,
     ],
     supportedLocales: AppLocalizations.supportedLocales,
-    home: Scaffold(
+    home: home,
+  );
+
+  Widget buildSelector(ValueChanged<String> onSourceChanged) => app(
+    Scaffold(
       appBar: AppBar(
         title: MediaSourceSelector(
           sources: sources,
@@ -80,14 +85,8 @@ void main() {
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(
-      MaterialApp(
-        locale: const Locale('en'),
-        localizationsDelegates: const [
-          ...AppLocalizations.localizationsDelegates,
-          ...GlobalMaterialLocalizations.delegates,
-        ],
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: Scaffold(
+      app(
+        Scaffold(
           appBar: AppBar(
             title: MediaSourceSelector(
               sources: [
@@ -115,15 +114,106 @@ void main() {
     expect(target.height, greaterThanOrEqualTo(kMinInteractiveDimension));
   });
 
+  group('with unusable input', () {
+    Widget buildWith({
+      required List<MediaSourceDefinition> sources,
+      required String? activeSourceId,
+      ValueChanged<String>? onSourceChanged,
+    }) => app(
+      Scaffold(
+        appBar: AppBar(
+          title: MediaSourceSelector(
+            sources: sources,
+            activeSourceId: activeSourceId,
+            onSourceChanged: onSourceChanged ?? (_) {},
+          ),
+        ),
+      ),
+    );
+
+    testWidgets('renders no selector when there are no sources', (
+      WidgetTester tester,
+    ) async {
+      // 空清单下没有可选项：不渲染空下拉，也不能去取 first。
+      await tester.pumpWidget(
+        buildWith(sources: const [], activeSourceId: 'bilibili'),
+      );
+
+      expect(tester.takeException(), isNull);
+      expect(find.byType(DropdownButton<String>), findsNothing);
+      expect(find.byType(MediaSourceSelector), findsOneWidget);
+    });
+
+    testWidgets('does not assert when the active source is gone', (
+      WidgetTester tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      // 持久化的来源被移除后，value 不在 items 里：显示「选择来源」而不是崩。
+      await tester.pumpWidget(
+        buildWith(sources: sources, activeSourceId: 'removed'),
+      );
+
+      expect(tester.takeException(), isNull);
+      final dropdown = tester.widget<DropdownButton<String>>(
+        find.byType(DropdownButton<String>),
+      );
+      expect(dropdown.value, isNull);
+      expect(find.text('Select source'), findsOneWidget);
+      // 没有有效选中值时仍要保留「可点击换源」的语义。
+      final data = tester
+          .getSemantics(find.byType(DropdownButton<String>))
+          .getSemanticsData();
+      expect(data.label, contains(AppLocalizationsEn().switchDataSource));
+      expect(data.hasAction(SemanticsAction.tap), isTrue);
+      semantics.dispose();
+    });
+
+    testWidgets('accepts a null active source without asserting', (
+      WidgetTester tester,
+    ) async {
+      // null 表示还没有有效选中值：显示提示，菜单仍可打开。
+      await tester.pumpWidget(
+        buildWith(sources: sources, activeSourceId: null),
+      );
+
+      expect(tester.takeException(), isNull);
+      expect(
+        tester
+            .widget<DropdownButton<String>>(find.byType(DropdownButton<String>))
+            .value,
+        isNull,
+      );
+      expect(find.text('Select source'), findsOneWidget);
+    });
+
+    testWidgets('switches from the menu when the active source is gone', (
+      WidgetTester tester,
+    ) async {
+      // 修复只能靠用户操作触发换源，不能静默调用 onSourceChanged。
+      String? changed;
+      await tester.pumpWidget(
+        buildWith(
+          sources: sources,
+          activeSourceId: 'removed',
+          onSourceChanged: (sourceId) => changed = sourceId,
+        ),
+      );
+      expect(changed, isNull);
+
+      await tester.tap(find.byType(DropdownButton<String>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('YouTube').last);
+      await tester.pumpAndSettle();
+
+      expect(changed, 'youtube');
+      expect(tester.takeException(), isNull);
+    });
+  });
+
   group('with a width limit', () {
-    Widget buildBounded(double maxWidth) => MaterialApp(
+    Widget buildBounded(double maxWidth) => app(
       locale: const Locale('zh'),
-      localizationsDelegates: const [
-        ...AppLocalizations.localizationsDelegates,
-        ...GlobalMaterialLocalizations.delegates,
-      ],
-      supportedLocales: AppLocalizations.supportedLocales,
-      home: Scaffold(
+      Scaffold(
         body: Align(
           alignment: AlignmentDirectional.centerStart,
           child: MediaSourceSelector(
