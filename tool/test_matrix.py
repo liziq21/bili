@@ -312,7 +312,6 @@ TEST_MATRIX = {
         'packages/data/test/filter_group_test.dart',
         'packages/data/test/full_playlist_fetcher_test.dart',
         'packages/data/test/link/source_link_test.dart',
-        'packages/data/test/remote_data_source_test.dart',
         'packages/data/test/source_capabilities_test.dart',
         'packages/youtube/test/youtube_test.dart',
         'packages/youtube/test/link/youtube_link_resolver_test.dart',

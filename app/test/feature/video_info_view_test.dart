@@ -535,7 +535,8 @@ void main() {
 
       await tester.tap(find.bySemanticsLabel('点赞 3.8万'));
       await tester.pump();
-      expect(mockBloc.dispatched.whereType<ToggleVideoLike>(), isEmpty);
+      // 只读按钮不派发任何事件：连收藏事件都不该由点赞触发。
+      expect(mockBloc.dispatched, isEmpty);
 
       semantics.dispose();
       await mockBloc.close();
@@ -789,10 +790,12 @@ void main() {
       // A bloc only notifies listeners on a state *transition*: mounting with
       // actionFailure already set produces no prompt, which is correct (nothing
       // failed during this mount). Drive the failure the way the bloc does.
-      bloc.emit(bloc.state.copyWith(actionFailure: VideoActionFailure.like));
+      bloc.emit(
+        bloc.state.copyWith(actionFailure: VideoActionFailure.favorite),
+      );
       await tester.pumpAndSettle();
 
-      expect(find.text('点赞失败'), findsOneWidget);
+      expect(find.text('收藏失败'), findsOneWidget);
       // The detail is still on screen: the action buttons are still there and
       // the load-failure copy is absent.
       expect(likeButton(), findsOneWidget);
@@ -809,9 +812,11 @@ void main() {
       await tester.pumpWidget(mountWith(bloc));
       await tester.pumpAndSettle();
 
-      bloc.emit(bloc.state.copyWith(actionFailure: VideoActionFailure.like));
+      bloc.emit(
+        bloc.state.copyWith(actionFailure: VideoActionFailure.favorite),
+      );
       await tester.pumpAndSettle();
-      expect(find.text('点赞失败'), findsOneWidget);
+      expect(find.text('收藏失败'), findsOneWidget);
 
       // Clear it, and let the first SnackBar's auto-dismiss timer run out so
       // the second prompt is distinguishable from the first.
@@ -819,11 +824,13 @@ void main() {
       await tester.pumpAndSettle();
       await tester.pump(const Duration(seconds: 5));
       await tester.pumpAndSettle();
-      expect(find.text('点赞失败'), findsNothing);
+      expect(find.text('收藏失败'), findsNothing);
 
-      bloc.emit(bloc.state.copyWith(actionFailure: VideoActionFailure.like));
+      bloc.emit(
+        bloc.state.copyWith(actionFailure: VideoActionFailure.favorite),
+      );
       await tester.pumpAndSettle();
-      expect(find.text('点赞失败'), findsOneWidget);
+      expect(find.text('收藏失败'), findsOneWidget);
     });
 
     testWidgets('each write failure maps to its own localized prompt', (
@@ -836,9 +843,9 @@ void main() {
       await tester.pumpAndSettle();
 
       for (final (failure, copy) in [
-        (VideoActionFailure.like, '点赞失败'),
         (VideoActionFailure.favorite, '收藏失败'),
         (VideoActionFailure.follow, '关注失败'),
+        (VideoActionFailure.localLibraryUnavailable, '本地数据不可用，操作未保存'),
       ]) {
         bloc.emit(bloc.state.copyWith(actionFailure: failure));
         await tester.pumpAndSettle();
@@ -861,11 +868,13 @@ void main() {
       await tester.pumpWidget(mountWith(bloc, locale: const Locale('en')));
       await tester.pumpAndSettle();
 
-      bloc.emit(bloc.state.copyWith(actionFailure: VideoActionFailure.like));
+      bloc.emit(
+        bloc.state.copyWith(actionFailure: VideoActionFailure.favorite),
+      );
       await tester.pumpAndSettle();
 
-      expect(find.text('Like failed'), findsOneWidget);
-      expect(find.text('点赞失败'), findsNothing);
+      expect(find.text('Favorite failed'), findsOneWidget);
+      expect(find.text('收藏失败'), findsNothing);
     });
 
     testWidgets('a null actionFailure shows no prompt', (tester) async {

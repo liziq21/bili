@@ -1181,9 +1181,9 @@
   "@likeReadOnly": {
     "description": "Video info - like is not writable in the read-only client"
   },
-  "likeFailed": "Like failed",
-  "@likeFailed": {
-    "description": "Video action - like write failed"
+  "localLibraryUnavailable": "Local storage is unavailable, so nothing was saved",
+  "@localLibraryUnavailable": {
+    "description": "Video action - local library missing"
   },
   "favoriteFailed": "Favorite failed",
   "@favoriteFailed": {

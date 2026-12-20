@@ -478,22 +478,6 @@ class _QueueTestRepository({
   @override
   Future<Result<VideoDetail, Exception>> getVideoDetail(String id) async =>
       throw UnimplementedError();
-
-  @override
-  Future<Result<bool, Exception>> toggleLike(String id, bool isLiked) async =>
-      throw UnimplementedError();
-
-  @override
-  Future<Result<bool, Exception>> toggleFavorite(
-    String id,
-    bool isFavorited,
-  ) async => throw UnimplementedError();
-
-  @override
-  Future<Result<bool, Exception>> toggleSubscribe(
-    String creatorId,
-    bool isSubscribed,
-  ) async => throw UnimplementedError();
 }
 
 /// 记录追加动作，不触碰原生播放库。

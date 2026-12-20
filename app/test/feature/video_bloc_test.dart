@@ -1,11 +1,15 @@
 import 'dart:async';
 
+import 'package:app/data/repository/local_library_repository.dart';
 import 'package:app/data/repository/video_comment_repository.dart';
 import 'package:app/data/repository/video_detail_repository.dart';
+import 'package:app/database/app_database.dart';
 import 'package:app/feature/video/bloc/video_bloc.dart';
 import 'package:app/feature/video/bloc/video_comment_bloc.dart';
 import 'package:bloc_test/bloc_test.dart';
 import 'package:data/data.dart';
+import 'package:drift/drift.dart' show DatabaseConnection;
+import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:model/model.dart';
 
@@ -24,10 +28,6 @@ class FakeVideoDetailRemoteDataSource() extends VideoDetailRemoteDataSource {
 
   /// 置为未完成的 Completer 时详情请求挂起，用于覆盖「新详情到达前」的中间态。
   Completer<void>? detailGate;
-
-  final List<(String, bool)> likeCalls = [];
-  final List<(String, bool)> favoriteCalls = [];
-  final List<(String, bool)> subscribeCalls = [];
 
   @override
   Future<Result<VideoDetail, Exception>> getVideoDetail(String id) async {
@@ -52,30 +52,6 @@ class FakeVideoDetailRemoteDataSource() extends VideoDetailRemoteDataSource {
       isSubscribed: false,
     );
     return Result.success(detail);
-  }
-
-  @override
-  Future<Result<bool, Exception>> toggleLike(String id, bool isLiked) async {
-    likeCalls.add((id, isLiked));
-    return Result.success(isLiked);
-  }
-
-  @override
-  Future<Result<bool, Exception>> toggleFavorite(
-    String id,
-    bool isFavorited,
-  ) async {
-    favoriteCalls.add((id, isFavorited));
-    return Result.success(isFavorited);
-  }
-
-  @override
-  Future<Result<bool, Exception>> toggleSubscribe(
-    String creatorId,
-    bool isSubscribed,
-  ) async {
-    subscribeCalls.add((creatorId, isSubscribed));
-    return Result.success(isSubscribed);
   }
 }
 
@@ -127,49 +103,29 @@ class _PendingDetailDataSource() extends VideoDetailRemoteDataSource {
   }
 }
 
-/// Loads a normal detail but reports every write as rejected, which is the
-/// case the toggle handlers currently swallow.
-class _RejectingVideoDetailRemoteDataSource()
-    extends VideoDetailRemoteDataSource {
+/// 本地写入必然失败的资料库：验证写失败会回滚乐观更新并上报失败类别。
+///
+/// 只覆写写方法，读方法仍走真实 DAO——测试里不存在的书签/订阅读出来就是
+/// false，与「还没收藏过」的初始状态一致。
+class _RejectingLocalLibrary({
+  required super.bookmarksDao,
+  required super.watchLaterDao,
+  required super.subscriptionsDao,
+  required super.playlistsDao,
+}) extends LocalLibraryRepository {
   @override
-  String get sourceId => 'rejecting';
+  Future<void> setBookmark({
+    required String sourceId,
+    required VideoModel video,
+    required bool bookmarked,
+  }) async => throw Exception('local write rejected');
 
   @override
-  Future<Result<VideoDetail, Exception>> getVideoDetail(String id) async {
-    final video = VideoModel(
-      id: id,
-      title: 'Test Video Title $id',
-      url: 'https://example.com/$id',
-    );
-    final creator = CreatorProfile(id: 'creator_1', name: 'Creator 1');
-    return Result.success(
-      VideoDetail(
-        video: video,
-        creator: creator,
-        likeCount: 10,
-        favoriteCount: 5,
-        isLiked: false,
-        isFavorited: false,
-        isSubscribed: false,
-      ),
-    );
-  }
-
-  @override
-  Future<Result<bool, Exception>> toggleLike(String id, bool isLiked) async =>
-      Result.error(Exception('rejected'));
-
-  @override
-  Future<Result<bool, Exception>> toggleFavorite(
-    String id,
-    bool isFavorited,
-  ) async => Result.error(Exception('rejected'));
-
-  @override
-  Future<Result<bool, Exception>> toggleSubscribe(
-    String creatorId,
-    bool isSubscribed,
-  ) async => Result.error(Exception('rejected'));
+  Future<void> setSubscription({
+    required String sourceId,
+    required CreatorProfile creator,
+    required bool subscribed,
+  }) async => throw Exception('local write rejected');
 }
 
 class FakeVideoCommentRemoteDataSource() extends VideoCommentRemoteDataSource {
@@ -311,50 +267,77 @@ void main() {
   group('VideoBloc Tests', () {
     late FakeVideoDetailRemoteDataSource fakeDataSource;
     late AppVideoDetailRepository detailRepo;
+    late AppDatabase database;
+    late LocalLibraryRepository localLibrary;
     late VideoBloc videoBloc;
 
     setUp(() {
       fakeDataSource = FakeVideoDetailRemoteDataSource();
       detailRepo = AppVideoDetailRepository(fakeDataSource);
+      database = AppDatabase(
+        DatabaseConnection(
+          NativeDatabase.memory(),
+          closeStreamsSynchronously: true,
+        ),
+      );
+      localLibrary = LocalLibraryRepository(
+        bookmarksDao: database.bookmarksDao,
+        watchLaterDao: database.watchLaterDao,
+        subscriptionsDao: database.subscriptionsDao,
+        playlistsDao: database.playlistsDao,
+      );
+      // 默认 bloc 不带本地资料库：覆盖「收藏/关注没有本地能力」的场景。
       videoBloc = VideoBloc(repository: detailRepo);
     });
 
-    tearDown(() {
-      videoBloc.close();
+    tearDown(() async {
+      await videoBloc.close();
+      await database.close();
     });
+
+    /// 带本地资料库的 bloc：收藏与关注只写这里。
+    VideoBloc localCapableBloc({LocalLibraryRepository? library}) {
+      final bloc = VideoBloc(
+        repository: detailRepo,
+        localLibraryRepository: library ?? localLibrary,
+        sourceId: fakeDataSource.sourceId,
+      );
+      addTearDown(bloc.close);
+      return bloc;
+    }
 
     test('Initial state is correct', () {
       expect(videoBloc.state, const VideoState());
     });
 
     test('actionFailure participates in equality', () {
-      // Equatable 按 props 去重：actionFailure 若不在 props 里，两次相同的
-      // 失败会被判为同一个状态，BlocListener 的 listenWhen 收不到第二次变化，
-      // 用户连点两次点赞只会看到第一次的提示。
+      // Equatable 按 props 去重：actionFailure 若不在 props 里，换了类别的两次
+      // 失败会被判为同一个状态，BlocListener 的 listenWhen 收不到变化。同类失败
+      // 连续出现的情况由处理器先清空再上报覆盖（见下方「重复点击」用例）。
       const base = VideoState();
 
       expect(base, const VideoState());
       expect(
         base,
-        isNot(const VideoState(actionFailure: VideoActionFailure.like)),
+        isNot(const VideoState(actionFailure: VideoActionFailure.favorite)),
       );
       // copyWith 对三个错误字段都是「不传即保留，传 null 才清空」：详情、
       // 播放地址与写操作各自 emit，任何一次 emit 都不该顺手清掉别人的失败原因。
       expect(base.copyWith(isLoading: true).actionFailure, isNull);
       expect(
-        base.copyWith(actionFailure: VideoActionFailure.like).actionFailure,
-        VideoActionFailure.like,
+        base.copyWith(actionFailure: VideoActionFailure.favorite).actionFailure,
+        VideoActionFailure.favorite,
       );
       expect(
         base
-            .copyWith(actionFailure: VideoActionFailure.like)
+            .copyWith(actionFailure: VideoActionFailure.favorite)
             .copyWith(isLoading: true)
             .actionFailure,
-        VideoActionFailure.like,
+        VideoActionFailure.favorite,
       );
       expect(
         base
-            .copyWith(actionFailure: VideoActionFailure.like)
+            .copyWith(actionFailure: VideoActionFailure.favorite)
             .copyWith(actionFailure: null)
             .actionFailure,
         isNull,
@@ -546,146 +529,152 @@ void main() {
       },
     );
 
-    test(
-      'ToggleVideoLike passes updated isLiked value to repository',
-      () async {
-        videoBloc.add(const LoadVideoDetail('test_id'));
-        await videoBloc.stream.firstWhere((s) => !s.isLoading);
+    test('ToggleVideoFavorite writes a local bookmark only', () async {
+      final bloc = localCapableBloc();
+      bloc.add(const LoadVideoDetail('test_id'));
+      await bloc.stream.firstWhere((s) => !s.isLoading);
+      final loaded = bloc.state.videoDetail!;
 
-        final initialLikeCount = videoBloc.state.videoDetail!.likeCount;
-        videoBloc.add(const ToggleVideoLike());
+      bloc.add(const ToggleVideoFavorite());
+      await expectLater(
+        bloc.stream,
+        emits(predicate<VideoState>((s) => s.videoDetail!.isFavorited == true)),
+      );
+      await pumpEventQueue();
 
-        await expectLater(
-          videoBloc.stream,
-          emits(
-            predicate<VideoState>((state) {
-              return state.videoDetail!.isLiked == true &&
-                  state.videoDetail!.likeCount == initialLikeCount! + 1;
-            }),
+      expect(
+        await localLibrary.isBookmarked(fakeDataSource.sourceId, 'test_id'),
+        isTrue,
+      );
+      // 收藏数是来源给的平台计数：本地书签不改变它。
+      expect(bloc.state.videoDetail!.favoriteCount, loaded.favoriteCount);
+
+      bloc.add(const ToggleVideoFavorite());
+      await expectLater(
+        bloc.stream,
+        emits(
+          predicate<VideoState>((s) => s.videoDetail!.isFavorited == false),
+        ),
+      );
+      await pumpEventQueue();
+
+      expect(
+        await localLibrary.isBookmarked(fakeDataSource.sourceId, 'test_id'),
+        isFalse,
+      );
+    });
+
+    test('a local bookmark leaves an unknown platform count null', () async {
+      // 来源不提供计数时（YouTube 详情不解析互动计数），收藏本地书签不能把
+      // null 变成 +1 再显示成 0：未知仍然是未知。
+      fakeDataSource.unknownCounts = true;
+      final bloc = localCapableBloc();
+      bloc.add(const LoadVideoDetail('test_id'));
+      await bloc.stream.firstWhere((s) => !s.isLoading);
+      expect(bloc.state.videoDetail!.favoriteCount, isNull);
+
+      bloc.add(const ToggleVideoFavorite());
+      await expectLater(
+        bloc.stream,
+        emits(predicate<VideoState>((s) => s.videoDetail!.isFavorited == true)),
+      );
+
+      expect(bloc.state.videoDetail!.favoriteCount, isNull);
+    });
+
+    test('ToggleCreatorSubscribe writes a local subscription only', () async {
+      final bloc = localCapableBloc();
+      bloc.add(const LoadVideoDetail('test_id'));
+      await bloc.stream.firstWhere((s) => !s.isLoading);
+
+      bloc.add(const ToggleCreatorSubscribe());
+      await expectLater(
+        bloc.stream,
+        emits(predicate<VideoState>((s) => s.videoDetail!.isSubscribed)),
+      );
+      await pumpEventQueue();
+
+      expect(
+        await localLibrary.isSubscribed(fakeDataSource.sourceId, 'creator_1'),
+        isTrue,
+      );
+
+      bloc.add(const ToggleCreatorSubscribe());
+      await expectLater(
+        bloc.stream,
+        emits(predicate<VideoState>((s) => !s.videoDetail!.isSubscribed)),
+      );
+      await pumpEventQueue();
+
+      expect(
+        await localLibrary.isSubscribed(fakeDataSource.sourceId, 'creator_1'),
+        isFalse,
+      );
+    });
+
+    test('favorite without a local library reports the capability instead of '
+        'touching the platform', () async {
+      // 只读客户端没有平台写路径（docs/product-boundary.md §3）。本地资料库
+      // 不在作用域里时收藏无处落地：不做乐观更新，也不退回远端写，而是上报
+      // 「本地能力不可用」，让用户知道操作没有保存。
+      videoBloc.add(const LoadVideoDetail('test_id'));
+      await videoBloc.stream.firstWhere((s) => !s.isLoading);
+      final loaded = videoBloc.state.videoDetail!;
+
+      videoBloc.add(const ToggleVideoFavorite());
+      await expectLater(
+        videoBloc.stream,
+        emits(
+          predicate<VideoState>(
+            (s) =>
+                s.actionFailure == VideoActionFailure.localLibraryUnavailable &&
+                s.videoDetail!.isFavorited == loaded.isFavorited,
           ),
-        );
+        ),
+      );
+      expect(videoBloc.state.videoDetail!.favoriteCount, loaded.favoriteCount);
+    });
 
-        expect(fakeDataSource.likeCalls, equals([('test_id', true)]));
+    test('a repeated unavailable favorite is reported again', () async {
+      // 连点两次必须提示两次：处理器先清空上一次的类别，再上报新的失败，
+      // 否则 Equatable 会丢掉第二次 emit，BlocListener 收不到变化。
+      videoBloc.add(const LoadVideoDetail('test_id'));
+      await videoBloc.stream.firstWhere((s) => !s.isLoading);
 
-        videoBloc.add(const ToggleVideoLike());
+      videoBloc.add(const ToggleVideoFavorite());
+      await videoBloc.stream.firstWhere(
+        (s) => s.actionFailure == VideoActionFailure.localLibraryUnavailable,
+      );
 
-        await expectLater(
-          videoBloc.stream,
-          emits(
-            predicate<VideoState>((state) {
-              return state.videoDetail!.isLiked == false &&
-                  state.videoDetail!.likeCount == initialLikeCount;
-            }),
+      videoBloc.add(const ToggleVideoFavorite());
+      await expectLater(
+        videoBloc.stream.where((s) => s.actionFailure != null),
+        emits(
+          predicate<VideoState>(
+            (s) =>
+                s.actionFailure == VideoActionFailure.localLibraryUnavailable,
           ),
-        );
+        ),
+      );
+    });
 
-        expect(
-          fakeDataSource.likeCalls,
-          equals([('test_id', true), ('test_id', false)]),
-        );
-      },
-    );
+    test('subscribe without a local library reports the capability', () async {
+      videoBloc.add(const LoadVideoDetail('test_id'));
+      await videoBloc.stream.firstWhere((s) => !s.isLoading);
+      final loaded = videoBloc.state.videoDetail!;
 
-    test(
-      'ToggleVideoFavorite passes updated isFavorited value to repository',
-      () async {
-        videoBloc.add(const LoadVideoDetail('test_id'));
-        await videoBloc.stream.firstWhere((s) => !s.isLoading);
-
-        final initialFavCount = videoBloc.state.videoDetail!.favoriteCount;
-        videoBloc.add(const ToggleVideoFavorite());
-
-        await expectLater(
-          videoBloc.stream,
-          emits(
-            predicate<VideoState>((state) {
-              return state.videoDetail!.isFavorited == true &&
-                  state.videoDetail!.favoriteCount == initialFavCount! + 1;
-            }),
+      videoBloc.add(const ToggleCreatorSubscribe());
+      await expectLater(
+        videoBloc.stream,
+        emits(
+          predicate<VideoState>(
+            (s) =>
+                s.actionFailure == VideoActionFailure.localLibraryUnavailable &&
+                s.videoDetail!.isSubscribed == loaded.isSubscribed,
           ),
-        );
-
-        expect(fakeDataSource.favoriteCalls, equals([('test_id', true)]));
-
-        videoBloc.add(const ToggleVideoFavorite());
-
-        await expectLater(
-          videoBloc.stream,
-          emits(
-            predicate<VideoState>((state) {
-              return state.videoDetail!.isFavorited == false &&
-                  state.videoDetail!.favoriteCount == initialFavCount;
-            }),
-          ),
-        );
-
-        expect(
-          fakeDataSource.favoriteCalls,
-          equals([('test_id', true), ('test_id', false)]),
-        );
-      },
-    );
-
-    test(
-      'toggling like and favorite keeps an unknown count null instead of 0',
-      () async {
-        // 来源不提供计数时（YouTube 详情不解析互动计数），点星标不能把 null
-        // 变成 +1 再显示 0；计数应保持未知。
-        fakeDataSource.unknownCounts = true;
-        videoBloc.add(const LoadVideoDetail('test_id'));
-        await videoBloc.stream.firstWhere((s) => !s.isLoading);
-        expect(videoBloc.state.videoDetail!.favoriteCount, isNull);
-
-        videoBloc.add(const ToggleVideoFavorite());
-        await videoBloc.stream.firstWhere(
-          (s) => s.videoDetail!.isFavorited == true,
-        );
-        expect(videoBloc.state.videoDetail!.favoriteCount, isNull);
-
-        videoBloc.add(const ToggleVideoLike());
-        await videoBloc.stream.firstWhere(
-          (s) => s.videoDetail!.isLiked == true,
-        );
-        expect(videoBloc.state.videoDetail!.likeCount, isNull);
-      },
-    );
-
-    test(
-      'ToggleCreatorSubscribe passes updated isSubscribed value to repository',
-      () async {
-        videoBloc.add(const LoadVideoDetail('test_id'));
-        await videoBloc.stream.firstWhere((s) => !s.isLoading);
-
-        videoBloc.add(const ToggleCreatorSubscribe());
-
-        await expectLater(
-          videoBloc.stream,
-          emits(
-            predicate<VideoState>((state) {
-              return state.videoDetail!.isSubscribed == true;
-            }),
-          ),
-        );
-
-        expect(fakeDataSource.subscribeCalls, equals([('creator_1', true)]));
-
-        videoBloc.add(const ToggleCreatorSubscribe());
-
-        await expectLater(
-          videoBloc.stream,
-          emits(
-            predicate<VideoState>((state) {
-              return state.videoDetail!.isSubscribed == false;
-            }),
-          ),
-        );
-
-        expect(
-          fakeDataSource.subscribeCalls,
-          equals([('creator_1', true), ('creator_1', false)]),
-        );
-      },
-    );
+        ),
+      );
+    });
 
     test(
       'AppVideoDetailRepository returns error when no remote data source',
@@ -696,49 +685,24 @@ void main() {
       },
     );
 
-    // A failed write must roll the optimistic update back. These handlers used
-    // to discard the `Result` the repository returned, so a rejected like left
-    // the button lit and the count inflated with nothing persisted and no
-    // message shown. They also used to report the failure through `error`, but
-    // that field drives the full-page "load failed" replacement in
-    // VideoInfoView; a write failure has to use `actionFailure` instead or the
-    // user is shown a load error for an action that succeeded in loading.
+    // A failed local write must roll the optimistic update back. These handlers
+    // used to discard the `Result` the repository returned, so a rejected write
+    // left the button lit with nothing persisted and no message shown. They also
+    // used to report the failure through `error`, but that field drives the
+    // full-page "load failed" replacement in VideoInfoView; a write failure has
+    // to use `actionFailure` instead or the user is shown a load error for an
+    // action that succeeded in loading.
     test(
-      'a failed ToggleVideoLike rolls back and reports actionFailure',
+      'a failed favorite write rolls back and reports actionFailure',
       () async {
-        final rejecting = _RejectingVideoDetailRemoteDataSource();
-        final bloc = VideoBloc(repository: AppVideoDetailRepository(rejecting));
-        addTearDown(bloc.close);
-
-        bloc.add(const LoadVideoDetail('test_id'));
-        await bloc.stream.firstWhere((s) => !s.isLoading);
-        final loaded = bloc.state.videoDetail!;
-
-        bloc.add(const ToggleVideoLike());
-        // The optimistic state does land first, so a listener can react instantly.
-        await expectLater(
-          bloc.stream,
-          emits(predicate<VideoState>((s) => s.videoDetail!.isLiked == true)),
+        final bloc = localCapableBloc(
+          library: _RejectingLocalLibrary(
+            bookmarksDao: database.bookmarksDao,
+            watchLaterDao: database.watchLaterDao,
+            subscriptionsDao: database.subscriptionsDao,
+            playlistsDao: database.playlistsDao,
+          ),
         );
-
-        await Future<void>.delayed(Duration.zero);
-        await Future<void>.delayed(Duration.zero);
-
-        expect(bloc.state.videoDetail!.isLiked, isFalse);
-        expect(bloc.state.videoDetail!.likeCount, loaded.likeCount);
-        expect(bloc.state.actionFailure, VideoActionFailure.like);
-        // The load-failure channel must stay clean, or the whole detail page is
-        // replaced by "视频加载失败" for a failed like.
-        expect(bloc.state.error, isNull);
-      },
-    );
-
-    test(
-      'a failed ToggleVideoFavorite rolls back and reports actionFailure',
-      () async {
-        final rejecting = _RejectingVideoDetailRemoteDataSource();
-        final bloc = VideoBloc(repository: AppVideoDetailRepository(rejecting));
-        addTearDown(bloc.close);
 
         bloc.add(const LoadVideoDetail('test_id'));
         await bloc.stream.firstWhere((s) => !s.isLoading);
@@ -752,22 +716,28 @@ void main() {
           ),
         );
 
-        await Future<void>.delayed(Duration.zero);
-        await Future<void>.delayed(Duration.zero);
+        await pumpEventQueue();
 
         expect(bloc.state.videoDetail!.isFavorited, isFalse);
         expect(bloc.state.videoDetail!.favoriteCount, loaded.favoriteCount);
         expect(bloc.state.actionFailure, VideoActionFailure.favorite);
+        // The load-failure channel must stay clean, or the whole detail page is
+        // replaced by "视频加载失败" for a failed bookmark.
         expect(bloc.state.error, isNull);
       },
     );
 
     test(
-      'a failed ToggleCreatorSubscribe rolls back and reports actionFailure',
+      'a failed subscribe write rolls back and reports actionFailure',
       () async {
-        final rejecting = _RejectingVideoDetailRemoteDataSource();
-        final bloc = VideoBloc(repository: AppVideoDetailRepository(rejecting));
-        addTearDown(bloc.close);
+        final bloc = localCapableBloc(
+          library: _RejectingLocalLibrary(
+            bookmarksDao: database.bookmarksDao,
+            watchLaterDao: database.watchLaterDao,
+            subscriptionsDao: database.subscriptionsDao,
+            playlistsDao: database.playlistsDao,
+          ),
+        );
 
         bloc.add(const LoadVideoDetail('test_id'));
         await bloc.stream.firstWhere((s) => !s.isLoading);
@@ -775,13 +745,10 @@ void main() {
         bloc.add(const ToggleCreatorSubscribe());
         await expectLater(
           bloc.stream,
-          emits(
-            predicate<VideoState>((s) => s.videoDetail!.isSubscribed == true),
-          ),
+          emits(predicate<VideoState>((s) => s.videoDetail!.isSubscribed)),
         );
 
-        await Future<void>.delayed(Duration.zero);
-        await Future<void>.delayed(Duration.zero);
+        await pumpEventQueue();
 
         expect(bloc.state.videoDetail!.isSubscribed, isFalse);
         expect(bloc.state.actionFailure, VideoActionFailure.follow);
@@ -792,28 +759,35 @@ void main() {
     test(
       'a rejected write clears the previous actionFailure on the next toggle',
       () async {
-        final rejecting = _RejectingVideoDetailRemoteDataSource();
-        final bloc = VideoBloc(repository: AppVideoDetailRepository(rejecting));
-        addTearDown(bloc.close);
+        final bloc = localCapableBloc(
+          library: _RejectingLocalLibrary(
+            bookmarksDao: database.bookmarksDao,
+            watchLaterDao: database.watchLaterDao,
+            subscriptionsDao: database.subscriptionsDao,
+            playlistsDao: database.playlistsDao,
+          ),
+        );
 
         bloc.add(const LoadVideoDetail('test_id'));
         await bloc.stream.firstWhere((s) => !s.isLoading);
 
-        bloc.add(const ToggleVideoLike());
-        await Future<void>.delayed(Duration.zero);
-        await Future<void>.delayed(Duration.zero);
-        expect(bloc.state.actionFailure, VideoActionFailure.like);
+        bloc.add(const ToggleVideoFavorite());
+        await pumpEventQueue();
+        expect(bloc.state.actionFailure, VideoActionFailure.favorite);
 
-        // The next optimistic emit must not carry the stale message forward,
-        // otherwise a later successful toggle still shows the old failure.
-        bloc.add(const ToggleVideoLike());
+        // The next toggle first clears the stale category, then emits the
+        // optimistic state; neither may carry the old message forward, or a
+        // later successful toggle still shows the previous failure.
+        bloc.add(const ToggleVideoFavorite());
         await expectLater(
           bloc.stream,
-          emits(
+          emitsInOrder([
+            predicate<VideoState>((s) => s.actionFailure == null),
             predicate<VideoState>(
-              (s) => s.videoDetail!.isLiked == true && s.actionFailure == null,
+              (s) =>
+                  s.videoDetail!.isFavorited == true && s.actionFailure == null,
             ),
-          ),
+          ]),
         );
       },
     );

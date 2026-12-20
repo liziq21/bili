@@ -123,9 +123,10 @@ class _ActionButtonsSectionState()
           ..showSnackBar(
             SnackBar(
               content: Text(switch (failure) {
-                VideoActionFailure.like => l10n.likeFailed,
                 VideoActionFailure.favorite => l10n.favoriteFailed,
                 VideoActionFailure.follow => l10n.followFailed,
+                VideoActionFailure.localLibraryUnavailable =>
+                  l10n.localLibraryUnavailable,
               }),
               duration: $styles.snackBarDuration,
             ),
@@ -195,6 +196,8 @@ class const _ActionButtonsRow({
     tooltip: l10n.likeReadOnly,
   );
 
+  /// 收藏 = 写本地书签。平台侧收藏是写操作，不在产品范围内
+  /// （docs/product-boundary.md §3），所以这里没有远端写路径可退。
   Widget _favoriteButton(BuildContext context) => _ActionButton(
     icon: AppIcons.favorite,
     activeIcon: AppIcons.favoriteSelected,

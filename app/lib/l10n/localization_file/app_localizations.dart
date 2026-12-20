@@ -1511,11 +1511,11 @@ abstract class AppLocalizations {
   /// **'Likes are read-only'**
   String get likeReadOnly;
 
-  /// Video action - like write failed
+  /// Video action - local library missing
   ///
   /// In en, this message translates to:
-  /// **'Like failed'**
-  String get likeFailed;
+  /// **'Local storage is unavailable, so nothing was saved'**
+  String get localLibraryUnavailable;
 
   /// Video action - favorite write failed
   ///

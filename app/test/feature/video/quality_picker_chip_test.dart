@@ -417,20 +417,4 @@ class _RecordingVideoDetailRepository() implements VideoDetailRepository {
       ),
     );
   }
-
-  @override
-  Future<Result<bool, Exception>> toggleLike(String id, bool isLiked) async =>
-      Result.error(Exception('unused'));
-
-  @override
-  Future<Result<bool, Exception>> toggleFavorite(
-    String id,
-    bool isFavorited,
-  ) async => Result.error(Exception('unused'));
-
-  @override
-  Future<Result<bool, Exception>> toggleSubscribe(
-    String creatorId,
-    bool isSubscribed,
-  ) async => Result.error(Exception('unused'));
 }

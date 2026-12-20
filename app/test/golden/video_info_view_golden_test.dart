@@ -23,19 +23,6 @@ class const _DetailRepository() implements VideoDetailRepository {
   Future<Result<VideoDetail, Exception>> getVideoDetail(String id) async =>
       Result.success(_detail);
   @override
-  Future<Result<bool, Exception>> toggleLike(String id, bool isLiked) async =>
-      const Result.success(true);
-  @override
-  Future<Result<bool, Exception>> toggleFavorite(
-    String id,
-    bool isFavorited,
-  ) async => const Result.success(true);
-  @override
-  Future<Result<bool, Exception>> toggleSubscribe(
-    String creatorId,
-    bool isSubscribed,
-  ) async => const Result.success(true);
-  @override
   Future<Result<MediaStream, Exception>> getMediaStream(
     String id, {
     int? preferHeight,
@@ -163,19 +150,6 @@ class const _NoCreatorRepository() implements VideoDetailRepository {
           shareCount: 0,
         ),
       );
-  @override
-  Future<Result<bool, Exception>> toggleLike(String id, bool isLiked) async =>
-      const Result.success(true);
-  @override
-  Future<Result<bool, Exception>> toggleFavorite(
-    String id,
-    bool isFavorited,
-  ) async => const Result.success(true);
-  @override
-  Future<Result<bool, Exception>> toggleSubscribe(
-    String creatorId,
-    bool isSubscribed,
-  ) async => const Result.success(true);
   @override
   Future<Result<MediaStream, Exception>> getMediaStream(
     String id, {
