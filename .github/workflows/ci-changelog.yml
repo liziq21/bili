@@ -63,7 +63,10 @@ jobs:
       - name: Commit and push changelog branch + open PR
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
-          APP_TOKEN: ${{ steps.app-token.outputs.token }}
+          # uhibot App token: used by `gh` (GH_TOKEN) and embedded in the push
+          # remote. It is never echoed; git redacts userinfo in its own output.
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          REPO: ${{ github.repository }}
         run: |
           # 生成器只在内容变化时写文件；无变化直接跳过。
           if git diff --quiet -- CHANGELOG.md; then
@@ -77,13 +80,9 @@ jobs:
           git checkout -b "$BRANCH"
           git add CHANGELOG.md
           git commit -m "docs: regenerate CHANGELOG.md from merged pull requests"
-          git remote set-url origin "https://x-access-token:${APP_TOKEN}@github.com/${{ github.repository }}.git"
+          git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git"
           git push --force-with-lease -u origin "$BRANCH"
 
-          # Open PR (idempotent: if PR exists for this branch, gh exits 0)
-          gh pr create \
-            --title "docs: regenerate CHANGELOG.md from merged pull requests" \
-            --body "Automated changelog regeneration from merged PRs since last tag." \
-            --base main \
-            --head "$BRANCH" \
-            --label "c: process" || true
+          # 查询/创建 PR 的逻辑在脚本里：已存在的 PR 是正常幂等结束；查询或
+          # 创建失败（含并发竞态后仍无 PR）以非零退出，不再用 `|| true` 吞掉。
+          bash tool/open_changelog_pr.sh
