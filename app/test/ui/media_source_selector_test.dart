@@ -193,6 +193,32 @@ void main() {
       expect(find.text('Select source'), findsOneWidget);
     });
 
+    testWidgets('falls back to the generated English copy without delegates', (
+      WidgetTester tester,
+    ) async {
+      // 没有注册本地化委托时仍要显示文案，且文案来自 ARB 生成的资源。
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            appBar: AppBar(
+              title: MediaSourceSelector(
+                sources: sources,
+                activeSourceId: null,
+                onSourceChanged: (_) {},
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(tester.takeException(), isNull);
+      expect(find.text(AppLocalizationsEn().selectSource), findsOneWidget);
+      expect(
+        tester.widget<Tooltip>(find.byType(Tooltip)).message,
+        AppLocalizationsEn().switchDataSource,
+      );
+    });
+
     testWidgets('switches from the menu when the active source is gone', (
       WidgetTester tester,
     ) async {

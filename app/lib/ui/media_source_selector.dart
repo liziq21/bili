@@ -33,11 +33,15 @@ class const MediaSourceSelector({
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final l10n = AppLocalizations.of(context);
+    // 没有注册本地化委托时（只在测试树里出现）回退到生成的英文资源，
+    // 而不是在源码里再抄一份文案。
+    final l10n =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(const Locale('en'));
     final names =
         context.read<SourceNameResolver?>() ?? fallbackSourceNameResolver;
 
-    final semanticLabel = l10n?.switchDataSource ?? 'Switch source';
+    final semanticLabel = l10n.switchDataSource;
     final maxWidth = this.maxWidth;
     final labelStyle = $styles.text.title2.copyWith(
       fontWeight: FontWeight.bold,
@@ -66,7 +70,7 @@ class const MediaSourceSelector({
         hint: hasActiveSource
             ? null
             : Text(
-                l10n?.selectSource ?? 'Select source',
+                l10n.selectSource,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: labelStyle,
@@ -103,12 +107,12 @@ class const MediaSourceSelector({
     );
 
     return Tooltip(
-      message: l10n?.switchDataSource ?? 'Switch source',
+      message: l10n.switchDataSource,
       // 不排除子语义：`DropdownButton` 自己的选中值与 tap 动作必须保留，否则
       // 读屏用户听得到当前来源却打不开菜单。这里只补 label/hint 作上下文。
       child: Semantics(
         label: semanticLabel,
-        hint: l10n?.switchVideoMediaSource ?? 'Switch video and media source',
+        hint: l10n.switchVideoMediaSource,
         // `isDense` 把 `DropdownButton` 压到文字行高（默认 24dp），它内部的
         // `InkWell` 就是命中区，所以换源入口比旁边的 48dp 菜单按钮难点中得多。
         // 这里把宽高下限都抬到 48dp；短来源名不会把命中区压窄，大字号下
