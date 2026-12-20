@@ -84,6 +84,7 @@ final _detail = VideoDetail(
 Widget _mount({
   PreferencesDataSource? preferences,
   MediaSource source = const _FakeSource(),
+  double textScale = 1,
 }) {
   final tree = BlocProvider<VideoBloc>.value(
     value: _MockVideoBloc(VideoState(videoDetail: _detail)),
@@ -96,7 +97,13 @@ Widget _mount({
         ],
         supportedLocales: AppLocalizations.supportedLocales,
         locale: const Locale('zh'),
-        home: const Scaffold(body: ActionButtonsSection()),
+        home: Builder(
+          builder: (context) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: TextScaler.linear(textScale)),
+            child: const Scaffold(body: ActionButtonsSection()),
+          ),
+        ),
       ),
     ),
   );
@@ -244,5 +251,67 @@ void main() {
       expect(find.text(l10n.trackCopiedToClipboard), findsNothing);
       expect(find.text(l10n.copyLinkFailed), findsNothing);
     });
+  });
+
+  testWidgets('fits five buttons at 320dp with 2x text', (tester) async {
+    // #1191：静态审查怀疑固定 Row 在窄屏 + 大字号下溢出，先测再决定是否改布局。
+    tester.view.physicalSize = const Size(320, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      _mount(source: const _DanmakuMediaSource(), textScale: 2),
+    );
+    await tester.pump();
+
+    expect(tester.takeException(), isNull);
+    for (final icon in [
+      AppIcons.like,
+      AppIcons.favorite,
+      AppIcons.playlistAdd,
+      AppIcons.share,
+      AppIcons.danmakuOn,
+    ]) {
+      expect(find.byIcon(icon), findsOneWidget, reason: '$icon missing');
+    }
+  });
+
+  testWidgets('keeps the five buttons on one spread row when they fit', (
+    tester,
+  ) async {
+    // 320dp + 2x 需要换行；常规宽度下必须仍是单行 spaceAround 分布，
+    // 否则 Wrap 会把按钮挤成一段居中块。
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(_mount(source: const _DanmakuMediaSource()));
+    await tester.pump();
+
+    final centers = [
+      AppIcons.like,
+      AppIcons.favorite,
+      AppIcons.playlistAdd,
+      AppIcons.share,
+      AppIcons.danmakuOn,
+    ].map((icon) => tester.getCenter(find.byIcon(icon))).toList();
+
+    expect(
+      centers.map((center) => center.dy).toSet(),
+      hasLength(1),
+      reason: 'buttons wrapped onto more than one row',
+    );
+    final gaps = [
+      for (var i = 1; i < centers.length; i++)
+        centers[i].dx - centers[i - 1].dx,
+    ];
+    for (final gap in gaps) {
+      expect(gap, closeTo(gaps.first, 1));
+    }
+    // 等距本身不足以区分 spaceAround 与居中紧排：后者相邻间距同样相等。
+    // 首尾按钮必须贴住两端，才说明剩余空间被均分到了外侧。
+    final bar = tester.getRect(find.byType(ActionButtonsSection));
+    expect(centers.first.dx, lessThan(bar.left + bar.width * 0.25));
+    expect(centers.last.dx, greaterThan(bar.right - bar.width * 0.25));
   });
 }

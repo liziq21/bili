@@ -165,15 +165,20 @@ class const _ActionButtonsRow({
   @override
   Widget build(BuildContext context) => Container(
     padding: EdgeInsets.symmetric(vertical: $styles.insets.xs),
-    child: Row(
-      mainAxisAlignment: MainAxisAlignment.spaceAround,
-      children: [
-        _likeButton(),
-        _favoriteButton(context),
-        _playlistButton(context),
-        _shareButton(context),
-        if (supportsDanmaku) _danmakuButton(),
-      ],
+    // 320dp + 2 倍字号下五个按钮放不进一行（实测溢出 0.5px），Wrap 让超出的
+    // 按钮换行而不是被裁切；单行时 spaceAround 的分布与 Row 一致。
+    child: SizedBox(
+      width: double.infinity,
+      child: Wrap(
+        alignment: WrapAlignment.spaceAround,
+        children: [
+          _likeButton(),
+          _favoriteButton(context),
+          _playlistButton(context),
+          _shareButton(context),
+          if (supportsDanmaku) _danmakuButton(),
+        ],
+      ),
     ),
   );
 
