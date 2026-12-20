@@ -164,6 +164,41 @@ void main() {
     expect(toggles, 0);
   });
 
+  testWidgets('renders the unread count with Badge.count', (tester) async {
+    await tester.pumpWidget(
+      harness(unreadCount: 12, onToggle: () {}, onMarkChannelRead: () {}),
+    );
+
+    expect(find.byType(Badge), findsOneWidget);
+    expect(find.text('12'), findsOneWidget);
+  });
+
+  testWidgets('collapses counts above 999 into 999+', (tester) async {
+    await tester.pumpWidget(
+      harness(unreadCount: 1234, onToggle: () {}, onMarkChannelRead: () {}),
+    );
+
+    expect(find.text('999+'), findsOneWidget);
+    expect(find.text('1234'), findsNothing);
+  });
+
+  testWidgets('announces the localized count once, not the raw number', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(
+      harness(unreadCount: 1234, onToggle: () {}, onMarkChannelRead: () {}),
+    );
+
+    final label = l10nOf(tester).feedUnreadCount(1234);
+    final node = tester.getSemantics(find.byType(UnreadBadge));
+    expect(node.label, label);
+    // 数字本身不再单独成为一个语义节点（否则读屏会读两遍）。
+    expect(find.bySemanticsLabel('999+'), findsNothing);
+    expect(find.bySemanticsLabel(label), findsOneWidget);
+    semantics.dispose();
+  });
+
   for (final size in const [Size(320, 568), Size(360, 800)]) {
     testWidgets('keeps the channel name readable at ${size.width.toInt()}dp', (
       tester,

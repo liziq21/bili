@@ -96,6 +96,56 @@ void main() {
     },
   );
 
+  testWidgets(
+    'multiple mode renders a FilterChip and reports both directions',
+    (WidgetTester tester) async {
+      bool? reported;
+
+      await tester.pumpWidget(
+        chipHost(
+          isSelected: false,
+          selectionMode: FilterChipSelectionMode.multiple,
+          onSelected: (val) => reported = val,
+        ),
+      );
+
+      expect(find.byType(FilterChip), findsOneWidget);
+      expect(find.byType(ChoiceChip), findsNothing);
+      expect(
+        tester.widget<FilterChip>(find.byType(FilterChip)).tooltip,
+        '最新上传',
+      );
+
+      await tester.tap(find.byType(FilterChip));
+      await tester.pump();
+      expect(reported, isTrue);
+
+      // 已选中的多选 chip 再点一次是取消，回调必须是 false。
+      reported = null;
+      await tester.pumpWidget(
+        chipHost(
+          isSelected: true,
+          selectionMode: FilterChipSelectionMode.multiple,
+          onSelected: (val) => reported = val,
+        ),
+      );
+      await tester.tap(find.byType(FilterChip));
+      await tester.pump();
+      expect(reported, isFalse);
+    },
+  );
+
+  testWidgets('single mode never renders a FilterChip', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      chipHost(isSelected: true, selectionMode: FilterChipSelectionMode.single),
+    );
+
+    expect(find.byType(ChoiceChip), findsOneWidget);
+    expect(find.byType(FilterChip), findsNothing);
+  });
+
   group('sheet height', () {
     Widget host(List<FilterGroup> filters) =>
         Provider<SearchLabelResolver>.value(
@@ -293,7 +343,7 @@ void main() {
 
       // A multi-select caller removes the option on `false`, so the same
       // gesture that is a no-op under single-select is a real change here.
-      await tester.tap(find.byType(ChoiceChip));
+      await tester.tap(find.byType(FilterChip));
       await tester.pump();
 
       expect(reported, isFalse);

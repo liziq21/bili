@@ -70,36 +70,31 @@ Future<({String? sourceId})?> _showSourcePickerDialog(BuildContext context) {
     context: context,
     builder: (context) {
       final l10n = AppLocalizations.of(context)!;
-      return AlertDialog(
+      // `SimpleDialog` 自带可滚动列表与对话框语义（标题即对话框标签），
+      // 因此不再需要手写 ConstrainedBox + SingleChildScrollView + Column；
+      // 来源变多时它按可用高度滚动，而不是撑出屏幕。
+      return SimpleDialog(
         title: Text(l10n.selectSource),
-        content: ConstrainedBox(
-          constraints: const BoxConstraints(maxHeight: 360),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                SimpleDialogOption(
-                  onPressed: () => Navigator.of(context).pop((sourceId: null)),
-                  child: Text(l10n.allSources),
-                ),
-                for (final definition in catalog.definitions)
-                  SimpleDialogOption(
-                    onPressed: () =>
-                        Navigator.of(context).pop((sourceId: definition.id)),
-                    child: Text(
-                      (context.read<SourceNameResolver?>() ??
-                              fallbackSourceNameResolver)
-                          .sourceName(
-                            context,
-                            definition.id,
-                            fallback: definition.fallbackName,
-                          ),
-                    ),
-                  ),
-              ],
-            ),
+        children: [
+          SimpleDialogOption(
+            onPressed: () => Navigator.of(context).pop((sourceId: null)),
+            child: Text(l10n.allSources),
           ),
-        ),
+          for (final definition in catalog.definitions)
+            SimpleDialogOption(
+              onPressed: () =>
+                  Navigator.of(context).pop((sourceId: definition.id)),
+              child: Text(
+                (context.read<SourceNameResolver?>() ??
+                        fallbackSourceNameResolver)
+                    .sourceName(
+                      context,
+                      definition.id,
+                      fallback: definition.fallbackName,
+                    ),
+              ),
+            ),
+        ],
       );
     },
   );
