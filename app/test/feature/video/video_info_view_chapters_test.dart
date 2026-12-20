@@ -460,6 +460,49 @@ void main() {
     expect(time.height, lessThan(40));
   });
 
+  testWidgets('renders nothing without chapters and needs no controller', (
+    tester,
+  ) async {
+    // Given a detail without chapters and no MediaPlaybackController in scope.
+    final bloc = _MockVideoBloc(
+      VideoState(
+        isLoading: false,
+        videoDetail: VideoDetail(
+          video: const VideoModel(
+            id: 'BV1main',
+            url: 'https://example.com/main',
+            title: '测试视频',
+          ),
+          chapters: const [],
+        ),
+      ),
+    );
+    addTearDown(bloc.close);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: const [
+          ...AppLocalizations.localizationsDelegates,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('zh'),
+        home: Scaffold(
+          body: BlocProvider<VideoBloc>.value(
+            value: bloc,
+            child: const ChaptersSection(),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    // Then nothing is rendered and the missing controller is not a problem.
+    expect(tester.takeException(), isNull);
+    expect(find.text('章节'), findsNothing);
+    expect(find.byType(StreamBuilder<Duration>), findsNothing);
+  });
+
   group('duration stream lifetime', () {
     Widget mount({
       required _MockVideoBloc bloc,
