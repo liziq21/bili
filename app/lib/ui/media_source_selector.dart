@@ -33,11 +33,9 @@ class const MediaSourceSelector({
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    // 没有注册本地化委托时（只在测试树里出现）回退到生成的英文资源，
-    // 而不是在源码里再抄一份文案。
-    final l10n =
-        AppLocalizations.of(context) ??
-        lookupAppLocalizations(const Locale('en'));
+    // 文案全部来自 ARB：缺少委托时在这里直接抛出，而不是静默渲染英文副本
+    // （localization_contract_test 会拦截可空回退）。
+    final l10n = AppLocalizations.of(context)!;
     final names =
         context.read<SourceNameResolver?>() ?? fallbackSourceNameResolver;
 
