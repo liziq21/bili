@@ -28,17 +28,24 @@ final class BiliLiveDanmakuRemoteDataSource({
         token: info.token,
         buvid: _buvid,
       );
-      await for (final message in client.messages) {
-        final sanitized = message.content.replaceAll(_controlChars, '').trim();
-        if (sanitized.isEmpty) continue;
-        yield DanmakuComment(
-          startTime: Duration.zero,
-          mode: modeOf(message.mode),
-          fontSize: message.fontSize.toDouble(),
-          colorArgb: 0xFF000000 | message.colorArgb,
-          content: sanitized,
-          rowId: message.rowId,
-        );
+      try {
+        await for (final message in client.messages) {
+          final sanitized = message.content
+              .replaceAll(_controlChars, '')
+              .trim();
+          if (sanitized.isEmpty) continue;
+          yield DanmakuComment(
+            startTime: Duration.zero,
+            mode: modeOf(message.mode),
+            fontSize: message.fontSize.toDouble(),
+            colorArgb: 0xFF000000 | message.colorArgb,
+            content: sanitized,
+            rowId: message.rowId,
+          );
+        }
+      } finally {
+        // 消费方取消订阅时也要断开 WebSocket 并停掉重连。
+        await client.dispose();
       }
     } on Object {
       // Stream ends on error.
