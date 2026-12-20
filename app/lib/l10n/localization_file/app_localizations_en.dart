@@ -832,7 +832,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get likeReadOnly => 'Likes are read-only';
 
   @override
-  String get likeFailed => 'Like failed';
+  String get localLibraryUnavailable =>
+      'Local storage is unavailable, so nothing was saved';
 
   @override
   String get favoriteFailed => 'Favorite failed';

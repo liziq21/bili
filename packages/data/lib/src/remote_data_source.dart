@@ -89,34 +89,13 @@ abstract class const SearchSuggestRemoteDataSource() extends RemoteDataSource {
   Future<Result<List<String>, Exception>> getSuggests(String query);
 }
 
-/// 视频详情及互动可选能力接口
+/// 视频详情远程数据源能力接口
+///
+/// 只读能力：点赞、平台侧收藏与关注属于对平台的写操作，不在产品范围内
+/// （见 `docs/product-boundary.md` §3），因此这里不提供对应的写方法。
 abstract class const VideoDetailRemoteDataSource() extends RemoteDataSource {
   /// 获取指定 ID 视频的详细信息
   Future<Result<VideoDetail, Exception>> getVideoDetail(String id);
-
-  /// 切换点赞状态
-  ///
-  /// 默认实现报失败而非回一个看似成功的翻转值：本能力是可选的，数据源未实现时
-  /// 「操作已生效」是假的，调用方（VideoBloc）会据此回滚乐观更新并提示用户。
-  /// 实现该能力的数据源覆写本方法。
-  Future<Result<bool, Exception>> toggleLike(String id, bool isLiked) async =>
-      Result.error(Exception('当前数据源不支持点赞'));
-
-  /// 切换收藏状态
-  ///
-  /// 覆写理由同 [toggleLike]。
-  Future<Result<bool, Exception>> toggleFavorite(
-    String id,
-    bool isFavorited,
-  ) async => Result.error(Exception('当前数据源不支持收藏'));
-
-  /// 切换关注创作者状态
-  ///
-  /// 覆写理由同 [toggleLike]。
-  Future<Result<bool, Exception>> toggleSubscribe(
-    String creatorId,
-    bool isSubscribed,
-  ) async => Result.error(Exception('当前数据源不支持关注创作者'));
 }
 
 /// 媒体流可选能力接口

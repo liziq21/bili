@@ -2847,22 +2847,6 @@ class _RecordingQueueStreamRepository() implements VideoDetailRepository {
       Result.error(Exception('unused'));
 
   @override
-  Future<Result<bool, Exception>> toggleLike(String id, bool isLiked) async =>
-      Result.error(Exception('unused'));
-
-  @override
-  Future<Result<bool, Exception>> toggleFavorite(
-    String id,
-    bool isFavorited,
-  ) async => Result.error(Exception('unused'));
-
-  @override
-  Future<Result<bool, Exception>> toggleSubscribe(
-    String creatorId,
-    bool isSubscribed,
-  ) async => Result.error(Exception('unused'));
-
-  @override
   Future<Result<MediaStream, Exception>> getMediaStream(
     String id, {
     int? preferHeight,
@@ -2881,22 +2865,6 @@ class _NoStreamRepository() implements VideoDetailRepository {
       Result.error(Exception('unused'));
 
   @override
-  Future<Result<bool, Exception>> toggleLike(String id, bool isLiked) async =>
-      Result.error(Exception('unused'));
-
-  @override
-  Future<Result<bool, Exception>> toggleFavorite(
-    String id,
-    bool isFavorited,
-  ) async => Result.error(Exception('unused'));
-
-  @override
-  Future<Result<bool, Exception>> toggleSubscribe(
-    String creatorId,
-    bool isSubscribed,
-  ) async => Result.error(Exception('unused'));
-
-  @override
   Future<Result<MediaStream, Exception>> getMediaStream(
     String id, {
     int? preferHeight,
@@ -2910,22 +2878,6 @@ class _HangingStreamRepository() implements VideoDetailRepository {
   @override
   Future<Result<VideoDetail, Exception>> getVideoDetail(String id) async =>
       Result.error(Exception('unused'));
-
-  @override
-  Future<Result<bool, Exception>> toggleLike(String id, bool isLiked) async =>
-      Result.error(Exception('unused'));
-
-  @override
-  Future<Result<bool, Exception>> toggleFavorite(
-    String id,
-    bool isFavorited,
-  ) async => Result.error(Exception('unused'));
-
-  @override
-  Future<Result<bool, Exception>> toggleSubscribe(
-    String creatorId,
-    bool isSubscribed,
-  ) async => Result.error(Exception('unused'));
 
   @override
   Future<Result<MediaStream, Exception>> getMediaStream(
@@ -2944,22 +2896,6 @@ class _FailingStreamRepository() implements VideoDetailRepository {
   @override
   Future<Result<VideoDetail, Exception>> getVideoDetail(String id) async =>
       Result.error(Exception('unused'));
-
-  @override
-  Future<Result<bool, Exception>> toggleLike(String id, bool isLiked) async =>
-      Result.error(Exception('unused'));
-
-  @override
-  Future<Result<bool, Exception>> toggleFavorite(
-    String id,
-    bool isFavorited,
-  ) async => Result.error(Exception('unused'));
-
-  @override
-  Future<Result<bool, Exception>> toggleSubscribe(
-    String creatorId,
-    bool isSubscribed,
-  ) async => Result.error(Exception('unused'));
 
   @override
   Future<Result<MediaStream, Exception>> getMediaStream(
@@ -2985,22 +2921,6 @@ class _ReadyStreamRepository() implements VideoDetailRepository {
   @override
   Future<Result<VideoDetail, Exception>> getVideoDetail(String id) async =>
       Result.error(Exception('unused'));
-
-  @override
-  Future<Result<bool, Exception>> toggleLike(String id, bool isLiked) async =>
-      Result.error(Exception('unused'));
-
-  @override
-  Future<Result<bool, Exception>> toggleFavorite(
-    String id,
-    bool isFavorited,
-  ) async => Result.error(Exception('unused'));
-
-  @override
-  Future<Result<bool, Exception>> toggleSubscribe(
-    String creatorId,
-    bool isSubscribed,
-  ) async => Result.error(Exception('unused'));
 
   @override
   Future<Result<MediaStream, Exception>> getMediaStream(

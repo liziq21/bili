@@ -782,7 +782,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get likeReadOnly => '只读模式不支持点赞';
 
   @override
-  String get likeFailed => '点赞失败';
+  String get localLibraryUnavailable => '本地数据不可用，操作未保存';
 
   @override
   String get favoriteFailed => '收藏失败';

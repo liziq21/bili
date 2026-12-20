@@ -294,6 +294,8 @@ class const CreatorProfileSection({super.key}) extends StatelessWidget {
     );
   }
 
+  /// 关注 = 写本地订阅。平台侧关注是写操作，不在产品范围内
+  /// （docs/product-boundary.md §3），所以这里没有远端写路径可退。
   Widget _followButton(
     BuildContext context,
     AppLocalizations l10n,

@@ -58,10 +58,12 @@ Flutter 官方的架构文档把应用切成 UI 层与数据层，复杂应用�
 
 ```dart
 abstract interface class VideoDetailRepository() {
-  Future<Result<VideoDetail>> getVideoDetail(String id);
-  Future<Result<bool>> toggleLike(String id, bool isLiked);
-  Future<Result<bool>> toggleFavorite(String id, bool isFavorited);
-  Future<Result<bool>> toggleSubscribe(String creatorId, bool isSubscribed);
+  Future<Result<VideoDetail, Exception>> getVideoDetail(String id);
+  Future<Result<MediaStream, Exception>> getMediaStream(
+    String id, {
+    int? preferHeight,
+    int? preferStreamId,
+  });
 }
 
 class AppVideoDetailRepository([...]) implements VideoDetailRepository { ... }

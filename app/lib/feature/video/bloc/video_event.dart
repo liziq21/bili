@@ -19,10 +19,14 @@ final class const LoadMediaStream(final String id) extends VideoEvent {
   List<Object?> get props => [id];
 }
 
-final class const ToggleVideoLike() extends VideoEvent;
-
+/// 收藏/取消收藏当前视频。
+///
+/// 只写本地书签，不涉及平台侧收藏（`docs/product-boundary.md` §3）。
 final class const ToggleVideoFavorite() extends VideoEvent;
 
+/// 关注/取消关注当前视频的 UP 主。
+///
+/// 只写本地订阅，不涉及平台侧关注。
 final class const ToggleCreatorSubscribe() extends VideoEvent;
 
 /// 把已解析好的新媒体流写回状态。

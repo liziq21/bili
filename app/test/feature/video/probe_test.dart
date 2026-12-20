@@ -19,15 +19,6 @@ class _Repo() implements VideoDetailRepository {
   Future<Result<VideoDetail, Exception>> getVideoDetail(String id) async =>
       Result.error(Exception('x'));
   @override
-  Future<Result<bool, Exception>> toggleLike(String id, bool isLiked) async =>
-      Result.error(Exception('x'));
-  @override
-  Future<Result<bool, Exception>> toggleFavorite(String id, bool isFav) async =>
-      Result.error(Exception('x'));
-  @override
-  Future<Result<bool, Exception>> toggleSubscribe(String c, bool s) async =>
-      Result.error(Exception('x'));
-  @override
   Future<Result<MediaStream, Exception>> getMediaStream(
     String id, {
     int? preferHeight,

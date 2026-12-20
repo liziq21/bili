@@ -25,7 +25,6 @@ class VideoBloc({
   this : super(const VideoState()) {
     on<LoadVideoDetail>(_onLoadVideoDetail);
     on<LoadMediaStream>(_onLoadMediaStream);
-    on<ToggleVideoLike>(_onToggleVideoLike);
     on<ToggleVideoFavorite>(_onToggleVideoFavorite);
     on<ToggleCreatorSubscribe>(_onToggleCreatorSubscribe);
     on<MediaStreamChanged>(_onMediaStreamChanged);
@@ -136,75 +135,40 @@ class VideoBloc({
     }
   }
 
-  Future<void> _onToggleVideoLike(
-    ToggleVideoLike event,
-    Emitter<VideoState> emit,
-  ) async {
-    final detail = state.videoDetail;
-    if (detail == null) return;
-
-    final newIsLiked = !detail.isLiked;
-    // 来源没给计数时保持 null（未知），不要用 +1/-1 编造一个数字。
-    final baseCount = detail.likeCount;
-    final newCount = baseCount == null
-        ? null
-        : (newIsLiked ? baseCount + 1 : baseCount - 1);
-    final updatedDetail = detail.copyWith(
-      isLiked: newIsLiked,
-      likeCount: newCount == null ? null : (newCount < 0 ? 0 : newCount),
-    );
-
-    emit(state.copyWith(videoDetail: updatedDetail, actionFailure: null));
-
-    final result = await _repository.toggleLike(
-      detail.video.id,
-      updatedDetail.isLiked,
-    );
-    // 乐观更新已经上屏，写失败必须回滚：否则界面停在一个从未被持久化的状态上，
-    // 且没有任何迹象告诉用户它没生效。
-    switch (result) {
-      case Success():
-        break;
-      case Error(:final error):
-        _log.warning('Failed to toggle like', error);
-        emit(
-          state.copyWith(
-            videoDetail: detail,
-            actionFailure: VideoActionFailure.like,
-          ),
-        );
-    }
-  }
-
+  /// 收藏 = 写本地书签，只写本地。
+  ///
+  /// 平台侧收藏是写操作，不在产品范围内（`docs/product-boundary.md` §3），
+  /// 本地收藏与平台收藏不是同一件事。没有本地仓库（或没有来源标识）就没有
+  /// 可写的地方：此时不做乐观更新，也不退回远端写——乐观更新后必然失败回滚
+  /// 只会让按钮闪一下再变回去；改为上报「本地能力不可用」，让用户知道操作
+  /// 没有落地。
   Future<void> _onToggleVideoFavorite(
     ToggleVideoFavorite event,
     Emitter<VideoState> emit,
   ) async {
     final detail = state.videoDetail;
     if (detail == null) return;
+    final local = _localLibraryRepository;
+    final sourceId = _sourceId;
+    if (local == null || sourceId == null) {
+      _log.warning('Favorite rejected: no local library for this source');
+      emit(
+        state.copyWith(
+          actionFailure: VideoActionFailure.localLibraryUnavailable,
+        ),
+      );
+      return;
+    }
 
-    final newIsFavorited = !detail.isFavorited;
-    // 来源没给计数时保持 null（未知），不要用 +1/-1 编造一个数字。
-    final baseCount = detail.favoriteCount;
-    final newCount = baseCount == null
-        ? null
-        : (newIsFavorited ? baseCount + 1 : baseCount - 1);
-    final updatedDetail = detail.copyWith(
-      isFavorited: newIsFavorited,
-      favoriteCount: newCount == null ? null : (newCount < 0 ? 0 : newCount),
-    );
+    // `favoriteCount` 是来源给出的平台收藏数，本地书签不改变它：跟着 +1 会
+    // 把「我在本机收藏了」显示成平台侧的收藏总数变化。
+    final updatedDetail = detail.copyWith(isFavorited: !detail.isFavorited);
 
     emit(state.copyWith(videoDetail: updatedDetail, actionFailure: null));
 
-    final local = _localLibraryRepository;
-    final sourceId = _sourceId;
-    final result = local != null && sourceId != null
-        ? await _setLocalBookmark(local, sourceId, updatedDetail)
-        : await _repository.toggleFavorite(
-            detail.video.id,
-            updatedDetail.isFavorited,
-          );
-    // 回滚理由同 _onToggleVideoLike
+    final result = await _setLocalBookmark(local, sourceId, updatedDetail);
+    // 乐观更新已经上屏，写失败必须回滚：否则界面停在一个从未被持久化的状态上，
+    // 且没有任何迹象告诉用户它没生效。
     switch (result) {
       case Success():
         break;
@@ -219,27 +183,34 @@ class VideoBloc({
     }
   }
 
+  /// 关注 = 写本地订阅，只写本地。
+  ///
+  /// 平台侧关注是写操作，不在产品范围内（`docs/product-boundary.md` §3）。
+  /// 缺少本地仓库时的处理理由同 [_onToggleVideoFavorite]。
   Future<void> _onToggleCreatorSubscribe(
     ToggleCreatorSubscribe event,
     Emitter<VideoState> emit,
   ) async {
     final detail = state.videoDetail;
     if (detail == null || detail.creator == null) return;
+    final local = _localLibraryRepository;
+    final sourceId = _sourceId;
+    if (local == null || sourceId == null) {
+      _log.warning('Subscribe rejected: no local library for this source');
+      emit(
+        state.copyWith(
+          actionFailure: VideoActionFailure.localLibraryUnavailable,
+        ),
+      );
+      return;
+    }
 
-    final newIsSubscribed = !detail.isSubscribed;
-    final updatedDetail = detail.copyWith(isSubscribed: newIsSubscribed);
+    final updatedDetail = detail.copyWith(isSubscribed: !detail.isSubscribed);
 
     emit(state.copyWith(videoDetail: updatedDetail, actionFailure: null));
 
-    final local = _localLibraryRepository;
-    final sourceId = _sourceId;
-    final result = local != null && sourceId != null
-        ? await _setLocalSubscription(local, sourceId, updatedDetail)
-        : await _repository.toggleSubscribe(
-            detail.creator!.id,
-            updatedDetail.isSubscribed,
-          );
-    // 回滚理由同 _onToggleVideoLike
+    final result = await _setLocalSubscription(local, sourceId, updatedDetail);
+    // 回滚理由同 [_onToggleVideoFavorite]
     switch (result) {
       case Success():
         break;
