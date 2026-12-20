@@ -30,11 +30,14 @@ const double _creatorActionsInlineMinWidth = 340;
 /// The part of [_creatorActionsInlineMinWidth] that grows with the system font:
 /// the minimum readable name (~100dp) and the follow label (~28dp at 1x).
 ///
-/// The avatar, icon buttons, button padding and the name row's icon stay fixed,
-/// so scaling the whole threshold would overstate the required width at
-/// intermediate scales. Adding the scaled text share keeps the same name budget
-/// at every scale and keeps responding above 2x instead of capping the
-/// breakpoint (#1174).
+/// The avatar, icon buttons and button padding stay fixed, so scaling the whole
+/// threshold would overstate the required width at intermediate scales. Adding
+/// the scaled text share keeps the same name budget at every scale and keeps
+/// responding above 2x instead of capping the breakpoint (#1174).
+///
+/// [_creatorActionsInlineMinWidth] was calibrated while the name row still drew
+/// a 14dp verification badge (plus its 4dp gap); #1217 removed that badge but
+/// left the threshold alone, so the inline budget is ~18dp conservative.
 ///
 /// Below 1x the threshold stays at [_creatorActionsInlineMinWidth]: the fixed
 /// parts do not shrink with the font, so reducing the budget would understate
