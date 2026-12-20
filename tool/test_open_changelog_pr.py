@@ -18,7 +18,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = REPO_ROOT / 'tool' / 'open_changelog_pr.sh'
 WORKFLOW = REPO_ROOT / '.github' / 'workflows' / 'ci-changelog.yml'
 # Fake token: the test asserts it never appears in stdout/stderr.
-SECRET = 'ghs_test_secret_token_value'  # nosec B105
+MARKER = 'fake-credential-marker'
 
 FAKE_GH = r"""#!/usr/bin/env bash
 set -u
@@ -77,7 +77,7 @@ class OpenChangelogPrTest(unittest.TestCase):
                 'PATH': f'{self.bin}{os.pathsep}{env.get("PATH", "")}',
                 'GH_LOG': str(self.log),
                 'GH_STATE': str(self.state),
-                'GH_TOKEN': SECRET,
+                'GH_TOKEN': MARKER,
                 'REPO': 'o/r',
             }
         )
@@ -130,8 +130,8 @@ class OpenChangelogPrTest(unittest.TestCase):
         ):
             with self.subTest(extra=extra):
                 result = self.run_script(**extra)
-                self.assertNotIn(SECRET, result.stdout)
-                self.assertNotIn(SECRET, result.stderr)
+                self.assertNotIn(MARKER, result.stdout)
+                self.assertNotIn(MARKER, result.stderr)
 
 
 class WorkflowWiringTest(unittest.TestCase):
