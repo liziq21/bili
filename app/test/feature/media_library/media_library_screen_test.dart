@@ -7,6 +7,7 @@ import 'package:app/database/app_database.dart';
 import 'package:app/database/dao/media_history_dao.dart';
 import 'package:app/database/table/media.dart';
 import 'package:app/feature/media_library/media_history_cubit.dart';
+import 'package:app/feature/media_library/history_row.dart';
 import 'package:app/feature/media_library/media_library_screen.dart';
 import 'package:app/ui/metadata_line.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
@@ -357,6 +358,42 @@ void main() {
       'Bilibili · 5 hours ago',
       'Bilibili · 1 day ago',
     ]);
+  });
+
+  testWidgets('keeps the thumbnail 16:9 beside a top-aligned text column', (
+    tester,
+  ) async {
+    // 这一条锁住 HistoryRow 的布局契约：缩略图按断点宽度算 16:9，高度随宽度
+    // 增长（800dp 视口下 200×112.5），文本列在它右侧且顶部对齐。
+    // 换成 ListTile 会破坏它——ListTile 把 leading 的高度约束在
+    // 56dp（dense 48dp），见 flutter/lib/src/material/list_tile.dart 的
+    // `iconConstraints`，112.5dp 的缩略图会被压扁或溢出。
+    tester.view.physicalSize = const Size(800, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await addVideo('v1', sourceId: 'bilibili', minutesAgo: 1);
+
+    final cubit = MediaHistoryCubit(
+      mediaHistoryDao: db.mediaHistoryDao,
+      pageSize: 10,
+    );
+    registerHistoryCleanup(tester, cubit);
+    await settle(cubit);
+    await pumpLibrary(tester, cubit);
+
+    final thumbnail = find.descendant(
+      of: find.byType(HistoryRow),
+      matching: find.byType(AspectRatio),
+    );
+    final thumbRect = tester.getRect(thumbnail);
+    expect(thumbRect.width, moreOrLessEquals(200));
+    expect(thumbRect.height, moreOrLessEquals(112.5));
+    expect(thumbRect.width / thumbRect.height, closeTo(16 / 9, 0.01));
+    expect(thumbRect.height, greaterThan(56));
+
+    final titleRect = tester.getRect(find.textContaining('Video v1'));
+    expect(titleRect.left, greaterThan(thumbRect.right));
+    expect(titleRect.top, lessThan(thumbRect.top + 8));
   });
 
   testWidgets('falls back to a date once a row is older than a week', (

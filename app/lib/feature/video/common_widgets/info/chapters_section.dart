@@ -56,30 +56,35 @@ class _ChaptersSectionState() extends State<ChaptersSection> {
       initialData: playbackController.state.duration,
       builder: (context, snapshot) {
         final canSeek = (snapshot.data ?? Duration.zero) > Duration.zero;
-        return Container(
+        return Card.filled(
           margin: EdgeInsets.only(top: $styles.insets.md),
-          padding: EdgeInsets.all($styles.insets.xs),
-          decoration: BoxDecoration(
-            color: $styles.colors.surface,
+          // 设计系统把这个信息块定为 `surface`；`Card.filled` 默认的
+          // `surfaceContainerHighest` 是另一种语义角色，所以显式保持原 token。
+          color: $styles.colors.surface,
+          shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular($styles.corners.md),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                l10n.chapters,
-                style: $styles.text.labelDense.copyWith(
-                  color: $styles.colors.onSurfaceStrong,
+          clipBehavior: Clip.antiAlias,
+          child: Padding(
+            padding: EdgeInsets.all($styles.insets.xs),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  l10n.chapters,
+                  style: $styles.text.labelDense.copyWith(
+                    color: $styles.colors.onSurfaceStrong,
+                  ),
                 ),
-              ),
-              const Gap(8),
-              for (final chapter in chapters)
-                _ChapterItem(
-                  chapter: chapter,
-                  playbackController: playbackController,
-                  canSeek: canSeek,
-                ),
-            ],
+                const Gap(8),
+                for (final chapter in chapters)
+                  _ChapterItem(
+                    chapter: chapter,
+                    playbackController: playbackController,
+                    canSeek: canSeek,
+                  ),
+              ],
+            ),
           ),
         );
       },
@@ -117,38 +122,27 @@ class const _ChapterItem({
         label: semanticLabel,
         onTap: jumpHandler,
         excludeSemantics: true,
-        child: InkWell(
+        // `ListTile` 提供标准的 48dp 触控目标、水波纹与 `enabled` 语义；
+        // 读屏文案仍由外层 `Semantics` 合成（时间 + 标题），不依赖合并顺序。
+        child: ListTile(
+          enabled: canSeek,
           onTap: jumpHandler,
-          borderRadius: BorderRadius.circular($styles.corners.sm),
-          child: Padding(
-            padding: EdgeInsets.symmetric(
-              vertical: $styles.insets.xxs,
-              horizontal: $styles.insets.xs,
+          dense: true,
+          minLeadingWidth: 44,
+          contentPadding: EdgeInsets.symmetric(horizontal: $styles.insets.xs),
+          leading: Text(
+            formattedTime,
+            maxLines: 1,
+            style: $styles.text.labelDenseSmall.copyWith(
+              color: $styles.colors.accentText,
             ),
-            child: Row(
-              children: [
-                ConstrainedBox(
-                  constraints: const BoxConstraints(minWidth: 44),
-                  child: Text(
-                    formattedTime,
-                    maxLines: 1,
-                    style: $styles.text.labelDenseSmall.copyWith(
-                      color: $styles.colors.accentText,
-                    ),
-                  ),
-                ),
-                const Gap(8),
-                Expanded(
-                  child: Text(
-                    chapter.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: $styles.text.bodyDense.copyWith(
-                      color: $styles.colors.onSurface,
-                    ),
-                  ),
-                ),
-              ],
+          ),
+          title: Text(
+            chapter.title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: $styles.text.bodyDense.copyWith(
+              color: $styles.colors.onSurface,
             ),
           ),
         ),

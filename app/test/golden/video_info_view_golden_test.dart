@@ -3,6 +3,7 @@ import 'package:app/data/repository/video_detail_repository.dart';
 import 'package:app/feature/video/bloc/video_bloc.dart';
 import 'package:app/feature/video/common_widgets/video_info_view.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
+import 'package:app/player/media_playback_controller.dart';
 import 'package:data/data.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -56,6 +57,13 @@ final VideoDetail _detail = VideoDetail(
   likeCount: 28600,
   favoriteCount: 9400,
   shareCount: 3100,
+  // 章节块是手写布局迁移成 `Card.filled` + `ListTile` 的区域，基线要覆盖它。
+  // 标题只用本文件已有文案里的字，避免字体子集契约因为新字形变红。
+  chapters: const [
+    VideoChapter(title: 'Impeller', startSeconds: 0),
+    VideoChapter(title: 'Skia', startSeconds: 83),
+    VideoChapter(title: '渲染引擎', startSeconds: 412),
+  ],
   // 相关推荐整宽纵向排列，是详情页底部最容易被改坏的区域，基线里要有它。
   relatedVideos: [
     VideoModel(
@@ -107,11 +115,35 @@ Widget _infoView({required bool withCreator}) =>
           // 这样基线仍覆盖操作栏里的弹幕开关。
           child: Provider<MediaSource>.value(
             value: const _DanmakuMediaSource(),
-            child: const VideoInfoView(),
+            child: Provider<MediaPlaybackController>.value(
+              value: const _GoldenPlaybackController(),
+              child: const VideoInfoView(),
+            ),
           ),
         ),
       ),
     );
+
+/// 固定时长的播放器：章节在 golden 里必须是「可跳转」态，时长又不能依赖
+/// 真实播放器，否则基线会随首帧状态漂移。
+class const _GoldenPlaybackController() implements MediaPlaybackController {
+  @override
+  PlaybackState get state => const PlaybackState(
+    isPlaying: false,
+    isBuffering: false,
+    position: Duration.zero,
+    duration: Duration(seconds: 754),
+  );
+
+  @override
+  Stream<PlaybackState> get states => Stream<PlaybackState>.value(state);
+
+  @override
+  Future<void> dispose() async {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) {}
+}
 
 class const _DanmakuMediaSource() extends MediaSource {
   @override
