@@ -23,30 +23,24 @@ void main() {
   Widget harness({
     String? sourceName,
     List<MediaSourceDefinition>? definitions,
-    TextScaler textScaler = TextScaler.noScaling,
     required ValueChanged<String?> onSourceChanged,
   }) => MaterialApp(
     localizationsDelegates: AppLocalizations.localizationsDelegates,
     supportedLocales: AppLocalizations.supportedLocales,
     locale: const Locale('zh'),
-    home: Builder(
-      builder: (context) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(textScaler: textScaler),
-        child: Provider<MediaSourceCatalog>.value(
-          value: MediaSourceCatalog(
-            definitions ??
-                [
-                  _definition('bilibili', 'Bilibili'),
-                  _definition('youtube', 'YouTube'),
-                ],
-          ),
-          child: AppScaffold(
-            child: Scaffold(
-              body: LibraryScopeBar(
-                sourceName: sourceName,
-                onSourceChanged: onSourceChanged,
-              ),
-            ),
+    home: Provider<MediaSourceCatalog>.value(
+      value: MediaSourceCatalog(
+        definitions ??
+            [
+              _definition('bilibili', 'Bilibili'),
+              _definition('youtube', 'YouTube'),
+            ],
+      ),
+      child: AppScaffold(
+        child: Scaffold(
+          body: LibraryScopeBar(
+            sourceName: sourceName,
+            onSourceChanged: onSourceChanged,
           ),
         ),
       ),
@@ -153,27 +147,32 @@ void main() {
     final dialogHeight = tester.getSize(find.byType(SimpleDialog)).height;
     expect(dialogHeight, lessThanOrEqualTo(480));
 
-    // 列表可滚动：最后一个来源需要滚动才能看到。
+    // `SimpleDialogOption` 全部一次建进树里，`find.text` 在视口外也能命中，
+    // 所以只能用 `hitTestable` 判断「真的滚到了」。
+    final lastOption = find.text(optionLabel(tester, 'source13', 'Source 13'));
+    expect(lastOption.hitTestable(), findsNothing);
+
     await tester.drag(find.byType(SimpleDialog), const Offset(0, -400));
     await tester.pumpAndSettle();
-    expect(
-      find.text(optionLabel(tester, 'source13', 'Source 13')),
-      findsOneWidget,
-    );
+    expect(lastOption.hitTestable(), findsOneWidget);
   });
 
   testWidgets('fits a landscape phone at 2x text', (tester) async {
     tester.view.physicalSize = const Size(480, 320);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
+    // 弹窗是根 Navigator 上的独立路由，`home` 里的 `MediaQuery` 覆盖传不进去，
+    // 必须改整个测试视图的字号。
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
 
+    String? reported;
     await tester.pumpWidget(
       harness(
         definitions: [
           for (var i = 0; i < 14; i++) _definition('source$i', 'Source $i'),
         ],
-        textScaler: const TextScaler.linear(2),
-        onSourceChanged: (_) {},
+        onSourceChanged: (id) => reported = id,
       ),
     );
 
@@ -185,12 +184,17 @@ void main() {
     expect(dialog.height, lessThanOrEqualTo(320));
     expect(dialog.width, lessThanOrEqualTo(480));
 
+    final lastOption = find.text(optionLabel(tester, 'source13', 'Source 13'));
+    // 弹窗里的元素实际按 2 倍字号排版（`SystemTextScaler` 与 `linear` 是两种
+    // 实现，比较缩放结果而不是类型）。
+    expect(MediaQuery.textScalerOf(tester.element(lastOption)).scale(100), 200);
+    expect(lastOption.hitTestable(), findsNothing);
+
     await tester.drag(find.byType(SimpleDialog), const Offset(0, -1200));
     await tester.pumpAndSettle();
-    expect(
-      find.text(optionLabel(tester, 'source13', 'Source 13')),
-      findsOneWidget,
-    );
+    await tester.tap(lastOption);
+    await tester.pumpAndSettle();
+    expect(reported, 'source13');
   });
 
   testWidgets('the picker button is disabled without a source catalog', (
