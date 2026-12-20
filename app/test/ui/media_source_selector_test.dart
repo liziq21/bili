@@ -115,6 +115,90 @@ void main() {
     expect(target.height, greaterThanOrEqualTo(kMinInteractiveDimension));
   });
 
+  group('with unusable input', () {
+    Widget buildWith({
+      required List<MediaSourceDefinition> sources,
+      required String activeSourceId,
+      ValueChanged<String>? onSourceChanged,
+    }) => MaterialApp(
+      locale: const Locale('en'),
+      localizationsDelegates: const [
+        ...AppLocalizations.localizationsDelegates,
+        ...GlobalMaterialLocalizations.delegates,
+      ],
+      supportedLocales: AppLocalizations.supportedLocales,
+      home: Scaffold(
+        appBar: AppBar(
+          title: MediaSourceSelector(
+            sources: sources,
+            activeSourceId: activeSourceId,
+            onSourceChanged: onSourceChanged ?? (_) {},
+          ),
+        ),
+      ),
+    );
+
+    testWidgets('renders no selector when there are no sources', (
+      WidgetTester tester,
+    ) async {
+      // 空清单下没有可选项：不渲染空下拉，也不能去取 first。
+      await tester.pumpWidget(
+        buildWith(sources: const [], activeSourceId: 'bilibili'),
+      );
+
+      expect(tester.takeException(), isNull);
+      expect(find.byType(DropdownButton<String>), findsNothing);
+      expect(find.byType(MediaSourceSelector), findsOneWidget);
+    });
+
+    testWidgets('does not assert when the active source is gone', (
+      WidgetTester tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      // 持久化的来源被移除后，value 不在 items 里：显示「选择来源」而不是崩。
+      await tester.pumpWidget(
+        buildWith(sources: sources, activeSourceId: 'removed'),
+      );
+
+      expect(tester.takeException(), isNull);
+      final dropdown = tester.widget<DropdownButton<String>>(
+        find.byType(DropdownButton<String>),
+      );
+      expect(dropdown.value, isNull);
+      expect(find.text('Select source'), findsOneWidget);
+      // 没有有效选中值时仍要保留「可点击换源」的语义。
+      final data = tester
+          .getSemantics(find.byType(DropdownButton<String>))
+          .getSemanticsData();
+      expect(data.label, contains(AppLocalizationsEn().switchDataSource));
+      expect(data.hasAction(SemanticsAction.tap), isTrue);
+      semantics.dispose();
+    });
+
+    testWidgets('switches from the menu when the active source is gone', (
+      WidgetTester tester,
+    ) async {
+      // 修复只能靠用户操作触发换源，不能静默调用 onSourceChanged。
+      String? changed;
+      await tester.pumpWidget(
+        buildWith(
+          sources: sources,
+          activeSourceId: 'removed',
+          onSourceChanged: (sourceId) => changed = sourceId,
+        ),
+      );
+      expect(changed, isNull);
+
+      await tester.tap(find.byType(DropdownButton<String>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('YouTube').last);
+      await tester.pumpAndSettle();
+
+      expect(changed, 'youtube');
+      expect(tester.takeException(), isNull);
+    });
+  });
+
   group('with a width limit', () {
     Widget buildBounded(double maxWidth) => MaterialApp(
       locale: const Locale('zh'),
