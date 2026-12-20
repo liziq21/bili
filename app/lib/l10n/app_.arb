@@ -322,6 +322,10 @@
   "@trackCopiedToClipboard": {
     "description": "Snackbar - content copied"
   },
+  "copyLinkFailed": "Couldn't copy the link. Try again.",
+  "@copyLinkFailed": {
+    "description": "Snackbar when copying a video or creator link to the clipboard fails"
+  },
   "linkOpenFailed": "Couldn't open the link. Try again.",
   "@linkOpenFailed": {
     "description": "Snackbar when the system browser could not open a link"

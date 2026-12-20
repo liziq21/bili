@@ -232,6 +232,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get trackCopiedToClipboard => '已复制到剪贴板';
 
   @override
+  String get copyLinkFailed => '复制失败，请重试。';
+
+  @override
   String get linkOpenFailed => '无法打开链接，请重试。';
 
   @override

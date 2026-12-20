@@ -246,6 +246,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get trackCopiedToClipboard => 'Copied to clipboard';
 
   @override
+  String get copyLinkFailed => 'Couldn\'t copy the link. Try again.';
+
+  @override
   String get linkOpenFailed => 'Couldn\'t open the link. Try again.';
 
   @override

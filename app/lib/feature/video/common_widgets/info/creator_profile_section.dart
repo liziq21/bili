@@ -260,15 +260,37 @@ class const CreatorProfileSection({super.key}) extends StatelessWidget {
       icon: Icon(AppIcons.copy, color: $styles.colors.onSurfaceVariant),
       onPressed: () {
         HapticFeedback.lightImpact();
-        final messenger = ScaffoldMessenger.maybeOf(context);
-        unawaited(Clipboard.setData(ClipboardData(text: profileUrl)));
-        messenger?.showSnackBar(
-          SnackBar(
-            content: Text(l10n.trackCopiedToClipboard),
-            duration: $styles.snackBarDuration,
-          ),
-        );
+        unawaited(_copyCreatorLink(context, l10n, profileUrl));
       },
+    );
+  }
+
+  /// 复制 UP 主主页链接。与视频分享按钮同一套处理：等待写入、失败给失败
+  /// 反馈、卸载后不再操作 UI。
+  Future<void> _copyCreatorLink(
+    BuildContext context,
+    AppLocalizations l10n,
+    String url,
+  ) async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    try {
+      await Clipboard.setData(ClipboardData(text: url));
+    } on Object {
+      if (!context.mounted) return;
+      messenger?.showSnackBar(
+        SnackBar(
+          content: Text(l10n.copyLinkFailed),
+          duration: $styles.snackBarDuration,
+        ),
+      );
+      return;
+    }
+    if (!context.mounted) return;
+    messenger?.showSnackBar(
+      SnackBar(
+        content: Text(l10n.trackCopiedToClipboard),
+        duration: $styles.snackBarDuration,
+      ),
     );
   }
 

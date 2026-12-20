@@ -527,6 +527,12 @@ abstract class AppLocalizations {
   /// **'Copied to clipboard'**
   String get trackCopiedToClipboard;
 
+  /// Snackbar when copying a video or creator link to the clipboard fails
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t copy the link. Try again.'**
+  String get copyLinkFailed;
+
   /// Snackbar when the system browser could not open a link
   ///
   /// In en, this message translates to:
