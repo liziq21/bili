@@ -206,6 +206,51 @@ final class _GatedBoolReadPlatform(
   ) => _delegate.clear(parameters, options);
 }
 
+/// 平台假件：门控写入 `slow` 的落盘时机，制造「后调用的写入先完成」的窗口。
+final class _GatedStringWritePlatform() extends InMemorySharedPreferencesAsync {
+  this : super.empty();
+
+  final Completer<void> _started = Completer<void>();
+  final Completer<void> _released = Completer<void>();
+
+  /// 被门控的写入已经开始，但还没有落盘。
+  Future<void> get started => _started.future;
+
+  /// 放行被门控的写入。
+  void release() => _released.complete();
+
+  @override
+  Future<bool> setString(
+    String key,
+    String value,
+    SharedPreferencesOptions options,
+  ) async {
+    if (value == 'slow' && !_started.isCompleted) {
+      _started.complete();
+      await _released.future;
+    }
+    return super.setString(key, value, options);
+  }
+}
+
+/// 平台假件：可在运行中打开 [getPreferences] 的失败，用于验证刷新失败后的
+/// 缓存失效与重新读取。
+final class _ToggleableReadFailurePlatform()
+    extends InMemorySharedPreferencesAsync {
+  this : super.empty();
+
+  bool failReads = false;
+
+  @override
+  Future<Map<String, Object>> getPreferences(
+    GetPreferencesParameters parameters,
+    SharedPreferencesOptions options,
+  ) async {
+    if (failReads) throw Exception('simulated platform read failure');
+    return super.getPreferences(parameters, options);
+  }
+}
+
 /// 让已排队的微任务与零延迟异步读取全部落地。
 Future<void> _settle() async {
   await Future<void>.delayed(Duration.zero);
@@ -580,6 +625,107 @@ void main() {
     });
   });
 
+  group('write ordering', () {
+    test('concurrent writes land and publish in call order', () async {
+      // Given a store whose first write is still blocked on the platform.
+      final platform = _GatedStringWritePlatform();
+      SharedPreferencesAsyncPlatform.instance = platform;
+      final dataSource = PreferencesDataSource(
+        sharedPreferences: SharedPreferencesAsync(),
+      );
+      addTearDown(dataSource.dispose);
+
+      final values = <String?>[];
+      final sub = dataSource
+          .streamOf(PreferencesKey.sourceId)
+          .listen(values.add);
+      await _settle();
+
+      // When a second write is issued behind the blocked one and both land.
+      final first = dataSource.set(PreferencesKey.sourceId, 'slow');
+      final second = dataSource.set(PreferencesKey.sourceId, 'fast');
+      await platform.started;
+      platform.release();
+      expect((await first).isError(), isFalse);
+      expect((await second).isError(), isFalse);
+      await _settle();
+
+      await sub.cancel();
+
+      // Then the later call wins, in the stream and in the store.
+      expect(values, [null, 'slow', 'fast']);
+      final stored = await dataSource.get(PreferencesKey.sourceId);
+      expect(stored.getOrThrow(), 'fast');
+    });
+  });
+
+  group('refresh failure', () {
+    test('a data refresh failure is delivered and not replayed', () async {
+      final platform = _ToggleableReadFailurePlatform();
+      SharedPreferencesAsyncPlatform.instance = platform;
+      final dataSource = PreferencesDataSource(
+        sharedPreferences: SharedPreferencesAsync(),
+      );
+      addTearDown(dataSource.dispose);
+
+      final values = <String?>[];
+      final errors = <Object>[];
+      final sub = dataSource.data.listen(
+        (data) => values.add(data.sourceId),
+        onError: errors.add,
+      );
+      await _settle();
+      expect(values, [null]);
+
+      // When the write lands but the aggregate refresh read fails.
+      platform.failReads = true;
+      final result = await dataSource.set(PreferencesKey.sourceId, 'bilibili');
+      await _settle();
+
+      // Then the failure reaches the subscriber instead of being swallowed.
+      expect(errors, hasLength(1));
+
+      // And a subscriber joining afterwards re-reads instead of replaying the
+      // pre-failure snapshot.
+      platform.failReads = false;
+      final late = await dataSource.data.first;
+      expect(late.sourceId, 'bilibili');
+      await sub.cancel();
+      expect(result.isError(), isFalse);
+    });
+
+    test('a key-set refresh failure is delivered and not replayed', () async {
+      final platform = _ToggleableReadFailurePlatform();
+      SharedPreferencesAsyncPlatform.instance = platform;
+      final dataSource = PreferencesDataSource(
+        sharedPreferences: SharedPreferencesAsync(),
+      );
+      addTearDown(dataSource.dispose);
+
+      final keySet = _SourceAndThemeSet();
+      final values = <String>[];
+      final errors = <Object>[];
+      final sub = dataSource
+          .streamOfSet(keySet)
+          .listen(values.add, onError: errors.add);
+      await _settle();
+      expect(values, ['-/-']);
+
+      platform.failReads = true;
+      final result = await dataSource.set(PreferencesKey.sourceId, 'bilibili');
+      await _settle();
+
+      // 写入成功但聚合读取失败：订阅者收到错误，set 也报告失败。
+      expect(errors, hasLength(1));
+      expect(result.isError(), isTrue);
+
+      platform.failReads = false;
+      final late = await dataSource.streamOfSet(keySet).first;
+      expect(late, 'bilibili/-');
+      await sub.cancel();
+    });
+  });
+
   group('dispose', () {
     test('closes single-value and key-set streams', () async {
       var keyDone = false;
@@ -637,12 +783,32 @@ void main() {
       },
     );
 
-    test('rebuilds a usable data stream after dispose', () async {
-      // 必须先访问 data 把 controller 建出来：否则 dispose 时 _controller
-      // 本就是 null，「置空」与否无观测差异，这条用例就成假绿。
-      await ds.data.first;
+    test('closes the global data stream', () async {
+      var dataDone = false;
+      final values = <String?>[];
+      final sub = ds.data.listen(
+        (data) => values.add(data.sourceId),
+        onDone: () => dataDone = true,
+      );
+      await _settle();
+      expect(values, [null]);
 
       ds.dispose();
+      await _settle();
+
+      expect(dataDone, isTrue);
+      await sub.cancel();
+    });
+
+    test('rebuilds a usable data stream after dispose', () async {
+      // 必须先访问 data 把流建出来并持有订阅：否则 dispose 时 _dataStream
+      // 本就是 null，「置空」与否无观测差异，这条用例就成假绿。
+      final before = ds.data.listen((_) {});
+      await _settle();
+
+      ds.dispose();
+      await _settle();
+      await before.cancel();
 
       // dispose 只置空引用、不置新值，所以重取应重新读盘并发射当前数据。
       final value = await ds.data.first;
@@ -651,8 +817,11 @@ void main() {
     });
 
     test('still receives writes on the rebuilt stream after dispose', () async {
-      await ds.data.first;
+      final before = ds.data.listen((_) {});
+      await _settle();
       ds.dispose();
+      await _settle();
+      await before.cancel();
 
       final values = <String?>[];
       final sub = ds.data.listen((d) => values.add(d.sourceId));
@@ -661,7 +830,7 @@ void main() {
       await Future<void>.delayed(Duration.zero);
 
       await sub.cancel();
-      // 若 dispose 未置空 _controller，这里拿到的是已关闭的流，永远收不到写入。
+      // 若 dispose 未置空 _dataStream，这里拿到的是已关闭的流，永远收不到写入。
       expect(values, [null, 'bilibili']);
     });
 

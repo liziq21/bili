@@ -32,6 +32,7 @@ class PreferencesDataSource({SharedPreferencesAsync? sharedPreferences}) {
   void dispose() {
     // 先清空缓存再关闭：close 会触发订阅者取消，清理回调那时已找不到这些流，
     // 不会去改正在遍历的 map。
+    _pendingKeyWrites.clear();
     final keyStreams = [..._keyStreams.values];
     _keyStreams.clear();
     final keySetStreams = [..._keySetStreams.values];
@@ -55,7 +56,27 @@ class PreferencesDataSource({SharedPreferencesAsync? sharedPreferences}) {
     }
   }
 
-  Future<Result<void, Exception>> set<T>(
+  /// 同一 key 的写入串行化：后一次 `set` 等前一次落盘后才开始，因此发布顺序
+  /// 等于调用顺序。无竞争时直接开始写入，不改变「调用即发起落盘」的时机；
+  /// 不同 key 之间互不阻塞。
+  final Map<PreferencesKey, Future<void>> _pendingKeyWrites = {};
+
+  Future<Result<void, Exception>> set<T>(PreferencesKey<T> prefKey, T? value) {
+    final pending = _pendingKeyWrites[prefKey];
+    final write = pending == null
+        ? _write(prefKey, value)
+        : pending.then((_) => _write(prefKey, value));
+    final settled = write.then<void>((_) {}, onError: (Object _) {});
+    _pendingKeyWrites[prefKey] = settled;
+    settled.whenComplete(() {
+      if (identical(_pendingKeyWrites[prefKey], settled)) {
+        _pendingKeyWrites.remove(prefKey);
+      }
+    });
+    return write;
+  }
+
+  Future<Result<void, Exception>> _write<T>(
     PreferencesKey<T> prefKey,
     T? value,
   ) async {
@@ -65,8 +86,13 @@ class PreferencesDataSource({SharedPreferencesAsync? sharedPreferences}) {
       _keyStreams[prefKey]?.publish(value ?? prefKey.defaultValue);
       // 快照遍历：下面的 await 期间可能有订阅者加入或离开。
       for (final MapEntry(:key, :value) in [..._keySetStreams.entries]) {
-        if (key.keys.contains(prefKey)) {
+        if (!key.keys.contains(prefKey)) continue;
+        try {
           value.publish(await _getSetData(key));
+        } on Object catch (error, stackTrace) {
+          // 聚合读取失败：交给订阅者并让缓存失效，否则后加入者会一直拿到旧聚合。
+          value.publishError(error, stackTrace);
+          rethrow;
         }
       }
       return .success(null);
@@ -172,10 +198,13 @@ final class _ReplayStream<T>(final Future<T> Function() _read) {
     _send((listener) => listener.add(value));
   }
 
-  /// 把读取失败交给当前订阅者；失败不缓存，后续订阅者会重新读取。
+  /// 把读取失败交给当前订阅者，并让缓存失效：后续订阅者会重新读取，而不是
+  /// 拿到失败前那份可能已经过期的快照。
   void publishError(Object error, StackTrace stackTrace) {
     if (_closed) return;
     _version++;
+    _value = null;
+    _hasValue = false;
     _send((listener) => listener.addError(error, stackTrace));
   }
 
