@@ -107,7 +107,8 @@ class LiveDanmakuWsClient {
         return;
       }
 
-      _sendAuth();
+      // 鉴权写失败时 _send 已经安排了重连，不要再给死连接挂心跳。
+      if (!_sendAuth()) return;
       _startHeartbeat();
       _reconnectAttempt = 0;
       connected.stream.listen(
@@ -130,7 +131,7 @@ class LiveDanmakuWsClient {
     _scheduleReconnect();
   }
 
-  void _sendAuth() {
+  bool _sendAuth() {
     final bodyBytes = utf8.encode(
       jsonEncode({
         'uid': uid,
@@ -142,7 +143,7 @@ class LiveDanmakuWsClient {
         'key': token,
       }),
     );
-    _send(
+    return _send(
       WsPacket(
         packetLen: 16 + bodyBytes.length,
         headerLen: 16,
@@ -170,14 +171,17 @@ class LiveDanmakuWsClient {
     });
   }
 
-  void _send(List<int> bytes) {
+  /// 写失败说明这条连接已经发不出去了：走正常重连，而不是留下一条
+  /// 「看着还活着但哑掉」的连接。
+  bool _send(List<int> bytes) {
     final channel = _channel;
-    if (channel == null) return;
+    if (channel == null) return false;
     try {
       channel.sink.add(Uint8List.fromList(bytes));
+      return true;
     } on Object {
-      // 连接可能刚断开（sink 已关闭）。丢掉这一帧即可：重连后会重新鉴权，
-      // 心跳也由新连接的心跳定时器接管。
+      _scheduleReconnect();
+      return false;
     }
   }
 

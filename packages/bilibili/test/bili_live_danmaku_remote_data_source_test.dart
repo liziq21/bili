@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:bilibili/bilibili.dart';
 import 'package:bpi/bpi.dart';
 import 'package:data/data.dart';
@@ -48,6 +50,69 @@ final class _TrackingLiveDataSource implements NetworkLiveDataSource {
   }
 }
 
+final class _FakeDanmakuInfoDataSource implements NetworkLiveDataSource {
+  @override
+  Future<NetworkLiveDanmakuInfo> getDanmuInfo({required int roomId}) async =>
+      const NetworkLiveDanmakuInfo(
+        token: 'token',
+        host: 'broadcastlv.chat.bilibili.com',
+        wssPort: 443,
+      );
+
+  @override
+  Future<NetworkLiveRoomBaseInfo> getLiveRoomBaseInfo({
+    required List<int> roomIds,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<NetworkLiveStatusByUids> getLiveStatusByUids({
+    required List<int> uids,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<NetworkLiveRecommendedRooms> getRecommendedLiveRooms({
+    int pageSize = 30,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<NetworkLiveRoomDetail> getLiveRoomDetail({required int roomId}) =>
+      throw UnimplementedError();
+
+  @override
+  Future<NetworkLiveRoomPlayInfo> getLiveRoomPlayInfo({
+    required int roomId,
+    int qn = 10000,
+    String protocol = '0,1',
+    String format = '0,1,2',
+    String codec = '0,1',
+    String platform = 'web',
+    int ptype = 8,
+  }) => throw UnimplementedError();
+}
+
+final class _FakeWsClient extends LiveDanmakuWsClient {
+  new()
+    : super(
+        host: 'broadcastlv.chat.bilibili.com',
+        wssPort: 443,
+        roomId: 1,
+        token: 'token',
+        buvid: 'buvid',
+      );
+
+  final controller = StreamController<DanmakuMessage>.broadcast();
+  bool disposed = false;
+
+  @override
+  Stream<DanmakuMessage> get messages => controller.stream;
+
+  @override
+  Future<void> dispose() async {
+    disposed = true;
+    await controller.close();
+  }
+}
+
 void main() {
   group('BiliLiveDanmakuRemoteDataSource security validation', () {
     test(
@@ -67,6 +132,65 @@ void main() {
         expect(fakeNetwork.getDanmuInfoCallCount, equals(0));
       },
     );
+  });
+
+  group('BiliLiveDanmakuRemoteDataSource stream lifecycle', () {
+    test('maps live messages and sanitizes control characters', () async {
+      final client = _FakeWsClient();
+      final dataSource = BiliLiveDanmakuRemoteDataSource(
+        network: _FakeDanmakuInfoDataSource(),
+        wsClientFactory: (roomId, info) => client,
+      );
+
+      final received = <DanmakuComment>[];
+      final subscription = dataSource.liveDanmaku(1).listen(received.add);
+      await Future<void>.delayed(Duration.zero);
+
+      client.controller
+        ..add(
+          const DanmakuMessage(
+            mode: 5,
+            fontSize: 25,
+            colorArgb: 0x00FF00,
+            content: '  he\u0007llo  ',
+            rowId: 7,
+          ),
+        )
+        ..add(
+          const DanmakuMessage(
+            mode: 1,
+            fontSize: 25,
+            colorArgb: 0xFFFFFF,
+            content: '   ',
+            rowId: 8,
+          ),
+        );
+      await Future<void>.delayed(Duration.zero);
+
+      expect(received, hasLength(1), reason: 'blank messages are dropped');
+      expect(received.single.content, 'hello');
+      expect(received.single.mode, DanmakuMode.top);
+      expect(received.single.colorArgb, 0xFF00FF00);
+
+      await subscription.cancel();
+    });
+
+    test('disposes the client when the consumer cancels', () async {
+      // 生成器若用 `await for` 转发，取消时 finally 不会执行，socket 会一直活着。
+      final client = _FakeWsClient();
+      final dataSource = BiliLiveDanmakuRemoteDataSource(
+        network: _FakeDanmakuInfoDataSource(),
+        wsClientFactory: (roomId, info) => client,
+      );
+
+      final subscription = dataSource.liveDanmaku(1).listen((_) {});
+      await Future<void>.delayed(Duration.zero);
+      expect(client.disposed, isFalse);
+
+      await subscription.cancel();
+
+      expect(client.disposed, isTrue);
+    });
   });
 
   group('BiliLiveDanmakuRemoteDataSource.modeOf', () {

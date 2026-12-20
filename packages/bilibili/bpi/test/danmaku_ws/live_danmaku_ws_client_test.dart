@@ -11,13 +11,13 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 
 /// 手写 fake：记录建连、发送与关闭，并允许测试从服务端侧推数据或断线。
 final class _FakeChannel implements WebSocketChannel {
-  _FakeChannel(this.uri, {this.readyError});
+  _FakeChannel(this.uri, {this.readyError, this.sinkClosed = false});
 
   final Uri uri;
   final Object? readyError;
   final incoming = StreamController<Object?>();
   final sent = <List<int>>[];
-  bool sinkClosed = false;
+  bool sinkClosed;
 
   @override
   Stream<Object?> get stream => incoming.stream;
@@ -249,7 +249,7 @@ void main() {
     });
   });
 
-  test('a dead sink does not break the heartbeat', () {
+  test('a dead sink triggers a reconnect instead of staying silent', () {
     fakeAsync((async) {
       final client = createClient();
       client.messages.listen((_) {});
@@ -258,10 +258,39 @@ void main() {
       final sentBefore = channel.sent.length;
 
       channel.sinkClosed = true;
-      async.elapse(const Duration(minutes: 2));
+      // 30s 心跳写失败，随后按 3s 退避重连。
+      async.elapse(const Duration(seconds: 40));
 
       expect(channel.sent, hasLength(sentBefore));
+      expect(channels, hasLength(2), reason: 'heartbeat write failed');
+      client.dispose();
+      async.flushMicrotasks();
+    });
+  });
+
+  test('a failed auth write reconnects', () {
+    fakeAsync((async) {
+      final client = LiveDanmakuWsClient(
+        host: 'broadcastlv.chat.bilibili.com',
+        wssPort: 443,
+        roomId: 1234,
+        token: 'token',
+        buvid: 'buvid',
+        channelFactory: (uri) {
+          final channel = _FakeChannel(uri, sinkClosed: channels.isEmpty);
+          channels.add(channel);
+          return channel;
+        },
+      );
+      client.messages.listen((_) {});
+      async.flushMicrotasks();
       expect(channels, hasLength(1));
+      expect(channels.single.sent, isEmpty, reason: 'write failed');
+
+      async.elapse(const Duration(seconds: 3));
+
+      expect(channels, hasLength(2));
+      expect(channels.last.sent, hasLength(1), reason: 'auth after reconnect');
       client.dispose();
       async.flushMicrotasks();
     });
