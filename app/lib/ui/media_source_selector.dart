@@ -17,7 +17,9 @@ import '../main.dart';
 class const MediaSourceSelector({
   super.key,
   required final List<MediaSourceDefinition> sources,
-  required final String activeSourceId,
+
+  /// 当前来源；null 表示没有有效选中值（尚未选择或已选来源不再可用）。
+  required final String? activeSourceId,
   required final ValueChanged<String> onSourceChanged,
 
   /// 选择器整体可占用的最大宽度；null 表示按内容宽度。
@@ -54,13 +56,13 @@ class const MediaSourceSelector({
     // `DropdownButton` 的 value/items 匹配断言。不能在这里调用
     // `onSourceChanged`——换源只能由用户操作触发，静默改写外层状态会让
     // 「已选来源」与用户看到的按钮不一致。
-    final hasActiveSource = sources.any(
-      (source) => source.id == activeSourceId,
-    );
+    final activeId = activeSourceId;
+    final hasActiveSource =
+        activeId != null && sources.any((source) => source.id == activeId);
 
     final dropdown = DropdownButtonHideUnderline(
       child: DropdownButton<String>(
-        value: hasActiveSource ? activeSourceId : null,
+        value: hasActiveSource ? activeId : null,
         hint: hasActiveSource
             ? null
             : Text(

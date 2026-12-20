@@ -118,7 +118,7 @@ void main() {
   group('with unusable input', () {
     Widget buildWith({
       required List<MediaSourceDefinition> sources,
-      required String activeSourceId,
+      required String? activeSourceId,
       ValueChanged<String>? onSourceChanged,
     }) => MaterialApp(
       locale: const Locale('en'),
@@ -173,6 +173,24 @@ void main() {
       expect(data.label, contains(AppLocalizationsEn().switchDataSource));
       expect(data.hasAction(SemanticsAction.tap), isTrue);
       semantics.dispose();
+    });
+
+    testWidgets('accepts a null active source without asserting', (
+      WidgetTester tester,
+    ) async {
+      // null 表示还没有有效选中值：显示提示，菜单仍可打开。
+      await tester.pumpWidget(
+        buildWith(sources: sources, activeSourceId: null),
+      );
+
+      expect(tester.takeException(), isNull);
+      expect(
+        tester
+            .widget<DropdownButton<String>>(find.byType(DropdownButton<String>))
+            .value,
+        isNull,
+      );
+      expect(find.text('Select source'), findsOneWidget);
     });
 
     testWidgets('switches from the menu when the active source is gone', (
