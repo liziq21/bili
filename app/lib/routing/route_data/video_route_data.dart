@@ -90,6 +90,7 @@ class const VideoRouteData({
     if (effectiveSource == null) {
       return NoMediaSourceScreen(
         message: AppLocalizations.of(context)!.videoSourceUnavailable,
+        onGoHome: goHomeCallback(context),
       );
     }
 
@@ -108,6 +109,7 @@ class const VideoRouteData({
             return NoMediaSourceScreen(
               message: AppLocalizations.of(context)!
                   .videoDetailSourceUnsupported,
+              onGoHome: goHomeCallback(context),
             );
           }
           return VideoScreen(

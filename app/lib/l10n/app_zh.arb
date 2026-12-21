@@ -29,9 +29,13 @@
   "@notFoundTitle": {
     "description": "404 screen app bar title"
   },
-  "notFoundBody": "找不到这个页面：{uri} \n 路径：{path}",
+  "notFoundBody": "这个链接打不开。请检查地址，或回到首页继续浏览。",
   "@notFoundBody": {
-    "description": "404 screen body for an unroutable link; both values are sanitized before display",
+    "description": "404 screen body for an unroutable link. User-facing next step only: raw URI diagnostics live in notFoundDiagnostics and are shown in debug builds."
+  },
+  "notFoundDiagnostics": "请求地址：{uri}\n路径：{path}",
+  "@notFoundDiagnostics": {
+    "description": "404 screen diagnostic block, debug builds only; both values are sanitized before display",
     "placeholders": {
       "uri": {
         "type": "String",
@@ -41,9 +45,13 @@
       "path": {
         "type": "String",
         "example": "/missing",
-        "description": "Sanitized route path with host and scheme details"
+        "description": "Sanitized route path"
       }
     }
+  },
+  "backToHome": "回到首页",
+  "@backToHome": {
+    "description": "Primary action on the not-found and source-unavailable fallback screens; navigates to the home tab"
   },
   "settingsTitle": "设置",
   "@settingsTitle": {

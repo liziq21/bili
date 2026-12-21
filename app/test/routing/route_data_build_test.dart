@@ -115,13 +115,11 @@ void main() {
         await tester.pump();
 
         expect(built, isNotNull);
-        // extra 非空时 uri 字段取 extra 的 toString，path 字段取其 path/host/scheme。
-        expect(find.textContaining('/missing'), findsOneWidget);
-        // 钉死 path 三段拼接：NotFoundScreen 会剥控制字符（\n 在 \x00-\x1F 内），
-        // 所以渲染结果是三段连写。任一段兜底逻辑被改掉（如把 uri?.path ?? ''
-        // 换成常量）这里会变。
+        // extra 非空时 uri 字段取 extra 的 toString，path 字段取其 path。
+        expect(find.textContaining('/missing'), findsWidgets);
+        // 钉死 path 透传：debug 构建的地址块里 uri 与 path 都是 /missing。
         expect(
-          find.textContaining('Path: /missingHost: Scheme: '),
+          find.textContaining('Requested: /missing\nPath: /missing'),
           findsOneWidget,
         );
       },
@@ -156,8 +154,7 @@ void main() {
       );
       await tester.pump();
 
-      // extra 为 null 时 uri.toString() 是 'null'，path 三段兜底为空串，
-      // 不能崩。
+      // extra 为 null 时 uri.toString() 是 'null'，path 兜底为空串，不能崩。
       expect(built, isNotNull);
       expect(find.textContaining('null'), findsOneWidget);
     });

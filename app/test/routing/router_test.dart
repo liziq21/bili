@@ -236,7 +236,9 @@ class const TestScopedSource({
         final definition = context.read<MediaSourceCatalog>().resolvePersisted(
           persistedSourceId,
         );
-        if (definition == null) return const NoMediaSourceScreen();
+        if (definition == null) {
+          return NoMediaSourceScreen(onGoHome: goHomeCallback(context));
+        }
         return ServiceSourceProviders(
           key: ValueKey('$keyPrefix:${definition.id}'),
           source: definition.id,

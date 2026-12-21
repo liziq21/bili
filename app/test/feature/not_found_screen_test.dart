@@ -19,6 +19,7 @@ void main() {
               uri: sensitiveUri,
               path: samplePath,
               l10n: AppLocalizationsEn(),
+              onGoHome: () {},
             ),
           ),
         );
@@ -44,6 +45,7 @@ void main() {
             uri: dirtyUri,
             path: dirtyPath,
             l10n: AppLocalizationsEn(),
+            onGoHome: () {},
           ),
         ),
       );
@@ -64,6 +66,7 @@ void main() {
             uri: 'https://example.com/missing',
             path: '/missing',
             l10n: AppLocalizationsZh(),
+            onGoHome: () {},
           ),
         ),
       );
@@ -71,7 +74,7 @@ void main() {
       await tester.pump();
 
       expect(find.text('页面不存在'), findsOneWidget);
-      expect(find.textContaining('找不到这个页面'), findsOneWidget);
+      expect(find.textContaining('这个链接打不开'), findsOneWidget);
     });
   });
 }

@@ -6,6 +6,9 @@ import 'package:material_ui/material_ui.dart';
 
 import 'golden_font.dart';
 
+/// 主操作落点由路由层注入；golden 只验证渲染，故 no-op。
+void _noop() {}
+
 void main() {
   group('NotFoundScreen golden', () {
     goldenTest(
@@ -39,6 +42,8 @@ void main() {
               path: '/missing',
               // 基线烤的是英文文案；注入英文实现而不是装配 l10n delegate。
               l10n: AppLocalizationsEn(),
+              // 主操作落点由路由层注入；这里只看渲染，故 no-op。
+              onGoHome: _noop,
             ),
           ),
           // query 参数值必须被遮蔽成 REDACTED：这是 404 页防凭据外泄的唯一
@@ -49,6 +54,7 @@ void main() {
               uri: 'https://example.com/missing?token=[REDACTED]',
               path: '/missing',
               l10n: AppLocalizationsEn(),
+              onGoHome: _noop,
             ),
           ),
           // 控制字符被 sanitize 剥掉后不应换行或留出空段。
@@ -58,6 +64,7 @@ void main() {
               uri: 'https://example.com/missing\n',
               path: '/missing\nnested',
               l10n: AppLocalizationsEn(),
+              onGoHome: _noop,
             ),
           ),
         ],

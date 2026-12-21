@@ -1,10 +1,31 @@
+import 'package:app/feature/not_found/no_media_source_screen.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:app/routing/router.dart';
 import 'package:app/routing/routes.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
+
+/// 用英文 locale 装配路由树：这些用例断言的是页面结构，文案固定成英文便于
+/// 定位。每个用例都重复同一段 delegate / supportedLocales 装配，抽出来免得
+/// 配置改动要逐处跟改。
+Future<void> _pumpRouter(WidgetTester tester, GoRouter router) async {
+  addTearDown(router.dispose);
+  await tester.pumpWidget(
+    MaterialApp.router(
+      routerConfig: router,
+      localizationsDelegates: const [
+        ...AppLocalizations.localizationsDelegates,
+        ...GlobalMaterialLocalizations.delegates,
+      ],
+      supportedLocales: AppLocalizations.supportedLocales,
+      locale: const Locale('en'),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
 
 /// #1196 深链容错：缺参链接与未知路径都必须落到明确的兜底页面，且不产生
 /// 未捕获异常、不形成重定向循环。
@@ -130,20 +151,8 @@ void main() {
           ),
         ],
       );
-      addTearDown(testRouter.dispose);
 
-      await tester.pumpWidget(
-        MaterialApp.router(
-          routerConfig: testRouter,
-          localizationsDelegates: const [
-            ...AppLocalizations.localizationsDelegates,
-            ...GlobalMaterialLocalizations.delegates,
-          ],
-          supportedLocales: AppLocalizations.supportedLocales,
-          locale: const Locale('en'),
-        ),
-      );
-      await tester.pumpAndSettle();
+      await _pumpRouter(tester, testRouter);
 
       // 兜底页是项目自己的 404 屏，而不是 go_router 的默认错误屏。
       expect(find.text('Page Not Found'), findsOneWidget);
@@ -160,6 +169,67 @@ void main() {
 
       await tester.pump();
       expect(records, hasLength(1));
+
+      // 冷启动到未知 location 时兜底屏是栈底，AppBar 没有返回箭头；主操作是
+      // 用户唯一的出口，必须真的落到首页分支（#1233）。
+      await tester.tap(find.widgetWithText(FilledButton, 'Go home'));
+      await tester.pumpAndSettle();
+      expect(find.text('home'), findsOneWidget);
+      expect(testRouter.state.uri.path, Routes.home);
+    });
+
+    testWidgets('the 404 home action is reachable from the keyboard', (
+      tester,
+    ) async {
+      final testRouter = GoRouter(
+        initialLocation: '/no-such-page',
+        errorBuilder: (_, state) => RouteErrorScreen(state: state),
+        routes: [
+          GoRoute(
+            path: Routes.home,
+            builder: (_, _) => const Scaffold(body: Text('home')),
+          ),
+        ],
+      );
+
+      await _pumpRouter(tester, testRouter);
+
+      // 桌面 / Web 上 Tab 应能聚焦主操作，回车触发。
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pumpAndSettle();
+      // 按钮的 Focus 节点在按钮内部，从按钮里的文字向上取最近祖先即是它。
+      expect(Focus.of(tester.element(find.text('Go home'))).hasFocus, isTrue);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(find.text('home'), findsOneWidget);
+    });
+
+    testWidgets('the no-source fallback also offers a way home', (
+      tester,
+    ) async {
+      final testRouter = GoRouter(
+        initialLocation: '/unavailable',
+        routes: [
+          GoRoute(
+            path: '/unavailable',
+            builder: (context, _) =>
+                NoMediaSourceScreen(onGoHome: goHomeCallback(context)),
+          ),
+          GoRoute(
+            path: Routes.home,
+            builder: (_, _) => const Scaffold(body: Text('home')),
+          ),
+        ],
+      );
+
+      await _pumpRouter(tester, testRouter);
+
+      expect(find.text('No media source available'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, 'Go home'));
+      await tester.pumpAndSettle();
+      expect(find.text('home'), findsOneWidget);
+      expect(testRouter.state.uri.path, Routes.home);
     });
 
     testWidgets('a trailing slash with an empty source still opens the video', (
@@ -179,20 +249,8 @@ void main() {
           ),
         ],
       );
-      addTearDown(testRouter.dispose);
 
-      await tester.pumpWidget(
-        MaterialApp.router(
-          routerConfig: testRouter,
-          localizationsDelegates: const [
-            ...AppLocalizations.localizationsDelegates,
-            ...GlobalMaterialLocalizations.delegates,
-          ],
-          supportedLocales: AppLocalizations.supportedLocales,
-          locale: const Locale('en'),
-        ),
-      );
-      await tester.pumpAndSettle();
+      await _pumpRouter(tester, testRouter);
 
       expect(find.text('video 123'), findsOneWidget);
       expect(find.text('Page Not Found'), findsNothing);
@@ -213,20 +271,8 @@ void main() {
           ),
         ],
       );
-      addTearDown(testRouter.dispose);
 
-      await tester.pumpWidget(
-        MaterialApp.router(
-          routerConfig: testRouter,
-          localizationsDelegates: const [
-            ...AppLocalizations.localizationsDelegates,
-            ...GlobalMaterialLocalizations.delegates,
-          ],
-          supportedLocales: AppLocalizations.supportedLocales,
-          locale: const Locale('en'),
-        ),
-      );
-      await tester.pumpAndSettle();
+      await _pumpRouter(tester, testRouter);
 
       expect(find.text('Page Not Found'), findsOneWidget);
       // 异常原文不得出现在页面上。
@@ -251,20 +297,8 @@ void main() {
             ),
           ],
         );
-        addTearDown(testRouter.dispose);
 
-        await tester.pumpWidget(
-          MaterialApp.router(
-            routerConfig: testRouter,
-            localizationsDelegates: const [
-              ...AppLocalizations.localizationsDelegates,
-              ...GlobalMaterialLocalizations.delegates,
-            ],
-            supportedLocales: AppLocalizations.supportedLocales,
-            locale: const Locale('en'),
-          ),
-        );
-        await tester.pumpAndSettle();
+        await _pumpRouter(tester, testRouter);
 
         expect(find.text('feed'), findsOneWidget);
         expect(find.text('Page Not Found'), findsNothing);

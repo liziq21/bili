@@ -31,9 +31,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get notFoundTitle => 'Page Not Found';
 
   @override
-  String notFoundBody(String uri, String path) {
-    return 'Can\'t find a page for: $uri \n Path: $path';
+  String get notFoundBody =>
+      'This link does not open in the app. Check the address, or go back home and keep browsing.';
+
+  @override
+  String notFoundDiagnostics(String uri, String path) {
+    return 'Requested: $uri\nPath: $path';
   }
+
+  @override
+  String get backToHome => 'Go home';
 
   @override
   String get settingsTitle => 'Settings';

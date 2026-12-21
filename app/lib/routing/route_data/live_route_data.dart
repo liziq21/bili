@@ -16,6 +16,7 @@ class const LiveRouteData({required final String roomId, final String? source})
     if (effectiveSource == null) {
       return NoMediaSourceScreen(
         message: AppLocalizations.of(context)!.liveSourceUnavailable,
+        onGoHome: goHomeCallback(context),
       );
     }
 

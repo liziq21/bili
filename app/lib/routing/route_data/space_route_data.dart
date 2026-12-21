@@ -16,6 +16,7 @@ class const SpaceRouteData({required final String mid, final String? source})
     if (effectiveSource == null) {
       return NoMediaSourceScreen(
         message: AppLocalizations.of(context)!.creatorSourceUnavailable,
+        onGoHome: goHomeCallback(context),
       );
     }
 

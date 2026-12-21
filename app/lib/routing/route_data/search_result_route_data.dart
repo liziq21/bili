@@ -29,7 +29,9 @@ class const SearchRouteData({
   @override
   Widget build(BuildContext context, GoRouterState state) {
     final effectiveSource = _resolveSource(context, explicitSource: source);
-    if (effectiveSource == null) return const NoMediaSourceScreen();
+    if (effectiveSource == null) {
+      return NoMediaSourceScreen(onGoHome: goHomeCallback(context));
+    }
 
     return ServiceSourceProviders(
       key: ValueKey('search-result:${effectiveSource.id}'),
