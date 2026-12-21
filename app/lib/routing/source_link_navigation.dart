@@ -86,9 +86,12 @@ class const SourceLinkRouter(final MediaSourceCatalog catalog) {
           matches.add((sourceId: definition.id, target: target));
         }
       } on Object catch (error) {
-        // 一个来源的解析失败不能阻断其他来源。日志只记来源 ID：链接本身可能
-        // 带敏感查询参数。
-        _log.warning('Link resolver failed for source ${definition.id}', error);
+        // 一个来源的解析失败不能阻断其他来源。日志只记来源 ID 与错误类型：
+        // 链接本身可能带敏感查询参数，异常消息也可能把原始 URL 拼进去。
+        _log.warning(
+          'Link resolver failed for source ${definition.id} '
+          '(${error.runtimeType})',
+        );
       }
     }
 
@@ -167,6 +170,11 @@ extension BuildContextSourceLinks on BuildContext {
       case ExternalSourceLinkDecision(:final uri):
         final opened = await read<ExternalLinkLauncher>().openExternal(uri);
         if (opened) return LinkOpenResult.external;
+        // 拉起是异步的：等待期间整棵树可能已销毁（例如会话回到加载态），
+        // 向已销毁的 messenger 发提示会抛错，盖住「打不开链接」这个真实结果。
+        if (messenger == null || !messenger.mounted) {
+          return LinkOpenResult.failed;
+        }
         _showMessage(
           messenger,
           l10n?.linkOpenFailed ?? 'Couldn\'t open the link',
