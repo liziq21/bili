@@ -281,7 +281,17 @@ class MediaPlaybackController([
   MediaStream? get currentStream => _currentStream;
 
   /// 队列条目的元数据快照。
+  ///
+  /// 单条 [open] 时这里也含当前这一条（[PlaybackQueue] 用它保存当前媒体），
+  /// 所以「有没有播放队列」不能用它是否为空判断，见 [isQueueActive]。
   List<PlaybackQueueItem> get queueItems => _queue.items;
+
+  /// 传输控制是否由播放队列驱动。
+  ///
+  /// 单条 [open] 会关闭队列，此时播放器里只有当前这一条，上一个 / 下一个 /
+  /// 循环模式都没有可作用的对象；[openQueueItems] / [openQueue] 打开队列后
+  /// 才为真。队列被删空时同样视为没有队列。
+  bool get isQueueActive => _queue.isActive && !_queue.isEmpty;
 
   /// 队列条目的变化流。订阅者应使用 [queueItems] 读取初始快照。
   Stream<List<PlaybackQueueItem>> get queueItemStates =>

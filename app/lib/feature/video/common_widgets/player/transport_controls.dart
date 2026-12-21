@@ -6,6 +6,10 @@ part of '../video_player.dart';
 /// 的情况下也能重播（#888）。队列序号不在这里重复显示——队列面板标题
 /// 已经给出条目数（#737）。
 ///
+/// 上一个 / 下一个 / 循环模式只在播放队列真正驱动播放时出现：单条视频没有
+/// 可切换的条目，这三个按钮既没有作用，又会占掉控制行本就紧张的水平空间
+/// （#1219）。队列入口常驻，空队列也要能打开面板看清状态。
+///
 /// 只订阅播放状态与队列，位置更新不会重建这一簇。
 ///
 /// 只返回按钮本身，不画行底色：这一簇既可能独占一行，也可能与次要控制并排
@@ -22,16 +26,16 @@ class _TransportControlsState() extends State<_TransportControls> {
   StreamSubscription<(int, PlaybackQueueMode, bool, bool)>? _subscription;
   StreamSubscription<List<PlaybackQueueItem>>? _queueSubscription;
   PlaybackState? _state;
-  List<PlaybackQueueItem> _queueItems = const [];
+  bool _queueActive = false;
 
   @override
   void initState() {
     super.initState();
     _state = widget.controller.state;
-    _queueItems = widget.controller.queueItems;
-    _queueSubscription = widget.controller.queueItemStates.listen((items) {
+    _queueActive = widget.controller.isQueueActive;
+    _queueSubscription = widget.controller.queueItemStates.listen((_) {
       if (!mounted) return;
-      setState(() => _queueItems = items);
+      setState(() => _queueActive = widget.controller.isQueueActive);
     });
     // 只消费队列与播放开关；位置 tick 等无关字段变化不应重建控制条。
     _subscription = widget.controller.states
@@ -60,26 +64,24 @@ class _TransportControlsState() extends State<_TransportControls> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final state = _state;
-    final queueActive =
-        _queueItems.isNotEmpty || (state != null && state.queueLength > 0);
+    final queueActive = _queueActive;
     final currentQueueMode = state?.queueMode ?? PlaybackQueueMode.none;
 
     return Row(
       // 并排放进 Wrap 时必须按内容宽度收缩，不能把整行宽度占满。
       mainAxisSize: MainAxisSize.min,
       children: [
-        IconButton(
-          tooltip: l10n?.previousItem ?? 'Previous',
-          iconSize: 22,
-          color: $styles.colors.onSurfaceVariant,
-          onPressed: queueActive
-              ? () {
-                  HapticFeedback.lightImpact();
-                  widget.controller.previous();
-                }
-              : null,
-          icon: Icon(AppIcons.skipPrevious),
-        ),
+        if (queueActive)
+          IconButton(
+            tooltip: l10n?.previousItem ?? 'Previous',
+            iconSize: 22,
+            color: $styles.colors.onSurfaceVariant,
+            onPressed: () {
+              HapticFeedback.lightImpact();
+              widget.controller.previous();
+            },
+            icon: Icon(AppIcons.skipPrevious),
+          ),
         IconButton(
           tooltip: _playTooltip(l10n, state),
           iconSize: 28,
@@ -96,33 +98,29 @@ class _TransportControlsState() extends State<_TransportControls> {
           },
           icon: Icon(_playIcon(state)),
         ),
-        IconButton(
-          tooltip: l10n?.nextItem ?? 'Next',
-          iconSize: 22,
-          color: $styles.colors.onSurfaceVariant,
-          onPressed: queueActive
-              ? () {
-                  HapticFeedback.lightImpact();
-                  widget.controller.next();
-                }
-              : null,
-          icon: Icon(AppIcons.skipNext),
-        ),
-        Gap($styles.insets.xs),
-        IconButton(
-          tooltip: _queueModeTooltip(l10n, currentQueueMode),
-          iconSize: 20,
-          color: $styles.colors.onSurfaceVariant,
-          onPressed: queueActive
-              ? () {
-                  HapticFeedback.lightImpact();
-                  widget.controller.setQueueMode(
-                    _nextQueueMode(currentQueueMode),
-                  );
-                }
-              : null,
-          icon: Icon(_queueModeIcon(currentQueueMode)),
-        ),
+        if (queueActive) ...[
+          IconButton(
+            tooltip: l10n?.nextItem ?? 'Next',
+            iconSize: 22,
+            color: $styles.colors.onSurfaceVariant,
+            onPressed: () {
+              HapticFeedback.lightImpact();
+              widget.controller.next();
+            },
+            icon: Icon(AppIcons.skipNext),
+          ),
+          Gap($styles.insets.xs),
+          IconButton(
+            tooltip: _queueModeTooltip(l10n, currentQueueMode),
+            iconSize: 20,
+            color: $styles.colors.onSurfaceVariant,
+            onPressed: () {
+              HapticFeedback.lightImpact();
+              widget.controller.setQueueMode(_nextQueueMode(currentQueueMode));
+            },
+            icon: Icon(_queueModeIcon(currentQueueMode)),
+          ),
+        ],
         IconButton(
           tooltip: l10n?.playbackQueue ?? 'Playback queue',
           iconSize: 20,

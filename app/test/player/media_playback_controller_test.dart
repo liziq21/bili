@@ -722,6 +722,50 @@ void main() {
     });
   });
 
+  group('MediaPlaybackController.isQueueActive', () {
+    test('a single media is not a playback queue', () async {
+      await controller.open(
+        MediaStream(videoUrl: 'https://cdn.example.com/v.m4s'),
+      );
+
+      // 单条 open 也会把当前媒体放进 queueItems，不能用它判断有没有队列。
+      expect(controller.queueItems, hasLength(1));
+      expect(controller.isQueueActive, isFalse);
+    });
+
+    test('opening a queue activates the queue transport', () async {
+      await controller.openQueue([
+        MediaStream(videoUrl: 'https://cdn.example.com/1.m4s'),
+      ]);
+
+      expect(controller.isQueueActive, isTrue);
+    });
+
+    test('reopening a single media deactivates the queue again', () async {
+      await controller.openQueue([
+        MediaStream(videoUrl: 'https://cdn.example.com/1.m4s'),
+        MediaStream(videoUrl: 'https://cdn.example.com/2.m4s'),
+      ]);
+
+      await controller.open(
+        MediaStream(videoUrl: 'https://cdn.example.com/v.m4s'),
+      );
+
+      expect(controller.isQueueActive, isFalse);
+    });
+
+    test('removing the last queue item leaves no queue to drive', () async {
+      await controller.openQueue([
+        MediaStream(videoUrl: 'https://cdn.example.com/1.m4s'),
+      ]);
+
+      await controller.removeFromQueue(0);
+
+      expect(controller.queueItems, isEmpty);
+      expect(controller.isQueueActive, isFalse);
+    });
+  });
+
   group('MediaPlaybackController.openQueue', () {
     test(
       'a queue item error surfaces after the player switches items',
