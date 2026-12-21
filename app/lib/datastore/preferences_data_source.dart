@@ -330,9 +330,12 @@ class const PreferencesKey<T>._(final String name, final T defaultValue) {
     'DANMAKU_FONT_SIZE',
     18,
   );
+
+  /// 描边半径的缺省值必须与 [DanmakuSettings.outlineRadius] 保持一致：
+  /// 没有存过偏好的用户走的是这里的缺省，构造函数的默认值不会生效。
   static const danmakuOutlineRadius = PreferencesKey<double>._(
     'DANMAKU_OUTLINE_RADIUS',
-    2,
+    1,
   );
 
   /// 弹幕密度档位，存稳定字符串（`sparse` / `standard` / `dense`）。

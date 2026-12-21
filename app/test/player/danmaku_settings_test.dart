@@ -64,6 +64,17 @@ void main() {
       expect(const DanmakuSettings().density, DanmakuDensity.standard);
     });
 
+    test('loads the constructor defaults from an empty store', () async {
+      // Given 从未保存过弹幕偏好。
+      // When 读取配置。
+      final settings = await DanmakuSettings.load(preferences);
+
+      // Then 读到的就是构造函数的默认值：偏好键的缺省值不会把默认值覆盖
+      // 回旧值（描边半径曾在偏好层固定为 2，使新默认值永远不生效）。
+      expect(settings, const DanmakuSettings());
+      expect(settings.outlineRadius, 1);
+    });
+
     test('loads legacy preferences without a density key', () async {
       // Given 只有旧版本五个键的偏好。
       await preferences.set(PreferencesKey.danmakuEnabled, false);
