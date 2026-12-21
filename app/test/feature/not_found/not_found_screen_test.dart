@@ -163,7 +163,9 @@ void main() {
     expect(find.textContaining('secret'), findsNothing);
   });
 
-  testWidgets('诊断文字跟随暗色 Theme 而不是亮色 bootstrap', (tester) async {
+  testWidgets('diagnostics colour follows the dark theme without AppScaffold', (
+    tester,
+  ) async {
     // Given 暗色主题下、不经过 AppScaffold 渲染（errorBuilder 的真实路径：
     // 冷启动到未知深链时 AppScaffold 从未构建，`$styles` 还是亮色初始值）。
     final l10n = AppLocalizationsZh();
