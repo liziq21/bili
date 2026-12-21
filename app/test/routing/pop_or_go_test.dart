@@ -34,29 +34,96 @@ final _catalog = MediaSourceCatalog([
   ),
 ]);
 
-/// 镜像生产的根级推入页：一个 home 分支（StatefulShellRoute）+ 一个承载根级
-/// 推入路由的 ShellRoute，与 `router.dart` 的结构一致。
+/// 镜像生产的分支：home / feed / search_entry 各自渲染可区分的文字。
+const _branchLabels = <String, String>{
+  Routes.home: 'home page',
+  Routes.feed: 'feed page',
+  Routes.searchEntry: 'search entry page',
+};
+
+/// 一个受影响的根级推入路由：路径模板、冷启动 location、页面标签、栈底兜底目标。
+typedef _PushedRoute = ({
+  String path,
+  String location,
+  String label,
+  String fallback,
+});
+
+const _pushedRoutes = <_PushedRoute>[
+  (
+    path: '/video/:id',
+    location: '/video/1',
+    label: 'video',
+    fallback: Routes.home,
+  ),
+  (
+    path: '/live/:roomId',
+    location: '/live/2',
+    label: 'live',
+    fallback: Routes.home,
+  ),
+  (
+    path: '/space/:mid',
+    location: '/space/3',
+    label: 'space',
+    fallback: Routes.home,
+  ),
+  (
+    path: '/playlist/:playlistId',
+    location: '/playlist/4',
+    label: 'playlist',
+    fallback: Routes.home,
+  ),
+  (
+    path: Routes.settings,
+    location: Routes.settings,
+    label: 'settings',
+    fallback: Routes.home,
+  ),
+  (
+    path: Routes.feedEntryDetail,
+    location: Routes.feedEntryDetail,
+    label: 'feed entry',
+    fallback: Routes.feed,
+  ),
+  (
+    path: Routes.search,
+    location: Routes.search,
+    label: 'search result',
+    fallback: Routes.searchEntry,
+  ),
+];
+
+/// 镜像生产 `router.dart` 的结构：一个带 home/feed/search_entry 分支的
+/// StatefulShellRoute + 一个承载根级推入路由的 ShellRoute。
 ///
-/// 冷启动直接落在 [pushedRoutes] 里的某条 location 时它就是栈底；从 home
-/// `push` 进入时栈里还有 home，返回应 pop 回 home。
+/// [withOrigin] 时额外挂一个 `/origin` 顶层路由，供栈内返回用例作为「非首页
+/// 来源」——这样 `pop`（回到 origin）与退化成无条件 `go(fallback)` 才能区分。
 GoRouter _shellRouter({
   required String initialLocation,
   required List<RouteBase> pushedRoutes,
+  bool withOrigin = false,
 }) {
   return GoRouter(
     initialLocation: initialLocation,
     routes: [
+      if (withOrigin)
+        GoRoute(
+          path: '/origin',
+          builder: (_, _) => const Scaffold(body: Text('origin page')),
+        ),
       StatefulShellRoute.indexedStack(
         builder: (_, _, navigationShell) => navigationShell,
         branches: [
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
-                path: Routes.home,
-                builder: (_, _) => const Scaffold(body: Text('home page')),
-              ),
-            ],
-          ),
+          for (final branch in _branchLabels.entries)
+            StatefulShellBranch(
+              routes: [
+                GoRoute(
+                  path: branch.key,
+                  builder: (_, _) => Scaffold(body: Text(branch.value)),
+                ),
+              ],
+            ),
         ],
       ),
       ShellRoute(builder: (_, _, navigator) => navigator, routes: pushedRoutes),
@@ -65,7 +132,8 @@ GoRouter _shellRouter({
 }
 
 /// 用一个带返回按钮的占位屏替代真实页面：本组只验证导航行为，不构建重页面。
-class const _PlaceholderScreen(final String label) extends StatelessWidget {
+class const _PlaceholderScreen(final String label, final String fallback)
+    extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -73,7 +141,7 @@ class const _PlaceholderScreen(final String label) extends StatelessWidget {
         leading: IconButton(
           icon: const Icon(AppIcons.back),
           tooltip: 'back',
-          onPressed: () => popOrGo(context, Routes.home),
+          onPressed: () => popOrGo(context, fallback),
         ),
         title: Text(label),
       ),
@@ -82,17 +150,10 @@ class const _PlaceholderScreen(final String label) extends StatelessWidget {
   }
 }
 
-RouteBase _placeholderRoute(String path, String label) =>
-    GoRoute(path: path, builder: (_, _) => _PlaceholderScreen(label));
-
-/// 五个受影响的根级推入路由的冷启动 location。
-const _coldStartLocations = <String>[
-  '/video/1',
-  '/live/2',
-  '/space/3',
-  '/playlist/4',
-  '/settings',
-];
+RouteBase _placeholderRoute(_PushedRoute route) => GoRoute(
+  path: route.path,
+  builder: (_, _) => _PlaceholderScreen(route.label, route.fallback),
+);
 
 Future<void> _pumpRouter(WidgetTester tester, GoRouter router) async {
   await tester.pumpWidget(
@@ -138,57 +199,60 @@ class _StubChannelVideosRepository() implements ChannelVideosRepository {
 }
 
 void main() {
-  group('popOrGo helper through the production shell router', () {
-    final routes = <RouteBase>[
-      _placeholderRoute('/video/:id', 'video'),
-      _placeholderRoute('/live/:roomId', 'live'),
-      _placeholderRoute('/space/:mid', 'space'),
-      _placeholderRoute('/playlist/:playlistId', 'playlist'),
-      _placeholderRoute('/settings', 'settings'),
+  group('popOrGo through the production shell router', () {
+    final routes = [
+      for (final route in _pushedRoutes) _placeholderRoute(route),
     ];
 
-    for (final location in _coldStartLocations) {
+    for (final route in _pushedRoutes) {
       testWidgets(
-        'cold start at $location: back lands on home instead of throwing',
+        'cold start at ${route.location}: back lands on the ${route.fallback} '
+        'fallback instead of throwing',
         (tester) async {
           final router = _shellRouter(
-            initialLocation: location,
+            initialLocation: route.location,
             pushedRoutes: routes,
           );
           await _pumpRouter(tester, router);
 
-          expect(find.text('home page'), findsNothing);
+          expect(find.text('${route.label} body'), findsOneWidget);
+          expect(find.text(_branchLabels[route.fallback]!), findsNothing);
 
           await tester.tap(find.byIcon(AppIcons.back));
           await tester.pumpAndSettle();
 
-          expect(find.text('home page'), findsOneWidget);
+          expect(find.text(_branchLabels[route.fallback]!), findsOneWidget);
           expect(tester.takeException(), isNull);
         },
       );
     }
 
-    for (final location in _coldStartLocations) {
-      testWidgets('in-stack push to $location: back pops to the origin page', (
-        tester,
-      ) async {
-        final router = _shellRouter(
-          initialLocation: Routes.home,
-          pushedRoutes: routes,
-        );
-        await _pumpRouter(tester, router);
-        expect(find.text('home page'), findsOneWidget);
+    for (final route in _pushedRoutes) {
+      testWidgets(
+        'in-stack push to ${route.location}: back pops to the origin page, '
+        'not the fallback',
+        (tester) async {
+          final router = _shellRouter(
+            initialLocation: '/origin',
+            pushedRoutes: routes,
+            withOrigin: true,
+          );
+          await _pumpRouter(tester, router);
+          expect(find.text('origin page'), findsOneWidget);
 
-        unawaited(router.push(location));
-        await tester.pumpAndSettle();
-        expect(find.byIcon(AppIcons.back), findsOneWidget);
+          unawaited(router.push(route.location));
+          await tester.pumpAndSettle();
+          expect(find.byIcon(AppIcons.back), findsOneWidget);
 
-        await tester.tap(find.byIcon(AppIcons.back));
-        await tester.pumpAndSettle();
+          await tester.tap(find.byIcon(AppIcons.back));
+          await tester.pumpAndSettle();
 
-        expect(find.text('home page'), findsOneWidget);
-        expect(tester.takeException(), isNull);
-      });
+          // 返回真实来源页（origin），而不是退化成跳转到兜底目标。
+          expect(find.text('origin page'), findsOneWidget);
+          expect(find.text(_branchLabels[route.fallback]!), findsNothing);
+          expect(tester.takeException(), isNull);
+        },
+      );
     }
   });
 
