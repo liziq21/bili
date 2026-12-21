@@ -527,31 +527,40 @@ void main() {
     testWidgets('the back button keeps a 48dp target with a 36dp disc', (
       tester,
     ) async {
-      // 48dp 的实心圆会盖住折叠屏左栏画面左上角一大块；视觉圆底收到 36dp，
-      // 触控范围仍按 WCAG 2.5.5 保持 48dp（#1216 PR 2）。
-      await pumpAt(tester, const Size(760, 800));
+      // 48dp 的实心圆会盖住折叠屏左栏画面左上角一大块；视觉圆底收到 36dp
+      // 并对齐触控盒左上角，圆底仍在 insets.xs 处，触控范围按 WCAG 2.5.5
+      // 保持 48dp（#1216 PR 2）。
+      var backPressed = 0;
+      await pumpAt(tester, const Size(760, 800), onBack: () => backPressed++);
 
-      final button = tester.getRect(
-        find
-            .ancestor(
-              of: find.byIcon(AppIcons.back),
-              matching: find.byType(IconButton),
-            )
-            .first,
-      );
+      final backButton = find
+          .ancestor(
+            of: find.byIcon(AppIcons.back),
+            matching: find.byType(IconButton),
+          )
+          .first;
+      final button = tester.getRect(backButton);
       final disc = tester.getRect(
-        find
-            .descendant(
-              of: find.byType(IconButton),
-              matching: find.byType(Container),
-            )
-            .first,
+        find.descendant(of: backButton, matching: find.byType(Container)).first,
+      );
+      final video = tester.getRect(
+        find.descendant(
+          of: find.byType(VideoPlayer),
+          matching: find.byType(AspectRatio),
+        ),
       );
 
       expect(button.size, const Size(48, 48));
       expect(disc.size, const Size(36, 36));
-      expect(disc.center.dx, closeTo(button.center.dx, 0.5));
-      expect(disc.center.dy, closeTo(button.center.dy, 0.5));
+      // 圆底贴画面左上角（insets.xs = 8dp），不是居中后内缩 6dp。
+      expect(disc.left - video.left, closeTo(8, 0.5));
+      expect(disc.top - video.top, closeTo(8, 0.5));
+      expect(button.contains(disc.topLeft), isTrue);
+
+      // 触控区覆盖整个 48dp 盒：点在圆底右下角之外（仍在盒内）也要触发返回。
+      await tester.tapAt(button.bottomRight - const Offset(4, 4));
+      await tester.pump();
+      expect(backPressed, 1);
 
       await unmount(tester);
     });

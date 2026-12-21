@@ -1031,10 +1031,12 @@ class _VideoContentState() extends State<_VideoContent> {
 /// 叠在画面左上角的页面返回入口。
 ///
 /// 半透明 scrim 圆底让图标在任意画面上都保持对比度；触控区 48dp 不随画面
-/// 缩放，视觉圆底缩到 36dp——48dp 的实心圆在折叠屏左栏会盖掉画面左上角
-/// 一大块，而触控范围没有跟着缩小的理由（#1216）。它不属于播放器控制层，
-/// 因此播放器全屏自动收起控制项时本按钮仍保持可见；内嵌模式下由
-/// [VideoPlayer] 放进画面矩形，画面收缩居中时仍贴着自己的左上角（#1144）。
+/// 缩放，视觉圆底缩到 36dp 并对齐触控盒左上角，因此圆底仍然紧贴画面
+/// 左上角 `$styles.insets.xs`，只有可点区域向画面内侧延伸——48dp 的实心圆
+/// 在折叠屏左栏会盖掉画面左上角一大块，而触控范围没有跟着缩小的理由
+/// （#1216）。它不属于播放器控制层，因此播放器全屏自动收起控制项时本按钮
+/// 仍保持可见；内嵌模式下由 [VideoPlayer] 放进画面矩形，画面收缩居中时
+/// 仍贴着自己的左上角（#1144）。
 class const _PlayerBackButton({
   required final VoidCallback onPressed,
   required final String tooltip,
@@ -1049,19 +1051,26 @@ class const _PlayerBackButton({
       onPressed: onPressed,
       tooltip: tooltip,
       style: IconButton.styleFrom(
+        // 触控区靠 minimumSize 固定为 48dp，不依赖 tapTargetSize 的额外内边距。
         minimumSize: const Size(_tapTargetSize, _tapTargetSize),
         padding: EdgeInsets.zero,
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         foregroundColor: $styles.colors.onScrim,
       ),
-      icon: Container(
-        width: _visualSize,
-        height: _visualSize,
-        decoration: BoxDecoration(
-          color: $styles.colors.scrim.withValues(alpha: 0.55),
-          shape: BoxShape.circle,
+      icon: SizedBox(
+        width: _tapTargetSize,
+        height: _tapTargetSize,
+        child: Align(
+          alignment: Alignment.topLeft,
+          child: Container(
+            width: _visualSize,
+            height: _visualSize,
+            decoration: BoxDecoration(
+              color: $styles.colors.scrim.withValues(alpha: 0.55),
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(AppIcons.back, size: 20),
+          ),
         ),
-        child: const Icon(AppIcons.back, size: 20),
       ),
     );
   }
