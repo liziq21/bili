@@ -717,6 +717,73 @@ void main() {
     expect(paged.state.hasMoreEntries, isFalse);
   });
 
+  test(
+    'reaches a quiet source and its unread counts beyond the page',
+    () async {
+      // Given 一个活跃来源占满第一页，另一个来源的条目与未读都在页面之外。
+      final paged = FeedCubit(
+        feedDao: db.feedDao,
+        subscriptionsDao: db.subscriptionsDao,
+        pageSize: 2,
+      );
+      addTearDown(paged.close);
+      await addSubscription('c1', 'Bili channel');
+      await addSubscription('y1', 'Tube channel', sourceId: 'youtube');
+      for (var index = 0; index < 6; index++) {
+        await addEntry(
+          'c1',
+          'b$index',
+          publishedAt: DateTime(2026, 5, 1).add(Duration(minutes: index)),
+        );
+      }
+      for (var index = 0; index < 3; index++) {
+        await addEntry(
+          'y1',
+          'q$index',
+          publishedAt: DateTime(2026, 4, 1).add(Duration(minutes: index)),
+          sourceId: 'youtube',
+        );
+      }
+
+      await waitForState(
+        paged,
+        (state) => state.groups.isNotEmpty && state.totalUnreadCount == 9,
+      );
+
+      // Then 第一页只有活跃来源的两条，频道未读仍覆盖整表。
+      expect(paged.state.groups.single.sourceId, 'bilibili');
+      expect(paged.state.groups.single.entries, hasLength(2));
+      expect(paged.state.groups.single.unreadCount, 6);
+      expect(paged.state.hasMoreEntries, isTrue);
+
+      // When 筛选到页面之外的来源。
+      paged.setSourceFilter('youtube');
+      await waitForState(
+        paged,
+        (state) =>
+            state.sourceFilter == 'youtube' &&
+            state.groups.length == 1 &&
+            state.groups.single.sourceId == 'youtube',
+      );
+
+      // Then 条目来自筛选后的查询，未读来自聚合，都不受已加载页限制。
+      expect(paged.state.groups.single.sourceId, 'youtube');
+      expect(paged.state.groups.single.entries, hasLength(2));
+      expect(paged.state.groups.single.unreadCount, 3);
+      expect(paged.state.hasMoreEntries, isTrue);
+
+      // When 加载下一页。
+      paged.loadMore();
+
+      // Then 翻页能读到剩下的条目，且翻到底后不再声称还有更多。
+      await waitForState(
+        paged,
+        (state) => state.groups.single.entries.length == 3,
+      );
+      expect(paged.state.hasMoreEntries, isFalse);
+    },
+  );
+
   test('lists filter sources from subscriptions, not loaded entries', () async {
     // Given a subscribed source whose entries are not loaded yet.
     final paged = FeedCubit(
