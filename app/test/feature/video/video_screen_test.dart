@@ -7,6 +7,7 @@ import 'package:app/database/table/media.dart';
 import 'package:app/datastore/media_history_settings.dart';
 import 'package:app/datastore/preferences_data_source.dart';
 import 'package:app/feature/video/common_widgets/info/action_buttons_section.dart';
+import 'package:app/feature/video/common_widgets/info/creator_profile_section.dart';
 import 'package:app/feature/video/common_widgets/playback_queue_sheet.dart';
 import 'package:app/feature/video/common_widgets/player_gesture_layer.dart';
 import 'package:app/feature/video/common_widgets/video_comments_view.dart';
@@ -456,6 +457,101 @@ void main() {
 
       expect(tester.takeException(), isNull);
       expect(find.byType(TabBar), findsNothing);
+
+      await unmount(tester);
+    });
+
+    testWidgets('single-column fallback tolerates a doubled text scale', (
+      tester,
+    ) async {
+      // 600–660dp 是主从双栏的左侧退档：三标签仍在，2 倍字号不能把它撑破
+      // （#1216 PR 2）。
+      await pumpAt(tester, const Size(620, 900), textScale: 2);
+
+      expect(find.byType(TabBar), findsOneWidget);
+      // 三标签（详情 / 评论 / 队列）仍在，只是当前只构建选中的那一页。
+      expect(tester.widget<TabBar>(find.byType(TabBar)).tabs, hasLength(3));
+      expect(tester.takeException(), isNull);
+
+      await unmount(tester);
+    });
+
+    testWidgets('three-pane width tolerates a doubled text scale', (
+      tester,
+    ) async {
+      // ≥1280dp 起队列侧栏常驻：主从双栏 + 侧栏三栏在 2 倍字号下仍不溢出。
+      await pumpAt(tester, const Size(1280, 900), textScale: 2);
+
+      expect(find.byType(TabBar), findsNothing);
+      expect(find.byType(PlaybackQueueSheet), findsOneWidget);
+      expect(find.byType(VideoCommentsView), findsOneWidget);
+      final player = tester.getRect(find.byType(VideoPlayer));
+      final queue = tester.getRect(find.byType(PlaybackQueueSheet));
+      expect(player.right, lessThanOrEqualTo(queue.left));
+      expect(tester.takeException(), isNull);
+
+      await unmount(tester);
+    });
+
+    testWidgets('the creator card stays on one line in the foldable column', (
+      tester,
+    ) async {
+      // 折叠屏展开态左栏约 470dp（≥380dp 下限），创建者卡片的头像 / 昵称与
+      // 操作按钮必须同行：换行会把卡片撑到 ~110dp 并顶掉下方内容（#1216
+      // PR 2、#1145 的 340dp 阈值）。
+      await pumpAt(
+        tester,
+        const Size(760, 800),
+        detailRepository: const _DetailWithCreatorRepository(),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+
+      final card = tester.getRect(find.byType(CreatorProfileSection));
+      final name = tester.getRect(find.text('Creator'));
+      final open = tester.getRect(
+        find.byTooltip(
+          AppLocalizations.of(
+            tester.element(find.byType(CreatorProfileSection)),
+          )!.openCreatorProfile,
+        ),
+      );
+
+      expect(card.height, lessThan(70), reason: 'height=${card.height}');
+      expect(open.top, lessThan(name.bottom));
+      expect(open.top, closeTo(name.top, 12));
+
+      await unmount(tester);
+    });
+
+    testWidgets('the back button keeps a 48dp target with a 36dp disc', (
+      tester,
+    ) async {
+      // 48dp 的实心圆会盖住折叠屏左栏画面左上角一大块；视觉圆底收到 36dp，
+      // 触控范围仍按 WCAG 2.5.5 保持 48dp（#1216 PR 2）。
+      await pumpAt(tester, const Size(760, 800));
+
+      final button = tester.getRect(
+        find
+            .ancestor(
+              of: find.byIcon(AppIcons.back),
+              matching: find.byType(IconButton),
+            )
+            .first,
+      );
+      final disc = tester.getRect(
+        find
+            .descendant(
+              of: find.byType(IconButton),
+              matching: find.byType(Container),
+            )
+            .first,
+      );
+
+      expect(button.size, const Size(48, 48));
+      expect(disc.size, const Size(36, 36));
+      expect(disc.center.dx, closeTo(button.center.dx, 0.5));
+      expect(disc.center.dy, closeTo(button.center.dy, 0.5));
 
       await unmount(tester);
     });
