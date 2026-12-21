@@ -4,6 +4,7 @@ import 'package:app/data/repository/danmaku_repository.dart';
 import 'package:app/datastore/preferences_data_source.dart';
 import 'package:app/feature/video/danmaku/danmaku_overlay.dart';
 import 'package:app/player/danmaku/danmaku_painter.dart';
+import 'package:app/player/danmaku/danmaku_settings.dart';
 import 'package:app/player/media_playback_controller.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:data/data.dart';
@@ -251,6 +252,29 @@ void main() {
 
     // Then the mounted painter picks it up without reloading the comments.
     expect(_painterOf(tester).settings.fontSize, 30.0);
+    expect(repository.requestedVideoIds, ['BV1']);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('applies a density change without refetching comments', (
+    tester,
+  ) async {
+    // Given an overlay showing comments at the standard density.
+    repository.result = Result.success([_comment('density')]);
+    await tester.pumpWidget(appFor('BV1'));
+    await tester.pumpAndSettle();
+    expect(_painterOf(tester).settings.density, DanmakuDensity.standard);
+
+    // When the player settings sheet switches to the dense preset.
+    await preferences.set(PreferencesKey.danmakuDensity, 'dense');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.pump();
+    await tester.pump();
+
+    // Then the mounted painter re-plans with the new density, comments intact.
+    expect(_painterOf(tester).settings.density, DanmakuDensity.dense);
     expect(repository.requestedVideoIds, ['BV1']);
 
     await tester.pumpWidget(const SizedBox.shrink());

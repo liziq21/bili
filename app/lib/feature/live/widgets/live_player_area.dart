@@ -9,7 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../design/design.dart';
 import '../../../l10n/localization_file/app_localizations.dart';
 import '../../../main.dart';
-import '../../../player/danmaku/danmaku_settings_screen.dart';
+import '../../../player/danmaku/danmaku_settings_sheet.dart';
 import '../../../player/media_playback_controller.dart';
 import '../../../player/playback_error.dart';
 import '../live_danmaku_overlay.dart';
@@ -316,17 +316,12 @@ class const _LiveControlBar({
                 color: $styles.colors.onScrim,
               ),
             ),
-            // 弹幕设置。
+            // 弹幕设置：与视频播放器共用同一套播放器内面板。
             IconButton(
               tooltip: l10n.danmakuSettingsTitle,
               onPressed: () {
                 HapticFeedback.lightImpact();
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const DanmakuSettingsScreen(),
-                  ),
-                );
+                unawaited(showDanmakuSettingsSheet(context));
               },
               icon: Icon(AppIcons.comment, color: $styles.colors.onScrim),
             ),

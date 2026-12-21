@@ -6,6 +6,8 @@ import 'package:app/design/design.dart';
 import 'package:app/feature/live/live_screen.dart';
 import 'package:app/player/media_playback_controller.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
+import 'package:app/player/danmaku/danmaku_settings.dart';
+import 'package:app/player/danmaku/danmaku_settings_sheet.dart';
 import 'package:app/main.dart' show $styles;
 import 'package:data/data.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -273,6 +275,26 @@ void main() {
       expect(player.width / player.height, closeTo(16 / 9, 0.01));
       expect(player.center.dx, closeTo(640, 0.5));
       expect(player.height, lessThanOrEqualTo(720));
+
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('the danmaku button opens the in-player settings sheet', (
+      tester,
+    ) async {
+      // Given 一个正在播放的直播画面。
+      await pumpWithStream(
+        tester,
+        _FakeLiveDataSource()..streamSucceeds = true,
+      );
+
+      // When 点控制栏上的弹幕设置按钮。
+      await tester.tap(find.byTooltip('Danmaku settings'));
+      await tester.pumpAndSettle();
+
+      // Then 打开的是播放器内面板，与视频播放器共用同一套控件。
+      expect(find.byType(DanmakuSettingsSheet), findsOneWidget);
+      expect(find.byType(SegmentedButton<DanmakuDensity>), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox.shrink());
     });

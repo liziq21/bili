@@ -4,13 +4,12 @@ import '../../design/design.dart';
 import '../../l10n/localization_file/app_localizations.dart';
 import '../../main.dart';
 import '../../ui/common/loading_list_scaffold.dart';
-import '../../player/danmaku/danmaku_settings_screen.dart';
 import '../../ui/common/setting_tiles.dart';
 
-/// 高级设置：低频但确实可用的入口与维护动作。
+/// 高级设置：低频但确实可用的维护动作。
 ///
-/// 这里只放两件事——弹幕设置入口（播放器之外的第二条路径，免得只能在某个
-/// 视频里才找得到）与内存图片缓存的清理。没有磁盘缓存清理：仓库没有
+/// 这里只放内存图片缓存的清理。弹幕设置不在应用设置里：它属于播放体验，
+/// 完整入口只在播放器内的弹幕设置面板。没有磁盘缓存清理：仓库没有
 /// `flutter_cache_manager` 依赖，能清的就只有内存里的解码图。
 class const AdvancedSettingsScreen({super.key}) extends StatelessWidget {
   @override
@@ -20,18 +19,6 @@ class const AdvancedSettingsScreen({super.key}) extends StatelessWidget {
       title: l10n.settingsAdvanced,
       loading: false,
       children: [
-        SettingActionTile(
-          icon: AppIcons.danmakuOn,
-          title: l10n.danmakuSettingsTitle,
-          subtitle: l10n.danmakuSettingsSubtitle,
-          showChevron: true,
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute<void>(
-              builder: (_) => const DanmakuSettingsScreen(),
-            ),
-          ),
-        ),
         SettingActionTile(
           icon: AppIcons.deleteSweep,
           title: l10n.clearImageCache,

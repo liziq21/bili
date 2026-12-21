@@ -62,8 +62,8 @@ class _DanmakuOverlayState() extends State<DanmakuOverlay> {
   /// 弹幕开关、字号等设置由设置页修改后立即生效，不必等切换视频。
   void _subscribeSettings(PreferencesDataSource preferences) {
     if (_settingSubscriptions != null) return;
-    // `DanmakuSettings.save` writes all five keys, so one adjustment emits
-    // five events. Coalesce them into a single snapshot read.
+    // `DanmakuSettings.save` writes every key, so one adjustment emits one
+    // event per key. Coalesce them into a single snapshot read.
     void onChange(Object? _) => _scheduleSettingsReload();
     void onError(Object _, StackTrace _) {}
     _settingSubscriptions = [
@@ -81,6 +81,9 @@ class _DanmakuOverlayState() extends State<DanmakuOverlay> {
           .listen(onChange, onError: onError),
       preferences
           .streamOf(PreferencesKey.danmakuOutlineRadius)
+          .listen(onChange, onError: onError),
+      preferences
+          .streamOf(PreferencesKey.danmakuDensity)
           .listen(onChange, onError: onError),
     ];
   }

@@ -371,12 +371,6 @@ abstract class AppLocalizations {
   /// **'Forever'**
   String get librarySearchHistoryRetentionForever;
 
-  /// Settings - subtitle of the danmaku settings entry
-  ///
-  /// In en, this message translates to:
-  /// **'Opacity, font size, duration and stroke'**
-  String get danmakuSettingsSubtitle;
-
   /// Settings - action that drops decoded images from memory
   ///
   /// In en, this message translates to:
@@ -1259,12 +1253,6 @@ abstract class AppLocalizations {
   /// **'Show danmaku'**
   String get showDanmaku;
 
-  /// Danmaku settings - switch that draws timeline danmaku over the video
-  ///
-  /// In en, this message translates to:
-  /// **'Show timeline danmaku over the video'**
-  String get showTimelineDanmakuOnVideo;
-
   /// Danmaku settings - how long a scrolling comment stays on screen
   ///
   /// In en, this message translates to:
@@ -1294,6 +1282,60 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Stroke radius'**
   String get strokeRadius;
+
+  /// Danmaku settings - density preset label
+  ///
+  /// In en, this message translates to:
+  /// **'Density'**
+  String get danmakuDensity;
+
+  /// Danmaku settings - density preset with fewer lanes
+  ///
+  /// In en, this message translates to:
+  /// **'Sparse'**
+  String get danmakuDensitySparse;
+
+  /// Danmaku settings - default density preset
+  ///
+  /// In en, this message translates to:
+  /// **'Standard'**
+  String get danmakuDensityStandard;
+
+  /// Danmaku settings - density preset with more lanes
+  ///
+  /// In en, this message translates to:
+  /// **'Dense'**
+  String get danmakuDensityDense;
+
+  /// Danmaku settings - what the sparse density preset does
+  ///
+  /// In en, this message translates to:
+  /// **'Fewer lanes on screen, wider gaps'**
+  String get danmakuDensitySparseHint;
+
+  /// Danmaku settings - what the standard density preset does
+  ///
+  /// In en, this message translates to:
+  /// **'Balanced lane count and spacing'**
+  String get danmakuDensityStandardHint;
+
+  /// Danmaku settings - what the dense density preset does
+  ///
+  /// In en, this message translates to:
+  /// **'More lanes on screen, tighter gaps'**
+  String get danmakuDensityDenseHint;
+
+  /// Danmaku settings - resets every danmaku preference to its default
+  ///
+  /// In en, this message translates to:
+  /// **'Restore defaults'**
+  String get danmakuRestoreDefaults;
+
+  /// Danmaku settings - shown when writing the preference fails
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save danmaku settings'**
+  String get danmakuSettingsSaveFailed;
 
   /// Player - playback speed chip label
   ///

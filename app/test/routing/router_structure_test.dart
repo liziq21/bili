@@ -203,7 +203,6 @@ void main() {
         (Routes.settingsLibrary, '/settings/library'),
         (Routes.settingsAdvanced, '/settings/advanced'),
         (Routes.settingsChannel, '/settings/channel'),
-        (Routes.danmakuSettings, '/settings/danmaku'),
       ]) {
         test('$expectedPath resolves outside every bottom bar branch', () {
           // Given a public settings destination and the production routes.
@@ -222,21 +221,18 @@ void main() {
         });
       }
 
-      test('groups nest under settings while danmaku remains its sibling', () {
+      test('groups nest under settings', () {
         // Given the existing plain shell for pushed secondary pages.
         final shell = router.configuration.routes
             .whereType<ShellRoute>()
             .single;
 
-        // When its settings index and danmaku routes are located.
+        // When its settings index is located.
         final settings = shell.routes.whereType<GoRoute>().singleWhere(
           (route) => route.path == Routes.settings,
         );
-        final danmaku = shell.routes.whereType<GoRoute>().where(
-          (route) => route.path == Routes.danmakuSettings,
-        );
 
-        // Then all eight children are relative and danmaku stays a sibling.
+        // Then all eight children are relative.
         expect(
           settings.routes.whereType<GoRoute>().map((route) => route.path),
           unorderedEquals([
@@ -250,7 +246,6 @@ void main() {
             'channel',
           ]),
         );
-        expect(danmaku, hasLength(1));
       });
     });
   });

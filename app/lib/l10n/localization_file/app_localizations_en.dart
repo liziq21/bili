@@ -163,10 +163,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get librarySearchHistoryRetentionForever => 'Forever';
 
   @override
-  String get danmakuSettingsSubtitle =>
-      'Opacity, font size, duration and stroke';
-
-  @override
   String get clearImageCache => 'Clear image cache';
 
   @override
@@ -685,10 +681,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get showDanmaku => 'Show danmaku';
 
   @override
-  String get showTimelineDanmakuOnVideo =>
-      'Show timeline danmaku over the video';
-
-  @override
   String get regularDanmakuDuration => 'Regular danmaku duration';
 
   @override
@@ -704,6 +696,33 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get strokeRadius => 'Stroke radius';
+
+  @override
+  String get danmakuDensity => 'Density';
+
+  @override
+  String get danmakuDensitySparse => 'Sparse';
+
+  @override
+  String get danmakuDensityStandard => 'Standard';
+
+  @override
+  String get danmakuDensityDense => 'Dense';
+
+  @override
+  String get danmakuDensitySparseHint => 'Fewer lanes on screen, wider gaps';
+
+  @override
+  String get danmakuDensityStandardHint => 'Balanced lane count and spacing';
+
+  @override
+  String get danmakuDensityDenseHint => 'More lanes on screen, tighter gaps';
+
+  @override
+  String get danmakuRestoreDefaults => 'Restore defaults';
+
+  @override
+  String get danmakuSettingsSaveFailed => 'Could not save danmaku settings';
 
   @override
   String get playbackSpeed => 'Speed';

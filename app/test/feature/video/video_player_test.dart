@@ -5,6 +5,8 @@ import 'package:app/data/repository/video_detail_repository.dart';
 import 'package:app/feature/video/bloc/video_bloc.dart';
 import 'package:app/feature/video/common_widgets/video_player.dart';
 import 'package:app/feature/video/common_widgets/player_gesture_layer.dart';
+import 'package:app/player/danmaku/danmaku_settings.dart';
+import 'package:app/player/danmaku/danmaku_settings_sheet.dart';
 import 'package:app/player/media_playback_controller.dart';
 
 import 'fake_platform_player.dart';
@@ -1170,6 +1172,31 @@ void main() {
   });
 
   group('playback controls', () {
+    testWidgets('the danmaku button opens the in-player settings sheet', (
+      tester,
+    ) async {
+      // Given a playing stream, the secondary row carries the danmaku entry.
+      final fake = FakePlatformPlayer();
+      final controller = MediaPlaybackController(fake);
+      final bloc = VideoBloc(repository: _ReadyStreamRepository());
+      addTearDown(controller.dispose);
+      addTearDown(bloc.close);
+      bloc.add(const LoadMediaStream('BV123'));
+      await pumpPlayer(tester, bloc: bloc, controller: controller);
+      await tester.pump(const Duration(milliseconds: 10));
+      await tester.pump();
+      expect(find.byTooltip('Danmaku settings'), findsOneWidget);
+
+      // When 点控制行上的弹幕设置按钮。
+      await tester.tap(find.byTooltip('Danmaku settings'));
+      await tester.pumpAndSettle();
+
+      // Then 打开的是播放器内面板（同一套控件），不是独立页面。
+      expect(find.byType(DanmakuSettingsSheet), findsOneWidget);
+      expect(find.byType(SegmentedButton<DanmakuDensity>), findsOneWidget);
+      expect(find.byTooltip('Playback queue'), findsOneWidget);
+    });
+
     testWidgets(
       'shows Pause while playing and drives pause/play from the transport row',
       (tester) async {
@@ -2070,6 +2097,49 @@ void main() {
       // 全屏铺满：400x400 全给画面，不再是 400x225 的 16:9 内嵌。
       expect(tester.getSize(find.byType(VideoPlayer)), const Size(400, 400));
       expect(find.byType(AspectRatio), findsNothing);
+    });
+
+    testWidgets('the fullscreen bar opens the danmaku settings sheet', (
+      tester,
+    ) async {
+      final fake = FakePlatformPlayer();
+      final controller = MediaPlaybackController(fake);
+      final bloc = VideoBloc(repository: _ReadyStreamRepository());
+      addTearDown(controller.dispose);
+      addTearDown(bloc.close);
+      await pumpSurface(
+        tester,
+        bloc: bloc,
+        controller: controller,
+        fullscreen: true,
+        size: const Size(800, 450),
+      );
+
+      // 全屏控制条要能露出弹幕设置，且点开后画面仍是全屏（模态面板不换路由）。
+      expect(
+        find.byKey(const ValueKey('fullscreenControlBar')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byType(PlayerGestureLayer));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.byTooltip('Danmaku settings'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(DanmakuSettingsSheet), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('fullscreenControlBar')),
+        findsOneWidget,
+      );
+
+      // 关闭面板后回到全屏播放，播放状态不丢。
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      expect(find.byType(DanmakuSettingsSheet), findsNothing);
+      expect(
+        find.byKey(const ValueKey('fullscreenControlBar')),
+        findsOneWidget,
+      );
+      expect(fake.pauseCalls, isEmpty);
     });
 
     testWidgets('embedded mode keeps the 16:9 area', (tester) async {

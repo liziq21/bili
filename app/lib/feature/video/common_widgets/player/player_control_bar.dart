@@ -51,6 +51,7 @@ class const _PlayerControlBar({
       SleepTimerChip(controller: controller, onExit: onExit),
       QualityPickerChip(controller: controller, stream: stream),
       PlaybackSpeedChip(controller: controller),
+      _DanmakuSettingsButton(),
       _FullscreenButton(fullscreen: fullscreen, onPressed: onToggleFullscreen),
       if (onMinimize != null)
         _OverlayIconButton(
@@ -91,6 +92,7 @@ class const _SecondaryControls({
         SleepTimerChip(controller: controller, onExit: onExit),
         QualityPickerChip(controller: controller, stream: stream),
         PlaybackSpeedChip(controller: controller),
+        _DanmakuSettingsButton(),
         _FullscreenButton(fullscreen: false, onPressed: onToggleFullscreen),
       ],
     );
@@ -156,6 +158,25 @@ class const _CombinedControlsRow({
           ),
         ],
       ),
+    );
+  }
+}
+
+/// 打开播放器内弹幕设置面板。
+///
+/// 弹幕偏好属于播放体验，完整配置只从播放器进入；内嵌控制行与全屏控制条
+/// 放同一个按钮，视频与直播共用同一套面板。
+class const _DanmakuSettingsButton() extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return _OverlayIconButton(
+      icon: AppIcons.danmakuOn,
+      tooltip: l10n?.danmakuSettingsTitle ?? 'Danmaku settings',
+      onPressed: () {
+        HapticFeedback.lightImpact();
+        unawaited(showDanmakuSettingsSheet(context));
+      },
     );
   }
 }
