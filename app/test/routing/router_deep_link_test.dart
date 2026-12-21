@@ -298,18 +298,7 @@ void main() {
           ],
         );
 
-        await tester.pumpWidget(
-          MaterialApp.router(
-            routerConfig: testRouter,
-            localizationsDelegates: const [
-              ...AppLocalizations.localizationsDelegates,
-              ...GlobalMaterialLocalizations.delegates,
-            ],
-            supportedLocales: AppLocalizations.supportedLocales,
-            locale: const Locale('en'),
-          ),
-        );
-        await tester.pumpAndSettle();
+        await _pumpRouter(tester, testRouter);
 
         expect(find.text('feed'), findsOneWidget);
         expect(find.text('Page Not Found'), findsNothing);
