@@ -373,6 +373,7 @@ so hand edits do not survive; change the generator instead.
 - fix(ci): Changelog 自动 PR 幂等性与错误处理 (Issue #1226) (#1230)
 - fix(bpi): 修复直播弹幕 WebSocket 的重连竞态、退避回绕与取消后无法重连（Issue #1214） (#1228)
 - fix(feed): announce the app bar unread total instead of a bare number (#1235)
+- fix(routing): 根级推入页栈底返回改用 popOrGo 兜底 (#1211) (#1236)
 
 ### Changed
 - refactor: update environment and apply Dart 3.13 syntax (#8)
