@@ -178,3 +178,11 @@
 - Fixed-width `TabBar` clips labels silently (no RenderFlex error): at 661dp + 2.0x the `播放队列` label laid out 108.0dp vs 112.62dp intrinsic. Assert with `tester.renderObject<RenderParagraph>(find.text(...))`: `size.width >= getMaxIntrinsicWidth()`. The video side pane uses `isScrollable: true`.
 - "Has queue" = `items.isNotEmpty || requestedCount > 0`; an all-failed queue must still open `PlaybackQueueSheet` to show the unavailable count.
 - PR 2 (2-row control bar, back-button proportions, single-line creator card, 2.0x at 600–660/1280+) is still open on #1216. A closing keyword (Closes / Fixes / Resolves) followed by the issue number closes that issue on merge, even when the sentence around it says not to, and backticks do not disable it — write "refs #N" instead. Never copy such a phrase into a PR body.
+
+## #1216 PR 2 done (2026-12-21, PR #1253, merge `7642047`)
+
+- `_PlayerBackButton`: visual disc 48→36dp via `icon: SizedBox(48, child: Align(topLeft, Container(36)))`; tap target from `minimumSize: Size(48,48)` — **do not** add `tapTargetSize: shrinkWrap` (codacy flagged it as an unclear 48dp guarantee). Centering the disc puts it 14dp from the picture corner instead of `insets.xs` = 8dp; a reviewer measured that exactly.
+- Control bar 2-row is **blocked on a product decision**: measured transport row 242dp + secondary row 343dp = 585dp vs ~454dp usable in the foldable's 470dp pane, so `>=440dp → 2 rows` is impossible without an overflow menu that would hide queue/prev/loop (#1219 made the queue entry permanent). Options A/B/C posted on #1216; issue stays open.
+- Creator card needed no change: `_creatorActionsInlineMinWidth = 340` (#1145) + left pane >=380dp keeps it inline; covered by a new 760×800 test.
+- New tests: 620×900@2.0x (3 tabs), 1280×900@2.0x (three panes), back-button disc geometry + tap outside the disc, creator card single line. All mutation-checked (`_masterDetailMinWidth` 661→600, `_queuePaneMinWidth` 1280→2000, inline width 340→500, disc 36→48, topLeft→center).
+- App suite **2155 passed**; analyze/format/subset-check clean. Review: 3 threads (codacy MEDIUM, 2 from liziq21) all FIXED in `56196e5`; devlo/Sourcery/Codex/sinatra/HeyDeer/cubic unavailable, baz+kilo no findings.
