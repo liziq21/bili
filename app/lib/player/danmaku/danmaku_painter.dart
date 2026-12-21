@@ -9,9 +9,12 @@ import 'danmaku_settings.dart';
 typedef DanmakuColors = ({Color onScrim, Color outline});
 
 /// 同一轨道上两条弹幕之间的空档（秒），避免文字首尾相接看不出分界。
+///
+/// 实际间隔再乘 [DanmakuDensity.gapScale]：密集档收紧、稀疏档拉开。
 const double _laneGap = .25;
 
-/// 参考高度下的滚动轨道数上限，避免一屏塞入过多弹幕。小窗按缩放系数递减。
+/// 参考高度下的滚动轨道数上限，避免一屏塞入过多弹幕。小窗按缩放系数递减，
+/// 密度档位再乘 [DanmakuDensity.laneScale]。
 const int _maxLanes = 8;
 
 /// 弹幕字号与轨道数标定用的参考画面高度。
@@ -210,12 +213,16 @@ final class const DanmakuTimeline(
 
     final lineHeight = danmakuLineHeight(settings, size);
     // 轨道数上限也随画面高度收缩：小窗保持 8 条轨道会占掉大半画面，而轨道
-    // 挤在更窄的行高里也读不清。
-    final laneCap = math.max(1, (_maxLanes * _viewportScale(size)).round());
+    // 挤在更窄的行高里也读不清。密度档位在此基础上再缩放。
+    final laneCap = math.max(
+      1,
+      (_maxLanes * settings.density.laneScale * _viewportScale(size)).round(),
+    );
     final laneCount = math.max(
       1,
       math.min(laneCap, (size.height / lineHeight).floor()),
     );
+    final laneGap = _laneGap * settings.density.gapScale;
 
     var ordered = comments;
     if (!_isSortedByStart(comments)) {
@@ -260,7 +267,7 @@ final class const DanmakuTimeline(
       freeAt[lane] =
           start +
           settings.regularDuration * width / (size.width + width) +
-          _laneGap;
+          laneGap;
       entries.add((comment: renderable, lane: lane, start: start));
     }
     return DanmakuTimeline(

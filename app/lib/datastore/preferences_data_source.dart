@@ -335,6 +335,14 @@ class const PreferencesKey<T>._(final String name, final T defaultValue) {
     2,
   );
 
+  /// 弹幕密度档位，存稳定字符串（`sparse` / `standard` / `dense`）。
+  ///
+  /// 不存枚举下标：档位顺序调整后旧值会读到别的档位。
+  static const danmakuDensity = PreferencesKey<String>._(
+    'DANMAKU_DENSITY',
+    'standard',
+  );
+
   /// 默认画质的源侧清晰度 id：精确记住「选的是哪一档」，不靠高度近似。
   ///
   /// 与 [preferredQualityHeight] 同时写入：id 用于精确匹配，高度是源不认得

@@ -327,6 +327,90 @@ void main() {
       expect(full, hasLength(8));
       expect(small, hasLength(4));
     });
+
+    test('schedules more comments as density increases', () {
+      // Given 三十条同一秒开始的弹幕，远超任何一档的轨道数。
+      final comments = [
+        for (var i = 0; i < 30; i++)
+          _comment(DanmakuMode.scrolling, content: 'crowded $i', rowId: i),
+      ];
+      int scheduled(DanmakuDensity density) => DanmakuTimeline.build(
+        comments: comments,
+        size: _size,
+        settings: DanmakuSettings(density: density),
+      ).scheduledCount;
+
+      // When 分别用三档规划同一条时间线。
+      final sparse = scheduled(DanmakuDensity.sparse);
+      final standard = scheduled(DanmakuDensity.standard);
+      final dense = scheduled(DanmakuDensity.dense);
+
+      // Then 三档结果两两不同，且稀疏档不会比标准档更密、密集档不会更稀。
+      expect(sparse, lessThan(standard));
+      expect(standard, lessThan(dense));
+    });
+
+    test('keeps every lane inside the viewport at the densest preset', () {
+      // Given 密集档下大量同时出现的弹幕。
+      final comments = [
+        for (var i = 0; i < 40; i++)
+          _comment(DanmakuMode.scrolling, content: 'dense $i', rowId: i),
+      ];
+      const settings = DanmakuSettings(density: DanmakuDensity.dense);
+
+      // When 在小窗与全屏画面上规划。
+      List<DanmakuSlot> plan(Size size) => planDanmakuSlots(
+        comments: comments,
+        positionSeconds: .2,
+        size: size,
+        settings: settings,
+      );
+
+      // Then 轨道号与行高相乘不越过画面下边缘，小窗不会因为加密而溢出。
+      for (final size in [_size, const Size(320, 150)]) {
+        final lineHeight = danmakuLineHeight(settings, size);
+        final slots = plan(size);
+        expect(slots, isNotEmpty);
+        for (final slot in slots) {
+          expect((slot.lane + 1) * lineHeight, lessThanOrEqualTo(size.height));
+        }
+      }
+    });
+
+    test('invalidates the layout cache when the density changes', () {
+      // Given 一份按标准档缓存的布局。
+      final comments = [
+        for (var i = 0; i < 12; i++)
+          _comment(DanmakuMode.scrolling, content: 'cached $i', rowId: i),
+      ];
+      final cache = DanmakuRenderCache();
+      addTearDown(cache.dispose);
+      cache.layout.timelineFor(
+        comments: comments,
+        size: _size,
+        settings: const DanmakuSettings(),
+      );
+
+      // When 密度换成密集档再取一次。
+      final dense = cache.layout.timelineFor(
+        comments: comments,
+        size: _size,
+        settings: const DanmakuSettings(density: DanmakuDensity.dense),
+      );
+
+      // Then 缓存失效并重新规划，结果与标准档不同。
+      expect(cache.layout.buildCount, 2);
+      expect(
+        dense.scheduledCount,
+        greaterThan(
+          DanmakuTimeline.build(
+            comments: comments,
+            size: _size,
+            settings: const DanmakuSettings(),
+          ).scheduledCount,
+        ),
+      );
+    });
   });
 
   group('sanitizeDanmakuContent', () {
