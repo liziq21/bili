@@ -23,8 +23,7 @@ class const FeedEntryDetailRouteData({
       ),
       child: FeedEntryDetailScreen(
         // 深链冷启动时这个页面就是栈底，`pop` 无处可退，改回 Feed 分支。
-        onBackClick: () =>
-            context.canPop() ? context.pop() : context.go(Routes.feed),
+        onBackClick: () => popOrGo(context, Routes.feed),
         // 视频条目从深链直接进来时仍走现有播放流程；条目自带来源，不能用
         // 全局选中的来源。
         onOpenVideo: (entry) =>

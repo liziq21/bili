@@ -21,7 +21,10 @@ class const LiveRouteData({required final String roomId, final String? source})
 
     return ServiceSourceProviders(
       source: effectiveSource.id,
-      child: LiveScreen(roomId: roomId, onBackClick: () => context.pop()),
+      child: LiveScreen(
+        roomId: roomId,
+        onBackClick: () => popOrGo(context, Routes.home),
+      ),
     );
   }
 }
