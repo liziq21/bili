@@ -156,6 +156,7 @@ RouteBase _placeholderRoute(_PushedRoute route) => GoRoute(
 );
 
 Future<void> _pumpRouter(WidgetTester tester, GoRouter router) async {
+  addTearDown(router.dispose);
   await tester.pumpWidget(
     MultiProvider(
       providers: [Provider<MediaSourceCatalog>.value(value: _catalog)],
@@ -323,6 +324,7 @@ void main() {
           ),
         ],
       );
+      addTearDown(router.dispose);
 
       await tester.pumpWidget(
         MultiRepositoryProvider(
