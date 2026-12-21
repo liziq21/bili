@@ -876,13 +876,6 @@ void main() {
           .first,
     );
 
-    // 单视频没有队列时传输行只剩播放开关与队列入口，用播放开关定位整行。
-    Rect transportRowRect(WidgetTester tester) => tester.getRect(
-      find
-          .ancestor(of: playPauseButton(), matching: find.byType(Container))
-          .first,
-    );
-
     Rect progressRect(WidgetTester tester) => tester.getRect(
       find
           .ancestor(of: find.byType(Slider), matching: find.byType(Container))
@@ -1736,11 +1729,7 @@ void main() {
             .first,
       );
 
-      final transportRect = tester.getRect(
-        find
-            .ancestor(of: playPauseButton(), matching: find.byType(Container))
-            .first,
-      );
+      final transportRect = transportRowRect(tester);
       final secondaryRect = rowRect('Fullscreen');
       for (final row in [transportRect, secondaryRect]) {
         expect(row.width, closeTo(videoRect.width, 0.5));
@@ -2993,6 +2982,20 @@ class _FailingStreamRepository() implements VideoDetailRepository {
   }) async => Result.error(Exception('签名过期'));
 }
 
+/// 传输控制行的播放开关按钮：单视频没有队列时这一簇只剩它与队列入口，
+/// 布局测试用它定位整行（#1219）。
+Finder playPauseButton() => find.byWidgetPredicate(
+  (widget) =>
+      widget is IconButton &&
+      const {'Play', 'Pause', 'Replay'}.contains(widget.tooltip),
+  description: 'play/pause button',
+);
+
+/// 传输行（含底色）的矩形。
+Rect transportRowRect(WidgetTester tester) => tester.getRect(
+  find.ancestor(of: playPauseButton(), matching: find.byType(Container)).first,
+);
+
 /// 地址解析被风控拒绝：播放器应显示限流文案，而不是把它当成 mpv 报文
 /// 分类成「未知播放错误」。
 class _RateLimitedStreamRepository() extends _NoStreamRepository {
@@ -3005,15 +3008,6 @@ class _RateLimitedStreamRepository() extends _NoStreamRepository {
 }
 
 /// 立即返回可播流：让画面本体（含浮层控制）渲染出来。
-/// 传输控制行的播放开关按钮：单视频没有队列时这一簇只剩它与队列入口，
-/// 布局测试用它定位整行（#1219）。
-Finder playPauseButton() => find.byWidgetPredicate(
-  (widget) =>
-      widget is IconButton &&
-      const {'Play', 'Pause', 'Replay'}.contains(widget.tooltip),
-  description: 'play/pause button',
-);
-
 class _ReadyStreamRepository() implements VideoDetailRepository {
   @override
   Future<Result<VideoDetail, Exception>> getVideoDetail(String id) async =>
