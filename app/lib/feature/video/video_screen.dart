@@ -740,11 +740,19 @@ class _VideoContentState() extends State<_VideoContent> {
     super.dispose();
   }
 
-  /// 双栏布局的最小可用宽度。
+  /// 主从双栏（通高右栏）的最小可用宽度。
   ///
-  /// 低于 600dp 时详情与评论改为标签页：并排两栏在手机上每栏不足 300dp，
-  /// 标题与评论都会频繁换行。
-  static const double _twoPaneMinWidth = 600;
+  /// 左栏最小 380dp + 右栏最小 280dp + 1dp 分隔线 = 661dp（#1216）。低于这个
+  /// 宽度时详情与评论退回标签页：并排两栏每栏不足 300dp，标题与评论都会频繁
+  /// 换行。这里比较的是扣除常驻队列侧栏后的内容宽度，不是物理屏幕宽度。
+  static const double _masterDetailMinWidth = 661;
+
+  /// 主从双栏右栏的宽度区间：常规宽度占 38%，840dp 起占 36% 并放宽到
+  /// 340–400dp，让大屏上的评论区不再被压成窄条。
+  static const double _sidePaneMinWidth = 280;
+  static const double _sidePaneWideMinWidth = 840;
+  static const double _sidePaneWideMinSideWidth = 340;
+  static const double _sidePaneMaxWidth = 400;
 
   /// 常驻播放队列侧栏的最小可用宽度。
   ///
@@ -762,9 +770,9 @@ class _VideoContentState() extends State<_VideoContent> {
   static const double _maxPlayerHeightFactorPortrait = 0.6;
   static const double _maxPlayerHeightFactorLandscape = 0.68;
 
-  /// 双栏横屏下的上限：详情与评论并排时，左栏还要容纳标题、UP 主卡片和
-  /// 操作栏，0.68 会把操作栏及其文字标签推到首屏之外（#1145）。
-  static const double _maxPlayerHeightFactorTwoPaneLandscape = 0.5;
+  /// 主从双栏下的上限：右栏通高后，左栏还要容纳标题、UP 主卡片和操作栏，
+  /// 横屏的 0.68 会把操作栏及其文字标签推到首屏之外（#1145、#1216）。
+  static const double _maxPlayerHeightFactorMasterDetail = 0.58;
 
   @override
   Widget build(BuildContext context) {
@@ -836,40 +844,77 @@ class _VideoContentState() extends State<_VideoContent> {
     return SafeArea(
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final isLandscape = constraints.maxWidth > constraints.maxHeight;
           // 队列作为常驻侧栏时，播放器与详情 / 评论同处左侧区域：视频按剩余
-          // 内容宽度居中，而不是按整窗宽度居中后被侧栏盖住。
+          // 内容宽度排版，而不是按整窗宽度居中后被侧栏盖住。
           final showQueuePane = constraints.maxWidth >= _queuePaneMinWidth;
           final contentWidth = showQueuePane
               ? constraints.maxWidth - _queuePaneWidth - 1
               : constraints.maxWidth;
-          final isTwoPane = contentWidth >= _twoPaneMinWidth;
-          // 双栏横屏把画面再收一档：左栏要同时放下标题、UP 主卡片、操作栏和
-          // 摘要，0.68 会把操作栏推到首屏之外（#1145）。窄屏仍是标签页，
-          // 详情不需要与播放器同屏，保持原比例。
+          final isMasterDetail = contentWidth >= _masterDetailMinWidth;
+          // 主从双栏把画面再收一档：右栏通高后，左栏还要放下标题、UP 主卡片、
+          // 操作栏和摘要，横屏的 0.68 会把操作栏推到首屏之外（#1145、#1216）。
+          // 窄屏仍是标签页，详情不需要与播放器同屏，保持原比例。
           final maxPlayerHeight =
               constraints.maxHeight *
-              (isLandscape
-                  ? (isTwoPane
-                        ? _maxPlayerHeightFactorTwoPaneLandscape
-                        : _maxPlayerHeightFactorLandscape)
-                  : _maxPlayerHeightFactorPortrait);
-          final main = Column(
-            children: [
-              // 播放器带着返回按钮一起排版：按钮由播放器叠在画面矩形左上角，
-              // 不占 AppBar 的竖向空间，也不随控制层自动隐藏。
-              ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: maxPlayerHeight),
-                child: player,
-              ),
-              Expanded(child: _buildContent(contentWidth, l10n)),
-            ],
+              (isMasterDetail
+                  ? _maxPlayerHeightFactorMasterDetail
+                  : (constraints.maxWidth > constraints.maxHeight
+                        ? _maxPlayerHeightFactorLandscape
+                        : _maxPlayerHeightFactorPortrait));
+
+          // 播放器带着返回按钮一起排版：按钮由播放器叠在画面矩形左上角，
+          // 不占 AppBar 的竖向空间，也不随控制层自动隐藏。
+          final playerPane = ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: maxPlayerHeight),
+            child: player,
           );
-          if (!showQueuePane) return main;
+
+          final Widget content;
+          if (isMasterDetail) {
+            // 主从双栏：左栏「画面 + 详情」上下排，右栏通高评论 / 队列。右栏与
+            // 画面顶边对齐，评论区因此从屏高的一小段变成通高（#1216）。
+            final sideWidth = contentWidth >= _sidePaneWideMinWidth
+                ? (contentWidth * 0.36).clamp(
+                    _sidePaneWideMinSideWidth,
+                    _sidePaneMaxWidth,
+                  )
+                : (contentWidth * 0.38).clamp(_sidePaneMinWidth, 340.0);
+            content = Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: Column(
+                    children: [
+                      playerPane,
+                      Expanded(
+                        child: VideoInfoView(
+                          onAddToPlaylist: widget.onAddToPlaylist,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                _paneDivider(),
+                SizedBox(
+                  width: sideWidth.toDouble(),
+                  child: _buildSidePane(l10n, hasQueuePane: showQueuePane),
+                ),
+              ],
+            );
+          } else {
+            content = Column(
+              children: [
+                playerPane,
+                Expanded(child: _buildNarrowTabContainer(l10n)),
+              ],
+            );
+          }
+
+          if (!showQueuePane) return content;
           return Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Expanded(child: main),
+              Expanded(child: content),
               _paneDivider(),
               SizedBox(
                 width: _queuePaneWidth,
@@ -886,31 +931,69 @@ class _VideoContentState() extends State<_VideoContent> {
     );
   }
 
-  /// 详情 / 评论的响应式排布。
+  /// 主从双栏的右栏。
   ///
-  /// 队列在足够宽时由调用方放到右侧常驻侧栏（与播放器并列）；这里只排
-  /// 详情与评论：中等宽度并排，紧凑宽度退回标签页。这样折叠屏展开态不会
-  /// 因为队列侧栏而把详情和评论压成窄条。
-  Widget _buildContent(double width, AppLocalizations l10n) {
-    if (width >= _twoPaneMinWidth) {
-      return Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(
-            child: VideoInfoView(onAddToPlaylist: widget.onAddToPlaylist),
-          ),
-          _paneDivider(),
-          const Expanded(child: VideoCommentsView(showHeader: true)),
-        ],
-      );
+  /// 默认是通高评论区；存在播放队列、而宽度还不够放独立队列侧栏时，用两个标签
+  /// 在「评论区 / 播放队列」之间切换，避免为队列再压窄主内容（#1216）。没有
+  /// 队列时不加 TabBar：两个标签里有一个是空的，只会白占一行高度。
+  Widget _buildSidePane(AppLocalizations l10n, {required bool hasQueuePane}) {
+    final queue = widget.queue;
+    // 请求过队列就算「有队列」：全部条目解流失败时 items 为空，但队列面板仍要
+    // 能打开，否则「N 项不可用」的说明在双栏宽度下无处可看。
+    final hasQueue =
+        queue != null && (queue.items.isNotEmpty || queue.requestedCount > 0);
+    if (hasQueuePane || !hasQueue) {
+      return const VideoCommentsView(showHeader: true);
     }
-    return _buildNarrowTabContainer(l10n);
+    return DefaultTabController(
+      length: 2,
+      child: Column(
+        children: [
+          _buildTabBar([
+            Tab(text: l10n.commentsTab),
+            Tab(text: l10n.playbackQueue),
+          ], scrollable: true),
+          Expanded(
+            child: TabBarView(
+              children: [
+                VideoCommentsView(),
+                PlaybackQueueSheet(
+                  controller: widget.playbackController,
+                  embedded: true,
+                  unavailableCount: queue.unavailableCount,
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _paneDivider() {
     return VerticalDivider(
       width: 1,
       color: $styles.colors.outline.withValues(alpha: 0.2),
+    );
+  }
+
+  /// 详情 / 评论 / 队列共用的标签栏样式。
+  Widget _buildTabBar(List<Widget> tabs, {bool scrollable = false}) {
+    return Container(
+      color: $styles.colors.surface,
+      child: TabBar(
+        // 右栏最窄只有 280dp：两个标签在放大字号下会被等分宽度挤扁，改为按内容
+        // 排布、放不下时横向滚动（#1216）。
+        isScrollable: scrollable,
+        tabAlignment: scrollable ? TabAlignment.start : null,
+        labelColor: $styles.colors.accentText,
+        unselectedLabelColor: $styles.colors.onSurfaceVariant,
+        indicatorColor: $styles.colors.accentFill,
+        indicatorWeight: 3,
+        labelStyle: $styles.text.btn.copyWith(fontWeight: FontWeight.bold),
+        unselectedLabelStyle: $styles.text.btn,
+        tabs: tabs,
+      ),
     );
   }
 
@@ -921,24 +1004,11 @@ class _VideoContentState() extends State<_VideoContent> {
       length: 3,
       child: Column(
         children: [
-          Container(
-            color: $styles.colors.surface,
-            child: TabBar(
-              labelColor: $styles.colors.accentText,
-              unselectedLabelColor: $styles.colors.onSurfaceVariant,
-              indicatorColor: $styles.colors.accentFill,
-              indicatorWeight: 3,
-              labelStyle: $styles.text.btn.copyWith(
-                fontWeight: FontWeight.bold,
-              ),
-              unselectedLabelStyle: $styles.text.btn,
-              tabs: [
-                Tab(text: l10n.infoAndRelated),
-                Tab(text: l10n.commentsTab),
-                Tab(text: l10n.playbackQueue),
-              ],
-            ),
-          ),
+          _buildTabBar([
+            Tab(text: l10n.infoAndRelated),
+            Tab(text: l10n.commentsTab),
+            Tab(text: l10n.playbackQueue),
+          ]),
           Expanded(
             child: TabBarView(
               children: [
