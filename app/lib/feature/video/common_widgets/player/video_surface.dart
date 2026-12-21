@@ -97,6 +97,13 @@ class _VideoSurfaceState() extends State<_VideoSurface> {
   /// 队列条目的稳定键：优先用控制器分配的 id，兼容没有 id 的旧条目。
   String _queueItemKey(PlaybackQueueItem item) => item.id ?? item.videoId ?? '';
 
+  /// 播放器当前是否由队列驱动：路由带来的队列，或单条播放后追加出来的队列。
+  ///
+  /// 追加出来的队列没有 [VideoQueueResult]，但播放器里已经是多条；重试与地址
+  /// 刷新若按单条处理，会连带把追加的条目一起换掉。
+  bool get _queuePlayback =>
+      widget.queue != null || widget.controller.isQueueActive;
+
   /// 授权失败（签名过期、token 被拒）自动让源重新解析一次播放地址。
   ///
   /// 重开同一地址只会拿到同一个拒绝结果，所以这里不复用播放器的自动重试；
@@ -107,7 +114,9 @@ class _VideoSurfaceState() extends State<_VideoSurface> {
     final error = controller.state.error;
     if (error == null) return;
     if (!controller.playbackRetryPolicy.shouldReResolve(error)) return;
-    if (widget.queue != null) {
+    if (_queuePlayback) {
+      // 队列模式下不退回单条回调：那条路径会按单条 open 重开，把追加的条目
+      // 一起换掉。没有可解析的当前条目时与路由队列一致，交给用户重试。
       final item = _currentQueueItem();
       if (item == null || item.videoId == null) return;
       if (!_autoReResolvedQueueItems.add(_queueItemKey(item))) return;
@@ -158,7 +167,7 @@ class _VideoSurfaceState() extends State<_VideoSurface> {
   void _retryPlayback() {
     final controller = widget.controller;
     final error = controller.state.error;
-    if (widget.queue != null) {
+    if (_queuePlayback) {
       if (error != null &&
           controller.playbackRetryPolicy.shouldReResolve(error)) {
         final item = _currentQueueItem();

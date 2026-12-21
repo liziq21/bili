@@ -290,13 +290,10 @@ class MediaPlaybackController([
   ///
   /// 单条 [open] 会关闭队列，此时播放器里只有当前这一条，上一个 / 下一个 /
   /// 循环模式都没有可作用的对象；[openQueueItems] / [openQueue] 打开队列后
-  /// 才为真。队列被删空时同样视为没有队列。
-  ///
-  /// 单条播放后再 [addToQueue] 不走 [openQueueItems]，队列仍是未激活状态，
-  /// 但播放器播放列表已经有两条，上一个 / 下一个真的能切换，所以条目多于一条
-  /// 也算有队列可驱动。
-  bool get isQueueActive =>
-      !_queue.isEmpty && (_queue.isActive || _queue.length > 1);
+  /// 才为真。单条播放后再 [addToQueue] 会把队列重新激活（播放器播放列表
+  /// 已经多于一条），追加出来的队列因此与「播放全部」走同一套恢复路径。
+  /// 队列被删空时同样视为没有队列。
+  bool get isQueueActive => !_queue.isEmpty && _queue.isActive;
 
   /// 队列条目的变化流。订阅者应使用 [queueItems] 读取初始快照。
   Stream<List<PlaybackQueueItem>> get queueItemStates =>
@@ -317,11 +314,17 @@ class MediaPlaybackController([
   /// 重新打开指定 stream（用于播放错误后重试）。
   ///
   /// 用户手动重试会取消等待中的自动重试，并重新开始自动重试预算。
-  Future<void> retry(MediaStream stream) async {
+  ///
+  /// 重开会按当前队列重建播放列表，所以必须与队列变更串行：并发的
+  /// [addToQueue] 若在重建用的快照之后才落到播放器，播放器与本地队列的
+  /// 条目数就会不一致。
+  Future<void> retry(MediaStream stream) {
     _errorHandler.reset();
     _currentStream = stream;
     final generation = ++_openGeneration;
-    await _openStream(stream, generation: generation, preserveQueue: true);
+    return _runQueueMutation(
+      () => _openStream(stream, generation: generation, preserveQueue: true),
+    );
   }
 
   /// 设置音量，取值 0 到 1。
@@ -388,6 +391,11 @@ class MediaPlaybackController([
   }
 
   /// 追加一条媒体到队列末尾。
+  ///
+  /// 单条 [open] 之后再追加，播放器的播放列表就多于一条，队列编辑与重试都
+  /// 必须按活动队列处理：追加成第二条时激活队列，否则重试的播放列表重建、
+  /// 地址刷新与预取追加都会因「队列未激活」而跳过，一次重试就把播放器缩回
+  /// 单条，本地条目却还在。
   Future<void> addToQueue(
     MediaStream stream, {
     String? videoId,
@@ -406,7 +414,12 @@ class MediaPlaybackController([
       );
       await _transport.add(_mediaOf(stream, itemId: item.id));
       _queue.add(item);
+      if (!_queue.isActive && _queue.length > 1) _queue.activate();
       _publishQueueItems();
+      // 播放器的 playlist 事件会再报一次，但事件延迟时状态不该落后。
+      if (_queue.isActive) {
+        _emit(_state.copyWith(queueLength: _queue.length));
+      }
     });
   }
 
@@ -623,6 +636,7 @@ class MediaPlaybackController([
     String? thumbnailUrl,
   }) async {
     _errorHandler.reset();
+    final itemId = _queue.allocateId();
     _queue.replaceAll([
       PlaybackQueueItem(
         stream: stream,
@@ -630,7 +644,7 @@ class MediaPlaybackController([
         title: title,
         creatorName: creatorName,
         thumbnailUrl: thumbnailUrl,
-        id: _queue.allocateId(),
+        id: itemId,
       ),
     ]);
     _queue.deactivate();
@@ -638,7 +652,7 @@ class MediaPlaybackController([
     _currentStream = stream;
     _queueGeneration++;
     final generation = ++_openGeneration;
-    await _openStream(stream, generation: generation);
+    await _openStream(stream, generation: generation, itemId: itemId);
   }
 
   Future<void> _openStream(
@@ -646,6 +660,7 @@ class MediaPlaybackController([
     required int generation,
     bool automaticRetry = false,
     bool preserveQueue = false,
+    String? itemId,
   }) async {
     // Stop accepting errors from the old media immediately, but do not make a
     // retry wait for the media-kit's subscription cancellation future before
@@ -660,7 +675,7 @@ class MediaPlaybackController([
     // 重试沿用当前条目的身份：换了地址也不算换条。
     final media = _mediaOf(
       stream,
-      itemId: preserveQueue ? _state.currentItemId : null,
+      itemId: preserveQueue ? _state.currentItemId : itemId,
     );
     final initialState = preserveQueue
         ? _state.copyWith(
@@ -826,11 +841,13 @@ class MediaPlaybackController([
       retry: () {
         final retryGeneration = ++_openGeneration;
         unawaited(
-          _openStream(
-            stream!,
-            generation: retryGeneration,
-            automaticRetry: true,
-            preserveQueue: true,
+          _runQueueMutation(
+            () => _openStream(
+              stream!,
+              generation: retryGeneration,
+              automaticRetry: true,
+              preserveQueue: true,
+            ),
           ),
         );
       },

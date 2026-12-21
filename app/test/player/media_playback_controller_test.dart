@@ -120,6 +120,12 @@ class _FakePlatformPlayer() extends Fake implements PlatformPlayer {
   /// 记录收到的队列。
   final List<Playlist> openedPlaylists = [];
 
+  /// 记录单条打开的媒体，用于断言播放器侧拿到的条目身份。
+  final List<Media> openedMedias = [];
+
+  /// 非空时 [add] 会等它完成，用来把追加卡在播放器调用中间。
+  Completer<void>? addGate;
+
   /// `restorePositionSeconds` 的落点：队列与单条都经这里 seek。
   final List<Duration> seekCalls = [];
 
@@ -143,6 +149,7 @@ class _FakePlatformPlayer() extends Fake implements PlatformPlayer {
   }) async {
     onOpen?.call();
     if (playable is Media) {
+      openedMedias.add(playable);
       openedUris.add(playable.uri);
       openedHeaders.add(playable.httpHeaders ?? const {});
     } else if (playable is Playlist) {
@@ -174,7 +181,11 @@ class _FakePlatformPlayer() extends Fake implements PlatformPlayer {
   Future<void> jump(int index) async => jumpCalls.add(index);
 
   @override
-  Future<void> add(Media media) async => addedMedias.add(media);
+  Future<void> add(Media media) async {
+    final gate = addGate;
+    if (gate != null) await gate.future;
+    addedMedias.add(media);
+  }
 
   @override
   Future<void> remove(int index) async => removedIndexes.add(index);
@@ -220,6 +231,11 @@ class _FakePlatformPlayer() extends Fake implements PlatformPlayer {
     }
   }
 }
+
+/// 播放列表里各条目的地址，按播放顺序。
+List<String> _urisOf(Playlist playlist) => [
+  for (final media in playlist.medias) media.uri,
+];
 
 /// 收集状态流，供断言用。
 class _Recorder() {
@@ -777,6 +793,168 @@ void main() {
 
       expect(controller.queueItems, isEmpty);
       expect(controller.isQueueActive, isFalse);
+    });
+  });
+
+  group('MediaPlaybackController appended queue', () {
+    // 「单条 open + 加入队列」是相关视频卡片形成的队列。它必须与
+    // openQueueItems 打开的活动队列走同一套恢复路径，否则一次重试就会把
+    // 播放器缩回单条，而本地队列条目还在。
+    test('retry reopens every appended item in order', () async {
+      await controller.open(
+        MediaStream(videoUrl: 'https://cdn.example.com/v.m4s'),
+      );
+      await controller.addToQueue(
+        MediaStream(videoUrl: 'https://cdn.example.com/next.m4s'),
+      );
+
+      await controller.retry(controller.currentStream!);
+
+      // 重试必须按队列重开播放列表，而不是把播放器缩回单条。
+      expect(fake.openedPlaylists, hasLength(1));
+      expect(_urisOf(fake.openedPlaylists.last), [
+        'https://cdn.example.com/v.m4s',
+        'https://cdn.example.com/next.m4s',
+      ]);
+      expect(fake.openedPlaylists.last.index, 0);
+    });
+
+    test('an automatic retry keeps the appended queue', () async {
+      final retryFake = _FakePlatformPlayer();
+      final retryingController = MediaPlaybackController(
+        retryFake,
+        const PlaybackRetryPolicy(maxRetries: 1, initialDelay: Duration.zero),
+      );
+      addTearDown(retryingController.dispose);
+      await retryingController.open(
+        MediaStream(videoUrl: 'https://cdn.example.com/v.m4s'),
+      );
+      await retryingController.addToQueue(
+        MediaStream(videoUrl: 'https://cdn.example.com/next.m4s'),
+      );
+
+      retryFake.emitError('network timeout');
+      await pumpEventQueue();
+
+      expect(retryFake.openedPlaylists, hasLength(1));
+      expect(_urisOf(retryFake.openedPlaylists.last), [
+        'https://cdn.example.com/v.m4s',
+        'https://cdn.example.com/next.m4s',
+      ]);
+    });
+
+    test('refreshing the current item keeps the appended queue', () async {
+      await controller.open(
+        MediaStream(videoUrl: 'https://cdn.example.com/v.m4s'),
+      );
+      await controller.addToQueue(
+        MediaStream(videoUrl: 'https://cdn.example.com/next.m4s'),
+      );
+      final currentId = controller.queueItems.first.id;
+
+      await controller.replaceQueueItemStream(
+        0,
+        MediaStream(videoUrl: 'https://cdn.example.com/v-480.m4s', height: 480),
+        itemId: currentId,
+      );
+
+      // 地址刷新同样按活动队列重开：只换当前条目，追加的条目仍在。
+      expect(fake.openedPlaylists, hasLength(1));
+      expect(_urisOf(fake.openedPlaylists.last), [
+        'https://cdn.example.com/v-480.m4s',
+        'https://cdn.example.com/next.m4s',
+      ]);
+      expect(controller.state.currentIndex, 0);
+    });
+
+    test('the appended queue reports its length', () async {
+      await controller.open(
+        MediaStream(videoUrl: 'https://cdn.example.com/v.m4s'),
+      );
+      await controller.addToQueue(
+        MediaStream(videoUrl: 'https://cdn.example.com/next.m4s'),
+      );
+
+      expect(controller.state.queueLength, 2);
+    });
+
+    test('a single open keeps the item identity the player reports', () async {
+      await controller.open(
+        MediaStream(videoUrl: 'https://cdn.example.com/v.m4s'),
+      );
+
+      // 本地条目、对外状态与播放器条目必须是同一个身份。否则按队列重建播放
+      // 列表后，播放器会把同一条当成换条：重置重试预算，并让「播完这条再停」
+      // 的睡眠定时提前暂停。
+      final itemId = controller.queueItems.single.id;
+      expect(controller.state.currentItemId, itemId);
+      expect(fake.openedMedias.single.extras?['itemId'], itemId);
+    });
+
+    test('a retry keeps the current item identity', () async {
+      await controller.open(
+        MediaStream(videoUrl: 'https://cdn.example.com/v.m4s'),
+      );
+      await controller.addToQueue(
+        MediaStream(videoUrl: 'https://cdn.example.com/next.m4s'),
+      );
+      final itemId = controller.state.currentItemId;
+
+      await controller.retry(controller.currentStream!);
+      fake.emitPlaylist(
+        Playlist([
+          Media(
+            'https://cdn.example.com/v.m4s',
+            extras: {'itemId': controller.queueItems[0].id},
+          ),
+          Media(
+            'https://cdn.example.com/next.m4s',
+            extras: {'itemId': controller.queueItems[1].id},
+          ),
+        ], index: 0),
+      );
+      await pumpEventQueue();
+
+      expect(controller.state.currentItemId, itemId);
+    });
+
+    test('a retry during an in-flight add keeps the appended item', () async {
+      await controller.open(
+        MediaStream(videoUrl: 'https://cdn.example.com/v.m4s'),
+      );
+      fake.addGate = Completer<void>();
+      final add = controller.addToQueue(
+        MediaStream(videoUrl: 'https://cdn.example.com/next.m4s'),
+      );
+      await pumpEventQueue();
+
+      // 追加还停在播放器调用里：此时重试若按未激活的队列重开单条，追加随后
+      // 落到播放器，两边条目数就不一致。重试必须排在队列变更之后。
+      final retry = controller.retry(controller.currentStream!);
+      fake.addGate!.complete();
+      await add;
+      await retry;
+
+      expect(_urisOf(fake.openedPlaylists.last), [
+        'https://cdn.example.com/v.m4s',
+        'https://cdn.example.com/next.m4s',
+      ]);
+    });
+
+    test('removing the appended item keeps the queue active', () async {
+      await controller.open(
+        MediaStream(videoUrl: 'https://cdn.example.com/v.m4s'),
+      );
+      await controller.addToQueue(
+        MediaStream(videoUrl: 'https://cdn.example.com/next.m4s'),
+      );
+
+      await controller.removeFromQueue(1);
+
+      // 播放器里还剩下一条，队列保持激活：控制行按钮与队列面板按活动队列
+      // 呈现，不会因为删掉最后一条追加条目而闪没。
+      expect(controller.queueItems, hasLength(1));
+      expect(controller.isQueueActive, isTrue);
     });
   });
 

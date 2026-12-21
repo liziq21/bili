@@ -193,6 +193,90 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     });
 
+    testWidgets('an appended queue re-resolves only the current item', (
+      tester,
+    ) async {
+      final fake = FakePlatformPlayer();
+      final controller = MediaPlaybackController(fake);
+      addTearDown(controller.dispose);
+      final repository = _RecordingQueueStreamRepository();
+      final bloc = VideoBloc(repository: _StaticStreamRepository());
+      addTearDown(bloc.close);
+
+      await pumpPlayer(
+        tester,
+        bloc: bloc,
+        controller: controller,
+        repository: repository,
+      );
+      bloc.add(const LoadMediaStream('one'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 10));
+
+      // 相关视频卡片的「加入队列」：没有路由队列，但播放器里已有两条。
+      await controller.addToQueue(
+        MediaStream(videoUrl: 'https://example.com/two.m4s'),
+        videoId: 'two',
+      );
+      controller.updateCurrentQueueItemMetadata(videoId: 'one');
+      final opensBefore = fake.openCalls.whereType<Playlist>().length;
+
+      fake.injectPlaybackError('HTTP error 403 Forbidden');
+      await tester.pump();
+      await tester.pump();
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump();
+
+      // 追加出来的队列同样按队列恢复：只重新解析当前条目，追加的条目还在。
+      expect(repository.streamIds, ['one']);
+      expect(controller.queueItems, hasLength(2));
+      expect(
+        controller.queueItems.first.stream.videoUrl,
+        contains('one-refreshed'),
+      );
+      expect(fake.openCalls.whereType<Playlist>().length, opensBefore + 1);
+      expect(fake.openCalls.whereType<Playlist>().last.medias, hasLength(2));
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('an appended queue without a video id keeps the queue on 403', (
+      tester,
+    ) async {
+      final fake = FakePlatformPlayer();
+      final controller = MediaPlaybackController(fake);
+      addTearDown(controller.dispose);
+      final bloc = VideoBloc(repository: _StaticStreamRepository());
+      addTearDown(bloc.close);
+      var retries = 0;
+
+      await pumpPlayer(
+        tester,
+        bloc: bloc,
+        controller: controller,
+        onRetry: () => retries++,
+      );
+      bloc.add(const LoadMediaStream('one'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 10));
+
+      await controller.addToQueue(
+        MediaStream(videoUrl: 'https://example.com/two.m4s'),
+        videoId: 'two',
+      );
+
+      fake.injectPlaybackError('HTTP error 403 Forbidden');
+      await tester.pump();
+      await tester.pump();
+
+      // 当前条目没有 videoId 时也不能退回单条重试回调：那条路径会按单条
+      // open 重开，把追加的条目一起换掉。
+      expect(retries, 0);
+      expect(controller.queueItems, hasLength(2));
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
     testWidgets('a decoder failure still reopens the current address', (
       tester,
     ) async {
