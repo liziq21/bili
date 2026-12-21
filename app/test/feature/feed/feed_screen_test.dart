@@ -876,6 +876,60 @@ void main() {
     );
   });
 
+  testWidgets('announces the app bar unread total instead of a bare number', (
+    tester,
+  ) async {
+    await addSubscription(tester, 'c1', 'Channel One');
+    await addEntry(
+      tester,
+      'c1',
+      'v1',
+      title: 'Unread video',
+      publishedAt: DateTime(2026, 5, 2),
+    );
+
+    final semantics = tester.ensureSemantics();
+    try {
+      await pumpFeed(tester);
+      await settleUntil(tester, () => cubit.state.totalUnreadCount == 1);
+
+      final l10n = l10nOf(tester);
+      final label = l10n.feedUnreadCount(1);
+      final appBarBadge = find.descendant(
+        of: find.byType(AppBar),
+        matching: find.byType(Badge),
+      );
+      // 视觉仍是裸数字。
+      expect(appBarBadge, findsOneWidget);
+      expect(
+        find.descendant(of: appBarBadge, matching: find.text('1')),
+        findsOneWidget,
+      );
+      // 读屏拿到的是「1 条未读」，而不是一个孤立数字。
+      expect(
+        find.descendant(
+          of: find.byType(AppBar),
+          matching: find.bySemanticsLabel(label),
+        ),
+        findsOneWidget,
+      );
+      expect(find.bySemanticsLabel('1'), findsNothing);
+
+      // 「只看未读」开关自身的名称与动作没有被角标语义吃掉。
+      expect(find.byTooltip(l10n.feedFilterUnreadOnly), findsOneWidget);
+      await tester.tap(find.byTooltip(l10n.feedFilterUnreadOnly));
+      await tester.pump();
+      expect(cubit.state.unreadOnly, isTrue);
+
+      // 未读清零后角标不再产生语义节点。
+      unawaited(cubit.markAllSourcesRead());
+      await settleUntil(tester, () => cubit.state.totalUnreadCount == 0);
+      expect(find.bySemanticsLabel(label), findsNothing);
+    } finally {
+      semantics.dispose();
+    }
+  });
+
   testWidgets('toggles the unread filter and restores read entries', (
     tester,
   ) async {

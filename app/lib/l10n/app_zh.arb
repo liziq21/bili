@@ -1916,7 +1916,7 @@
   },
   "feedUnreadCount": "{count} 条未读",
   "@feedUnreadCount": {
-    "description": "Unread entry count badge of a channel group",
+    "description": "Unread entry count badge of a channel group or the feed app bar total",
     "placeholders": {
       "count": {
         "type": "int",
