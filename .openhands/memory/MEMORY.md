@@ -193,3 +193,9 @@
 - **Changing a `DanmakuSettings` default requires changing the matching `PreferencesKey` default too**: `load()` reads the preference key's `defaultValue`, so the constructor default never applies to users without stored prefs. Test via `DanmakuSettings.load` on an empty store.
 - `Paint.strokeWidth` is float32 → compare with `closeTo(x, 1e-5)`.
 - Production-path proof pattern: paint one frame with `DanmakuRenderCache`, then `obtain(...)` with the expected key — a cache **hit** proves the value the painter used.
+
+## #1177 audit items (2026-12-21)
+
+- Issue #1177 is an umbrella audit of unresolved review threads on merged PRs; each item is claimed with an `[AI CLAIM] openhands — 事项 …` comment and closed with `[AI HANDOFF]`. Claim **one item per PR**.
+- Done: A1 (#1168, `9034340`), A2 (#1167 threads, PR #1256 `1c867c7` — ALREADY_FIXED by #1169, test-only), A3/A5/A6/A10–A14 earlier. Remaining: A4 (#1137), A7 (#1123), A8 (#1119), A9 (#1160), B (#1164 ×2, #1161, #1143).
+- Feed pagination facts (from #1169): filters are pushed into `FeedDao.getEntriesPage` before `LIMIT`; channel unread is `getUnreadCountsByChannel()` grouped by `(source_id, channel_id)`; global unread is `getUnreadCountForAllSources()`; `availableSourceIds` comes from subscriptions only. Any "window hides X" finding against `FeedCubit` predates this.
