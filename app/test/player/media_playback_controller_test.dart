@@ -221,6 +221,11 @@ class _FakePlatformPlayer() extends Fake implements PlatformPlayer {
   }
 }
 
+/// 播放列表里各条目的地址，按播放顺序。
+List<String> _urisOf(Playlist playlist) => [
+  for (final media in playlist.medias) media.uri,
+];
+
 /// 收集状态流，供断言用。
 class _Recorder() {
   final List<PlaybackState> states = [];
@@ -777,6 +782,89 @@ void main() {
 
       expect(controller.queueItems, isEmpty);
       expect(controller.isQueueActive, isFalse);
+    });
+  });
+
+  group('MediaPlaybackController appended queue', () {
+    // 「单条 open + 加入队列」是相关视频卡片形成的队列。它必须与
+    // openQueueItems 打开的活动队列走同一套恢复路径，否则一次重试就会把
+    // 播放器缩回单条，而本地队列条目还在。
+    test('retry reopens every appended item in order', () async {
+      await controller.open(
+        MediaStream(videoUrl: 'https://cdn.example.com/v.m4s'),
+      );
+      await controller.addToQueue(
+        MediaStream(videoUrl: 'https://cdn.example.com/next.m4s'),
+      );
+
+      await controller.retry(controller.currentStream!);
+
+      // 重试必须按队列重开播放列表，而不是把播放器缩回单条。
+      expect(fake.openedPlaylists, hasLength(1));
+      expect(_urisOf(fake.openedPlaylists.last), [
+        'https://cdn.example.com/v.m4s',
+        'https://cdn.example.com/next.m4s',
+      ]);
+      expect(fake.openedPlaylists.last.index, 0);
+    });
+
+    test('an automatic retry keeps the appended queue', () async {
+      final retryFake = _FakePlatformPlayer();
+      final retryingController = MediaPlaybackController(
+        retryFake,
+        const PlaybackRetryPolicy(maxRetries: 1, initialDelay: Duration.zero),
+      );
+      addTearDown(retryingController.dispose);
+      await retryingController.open(
+        MediaStream(videoUrl: 'https://cdn.example.com/v.m4s'),
+      );
+      await retryingController.addToQueue(
+        MediaStream(videoUrl: 'https://cdn.example.com/next.m4s'),
+      );
+
+      retryFake.emitError('network timeout');
+      await pumpEventQueue();
+
+      expect(retryFake.openedPlaylists, hasLength(1));
+      expect(_urisOf(retryFake.openedPlaylists.last), [
+        'https://cdn.example.com/v.m4s',
+        'https://cdn.example.com/next.m4s',
+      ]);
+    });
+
+    test('refreshing the current item keeps the appended queue', () async {
+      await controller.open(
+        MediaStream(videoUrl: 'https://cdn.example.com/v.m4s'),
+      );
+      await controller.addToQueue(
+        MediaStream(videoUrl: 'https://cdn.example.com/next.m4s'),
+      );
+      final currentId = controller.queueItems.first.id;
+
+      await controller.replaceQueueItemStream(
+        0,
+        MediaStream(videoUrl: 'https://cdn.example.com/v-480.m4s', height: 480),
+        itemId: currentId,
+      );
+
+      // 地址刷新同样按活动队列重开：只换当前条目，追加的条目仍在。
+      expect(fake.openedPlaylists, hasLength(1));
+      expect(_urisOf(fake.openedPlaylists.last), [
+        'https://cdn.example.com/v-480.m4s',
+        'https://cdn.example.com/next.m4s',
+      ]);
+      expect(controller.state.currentIndex, 0);
+    });
+
+    test('the appended queue reports its length', () async {
+      await controller.open(
+        MediaStream(videoUrl: 'https://cdn.example.com/v.m4s'),
+      );
+      await controller.addToQueue(
+        MediaStream(videoUrl: 'https://cdn.example.com/next.m4s'),
+      );
+
+      expect(controller.state.queueLength, 2);
     });
   });
 

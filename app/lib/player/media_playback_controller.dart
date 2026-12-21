@@ -290,13 +290,10 @@ class MediaPlaybackController([
   ///
   /// 单条 [open] 会关闭队列，此时播放器里只有当前这一条，上一个 / 下一个 /
   /// 循环模式都没有可作用的对象；[openQueueItems] / [openQueue] 打开队列后
-  /// 才为真。队列被删空时同样视为没有队列。
-  ///
-  /// 单条播放后再 [addToQueue] 不走 [openQueueItems]，队列仍是未激活状态，
-  /// 但播放器播放列表已经有两条，上一个 / 下一个真的能切换，所以条目多于一条
-  /// 也算有队列可驱动。
-  bool get isQueueActive =>
-      !_queue.isEmpty && (_queue.isActive || _queue.length > 1);
+  /// 才为真。单条播放后再 [addToQueue] 会把队列重新激活（播放器播放列表
+  /// 已经多于一条），追加出来的队列因此与「播放全部」走同一套恢复路径。
+  /// 队列被删空时同样视为没有队列。
+  bool get isQueueActive => !_queue.isEmpty && _queue.isActive;
 
   /// 队列条目的变化流。订阅者应使用 [queueItems] 读取初始快照。
   Stream<List<PlaybackQueueItem>> get queueItemStates =>
@@ -388,6 +385,11 @@ class MediaPlaybackController([
   }
 
   /// 追加一条媒体到队列末尾。
+  ///
+  /// 单条 [open] 之后再追加，播放器的播放列表就多于一条，队列编辑与重试都
+  /// 必须按活动队列处理：追加成第二条时激活队列，否则重试的播放列表重建、
+  /// 地址刷新与预取追加都会因「队列未激活」而跳过，一次重试就把播放器缩回
+  /// 单条，本地条目却还在。
   Future<void> addToQueue(
     MediaStream stream, {
     String? videoId,
@@ -406,7 +408,12 @@ class MediaPlaybackController([
       );
       await _transport.add(_mediaOf(stream, itemId: item.id));
       _queue.add(item);
+      if (!_queue.isActive && _queue.length > 1) _queue.activate();
       _publishQueueItems();
+      // 播放器的 playlist 事件会再报一次，但事件延迟时状态不该落后。
+      if (_queue.isActive) {
+        _emit(_state.copyWith(queueLength: _queue.length));
+      }
     });
   }
 

@@ -76,9 +76,8 @@ class PlaybackQueue() {
   /// 队列是否为空。
   bool get isEmpty => _items.isEmpty;
 
-  /// 队列模式是否生效：`replaceAll` 打开队列，单条 `open` 关闭。
-  ///
-  /// 关闭时条目仍然可读，但播放器里只有当前这一条，队列编辑不再需要同步。
+  /// 队列模式是否生效：`openQueueItems` 打开队列，单条 `open` 关闭；单条之后
+  /// 追加成多条时由控制器重新打开，让追加出来的队列走同一套恢复路径。
   bool get isActive => _active;
 
   /// 打开队列模式：播放器持有整条播放列表。
