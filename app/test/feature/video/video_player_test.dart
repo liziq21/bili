@@ -230,6 +230,26 @@ void main() {
   });
 
   group('queue control bar', () {
+    testWidgets('a single video hides the queue-only transport buttons', (
+      tester,
+    ) async {
+      final fake = FakePlatformPlayer();
+      final controller = MediaPlaybackController(fake);
+      final bloc = VideoBloc(repository: _NoStreamRepository());
+      await pumpPlayer(tester, bloc: bloc, controller: controller);
+
+      // 没有队列时上一个 / 下一个 / 循环没有可作用的对象，不占控制行宽度。
+      expect(find.byTooltip('Previous'), findsNothing);
+      expect(find.byTooltip('Next'), findsNothing);
+      expect(find.byTooltip('Loop: off'), findsNothing);
+      // 播放开关与队列入口仍然可用：空队列也要能打开面板看清状态。
+      expect(playPauseButton(), findsOneWidget);
+      expect(find.byTooltip('Playback queue'), findsOneWidget);
+
+      addTearDown(controller.dispose);
+      addTearDown(bloc.close);
+    });
+
     testWidgets(
       'next button drives controller.next and previous button drives controller.previous',
       (tester) async {
@@ -239,14 +259,14 @@ void main() {
         final bloc = VideoBloc(repository: _NoStreamRepository());
         await pumpPlayer(tester, bloc: bloc, controller: controller);
 
-        expect(find.byTooltip('Next'), findsOneWidget);
-        expect(find.byTooltip('Previous'), findsOneWidget);
-
         await controller.openQueue([
           MediaStream(videoUrl: 'https://example.com/1.m4s'),
           MediaStream(videoUrl: 'https://example.com/2.m4s'),
         ]);
         await tester.pump();
+
+        expect(find.byTooltip('Next'), findsOneWidget);
+        expect(find.byTooltip('Previous'), findsOneWidget);
 
         await tester.tap(find.byTooltip('Next'));
         await tester.pump();
@@ -262,6 +282,113 @@ void main() {
         addTearDown(bloc.close);
       },
     );
+
+    testWidgets('a one-item queue still offers the queue transport buttons', (
+      tester,
+    ) async {
+      final fake = FakePlatformPlayer();
+      final controller = MediaPlaybackController(fake);
+      final bloc = VideoBloc(repository: _NoStreamRepository());
+      await pumpPlayer(tester, bloc: bloc, controller: controller);
+
+      // 队列模式生效时即使只有一条也要保留：后续解析出的条目会追加进来，
+      // 按钮随队列增删出现，不能在单条时先藏起来再跳出来。
+      await controller.openQueue([
+        MediaStream(videoUrl: 'https://example.com/1.m4s'),
+      ]);
+      await tester.pump();
+
+      expect(find.byTooltip('Previous'), findsOneWidget);
+      expect(find.byTooltip('Next'), findsOneWidget);
+      expect(find.byTooltip('Loop: off'), findsOneWidget);
+
+      addTearDown(controller.dispose);
+      addTearDown(bloc.close);
+    });
+
+    testWidgets('adding a related video to a single video queue shows them', (
+      tester,
+    ) async {
+      final fake = FakePlatformPlayer();
+      final controller = MediaPlaybackController(fake);
+      final bloc = VideoBloc(repository: _NoStreamRepository());
+      await pumpPlayer(tester, bloc: bloc, controller: controller);
+
+      await controller.open(MediaStream(videoUrl: 'https://example.com/v.m4s'));
+      await tester.pump();
+      expect(find.byTooltip('Next'), findsNothing);
+
+      // 相关视频卡片的「加入队列」把播放列表变成两条，切换真的可用。
+      await controller.addToQueue(
+        MediaStream(videoUrl: 'https://example.com/next.m4s'),
+      );
+      await tester.pump();
+
+      expect(find.byTooltip('Previous'), findsOneWidget);
+      expect(find.byTooltip('Next'), findsOneWidget);
+      expect(find.byTooltip('Loop: off'), findsOneWidget);
+
+      addTearDown(controller.dispose);
+      addTearDown(bloc.close);
+    });
+
+    testWidgets('emptying the queue hides the queue transport buttons', (
+      tester,
+    ) async {
+      final fake = FakePlatformPlayer();
+      final controller = MediaPlaybackController(fake);
+      final bloc = VideoBloc(repository: _NoStreamRepository());
+      await pumpPlayer(tester, bloc: bloc, controller: controller);
+
+      await controller.openQueue([
+        MediaStream(videoUrl: 'https://example.com/1.m4s'),
+        MediaStream(videoUrl: 'https://example.com/2.m4s'),
+      ]);
+      await tester.pump();
+      expect(find.byTooltip('Next'), findsOneWidget);
+
+      // 用户把队列条目一条条删掉后，已经没有可切换的对象。
+      await controller.removeFromQueue(0);
+      await controller.removeFromQueue(0);
+      await tester.pump();
+
+      expect(controller.queueItems, isEmpty);
+      expect(find.byTooltip('Previous'), findsNothing);
+      expect(find.byTooltip('Next'), findsNothing);
+      expect(find.byTooltip('Loop: off'), findsNothing);
+      expect(find.byTooltip('Playback queue'), findsOneWidget);
+
+      addTearDown(controller.dispose);
+      addTearDown(bloc.close);
+    });
+
+    testWidgets('reopening a single video hides the queue transport buttons', (
+      tester,
+    ) async {
+      final fake = FakePlatformPlayer();
+      final controller = MediaPlaybackController(fake);
+      final bloc = VideoBloc(repository: _NoStreamRepository());
+      await pumpPlayer(tester, bloc: bloc, controller: controller);
+
+      await controller.openQueue([
+        MediaStream(videoUrl: 'https://example.com/1.m4s'),
+        MediaStream(videoUrl: 'https://example.com/2.m4s'),
+      ]);
+      await tester.pump();
+      expect(find.byTooltip('Next'), findsOneWidget);
+
+      // 队列播放结束或用户切到单条视频后，按钮必须跟着队列状态消失。
+      await controller.open(MediaStream(videoUrl: 'https://example.com/v.m4s'));
+      await tester.pump();
+
+      expect(find.byTooltip('Previous'), findsNothing);
+      expect(find.byTooltip('Next'), findsNothing);
+      expect(find.byTooltip('Loop: off'), findsNothing);
+      expect(find.byTooltip('Playback queue'), findsOneWidget);
+
+      addTearDown(controller.dispose);
+      addTearDown(bloc.close);
+    });
 
     testWidgets('cycling loop mode updates the loop mode tooltip dynamically', (
       tester,
@@ -712,7 +839,7 @@ void main() {
       await pumpNarrow(tester);
 
       final progress = tester.getRect(find.byType(Slider));
-      final transport = tester.getRect(find.byTooltip('Previous'));
+      final transport = tester.getRect(playPauseButton());
       final secondary = tester.getRect(find.text('Timer'));
 
       expect(progress.top, lessThan(transport.top));
@@ -817,7 +944,7 @@ void main() {
       await pumpViewport(tester, const Size(1080, 1200));
 
       final progress = progressRect(tester);
-      final transport = rowRect(tester, 'Previous');
+      final transport = transportRowRect(tester);
       final secondary = rowRect(tester, 'Fullscreen');
 
       expect(progress.bottom, lessThanOrEqualTo(transport.top));
@@ -831,8 +958,8 @@ void main() {
       (tester) async {
         await pumpViewport(tester, const Size(1080, 1200));
 
-        final row = rowRect(tester, 'Previous');
-        final transport = tester.getRect(find.byTooltip('Previous'));
+        final row = transportRowRect(tester);
+        final transport = tester.getRect(playPauseButton());
         final fullscreen = tester.getRect(find.byTooltip('Fullscreen'));
 
         expect(transport.left, lessThan(row.left + 40));
@@ -847,7 +974,7 @@ void main() {
 
       final video = tester.getRect(find.byType(AspectRatio));
       final progress = progressRect(tester);
-      final merged = rowRect(tester, 'Previous');
+      final merged = transportRowRect(tester);
 
       expect(video.width, 1080);
       // 进度行 + 合并行，两行合计不超过 120dp（三行时是 160dp）。
@@ -860,7 +987,7 @@ void main() {
       // 1280×420：画面被高度压到 448 宽，合并行放不下，退回两行分开排。
       await pumpViewport(tester, const Size(1280, 420));
 
-      final transport = rowRect(tester, 'Previous');
+      final transport = transportRowRect(tester);
       final secondary = rowRect(tester, 'Fullscreen');
 
       expect(transport.bottom, lessThanOrEqualTo(secondary.top));
@@ -915,7 +1042,7 @@ void main() {
       );
 
       final leading = tester.getRect(find.byKey(const ValueKey('leading')));
-      final transport = rowRect(tester, 'Previous');
+      final transport = transportRowRect(tester);
       final secondary = rowRect(tester, 'Fullscreen');
 
       expect(leading.overlaps(transport), isFalse);
@@ -929,7 +1056,7 @@ void main() {
       // 不能因为画面够宽就硬合并。
       await pumpViewport(tester, const Size(800, 700), textScale: 2);
 
-      final transport = rowRect(tester, 'Previous');
+      final transport = transportRowRect(tester);
       final secondary = rowRect(tester, 'Fullscreen');
 
       expect(transport.bottom, lessThanOrEqualTo(secondary.top));
@@ -1658,7 +1785,7 @@ void main() {
             .first,
       );
 
-      final transportRect = rowRect('Previous');
+      final transportRect = transportRowRect(tester);
       final secondaryRect = rowRect('Fullscreen');
       for (final row in [transportRect, secondaryRect]) {
         expect(row.width, closeTo(videoRect.width, 0.5));
@@ -1713,6 +1840,8 @@ void main() {
 
       // 用仍是横屏的比例：竖屏会切到浮层控制栏布局，那是另一条结构分支。
       fake.emitVideoParams(const VideoParams(dw: 1440, dh: 1080));
+      // 尺寸经异步流送到布局，第一帧只投递事件，第二帧才排版。
+      await tester.pump();
       await tester.pump();
 
       // 尺寸到达时只改尺寸，不换布局结构：换结构会重建画面并重新打开媒体。
@@ -1740,6 +1869,8 @@ void main() {
 
       // 竖屏会切到浮层控制栏布局，外层结构可以换；播放会话不能因此重开。
       fake.emitVideoParams(const VideoParams(dw: 1080, dh: 1920));
+      // 尺寸经异步流送到布局，第一帧只投递事件，第二帧才排版。
+      await tester.pump();
       await tester.pump();
 
       expect(surfaceAspectRatio(tester), closeTo(1080 / 1920, 0.01));
@@ -2360,8 +2491,8 @@ void main() {
       await tester.pump();
 
       final surfaceBuildsBefore = surfaceBuilds;
-      final previousButton = tester.widget<Icon>(
-        find.byIcon(AppIcons.skipPrevious),
+      final playPauseIcon = tester.widget<Icon>(
+        find.descendant(of: playPauseButton(), matching: find.byType(Icon)),
       );
 
       // When only the playback position moves.
@@ -2373,8 +2504,10 @@ void main() {
       expect(surfaceBuilds, surfaceBuildsBefore);
       expect(
         identical(
-          tester.widget<Icon>(find.byIcon(AppIcons.skipPrevious)),
-          previousButton,
+          tester.widget<Icon>(
+            find.descendant(of: playPauseButton(), matching: find.byType(Icon)),
+          ),
+          playPauseIcon,
         ),
         isTrue,
       );
@@ -2904,6 +3037,20 @@ class _FailingStreamRepository() implements VideoDetailRepository {
     int? preferStreamId,
   }) async => Result.error(Exception('签名过期'));
 }
+
+/// 传输控制行的播放开关按钮：单视频没有队列时这一簇只剩它与队列入口，
+/// 布局测试用它定位整行（#1219）。
+Finder playPauseButton() => find.byWidgetPredicate(
+  (widget) =>
+      widget is IconButton &&
+      const {'Play', 'Pause', 'Replay'}.contains(widget.tooltip),
+  description: 'play/pause button',
+);
+
+/// 传输行（含底色）的矩形。
+Rect transportRowRect(WidgetTester tester) => tester.getRect(
+  find.ancestor(of: playPauseButton(), matching: find.byType(Container)).first,
+);
 
 /// 地址解析被风控拒绝：播放器应显示限流文案，而不是把它当成 mpv 报文
 /// 分类成「未知播放错误」。

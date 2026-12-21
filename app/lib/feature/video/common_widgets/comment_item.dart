@@ -72,15 +72,13 @@ class const CommentItem({super.key, required final int index})
                   height: 1.35,
                 ),
               ),
-              if (hasReplies && canOpenReplies) ...[
-                const Gap(2),
+              if (hasReplies && canOpenReplies)
                 _RepliesToggle(
                   commentId: comment.id,
                   state: effectiveReplyState,
                   replyCount: replyCount,
                   l10n: l10n,
                 ),
-              ],
               if (effectiveReplyState.isExpanded)
                 CommentRepliesPanel(
                   commentId: comment.id,
@@ -145,22 +143,38 @@ class const _RepliesToggle({
         ? (l10n?.collapseReplies ?? 'Collapse replies')
         : (l10n?.viewReplyCount(_formatCount(replyCount, l10n)) ??
               '$replyCount');
-    return Tooltip(
-      message: toggleLabel,
-      child: Semantics(
-        button: true,
-        enabled: true,
-        expanded: state.isExpanded,
-        label: toggleLabel,
-        child: TextButton(
-          key: ValueKey('comment-replies-$commentId'),
-          onPressed: () {
-            HapticFeedback.lightImpact();
-            context.read<VideoCommentBloc>().add(
-              ToggleCommentReplies(commentId),
-            );
-          },
-          child: Text(toggleLabel),
+    // 展开状态只能由外层 Semantics 提供，但 TextButton 自己也会建节点；不合并
+    // 时读屏会拿到两个同标签节点，而带 expanded 的那个没有 tap 动作、无法聚焦。
+    // 合并后标签由按钮里的 Text 提供，这里不再重复声明 label，否则合并出的
+    // 标签会把同一句话拼两遍。
+    return MergeSemantics(
+      child: Tooltip(
+        message: toggleLabel,
+        child: Semantics(
+          button: true,
+          enabled: true,
+          expanded: state.isExpanded,
+          child: TextButton(
+            key: ValueKey('comment-replies-$commentId'),
+            // 默认样式的水平内边距会把文字推离评论正文左边缘，而 48dp 触控高度
+            // 又让整块看起来空。对齐到正文左边缘、只留 48dp 触控区本身的留白，
+            // 就能在窄侧栏里多显示一条评论（#1219）。
+            style: TextButton.styleFrom(
+              padding: EdgeInsets.zero,
+              minimumSize: const Size(
+                kMinInteractiveDimension,
+                kMinInteractiveDimension,
+              ),
+              alignment: AlignmentDirectional.centerStart,
+            ),
+            onPressed: () {
+              HapticFeedback.lightImpact();
+              context.read<VideoCommentBloc>().add(
+                ToggleCommentReplies(commentId),
+              );
+            },
+            child: Text(toggleLabel),
+          ),
         ),
       ),
     );
