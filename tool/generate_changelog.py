@@ -409,9 +409,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         # the whole history. Refuse unless the caller opts in.
         print(
             "error: no git tags found; a shallow clone or missing tags would put "
-            "every merged pull request under [Unreleased]. Run "
-            "`git fetch --tags --unshallow` first, or pass --allow-no-tags to "
-            "accept a single [Unreleased] section.",
+            "every merged pull request under [Unreleased]. Run `git fetch --tags` "
+            "(add --unshallow if this is a shallow clone) first, or pass "
+            "--allow-no-tags to accept a single [Unreleased] section.",
             file=sys.stderr,
         )
         return 1
