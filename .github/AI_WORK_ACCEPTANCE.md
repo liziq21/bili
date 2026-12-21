@@ -137,12 +137,11 @@ When the agent believes the work is complete:
 - **Never** hand-edit or commit baseline images.
 
 ### Generated Files
-- Do not hand-edit generated files (Drift, l10n, changelog).
+- Do not hand-edit generated files (Drift, l10n).
 - When a source file requires regenerated output, run the narrowest generator locally,
   review the generated diff, and commit the output together with its source change.
-- `CHANGELOG.md` remains workflow-generated and must not be hand-edited; l10n and
-  other generated outputs that are version-controlled follow their owning package's
-  generator rules.
+- l10n and other generated outputs that are version-controlled follow their owning
+  package's generator rules.
 
 ### Formatting
 - Format only touched files: `dart format --set-exit-if-changed <files>`

@@ -54,7 +54,7 @@ GitHub Issues is the authoritative project tracking and scheduling system. Its s
 
 - [`docs/issue-triage-validation.md`](docs/issue-triage-validation.md) — trial record of the GitHub-issue triage flow; documents the review boundary, comment threading, and evidence standards.
 - [`.agents/audits/issue-triage-prompt.md`](.agents/audits/issue-triage-prompt.md) — 通用 Agent 的 GitHub Issue 巡检提示词，定义范围、身份核验、预算、结果分类、脱敏评论与交接格式（当前 v6）。
-- [`CHANGELOG.md`](CHANGELOG.md) — generated changelog; bucketing uses the `c:` label on the pull request when present (see Release section).
+- [`tool/generate_changelog.py`](tool/generate_changelog.py) — 变更日志生成器；当前不接入 CI，发布时手动运行（见 Release section）。
 - Issues and pull requests live natively in GitHub; there is no external tracker to sync. Close an issue in the same turn the fix lands, with a closing rationale comment.
 
 **何时读哪个文件：**
@@ -90,7 +90,6 @@ GitHub Issues is the authoritative project tracking and scheduling system. Its s
 | `ci-tools.yml` | 由 `ci.yml` 调用 | Tool Tests |
 | `ci-skills.yml` | 由 `ci.yml` 调用 | scan-skills（SARIF 上传到 Code Scanning） |
 | `ci-golden-provenance.yml` | 由 `ci.yml` 调用 | Check Golden Provenance（PR 改动的 golden PNG 必须可追溯到 `rerecord-goldens.yml` run） |
-| `ci-changelog.yml` | 由 `ci.yml` 调用，仅 push to main | update-changelog（推送 `ci/changelog` 分支并开 PR） |
 | `rerecord-goldens.yml` | workflow_dispatch | 生成 golden 基线 PR |
 | `release.yml` | workflow_dispatch / tag | 发布构建 |
 
@@ -105,7 +104,7 @@ GitHub Issues is the authoritative project tracking and scheduling system. Its s
 - **Release signing is mandatory.** `app/android/app/build.gradle.kts` throws `GradleException` when a release build has no `key.properties`, so a release build can never silently fall back to the debug keystore. `BILI_ALLOW_UNSIGNED_RELEASE=1` is the single opt-out; CI sets it to verify that the release variant compiles, and artifacts built that way are not publishable.
 - **Status check names carry a version suffix for matrix jobs.** `ci-test.yml` and `ci-build.yml` emit check names like `Run Flutter Test (<flutter>, <dart>)` and `Build Flutter App (android) (<flutter>, <dart>)`, where the versions are dynamically expanded from the `environment` block in the root `pubspec.yaml` by `pubspec-matrix-action`; `Check Formatting` is an independent, single-version job. The GitHub ruleset decides which emitted checks are required. **Upgrading Flutter or Dart requires updating the ruleset's required names in the same change**, or every PR can block on a missing check.
 
-- **`CHANGELOG.md` is generated, never hand-edited.** `tool/generate_changelog.py` rebuilds it from git tags plus the GitHub pulls API on every run, so the file is derived state and manual edits do not survive. `.github/workflows/ci-changelog.yml`（由 `ci.yml` 在 push 到 `main` 时调用）运行生成器，把差异提交到 `ci/changelog` 分支并开 PR，用 uhibot App token 推送。**这是当前实际行为**：`4758c4c` 曾改为直推 main，`4281fe2` 又改回开 PR 并沿用至今——旧版本文档曾写成「已改为直推」，与配置不符，以本段为准。 Each tag becomes one `## vX.Y.Z - <tag date>` section holding the pull requests merged after the previous tag and no later than this one; the range newer than the newest tag lands under `## [Unreleased]`; the oldest tag absorbs everything merged before it so nothing is dropped. Section headings come from the tag, which means cutting a release needs no manual edit. Bucketing is by the `c:` label on the pull request when present, otherwise by the conventional-commit or agent-emoji prefix in the pull request title, with `Other` as the fallback rather than dropping the entry. When the bucketing looks wrong, change the generator, not the file. `generate_changelog.py` 排除来自 `ci/changelog` 分支的 PR（`GENERATED_BRANCH`）——历史 `ci/changelog` PR 仍在仓库中，不排除会让每个已合 changelog PR 产生下一个。该排除按分支名匹配，不按 `ci-generated` label 匹配——golden 基线 workflow 也用同一 label，重录基线是真实历史。 Its unit tests run in the `Tool Tests` job: `python3 -m unittest discover -s tool -p 'test_*.py'`.
+- **Changelog generation is manual and deferred to releases.** `tool/generate_changelog.py` can rebuild `CHANGELOG.md` from git tags plus the GitHub pulls API (`python3 tool/generate_changelog.py`), but CI does not run it and `CHANGELOG.md` is not committed to the repository for now — regenerate it when cutting a release. 在浅克隆或缺失标签的工作区里先 `git fetch --tags`（浅克隆再加 `--unshallow`）；生成器在没有任何标签时会报错退出（`--allow-no-tags` 可显式接受单个 `[Unreleased]` 段落）。 Each tag becomes one `## vX.Y.Z - <tag date>` section holding the pull requests merged after the previous tag and no later than this one; the range newer than the newest tag lands under `## [Unreleased]`; the oldest tag absorbs everything merged before it so nothing is dropped. Section headings come from the tag, which means cutting a release needs no manual edit. Bucketing is by the `c:` label on the pull request when present, otherwise by the conventional-commit or agent-emoji prefix in the pull request title, with `Other` as the fallback rather than dropping the entry. When the bucketing looks wrong, change the generator, not the file. `generate_changelog.py` 排除来自 `ci/changelog` 分支的 PR（`GENERATED_BRANCH`）——历史 `ci/changelog` PR 仍在仓库中，不排除会让它们污染生成结果。 Its unit tests run in the `Tool Tests` job: `python3 -m unittest discover -s tool -p 'test_*.py'`.
 
 For architectural walkthroughs — not prescriptive rules, but context on why boundaries fall where they do:
 - [`docs/architecture-learning-journey.md`](docs/architecture-learning-journey.md).
@@ -142,7 +141,7 @@ PR 上的 `c:` 标签优先于标题前缀分桶。agent 派单时须在 brief �
 - 不得降级 Dart SDK 版本。
 - 不得对全库跑 `dart format`，只格式化本次改动触及的文件。
 - 不得手写 golden 基线。
-- 不得手动编辑 `CHANGELOG.md`，也不得绕过 `ci-changelog.yml` 直接推送 changelog。推送到 `main` 时，该 workflow 会重新生成文件，仅在内容有变化时通过 `ci/changelog` 分支开 PR。
+- 变更日志不在 CI 中自动生成，也不提交 `CHANGELOG.md`。发布时用 `tool/generate_changelog.py` 重新生成；不要手写变更日志，也不要为变更日志单独开 PR。
 - 不得在 `packages/*/lib` 中 import `dart:io`：它在 Web 上编译成 unsupported stub，构建不报错、首次使用才在浏览器里抛 `UnsupportedError`，`flutter analyze` 也看不出来。存量清单在 `tool/package_io_imports_allowlist.txt`（逐条写明原因，只减不增），`tool/check_package_io_imports.py` 在 `Tool Tests` job 中执行该检查，登记项失效同样报错。
 - 不得在 `.github/workflows/` 中把外部 action 引用到可变 ref（分支、tag、短 SHA）。每个外部 `uses:` 必须是 40 位 commit SHA 或 `docker://…@sha256:` 摘要，本地 `./` 复用 workflow 除外。`tool/check_workflow_action_pins.py` 在 `Tool Tests` job 中执行该检查，并额外拦截 `pull_request_target` 向未固定 action 传递 secret 的写法。
 

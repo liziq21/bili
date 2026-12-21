@@ -51,13 +51,13 @@ SECTIONS: tuple[str, ...] = (
     "Other",
 )
 
-# The changelog workflow opens its pull request from this fixed branch, so
-# matching on the branch excludes exactly the workflow's own output: the
-# workflow runs on every merge, and its pull request is itself a merged pull
-# request, so listing it makes every merged changelog pull request produce
-# the next one, forever. Matching on the branch rather than on the
-# `ci-generated` label keeps the golden-baseline workflow's pull requests,
-# which carry the same label but are real history.
+# Historical changelog PRs were opened from this fixed branch. When the
+# changelog is regenerated (now manually, at release time), excluding this
+# branch keeps those historical PRs from feeding the next generation: each
+# one is itself a merged pull request, so listing it would recurse forever.
+# Matching on the branch rather than on the `ci-generated` label keeps the
+# golden-baseline workflow's pull requests, which carry the same label but
+# are real history.
 GENERATED_BRANCH = "ci/changelog"
 
 # `c:` labels take precedence over the title heuristics.
@@ -376,6 +376,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--repo", default=None, help="owner/name; default: origin remote")
     parser.add_argument("--base", default="main")
     parser.add_argument("--repo-root", default=".")
+    parser.add_argument(
+        "--allow-no-tags",
+        action="store_true",
+        help="accept an empty tag list (everything lands under [Unreleased])",
+    )
     args = parser.parse_args(argv)
 
     token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
@@ -398,6 +403,18 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 1
 
     tags = collect_tags(repo_root)
+    if not tags and not args.allow_no_tags:
+        # A shallow clone (or a missing-tags checkout) lists every merged pull
+        # request under [Unreleased] and still exits 0, which silently mislabels
+        # the whole history. Refuse unless the caller opts in.
+        print(
+            "error: no git tags found; a shallow clone or missing tags would put "
+            "every merged pull request under [Unreleased]. Run `git fetch --tags` "
+            "(add --unshallow if this is a shallow clone) first, or pass "
+            "--allow-no-tags to accept a single [Unreleased] section.",
+            file=sys.stderr,
+        )
+        return 1
     pull_requests = fetch_merged_pull_requests(repo_slug, token, args.base)
     document = build_document(tags, pull_requests)
 
