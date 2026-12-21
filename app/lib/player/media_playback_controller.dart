@@ -314,11 +314,17 @@ class MediaPlaybackController([
   /// 重新打开指定 stream（用于播放错误后重试）。
   ///
   /// 用户手动重试会取消等待中的自动重试，并重新开始自动重试预算。
-  Future<void> retry(MediaStream stream) async {
+  ///
+  /// 重开会按当前队列重建播放列表，所以必须与队列变更串行：并发的
+  /// [addToQueue] 若在重建用的快照之后才落到播放器，播放器与本地队列的
+  /// 条目数就会不一致。
+  Future<void> retry(MediaStream stream) {
     _errorHandler.reset();
     _currentStream = stream;
     final generation = ++_openGeneration;
-    await _openStream(stream, generation: generation, preserveQueue: true);
+    return _runQueueMutation(
+      () => _openStream(stream, generation: generation, preserveQueue: true),
+    );
   }
 
   /// 设置音量，取值 0 到 1。
@@ -630,6 +636,7 @@ class MediaPlaybackController([
     String? thumbnailUrl,
   }) async {
     _errorHandler.reset();
+    final itemId = _queue.allocateId();
     _queue.replaceAll([
       PlaybackQueueItem(
         stream: stream,
@@ -637,7 +644,7 @@ class MediaPlaybackController([
         title: title,
         creatorName: creatorName,
         thumbnailUrl: thumbnailUrl,
-        id: _queue.allocateId(),
+        id: itemId,
       ),
     ]);
     _queue.deactivate();
@@ -645,7 +652,7 @@ class MediaPlaybackController([
     _currentStream = stream;
     _queueGeneration++;
     final generation = ++_openGeneration;
-    await _openStream(stream, generation: generation);
+    await _openStream(stream, generation: generation, itemId: itemId);
   }
 
   Future<void> _openStream(
@@ -653,6 +660,7 @@ class MediaPlaybackController([
     required int generation,
     bool automaticRetry = false,
     bool preserveQueue = false,
+    String? itemId,
   }) async {
     // Stop accepting errors from the old media immediately, but do not make a
     // retry wait for the media-kit's subscription cancellation future before
@@ -667,7 +675,7 @@ class MediaPlaybackController([
     // 重试沿用当前条目的身份：换了地址也不算换条。
     final media = _mediaOf(
       stream,
-      itemId: preserveQueue ? _state.currentItemId : null,
+      itemId: preserveQueue ? _state.currentItemId : itemId,
     );
     final initialState = preserveQueue
         ? _state.copyWith(
@@ -833,11 +841,13 @@ class MediaPlaybackController([
       retry: () {
         final retryGeneration = ++_openGeneration;
         unawaited(
-          _openStream(
-            stream!,
-            generation: retryGeneration,
-            automaticRetry: true,
-            preserveQueue: true,
+          _runQueueMutation(
+            () => _openStream(
+              stream!,
+              generation: retryGeneration,
+              automaticRetry: true,
+              preserveQueue: true,
+            ),
           ),
         );
       },

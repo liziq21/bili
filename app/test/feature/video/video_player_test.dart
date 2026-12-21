@@ -241,6 +241,42 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     });
 
+    testWidgets('an appended queue without a video id keeps the queue on 403', (
+      tester,
+    ) async {
+      final fake = FakePlatformPlayer();
+      final controller = MediaPlaybackController(fake);
+      addTearDown(controller.dispose);
+      final bloc = VideoBloc(repository: _StaticStreamRepository());
+      addTearDown(bloc.close);
+      var retries = 0;
+
+      await pumpPlayer(
+        tester,
+        bloc: bloc,
+        controller: controller,
+        onRetry: () => retries++,
+      );
+      bloc.add(const LoadMediaStream('one'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 10));
+
+      await controller.addToQueue(
+        MediaStream(videoUrl: 'https://example.com/two.m4s'),
+        videoId: 'two',
+      );
+
+      fake.injectPlaybackError('HTTP error 403 Forbidden');
+      await tester.pump();
+      await tester.pump();
+
+      // 当前条目没有 videoId 时也不能退回单条重试回调：那条路径会按单条
+      // open 重开，把追加的条目一起换掉。
+      expect(retries, 0);
+      expect(controller.queueItems, hasLength(2));
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
     testWidgets('a decoder failure still reopens the current address', (
       tester,
     ) async {

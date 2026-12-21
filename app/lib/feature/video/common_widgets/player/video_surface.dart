@@ -115,14 +115,13 @@ class _VideoSurfaceState() extends State<_VideoSurface> {
     if (error == null) return;
     if (!controller.playbackRetryPolicy.shouldReResolve(error)) return;
     if (_queuePlayback) {
+      // 队列模式下不退回单条回调：那条路径会按单条 open 重开，把追加的条目
+      // 一起换掉。没有可解析的当前条目时与路由队列一致，交给用户重试。
       final item = _currentQueueItem();
-      if (item != null && item.videoId != null) {
-        if (!_autoReResolvedQueueItems.add(_queueItemKey(item))) return;
-        unawaited(_reResolveQueueItem(item));
-        return;
-      }
-      // 路由队列没有可解析的当前条目时保持原行为：交给用户重试。
-      if (widget.queue != null) return;
+      if (item == null || item.videoId == null) return;
+      if (!_autoReResolvedQueueItems.add(_queueItemKey(item))) return;
+      unawaited(_reResolveQueueItem(item));
+      return;
     }
     final onRetry = widget.onRetry;
     if (onRetry == null) return;
