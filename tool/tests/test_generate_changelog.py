@@ -364,8 +364,8 @@ class FetchMergedPullRequestsTest(unittest.TestCase):
         )
 
     def test_the_changelog_workflow_branch_is_excluded(self):
-        # The workflow that writes CHANGELOG.md runs on every merge, so its own
-        # pull request would otherwise make the next regeneration list it again.
+        # Historical changelog PRs were opened from this branch and are themselves
+        # merged pull requests, so they must not feed the next regeneration.
         records, _ = self._fetch(
             [
                 [

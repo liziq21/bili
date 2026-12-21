@@ -57,7 +57,7 @@ This project uses a **two-dimensional label system** for issues (not PRs):
 | Label | Source | Purpose |
 |---|---|---|
 | `golden` | Added by golden baseline workflow | Marks PRs that update golden baselines |
-| `ci-generated` | Added by changelog workflow | Marks auto-generated changelog PRs |
+| `ci-generated` | Added by automated workflows (e.g. golden baseline) | Marks auto-generated PRs |
 
 ---
 

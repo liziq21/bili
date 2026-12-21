@@ -51,13 +51,13 @@ SECTIONS: tuple[str, ...] = (
     "Other",
 )
 
-# The changelog workflow opens its pull request from this fixed branch, so
-# matching on the branch excludes exactly the workflow's own output: the
-# workflow runs on every merge, and its pull request is itself a merged pull
-# request, so listing it makes every merged changelog pull request produce
-# the next one, forever. Matching on the branch rather than on the
-# `ci-generated` label keeps the golden-baseline workflow's pull requests,
-# which carry the same label but are real history.
+# Historical changelog PRs were opened from this fixed branch. When the
+# changelog is regenerated (now manually, at release time), excluding this
+# branch keeps those historical PRs from feeding the next generation: each
+# one is itself a merged pull request, so listing it would recurse forever.
+# Matching on the branch rather than on the `ci-generated` label keeps the
+# golden-baseline workflow's pull requests, which carry the same label but
+# are real history.
 GENERATED_BRANCH = "ci/changelog"
 
 # `c:` labels take precedence over the title heuristics.
