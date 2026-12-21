@@ -115,16 +115,16 @@ double _viewportScale(Size size) =>
 double _baseFontSize(DanmakuSettings settings, Size size) =>
     math.max(_minReadableFontSize, settings.fontSize * _viewportScale(size));
 
-/// 一条弹幕在当前画面上实际使用的字号。
-///
-/// 来源里的 `fontSize` 以 25 为基准（B 站默认值），按比例贴合用户设定的
-/// 字号；再乘上画面高度缩放系数，内嵌小窗与全屏的弹幕视觉比例才一致。
 /// 一条弹幕实际使用的描边宽度。
 ///
 /// [DanmakuSettings.outlineRadius] 以用户选定的 [DanmakuSettings.fontSize] 为
 /// 基准定义，绘制时按弹幕最终字号等比缩放：小窗整体缩字时描边跟着变细，
-/// 否则 4px 的固定描边压在 10px 的文字上会把字糊成一团。缩放后不足
+/// 否则固定宽度的描边压在缩小的文字上会把字糊成一团。缩放后不足
 /// [_minOutlineWidth] 时保底，轮廓不会消失。
+///
+/// [baseFontSize] 必须是**未经视口缩放的**用户字号：传
+/// `_baseFontSize(settings, size)` 会让视口系数在比值里抵消，小窗描边
+/// 就停在全屏宽度上。
 @visibleForTesting
 double danmakuOutlineWidth({
   required double outlineRadius,
@@ -136,6 +136,10 @@ double danmakuOutlineWidth({
   return math.max(_minOutlineWidth, outlineRadius * 2 * scale);
 }
 
+/// 一条弹幕在当前画面上实际使用的字号。
+///
+/// 来源里的 `fontSize` 以 25 为基准（B 站默认值），按比例贴合用户设定的
+/// 字号；再乘上画面高度缩放系数，内嵌小窗与全屏的弹幕视觉比例才一致。
 @visibleForTesting
 double danmakuFontSize(
   DanmakuComment comment,
@@ -640,7 +644,7 @@ final class DanmakuPainter({
     final outlineWidth = danmakuOutlineWidth(
       outlineRadius: settings.outlineRadius,
       fontSize: fontSize,
-      baseFontSize: _baseFontSize(settings, size),
+      baseFontSize: settings.fontSize,
     );
     final textCache = cache?.textPainters;
     final painters =

@@ -1007,6 +1007,80 @@ void main() {
       expect(cache.textPainters.hitCount, 1);
     });
 
+    test('resolves a viewport-scaled outline width when painting', () {
+      // Given 小窗（视口系数 0.55）与一条可见弹幕。
+      const size = Size(320, 90);
+      const settings = DanmakuSettings();
+      final comment = _comment(DanmakuMode.scrolling, content: 'small outline');
+      final cache = DanmakuRenderCache();
+      addTearDown(cache.dispose);
+
+      // When 画一帧。
+      _paint([comment], size: size, cache: cache);
+
+      // Then 排版缓存里用的正是按视口缩放后的宽度：以同一宽度再取一次
+      // 必须是命中，说明生产路径传的不是全屏的 2px。
+      final fontSize = danmakuFontSize(comment, settings, size);
+      expect(fontSize, closeTo(18 * .55, 1e-9));
+      final expected = danmakuOutlineWidth(
+        outlineRadius: settings.outlineRadius,
+        fontSize: fontSize,
+        baseFontSize: settings.fontSize,
+      );
+      expect(expected, closeTo(2 * .55, 1e-9));
+      final hits = cache.textPainters.hitCount;
+      final painters = cache.textPainters.obtain(
+        content: comment.content,
+        fontSize: fontSize,
+        opacity: settings.opacity,
+        outlineWidth: expected,
+        onScrim: _colors.onScrim,
+        outline: _colors.outline,
+        maxWidth: size.width * 1.5,
+      );
+      expect(cache.textPainters.hitCount, hits + 1);
+      // Paint 的 strokeWidth 以单精度存储，比较留一点容差。
+      expect(
+        painters.outline!.text!.style!.foreground!.strokeWidth,
+        closeTo(expected, 1e-5),
+      );
+    });
+
+    test('invalidates a text painter when the outline width changes', () {
+      // Given 同一内容按同一字号排版过两次。
+      final cache = DanmakuTextPainterCache();
+      addTearDown(cache.dispose);
+      DanmakuTextPainters obtain(double width) => cache.obtain(
+        content: 'width change',
+        fontSize: 18,
+        opacity: .9,
+        outlineWidth: width,
+        onScrim: _colors.onScrim,
+        outline: _colors.outline,
+        maxWidth: _size.width * 1.5,
+      );
+
+      final narrow = obtain(2);
+      final again = obtain(2);
+      expect(identical(again, narrow), isTrue);
+      expect(cache.hitCount, 1);
+
+      // When 宽度变化（例如小窗缩字）后重新取同一内容。
+      final wide = obtain(4);
+
+      // Then 宽度是缓存键的一部分：重新排版而不是复用旧描边。
+      expect(cache.missCount, 2);
+      expect(identical(wide, narrow), isFalse);
+      expect(
+        wide.outline!.text!.style!.foreground!.strokeWidth,
+        closeTo(4, 1e-5),
+      );
+      expect(
+        narrow.outline!.text!.style!.foreground!.strokeWidth,
+        closeTo(2, 1e-5),
+      );
+    });
+
     test('invalidates the timeline when any input changes', () {
       // Given a cached timeline for one set of inputs.
       final comments = [_comment(DanmakuMode.scrolling)];
