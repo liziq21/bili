@@ -1132,6 +1132,7 @@ void main() {
     ) async {
       final fake = FakePlatformPlayer();
       final controller = MediaPlaybackController(fake);
+      addTearDown(controller.dispose);
 
       // 900dp：够双栏，但不够 320dp 的独立队列侧栏（>=1280 才放得下）。
       await pumpPage(
@@ -1161,6 +1162,9 @@ void main() {
 
       expect(find.byType(PlaybackQueueSheet), findsOneWidget);
       expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
     });
 
     testWidgets('scaled labels stay inside the narrow side pane', (
@@ -1168,6 +1172,7 @@ void main() {
     ) async {
       final fake = FakePlatformPlayer();
       final controller = MediaPlaybackController(fake);
+      addTearDown(controller.dispose);
 
       // 661dp 时右栏只有 280dp：两个中文标签在 2.0x 字号下不能互相挤压或
       // 溢出（codacy review 提出的 MEDIUM 风险）。
@@ -1191,6 +1196,9 @@ void main() {
         greaterThanOrEqualTo(label.getMaxIntrinsicWidth(double.infinity) - 0.5),
         reason: 'a squeezed tab label silently clips glyphs at large scales',
       );
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
     });
 
     testWidgets('a queue whose entries all failed keeps the queue tab', (
@@ -1198,6 +1206,7 @@ void main() {
     ) async {
       final fake = FakePlatformPlayer();
       final controller = MediaPlaybackController(fake);
+      addTearDown(controller.dispose);
 
       // 起播项解流失败：items 为空，但用户确实请求过队列，右栏仍要能打开队列
       // 面板看到「1 项不可用」，不能静默换成纯评论区（baz review）。
@@ -1217,6 +1226,9 @@ void main() {
       expect(find.text(l10n.playbackQueueCount(1)), findsOneWidget);
       expect(find.text(l10n.queueUnavailableItems(1)), findsOneWidget);
       expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
     });
 
     testWidgets('queue pane keeps entries whose stream could not be resolved', (
