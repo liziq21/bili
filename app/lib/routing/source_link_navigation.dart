@@ -170,8 +170,8 @@ extension BuildContextSourceLinks on BuildContext {
       case ExternalSourceLinkDecision(:final uri):
         final opened = await read<ExternalLinkLauncher>().openExternal(uri);
         if (opened) return LinkOpenResult.external;
-        // 拉起是异步的，期间页面可能已经退出：向已销毁的 messenger 发提示会
-        // 抛错，反而盖住「打不开链接」这个真实结果。
+        // 拉起是异步的：等待期间整棵树可能已销毁（例如会话回到加载态），
+        // 向已销毁的 messenger 发提示会抛错，盖住「打不开链接」这个真实结果。
         if (messenger == null || !messenger.mounted) {
           return LinkOpenResult.failed;
         }
