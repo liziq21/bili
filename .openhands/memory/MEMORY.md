@@ -163,3 +163,11 @@
 - New test files must be added to `tool/test_matrix.py` `TEST_MATRIX`; `--report` regenerates the doc but `--check` fails until the mapping has the entry.
 - GraphQL thread replies need `$t:ID!` (`String!` → type mismatch); resolve-thread still succeeds, so check each mutation's own response.
 - kilo-code-bot false-positives on `new()` constructors (Dart 3.13 concise syntax); reverting to the class name trips `unnecessary_type_name_in_constructor` under `--fatal-infos`.
+
+## #1220 done (2026-12-21, PR #1242, merge `b00c018`)
+
+- Danmaku settings moved from `/settings/danmaku` into a `showModalBottomSheet` panel opened from the embedded row, the fullscreen bar and the live bar; `DanmakuDensity` (sparse/standard/dense) scales lane cap + same-lane gap and persists as a stable string. See `2026-12-21.md`.
+- **Danmaku speed is `(screenWidth + textWidth)/duration`**, so longer comments are faster: releasing a lane on "previous tail entered the screen" alone lets a long follower pass through a short one. Release at `max(tailEntered, start + D - D*W/(W+w_new)) + gap` (per-lane `(start, width)`).
+- A `SnackBar` raised from inside a `showModalBottomSheet` renders under the sheet — show failures inline; after a failed multi-key save, re-`load()` storage instead of restoring a pre-commit snapshot.
+- Lane-overlap property test recipe: sample the timeline at 0.1 s, rebuild geometry from `danmakuTextOffset` + `runes.length * danmakuFontSize`, force one lane with `Size(800, 14)`.
+- Keep `.openhands/memory/` changes out of feature PRs (`git commit -a` will sweep them in); baz-reviewer flags it as scope creep.
