@@ -766,10 +766,12 @@ void main() {
             state.groups.single.sourceId == 'youtube',
       );
 
-      // Then 条目来自筛选后的查询，未读来自聚合，都不受已加载页限制。
+      // Then 条目来自筛选后的查询，未读来自聚合，都不受已加载页限制；
+      // 全局角标仍是全来源口径，不随筛选缩小。
       expect(paged.state.groups.single.sourceId, 'youtube');
       expect(paged.state.groups.single.entries, hasLength(2));
       expect(paged.state.groups.single.unreadCount, 3);
+      expect(paged.state.totalUnreadCount, 9);
       expect(paged.state.hasMoreEntries, isTrue);
 
       // When 加载下一页。
