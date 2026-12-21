@@ -1189,7 +1189,7 @@ void main() {
       expect(
         label.size.width,
         greaterThanOrEqualTo(label.getMaxIntrinsicWidth(double.infinity) - 0.5),
-        reason: '放大字号下标签被挤扁就会裁字',
+        reason: 'a squeezed tab label silently clips glyphs at large scales',
       );
     });
 
