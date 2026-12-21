@@ -98,10 +98,14 @@ class _DanmakuSettingsSheetState() extends State<DanmakuSettingsSheet> {
     } on Object {
       if (!mounted) return;
       // 失败提示画在面板里：SnackBar 交给底层页面的 Scaffold，会被模态面板
-      // 与遮罩挡住，用户看不到。同时回退到已落盘的值——画面跟着存储走，面板
-      // 若继续显示没写进去的值，用户会以为已经生效。
+      // 与遮罩挡住，用户看不到。同时重新读一遍存储——画面跟着存储走，面板
+      // 若继续显示没写进去的值，用户会以为已经生效；写入可能只成功了一部分，
+      // 所以不能拿提交前的快照回填，要读实际落盘的结果。
+      final stored = await DanmakuSettings.load(preferences);
+      if (!mounted) return;
       setState(() {
-        _settings = _persisted;
+        _settings = stored;
+        _persisted = stored;
         _saveFailed = true;
       });
     }

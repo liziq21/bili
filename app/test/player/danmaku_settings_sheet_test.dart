@@ -285,6 +285,34 @@ void main() {
     expect(find.text(l10n.danmakuSettingsSaveFailed), findsNothing);
   });
 
+  testWidgets(
+    'shows what actually landed when only part of the write succeeds',
+    (tester) async {
+      // Given 透明度写不进去，其余键可以正常落盘。
+      final partial = FakePreferencesDataSource()
+        ..failWriteKeys.add(PreferencesKey.danmakuOpacity.name)
+        ..seed(PreferencesKey.danmakuOpacity, .4);
+      await tester.pumpWidget(_host(partial));
+      await _openSheet(tester);
+      final l10n = AppLocalizations.of(
+        tester.element(find.byType(DanmakuSettingsSheet)),
+      )!;
+
+      // When 关闭弹幕：开关写成功，同一次提交里的透明度写失败。
+      await tester.tap(find.byType(SwitchListTile));
+      await tester.pumpAndSettle();
+
+      // Then 面板按实际落盘结果回填：开关是新值，透明度仍是存储里的旧值，
+      // 而不是拿提交前的快照把两个都回滚。
+      expect(
+        tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
+        isFalse,
+      );
+      expect(find.text('40%'), findsOneWidget);
+      expect(find.text(l10n.danmakuSettingsSaveFailed), findsOneWidget);
+    },
+  );
+
   testWidgets('merges slider title, value and adjust actions into one node', (
     tester,
   ) async {
