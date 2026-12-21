@@ -186,3 +186,10 @@
 - Creator card needed no change: `_creatorActionsInlineMinWidth = 340` (#1145) + left pane >=380dp keeps it inline; covered by a new 760×800 test.
 - New tests: 620×900@2.0x (3 tabs), 1280×900@2.0x (three panes), back-button disc geometry + tap outside the disc, creator card single line. All mutation-checked (`_masterDetailMinWidth` 661→600, `_queuePaneMinWidth` 1280→2000, inline width 340→500, disc 36→48, topLeft→center).
 - App suite **2155 passed**; analyze/format/subset-check clean. Review: 3 threads (codacy MEDIUM, 2 from liziq21) all FIXED in `56196e5`; devlo/Sourcery/Codex/sinatra/HeyDeer/cubic unavailable, baz+kilo no findings.
+
+## #1218 done (2026-12-21, PR #1252, merge `7223935`)
+
+- Danmaku outline: `danmakuOutlineWidth(outlineRadius, fontSize, baseFontSize)` scales the stroke with the final font size (floor 1px, 0 stays 0); default radius 2 → 1 (ring 2.03 → 1.01px, still closed, contrast unchanged). **`baseFontSize` must be the unscaled `settings.fontSize`** — `_baseFontSize(settings, size)` cancels the viewport factor and leaves small-window outlines at full thickness.
+- **Changing a `DanmakuSettings` default requires changing the matching `PreferencesKey` default too**: `load()` reads the preference key's `defaultValue`, so the constructor default never applies to users without stored prefs. Test via `DanmakuSettings.load` on an empty store.
+- `Paint.strokeWidth` is float32 → compare with `closeTo(x, 1e-5)`.
+- Production-path proof pattern: paint one frame with `DanmakuRenderCache`, then `obtain(...)` with the expected key — a cache **hit** proves the value the painter used.
