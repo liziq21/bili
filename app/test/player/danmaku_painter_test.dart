@@ -373,7 +373,7 @@ void main() {
   });
 
   group('danmakuOutlineWidth', () {
-    test('默认字号下描边比旧默认细，但不为零', () {
+    test('keeps the default outline thinner than the old 4px stroke', () {
       // Given 默认设置与全屏画面（缩放系数 1）。
       const settings = DanmakuSettings();
 
@@ -393,7 +393,7 @@ void main() {
       expect(width, closeTo(2, 1e-9));
     });
 
-    test('小窗缩字时描边同步变细', () {
+    test('scales the outline down with the font in a small window', () {
       // Given 高度只有参考高度四分之一的画面，字号缩到 0.55 倍。
       const size = Size(320, 90);
       const settings = DanmakuSettings();
@@ -416,7 +416,7 @@ void main() {
       expect(width, lessThan(2));
     });
 
-    test('缩放后不足 1px 时停在 1px 下限', () {
+    test('floors a scaled outline at one pixel', () {
       // Given 极小的字号（来源字号只有基准的 0.75 倍，再叠上小窗缩放）。
       // When 计算描边宽度。
       final width = danmakuOutlineWidth(
@@ -429,7 +429,7 @@ void main() {
       expect(width, 1);
     });
 
-    test('半径为零时不画描边', () {
+    test('returns no outline when the radius is zero', () {
       // When 用 0 半径计算描边宽度。
       final width = danmakuOutlineWidth(
         outlineRadius: 0,
@@ -441,7 +441,7 @@ void main() {
       expect(width, 0);
     });
 
-    test('自定义半径按比例生效', () {
+    test('scales linearly with a custom radius', () {
       // When 用两倍半径计算同一字号下的描边宽度。
       final width = danmakuOutlineWidth(
         outlineRadius: 2,
