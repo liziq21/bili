@@ -97,11 +97,11 @@ Feature 之间的横向依赖由 #962 单独跟踪，不在本工单重复修复
 
 `domain/feed_update_notifier.dart` 与 `domain/sleep_timer_notifier.dart` 定义中立的通知接口。两个接口的平台实现留在 `feature/notification/`，`setting`、`video` 与 `domain/feed_load_manager.dart` 通过契约使用通知能力。
 
-`live → video` 的播放/弹幕边已由 `app/lib/player/` 消除：播放控制器、队列、错误映射、弹幕绘制与弹幕设置页面是跨 Feature 的共享能力，`live` 与 `video` 都只依赖该模块。
+`live → video` 的播放/弹幕边已由 `app/lib/player/` 消除：播放控制器、队列、错误映射、弹幕绘制与弹幕设置面板是跨 Feature 的共享能力，`live` 与 `video` 都只依赖该模块。
 
 ### 4.5 循环依赖与隐式边界
 
-- 循环依赖：`ui/` 不得 import Feature，因此 Shared UI 与 Feature 之间不存在反向环。`setting ↔ video` 2-cycle 已通过把 `app_settings` 下沉到 `domain/`、把 `sleep_timer_duration_dialog` 上移到 `ui/common/` 消除；`setting → video` 也随弹幕设置页面移入 `player/` 一并消除，目前不存在 `setting ↔ video` 边。
+- 循环依赖：`ui/` 不得 import Feature，因此 Shared UI 与 Feature 之间不存在反向环。`setting ↔ video` 2-cycle 已通过把 `app_settings` 下沉到 `domain/`、把 `sleep_timer_duration_dialog` 上移到 `ui/common/` 消除；`setting → video` 也随弹幕设置面板移入 `player/` 一并消除；弹幕设置入口已从高级设置移除，`feature/setting/` 不再 import `player/`，目前不存在 `setting ↔ video` 边。
 - 原单向横向边 `video → media_library` 已由路由层回调注入消除，`lib/feature/` 之间不再有内部 import。`feed → home`、`home → setting`、`space → setting`、`video → setting`、`live → video`、`video → notification` 与 `setting → notification` 已分别通过共享 UI、`domain/app_settings.dart`、`player/` 和 `domain/` 通知契约消除。
 - 隐式边界：`$styles` 经 `main.dart` / `app_scaffold.dart` 的入口约定；`package:data` / `data/model` 的中立模型；`AppNavigationShell` 已移到 `routing/`；`MediaSourceDefinition` 已移到 `data/model/`，共享 UI 不再从 `providers/` 导入。
 - `domain/app_settings.dart` 是应用级设置模型与读写协调逻辑，被 setting / video / space 等 Feature 依赖；它不属于 `ui/` 的允许依赖，共享 UI 不得导入。

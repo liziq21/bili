@@ -4,6 +4,7 @@ import 'package:app/data/repository/danmaku_repository.dart';
 import 'package:app/datastore/preferences_data_source.dart';
 import 'package:app/feature/live/live_danmaku_overlay.dart';
 import 'package:app/player/danmaku/danmaku_painter.dart';
+import 'package:app/player/danmaku/danmaku_settings.dart';
 import 'package:app/player/media_playback_controller.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:clock/clock.dart';
@@ -306,6 +307,26 @@ void main() {
         await _schedulesFrameWithin(tester, const Duration(milliseconds: 200)),
         isFalse,
       );
+
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  });
+
+  testWidgets('applies a density change to the live overlay', (tester) async {
+    await withClock(tester.binding.clock, () async {
+      await tester.pumpWidget(appFor(7));
+      await tester.pumpAndSettle();
+      repository.controllerFor(7).add(_comment('density'));
+      await tester.pump();
+      await tester.pump();
+      expect(_painterOf(tester).settings.density, DanmakuDensity.standard);
+
+      // 面板里选密集档后，正在播放的直播浮层立即按新密度重排。
+      await preferences.set(PreferencesKey.danmakuDensity, 'dense');
+      await tester.pump();
+      await tester.pump();
+
+      expect(_painterOf(tester).settings.density, DanmakuDensity.dense);
 
       await tester.pumpWidget(const SizedBox.shrink());
     });

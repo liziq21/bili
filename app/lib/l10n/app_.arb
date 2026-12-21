@@ -204,10 +204,6 @@
   "@librarySearchHistoryRetentionForever": {
     "description": "Retention option - keep forever"
   },
-  "danmakuSettingsSubtitle": "Opacity, font size, duration and stroke",
-  "@danmakuSettingsSubtitle": {
-    "description": "Settings - subtitle of the danmaku settings entry"
-  },
   "clearImageCache": "Clear image cache",
   "@clearImageCache": {
     "description": "Settings - action that drops decoded images from memory"
@@ -950,10 +946,6 @@
   "@showDanmaku": {
     "description": "Danmaku settings - switch that renders danmaku"
   },
-  "showTimelineDanmakuOnVideo": "Show timeline danmaku over the video",
-  "@showTimelineDanmakuOnVideo": {
-    "description": "Danmaku settings - switch that draws timeline danmaku over the video"
-  },
   "regularDanmakuDuration": "Regular danmaku duration",
   "@regularDanmakuDuration": {
     "description": "Danmaku settings - how long a scrolling comment stays on screen"
@@ -980,6 +972,42 @@
   "strokeRadius": "Stroke radius",
   "@strokeRadius": {
     "description": "Danmaku settings - text stroke slider label"
+  },
+  "danmakuDensity": "Density",
+  "@danmakuDensity": {
+    "description": "Danmaku settings - density preset label"
+  },
+  "danmakuDensitySparse": "Sparse",
+  "@danmakuDensitySparse": {
+    "description": "Danmaku settings - density preset with fewer lanes"
+  },
+  "danmakuDensityStandard": "Standard",
+  "@danmakuDensityStandard": {
+    "description": "Danmaku settings - default density preset"
+  },
+  "danmakuDensityDense": "Dense",
+  "@danmakuDensityDense": {
+    "description": "Danmaku settings - density preset with more lanes"
+  },
+  "danmakuDensitySparseHint": "Fewer lanes on screen, wider gaps",
+  "@danmakuDensitySparseHint": {
+    "description": "Danmaku settings - what the sparse density preset does"
+  },
+  "danmakuDensityStandardHint": "Balanced lane count and spacing",
+  "@danmakuDensityStandardHint": {
+    "description": "Danmaku settings - what the standard density preset does"
+  },
+  "danmakuDensityDenseHint": "More lanes on screen, tighter gaps",
+  "@danmakuDensityDenseHint": {
+    "description": "Danmaku settings - what the dense density preset does"
+  },
+  "danmakuRestoreDefaults": "Restore defaults",
+  "@danmakuRestoreDefaults": {
+    "description": "Danmaku settings - resets every danmaku preference to its default"
+  },
+  "danmakuSettingsSaveFailed": "Could not save danmaku settings",
+  "@danmakuSettingsSaveFailed": {
+    "description": "Danmaku settings - shown when writing the preference fails"
   },
   "playbackSpeed": "Speed",
   "@playbackSpeed": {

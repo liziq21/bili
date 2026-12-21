@@ -152,9 +152,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get librarySearchHistoryRetentionForever => '永久';
 
   @override
-  String get danmakuSettingsSubtitle => '不透明度、字号、停留时长与描边';
-
-  @override
   String get clearImageCache => '清除图片缓存';
 
   @override
@@ -638,9 +635,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get showDanmaku => '显示弹幕';
 
   @override
-  String get showTimelineDanmakuOnVideo => '在视频画面上显示时间轴弹幕';
-
-  @override
   String get regularDanmakuDuration => '普通弹幕时长';
 
   @override
@@ -656,6 +650,33 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get strokeRadius => '描边半径';
+
+  @override
+  String get danmakuDensity => '密度';
+
+  @override
+  String get danmakuDensitySparse => '稀疏';
+
+  @override
+  String get danmakuDensityStandard => '标准';
+
+  @override
+  String get danmakuDensityDense => '密集';
+
+  @override
+  String get danmakuDensitySparseHint => '同屏轨道更少，弹幕间隔更宽';
+
+  @override
+  String get danmakuDensityStandardHint => '轨道数量与间隔均衡';
+
+  @override
+  String get danmakuDensityDenseHint => '同屏轨道更多，弹幕间隔更紧';
+
+  @override
+  String get danmakuRestoreDefaults => '恢复默认';
+
+  @override
+  String get danmakuSettingsSaveFailed => '弹幕设置保存失败';
 
   @override
   String get playbackSpeed => '倍速';

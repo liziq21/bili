@@ -3,7 +3,6 @@ import 'package:app/feature/setting/advanced_settings_screen.dart';
 import 'package:app/feature/setting/appearance_settings_screen.dart';
 import 'package:app/feature/setting/library_settings_screen.dart';
 import 'package:app/feature/setting/setting_screen.dart';
-import 'package:app/player/danmaku/danmaku_settings_screen.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -220,56 +219,29 @@ void main() {
   });
 
   group('Settings subpages', () {
-    testWidgets('advanced page lists the danmaku entry and the cache action', (
-      tester,
-    ) async {
+    testWidgets('advanced page keeps only maintenance actions', (tester) async {
       // Given a localized advanced settings page.
       try {
         // When it is rendered.
         await tester.pumpWidget(_buildScreen(const AdvancedSettingsScreen()));
         await tester.pump();
 
-        // Then the app bar names the page and both actions are listed.
+        // Then the app bar names the page and only the cache action is listed:
+        // danmaku preferences live in the player, not in app settings.
         final l10n = AppLocalizations.of(tester.element(find.byType(AppBar)))!;
         expect(
           find.widgetWithText(AppBar, l10n.settingsAdvanced),
           findsOneWidget,
         );
-        expect(find.byType(ListTile), findsNWidgets(2));
+        expect(find.byType(ListTile), findsOneWidget);
         expect(
           find.widgetWithText(ListTile, l10n.danmakuSettingsTitle),
-          findsOneWidget,
+          findsNothing,
         );
         expect(
           find.widgetWithText(ListTile, l10n.clearImageCache),
           findsOneWidget,
         );
-        expect(tester.takeException(), isNull);
-      } finally {
-        await tester.pumpWidget(const SizedBox.shrink());
-        await tester.pump();
-      }
-    });
-
-    testWidgets('advanced page opens the danmaku settings page', (
-      tester,
-    ) async {
-      // Given the advanced page on screen.
-      try {
-        await tester.pumpWidget(_buildScreen(const AdvancedSettingsScreen()));
-        await tester.pump();
-        final l10n = AppLocalizations.of(
-          tester.element(find.byType(AdvancedSettingsScreen)),
-        )!;
-
-        // When the danmaku entry is tapped.
-        await tester.tap(
-          find.widgetWithText(ListTile, l10n.danmakuSettingsTitle),
-        );
-        await tester.pumpAndSettle();
-
-        // Then the danmaku settings page is pushed on top.
-        expect(find.byType(DanmakuSettingsScreen), findsOneWidget);
         expect(tester.takeException(), isNull);
       } finally {
         await tester.pumpWidget(const SizedBox.shrink());

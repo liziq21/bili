@@ -204,10 +204,6 @@
   "@librarySearchHistoryRetentionForever": {
     "description": "Retention option - keep forever"
   },
-  "danmakuSettingsSubtitle": "不透明度、字号、停留时长与描边",
-  "@danmakuSettingsSubtitle": {
-    "description": "Settings - subtitle of the danmaku settings entry"
-  },
   "clearImageCache": "清除图片缓存",
   "@clearImageCache": {
     "description": "Settings - action that drops decoded images from memory"
@@ -950,10 +946,6 @@
   "@showDanmaku": {
     "description": "Danmaku settings - switch that renders danmaku"
   },
-  "showTimelineDanmakuOnVideo": "在视频画面上显示时间轴弹幕",
-  "@showTimelineDanmakuOnVideo": {
-    "description": "Danmaku settings - switch that draws timeline danmaku over the video"
-  },
   "regularDanmakuDuration": "普通弹幕时长",
   "@regularDanmakuDuration": {
     "description": "Danmaku settings - how long a scrolling comment stays on screen"
@@ -980,6 +972,42 @@
   "strokeRadius": "描边半径",
   "@strokeRadius": {
     "description": "Danmaku settings - text stroke slider label"
+  },
+  "danmakuDensity": "密度",
+  "@danmakuDensity": {
+    "description": "Danmaku settings - density preset label"
+  },
+  "danmakuDensitySparse": "稀疏",
+  "@danmakuDensitySparse": {
+    "description": "Danmaku settings - density preset with fewer lanes"
+  },
+  "danmakuDensityStandard": "标准",
+  "@danmakuDensityStandard": {
+    "description": "Danmaku settings - default density preset"
+  },
+  "danmakuDensityDense": "密集",
+  "@danmakuDensityDense": {
+    "description": "Danmaku settings - density preset with more lanes"
+  },
+  "danmakuDensitySparseHint": "同屏轨道更少，弹幕间隔更宽",
+  "@danmakuDensitySparseHint": {
+    "description": "Danmaku settings - what the sparse density preset does"
+  },
+  "danmakuDensityStandardHint": "轨道数量与间隔均衡",
+  "@danmakuDensityStandardHint": {
+    "description": "Danmaku settings - what the standard density preset does"
+  },
+  "danmakuDensityDenseHint": "同屏轨道更多，弹幕间隔更紧",
+  "@danmakuDensityDenseHint": {
+    "description": "Danmaku settings - what the dense density preset does"
+  },
+  "danmakuRestoreDefaults": "恢复默认",
+  "@danmakuRestoreDefaults": {
+    "description": "Danmaku settings - resets every danmaku preference to its default"
+  },
+  "danmakuSettingsSaveFailed": "弹幕设置保存失败",
+  "@danmakuSettingsSaveFailed": {
+    "description": "Danmaku settings - shown when writing the preference fails"
   },
   "playbackSpeed": "倍速",
   "@playbackSpeed": {

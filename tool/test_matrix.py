@@ -90,7 +90,7 @@ TEST_MATRIX = {
     ],
     'widget': [
         'app/test/feature/appearance_settings_screen_test.dart',
-        'app/test/player/danmaku_settings_screen_test.dart',
+        'app/test/player/danmaku_settings_sheet_test.dart',
         'app/test/feature/app_search_anchor_test.dart',
         'app/test/feature/filter_bar_test.dart',
         'app/test/feature/history_settings_screen_test.dart',
@@ -192,6 +192,7 @@ TEST_MATRIX = {
     ],
     'unit': [
         'app/test/data/local_library_repository_test.dart',
+        'app/test/player/danmaku_settings_test.dart',
         'app/test/data/repository/channel_videos_repository_test.dart',
         'app/test/data/repository/creator_profile_repository_test.dart',
         'app/test/data/repository/feed_repository_test.dart',

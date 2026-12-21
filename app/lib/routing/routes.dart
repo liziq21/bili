@@ -47,8 +47,6 @@ abstract final class Routes() {
   static const settingsNotifications =
       '$settings/$settingsNotificationsRelative';
 
-  static const danmakuSettings = '$settings/danmaku';
-
   static const space = '/$spaceRelative';
   static const spaceRelative = 'space';
   static const video = '/$videoRelative';

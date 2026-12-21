@@ -156,6 +156,9 @@ class LiveDanmakuOverlayState()
       preferences
           .streamOf(PreferencesKey.danmakuOutlineRadius)
           .listen((_) => _reloadSettings()),
+      preferences
+          .streamOf(PreferencesKey.danmakuDensity)
+          .listen((_) => _reloadSettings()),
     ];
   }
 

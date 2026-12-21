@@ -20,6 +20,9 @@ class FakePreferencesDataSource() implements PreferencesDataSource {
   /// 为 true 时所有写入都返回失败，不落库。
   bool failWrites = false;
 
+  /// 只让这些键的写入失败，模拟部分写入成功。
+  final Set<String> failWriteKeys = {};
+
   /// 为 true 时所有读取都返回失败。
   bool failReads = false;
 
@@ -53,7 +56,9 @@ class FakePreferencesDataSource() implements PreferencesDataSource {
   ) async {
     final gate = writeGate;
     if (gate != null) await gate.future;
-    if (failWrites) return Result.error(Exception('write failed'));
+    if (failWrites || failWriteKeys.contains(prefKey.name)) {
+      return Result.error(Exception('write failed'));
+    }
     if (value == null) {
       _values.remove(prefKey.name);
     } else {
