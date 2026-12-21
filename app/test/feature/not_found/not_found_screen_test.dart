@@ -5,20 +5,24 @@ import 'package:app/l10n/localization_file/app_localizations_zh.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-Widget _app(Widget home, {TextScaler textScaler = TextScaler.noScaling}) =>
-    MaterialApp(
-      localizationsDelegates: const [
-        ...AppLocalizations.localizationsDelegates,
-        ...GlobalMaterialLocalizations.delegates,
-      ],
-      supportedLocales: AppLocalizations.supportedLocales,
-      locale: const Locale('zh'),
-      builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(textScaler: textScaler),
-        child: child!,
-      ),
-      home: home,
-    );
+Widget _app(
+  Widget home, {
+  TextScaler textScaler = TextScaler.noScaling,
+  ThemeData? theme,
+}) => MaterialApp(
+  theme: theme,
+  localizationsDelegates: const [
+    ...AppLocalizations.localizationsDelegates,
+    ...GlobalMaterialLocalizations.delegates,
+  ],
+  supportedLocales: AppLocalizations.supportedLocales,
+  locale: const Locale('zh'),
+  builder: (context, child) => MediaQuery(
+    data: MediaQuery.of(context).copyWith(textScaler: textScaler),
+    child: child!,
+  ),
+  home: home,
+);
 
 /// 主操作的落点由路由层注入；这里只关心按钮本身，故用 no-op。
 VoidCallback _noop() => () {};
@@ -157,6 +161,34 @@ void main() {
     expect(find.textContaining('Host:'), findsNothing);
     expect(find.textContaining('Scheme:'), findsNothing);
     expect(find.textContaining('secret'), findsNothing);
+  });
+
+  testWidgets('诊断文字跟随暗色 Theme 而不是亮色 bootstrap', (tester) async {
+    // Given 暗色主题下、不经过 AppScaffold 渲染（errorBuilder 的真实路径：
+    // 冷启动到未知深链时 AppScaffold 从未构建，`$styles` 还是亮色初始值）。
+    final l10n = AppLocalizationsZh();
+    final darkScheme = ColorScheme.fromSeed(
+      seedColor: const Color(0xFF6750A4),
+      brightness: Brightness.dark,
+    );
+    await tester.pumpWidget(
+      _app(
+        NotFoundScreen(
+          uri: '/no-such-page',
+          path: '/no-such-page',
+          l10n: l10n,
+          onGoHome: _noop(),
+        ),
+        theme: ThemeData(colorScheme: darkScheme),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Then 诊断文字取暗色 ColorScheme，与暗色 Scaffold 背景保持 AA 对比度。
+    final diagnostics = tester.widget<Text>(
+      find.text(l10n.notFoundDiagnostics('/no-such-page', '/no-such-page')),
+    );
+    expect(diagnostics.style?.color, darkScheme.onSurfaceVariant);
   });
 
   testWidgets('scrolls a long no-source body in a short window', (
