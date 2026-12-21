@@ -44,7 +44,13 @@ final class const DanmakuSettings({
   final double regularDuration = 8,
   final double opacity = .9,
   final double fontSize = 18,
-  final double outlineRadius = 2,
+
+  /// 描边半径，以 [fontSize] 为基准；绘制时按弹幕最终字号等比缩放。
+  ///
+  /// 默认 1.0 对应 18px 字号下 2px 描边（1px 外环）：#857 要求亮画面仍可读，
+  /// 实测 1px 外环已能闭合白色填充与亮背景之间的边界（轮廓无缺口），
+  /// 4px 的旧默认在同样字号下形成厚重黑边（#1218）。
+  final double outlineRadius = 1,
   final DanmakuDensity density = DanmakuDensity.standard,
 }) with Equatable {
   @override

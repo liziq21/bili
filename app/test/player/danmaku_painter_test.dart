@@ -372,6 +372,88 @@ void main() {
     });
   });
 
+  group('danmakuOutlineWidth', () {
+    test('默认字号下描边比旧默认细，但不为零', () {
+      // Given 默认设置与全屏画面（缩放系数 1）。
+      const settings = DanmakuSettings();
+
+      // When 计算描边宽度。
+      final width = danmakuOutlineWidth(
+        outlineRadius: settings.outlineRadius,
+        fontSize: danmakuFontSize(
+          _comment(DanmakuMode.scrolling),
+          settings,
+          const Size(800, 400),
+        ),
+        baseFontSize: 18,
+      );
+
+      // Then 18px 字号下是 2px（旧默认是 4px），外环 1px 仍能闭合轮廓。
+      expect(settings.outlineRadius, 1);
+      expect(width, closeTo(2, 1e-9));
+    });
+
+    test('小窗缩字时描边同步变细', () {
+      // Given 高度只有参考高度四分之一的画面，字号缩到 0.55 倍。
+      const size = Size(320, 90);
+      const settings = DanmakuSettings();
+      final fontSize = danmakuFontSize(
+        _comment(DanmakuMode.scrolling),
+        settings,
+        size,
+      );
+
+      // When 计算描边宽度。
+      final width = danmakuOutlineWidth(
+        outlineRadius: settings.outlineRadius,
+        fontSize: fontSize,
+        baseFontSize: settings.fontSize,
+      );
+
+      // Then 描边按同一比例缩放，而不是保留全屏的 2px。
+      expect(fontSize, closeTo(18 * .55, 1e-9));
+      expect(width, closeTo(2 * .55, 1e-9));
+      expect(width, lessThan(2));
+    });
+
+    test('缩放后不足 1px 时停在 1px 下限', () {
+      // Given 极小的字号（来源字号只有基准的 0.75 倍，再叠上小窗缩放）。
+      // When 计算描边宽度。
+      final width = danmakuOutlineWidth(
+        outlineRadius: 1,
+        fontSize: 4,
+        baseFontSize: 18,
+      );
+
+      // Then 轮廓不会细到消失。
+      expect(width, 1);
+    });
+
+    test('半径为零时不画描边', () {
+      // When 用 0 半径计算描边宽度。
+      final width = danmakuOutlineWidth(
+        outlineRadius: 0,
+        fontSize: 18,
+        baseFontSize: 18,
+      );
+
+      // Then 没有描边层（下限不适用于「用户主动关掉描边」）。
+      expect(width, 0);
+    });
+
+    test('自定义半径按比例生效', () {
+      // When 用两倍半径计算同一字号下的描边宽度。
+      final width = danmakuOutlineWidth(
+        outlineRadius: 2,
+        fontSize: 18,
+        baseFontSize: 18,
+      );
+
+      // Then 宽度随半径线性放大。
+      expect(width, closeTo(4, 1e-9));
+    });
+  });
+
   group('danmaku lane density', () {
     test('admits fewer lanes on a small viewport than on a full screen', () {
       // Given 十二条同一秒开始的弹幕。
@@ -977,7 +1059,7 @@ void main() {
           content: content,
           fontSize: 18,
           opacity: .9,
-          outlineRadius: 2,
+          outlineWidth: 4,
           onScrim: _colors.onScrim,
           outline: _colors.outline,
           maxWidth: _size.width * 1.5,
@@ -1008,23 +1090,23 @@ void main() {
     );
 
     test('renders the outline as a solid stroke, not a blurred shadow', () {
-      // Given a cache with the default outline radius.
+      // Given a cache entry with a resolved outline width.
       final cache = DanmakuTextPainterCache();
       addTearDown(cache.dispose);
-      DanmakuTextPainters obtain(String content, double radius) => cache.obtain(
+      DanmakuTextPainters obtain(String content, double width) => cache.obtain(
         content: content,
         fontSize: 18,
         opacity: .9,
-        outlineRadius: radius,
+        outlineWidth: width,
         onScrim: _colors.onScrim,
         outline: _colors.outline,
         maxWidth: _size.width * 1.5,
       );
 
       // When laying out a comment with an outline.
-      final painters = obtain('outline', 2);
+      final painters = obtain('outline', 4);
 
-      // Then the outline is a stroke twice the radius wide, fully opaque, and
+      // Then the outline is a stroke of exactly that width, fully opaque, and
       // the fill has no blurred shadow.
       final stroke = painters.outline!.text!.style!.foreground!;
       expect(stroke.style, PaintingStyle.stroke);
@@ -1034,8 +1116,8 @@ void main() {
       expect(painters.fill.text!.style!.shadows, isNull);
     });
 
-    test('omits the outline layer when the radius is zero', () {
-      // Given a cache with no outline radius.
+    test('omits the outline layer when the width is zero', () {
+      // Given a resolved outline width of zero.
       final cache = DanmakuTextPainterCache();
       addTearDown(cache.dispose);
 
@@ -1044,7 +1126,7 @@ void main() {
         content: 'no outline',
         fontSize: 18,
         opacity: .9,
-        outlineRadius: 0,
+        outlineWidth: 0,
         onScrim: _colors.onScrim,
         outline: _colors.outline,
         maxWidth: _size.width * 1.5,

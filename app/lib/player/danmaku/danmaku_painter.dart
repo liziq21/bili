@@ -30,6 +30,10 @@ const double _minViewportScale = .55;
 /// 单条弹幕最终字号的绝对下限（逻辑像素）。
 const double _minReadableFontSize = 9;
 
+/// 描边宽度的绝对下限（逻辑像素）：小窗缩字后描边不能细到看不见，
+/// 否则亮画面上白色文字失去轮廓、和背景糊在一起。
+const double _minOutlineWidth = 1;
+
 /// 文字排版缓存默认上限：同时可见的弹幕通常不到 40 条，200 条足以覆盖
 /// 一段滚动窗口内的复用，又不会让缓存无限增长。
 const int _defaultTextPainterCacheSize = 200;
@@ -50,7 +54,7 @@ typedef _TextPainterKey = ({
   String content,
   double fontSize,
   double opacity,
-  double outlineRadius,
+  double outlineWidth,
   Color onScrim,
   Color outline,
   double maxWidth,
@@ -58,7 +62,7 @@ typedef _TextPainterKey = ({
 
 /// 一条弹幕的填充与描边排版结果。
 ///
-/// 描边为 null 表示不画轮廓（`outlineRadius <= 0`）。描边与填充分开排版是
+/// 描边为 null 表示不画轮廓（`DanmakuSettings.outlineRadius <= 0`）。描边与填充分开排版是
 /// 因为 `TextStyle` 不能同时持有 `color` 与 `foreground`，而实心描边必须用
 /// `Paint..style = PaintingStyle.stroke` 再叠一层。
 typedef DanmakuTextPainters = ({TextPainter fill, TextPainter? outline});
@@ -115,6 +119,23 @@ double _baseFontSize(DanmakuSettings settings, Size size) =>
 ///
 /// 来源里的 `fontSize` 以 25 为基准（B 站默认值），按比例贴合用户设定的
 /// 字号；再乘上画面高度缩放系数，内嵌小窗与全屏的弹幕视觉比例才一致。
+/// 一条弹幕实际使用的描边宽度。
+///
+/// [DanmakuSettings.outlineRadius] 以用户选定的 [DanmakuSettings.fontSize] 为
+/// 基准定义，绘制时按弹幕最终字号等比缩放：小窗整体缩字时描边跟着变细，
+/// 否则 4px 的固定描边压在 10px 的文字上会把字糊成一团。缩放后不足
+/// [_minOutlineWidth] 时保底，轮廓不会消失。
+@visibleForTesting
+double danmakuOutlineWidth({
+  required double outlineRadius,
+  required double fontSize,
+  required double baseFontSize,
+}) {
+  if (outlineRadius <= 0) return 0;
+  final scale = baseFontSize > 0 ? fontSize / baseFontSize : 1.0;
+  return math.max(_minOutlineWidth, outlineRadius * 2 * scale);
+}
+
 @visibleForTesting
 double danmakuFontSize(
   DanmakuComment comment,
@@ -436,7 +457,7 @@ final class DanmakuTextPainterCache({
     required String content,
     required double fontSize,
     required double opacity,
-    required double outlineRadius,
+    required double outlineWidth,
     required Color onScrim,
     required Color outline,
     required double maxWidth,
@@ -445,7 +466,7 @@ final class DanmakuTextPainterCache({
       content: content,
       fontSize: fontSize,
       opacity: opacity,
-      outlineRadius: outlineRadius,
+      outlineWidth: outlineWidth,
       onScrim: onScrim,
       outline: outline,
       maxWidth: maxWidth,
@@ -463,7 +484,7 @@ final class DanmakuTextPainterCache({
       content: content,
       fontSize: fontSize,
       opacity: opacity,
-      outlineRadius: outlineRadius,
+      outlineWidth: outlineWidth,
       onScrim: onScrim,
       outline: outline,
       maxWidth: maxWidth,
@@ -507,7 +528,7 @@ DanmakuTextPainters _layoutTextPainters({
   required String content,
   required double fontSize,
   required double opacity,
-  required double outlineRadius,
+  required double outlineWidth,
   required Color onScrim,
   required Color outline,
   required double maxWidth,
@@ -526,14 +547,13 @@ DanmakuTextPainters _layoutTextPainters({
     ),
   );
 
-  final strokeWidth = outlineRadius * 2;
-  final stroke = strokeWidth <= 0
+  final stroke = outlineWidth <= 0
       ? null
       : layout(
           TextStyle(
             foreground: Paint()
               ..style = PaintingStyle.stroke
-              ..strokeWidth = strokeWidth
+              ..strokeWidth = outlineWidth
               ..strokeJoin = StrokeJoin.round
               // 描边不乘 opacity：轮廓的作用是保证任意画面亮度下都可读，
               // 跟着填充一起变淡会在亮画面上重新糊掉（#857）。
@@ -617,13 +637,18 @@ final class DanmakuPainter({
     double fontSize,
     double currentSeconds,
   ) {
+    final outlineWidth = danmakuOutlineWidth(
+      outlineRadius: settings.outlineRadius,
+      fontSize: fontSize,
+      baseFontSize: _baseFontSize(settings, size),
+    );
     final textCache = cache?.textPainters;
     final painters =
         textCache?.obtain(
           content: comment.content,
           fontSize: fontSize,
           opacity: settings.opacity,
-          outlineRadius: settings.outlineRadius,
+          outlineWidth: outlineWidth,
           onScrim: colors.onScrim,
           outline: colors.outline,
           maxWidth: size.width * 1.5,
@@ -632,7 +657,7 @@ final class DanmakuPainter({
           content: comment.content,
           fontSize: fontSize,
           opacity: settings.opacity,
-          outlineRadius: settings.outlineRadius,
+          outlineWidth: outlineWidth,
           onScrim: colors.onScrim,
           outline: colors.outline,
           maxWidth: size.width * 1.5,
