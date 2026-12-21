@@ -9,8 +9,13 @@ import 'fallback_home_button.dart';
 ///
 /// [message] lets a caller supply a source-specific body; when omitted the
 /// body falls back to the localized [AppLocalizations.sourceUnavailableBody].
-class const NoMediaSourceScreen({super.key, final String? message})
-    extends StatelessWidget {
+/// [onGoHome] is the exit handed in by the routing layer (see
+/// [FallbackHomeButton]); every call site lives in `routing/`.
+class const NoMediaSourceScreen({
+  super.key,
+  final String? message,
+  required final VoidCallback onGoHome,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -26,7 +31,7 @@ class const NoMediaSourceScreen({super.key, final String? message})
               textAlign: TextAlign.center,
             ),
             SizedBox(height: $styles.insets.lg),
-            FallbackHomeButton(l10n: l10n),
+            FallbackHomeButton(l10n: l10n, onGoHome: onGoHome),
           ],
         ),
       ),

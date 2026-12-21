@@ -20,6 +20,9 @@ Widget _app(Widget home, {TextScaler textScaler = TextScaler.noScaling}) =>
       home: home,
     );
 
+/// 主操作的落点由路由层注入；这里只关心按钮本身，故用 no-op。
+VoidCallback _noop() => () {};
+
 Future<void> _useShortSurface(WidgetTester tester) async {
   tester.view.physicalSize = const Size(480, 200);
   tester.view.devicePixelRatio = 1;
@@ -39,6 +42,7 @@ void main() {
           uri: '/video/BV1?token=secret',
           path: '/video/BV1?token=secret',
           l10n: l10n,
+          onGoHome: _noop(),
         ),
         textScaler: const TextScaler.linear(2),
       ),
@@ -67,7 +71,14 @@ void main() {
     final body = l10n.notFoundBody;
 
     await tester.pumpWidget(
-      _app(NotFoundScreen(uri: '/video/BV1', path: '/video/BV1', l10n: l10n)),
+      _app(
+        NotFoundScreen(
+          uri: '/video/BV1',
+          path: '/video/BV1',
+          l10n: l10n,
+          onGoHome: _noop(),
+        ),
+      ),
     );
     await tester.pumpAndSettle();
 
@@ -82,7 +93,14 @@ void main() {
     final l10n = AppLocalizationsZh();
 
     await tester.pumpWidget(
-      _app(NotFoundScreen(uri: '/nope', path: '/nope', l10n: l10n)),
+      _app(
+        NotFoundScreen(
+          uri: '/nope',
+          path: '/nope',
+          l10n: l10n,
+          onGoHome: _noop(),
+        ),
+      ),
     );
     await tester.pumpAndSettle();
 
@@ -108,7 +126,7 @@ void main() {
   ) async {
     final l10n = AppLocalizationsZh();
 
-    await tester.pumpWidget(_app(const NoMediaSourceScreen()));
+    await tester.pumpWidget(_app(NoMediaSourceScreen(onGoHome: _noop())));
     await tester.pumpAndSettle();
 
     expect(find.text(l10n.sourceUnavailableBody), findsOneWidget);
@@ -128,6 +146,7 @@ void main() {
           uri: '/video/BV1?token=secret',
           path: '/video/BV1',
           l10n: l10n,
+          onGoHome: _noop(),
         ),
       ),
     );
@@ -148,7 +167,7 @@ void main() {
 
     await tester.pumpWidget(
       _app(
-        const NoMediaSourceScreen(message: message),
+        NoMediaSourceScreen(message: message, onGoHome: _noop()),
         textScaler: const TextScaler.linear(2),
       ),
     );

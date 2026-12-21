@@ -17,6 +17,7 @@ class const PlaylistRouteData({
     if (effectiveSource == null) {
       return NoMediaSourceScreen(
         message: AppLocalizations.of(context)!.playlistSourceUnavailable,
+        onGoHome: goHomeCallback(context),
       );
     }
 

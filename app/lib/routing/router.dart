@@ -176,8 +176,17 @@ Widget notFoundScreenFor(BuildContext context, Uri? uri) {
     l10n: AppLocalizations.of(context)!,
     uri: uri.toString(),
     path: uri?.path ?? '',
+    onGoHome: goHomeCallback(context),
   );
 }
+
+/// 兜底屏（404 / 来源不可用）统一出口：回到首页分支。
+///
+/// 用 `go` 而不是 `pop`：这是一个明确的目的地，栈底与栈内都要成立；#1211 已
+/// 确定「根级推入页没有可 pop 的页面时统一回 `Routes.home`」，两种兜底页沿用
+/// 同一落点，避免两套栈底逻辑。
+VoidCallback goHomeCallback(BuildContext context) =>
+    () => context.go(Routes.home);
 
 /// 路由异常（未知路径、路由构造异常）的用户可见兜底页。
 ///
@@ -528,7 +537,9 @@ class const _ScopedSourceBuilder({
         final definition = context.read<MediaSourceCatalog>().resolvePersisted(
           persistedSourceId,
         );
-        if (definition == null) return const NoMediaSourceScreen();
+        if (definition == null) {
+          return NoMediaSourceScreen(onGoHome: goHomeCallback(context));
+        }
 
         return ServiceSourceProviders(
           key: ValueKey('$keyPrefix:${definition.id}'),

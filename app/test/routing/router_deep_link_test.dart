@@ -8,6 +8,25 @@ import 'package:go_router/go_router.dart';
 import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 
+/// 用英文 locale 装配路由树：这些用例断言的是页面结构，文案固定成英文便于
+/// 定位。每个用例都重复同一段 delegate / supportedLocales 装配，抽出来免得
+/// 配置改动要逐处跟改。
+Future<void> _pumpRouter(WidgetTester tester, GoRouter router) async {
+  addTearDown(router.dispose);
+  await tester.pumpWidget(
+    MaterialApp.router(
+      routerConfig: router,
+      localizationsDelegates: const [
+        ...AppLocalizations.localizationsDelegates,
+        ...GlobalMaterialLocalizations.delegates,
+      ],
+      supportedLocales: AppLocalizations.supportedLocales,
+      locale: const Locale('en'),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
 /// #1196 深链容错：缺参链接与未知路径都必须落到明确的兜底页面，且不产生
 /// 未捕获异常、不形成重定向循环。
 void main() {
@@ -132,20 +151,8 @@ void main() {
           ),
         ],
       );
-      addTearDown(testRouter.dispose);
 
-      await tester.pumpWidget(
-        MaterialApp.router(
-          routerConfig: testRouter,
-          localizationsDelegates: const [
-            ...AppLocalizations.localizationsDelegates,
-            ...GlobalMaterialLocalizations.delegates,
-          ],
-          supportedLocales: AppLocalizations.supportedLocales,
-          locale: const Locale('en'),
-        ),
-      );
-      await tester.pumpAndSettle();
+      await _pumpRouter(tester, testRouter);
 
       // 兜底页是项目自己的 404 屏，而不是 go_router 的默认错误屏。
       expect(find.text('Page Not Found'), findsOneWidget);
@@ -184,20 +191,8 @@ void main() {
           ),
         ],
       );
-      addTearDown(testRouter.dispose);
 
-      await tester.pumpWidget(
-        MaterialApp.router(
-          routerConfig: testRouter,
-          localizationsDelegates: const [
-            ...AppLocalizations.localizationsDelegates,
-            ...GlobalMaterialLocalizations.delegates,
-          ],
-          supportedLocales: AppLocalizations.supportedLocales,
-          locale: const Locale('en'),
-        ),
-      );
-      await tester.pumpAndSettle();
+      await _pumpRouter(tester, testRouter);
 
       // 桌面 / Web 上 Tab 应能聚焦主操作，回车触发。
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
@@ -218,7 +213,8 @@ void main() {
         routes: [
           GoRoute(
             path: '/unavailable',
-            builder: (_, _) => const NoMediaSourceScreen(),
+            builder: (context, _) =>
+                NoMediaSourceScreen(onGoHome: goHomeCallback(context)),
           ),
           GoRoute(
             path: Routes.home,
@@ -226,20 +222,8 @@ void main() {
           ),
         ],
       );
-      addTearDown(testRouter.dispose);
 
-      await tester.pumpWidget(
-        MaterialApp.router(
-          routerConfig: testRouter,
-          localizationsDelegates: const [
-            ...AppLocalizations.localizationsDelegates,
-            ...GlobalMaterialLocalizations.delegates,
-          ],
-          supportedLocales: AppLocalizations.supportedLocales,
-          locale: const Locale('en'),
-        ),
-      );
-      await tester.pumpAndSettle();
+      await _pumpRouter(tester, testRouter);
 
       expect(find.text('No media source available'), findsOneWidget);
       await tester.tap(find.widgetWithText(FilledButton, 'Go home'));
@@ -265,20 +249,8 @@ void main() {
           ),
         ],
       );
-      addTearDown(testRouter.dispose);
 
-      await tester.pumpWidget(
-        MaterialApp.router(
-          routerConfig: testRouter,
-          localizationsDelegates: const [
-            ...AppLocalizations.localizationsDelegates,
-            ...GlobalMaterialLocalizations.delegates,
-          ],
-          supportedLocales: AppLocalizations.supportedLocales,
-          locale: const Locale('en'),
-        ),
-      );
-      await tester.pumpAndSettle();
+      await _pumpRouter(tester, testRouter);
 
       expect(find.text('video 123'), findsOneWidget);
       expect(find.text('Page Not Found'), findsNothing);
@@ -299,20 +271,8 @@ void main() {
           ),
         ],
       );
-      addTearDown(testRouter.dispose);
 
-      await tester.pumpWidget(
-        MaterialApp.router(
-          routerConfig: testRouter,
-          localizationsDelegates: const [
-            ...AppLocalizations.localizationsDelegates,
-            ...GlobalMaterialLocalizations.delegates,
-          ],
-          supportedLocales: AppLocalizations.supportedLocales,
-          locale: const Locale('en'),
-        ),
-      );
-      await tester.pumpAndSettle();
+      await _pumpRouter(tester, testRouter);
 
       expect(find.text('Page Not Found'), findsOneWidget);
       // 异常原文不得出现在页面上。
@@ -337,7 +297,6 @@ void main() {
             ),
           ],
         );
-        addTearDown(testRouter.dispose);
 
         await tester.pumpWidget(
           MaterialApp.router(

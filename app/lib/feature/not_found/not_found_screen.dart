@@ -14,6 +14,9 @@ class const NotFoundScreen({
   /// 由调用方从 [AppLocalizations] 取好后注入，页面自身不查 context，
   /// 这样直接 pump 本页的 golden / widget 测试无需装配 l10n delegate。
   required final AppLocalizations l10n,
+
+  /// 主操作的落点，由路由层注入（见 [FallbackHomeButton]）。
+  required final VoidCallback onGoHome,
 }) extends StatelessWidget {
   static final RegExp _controlChars = RegExp(r'[\x00-\x1F\x7F]');
 
@@ -59,13 +62,16 @@ class const NotFoundScreen({
               Text(
                 l10n.notFoundDiagnostics(sanitizedUri, sanitizedPath),
                 textAlign: TextAlign.center,
+                // 取 Theme 而不是 `$styles.colors`：本页可能由根级
+                // errorBuilder 渲染，冷启动时 AppScaffold 尚未构建，`$styles`
+                // 还是亮色初始值，暗色下诊断文字会不可读。
                 style: $styles.text.bodySmall.copyWith(
-                  color: $styles.colors.onSurfaceVariant,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
               ),
             ],
             SizedBox(height: $styles.insets.lg),
-            FallbackHomeButton(l10n: l10n),
+            FallbackHomeButton(l10n: l10n, onGoHome: onGoHome),
           ],
         ),
       ),

@@ -12,6 +12,9 @@ import 'package:network_image_mock/network_image_mock.dart';
 
 import 'golden_font.dart';
 
+/// 主操作落点由路由层注入；golden 只验证渲染，故 no-op。
+void _noop() {}
+
 /// 暗色主题的 golden 变体。
 ///
 /// 生产路径里暗色 `ThemeData` 由 `ThemeWrapper` 经
@@ -93,6 +96,7 @@ void main() {
               uri: 'https://example.com/missing',
               path: '/missing',
               l10n: AppLocalizationsEn(),
+              onGoHome: _noop,
             ),
           ),
           // FilterBar 折叠态：图标色取 $styles.colors，是三个场景里唯一

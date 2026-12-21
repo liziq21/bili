@@ -19,6 +19,7 @@ void main() {
               uri: sensitiveUri,
               path: samplePath,
               l10n: AppLocalizationsEn(),
+              onGoHome: () {},
             ),
           ),
         );
@@ -44,6 +45,7 @@ void main() {
             uri: dirtyUri,
             path: dirtyPath,
             l10n: AppLocalizationsEn(),
+            onGoHome: () {},
           ),
         ),
       );
@@ -64,6 +66,7 @@ void main() {
             uri: 'https://example.com/missing',
             path: '/missing',
             l10n: AppLocalizationsZh(),
+            onGoHome: () {},
           ),
         ),
       );
