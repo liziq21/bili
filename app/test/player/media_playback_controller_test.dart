@@ -940,6 +940,22 @@ void main() {
         'https://cdn.example.com/next.m4s',
       ]);
     });
+
+    test('removing the appended item keeps the queue active', () async {
+      await controller.open(
+        MediaStream(videoUrl: 'https://cdn.example.com/v.m4s'),
+      );
+      await controller.addToQueue(
+        MediaStream(videoUrl: 'https://cdn.example.com/next.m4s'),
+      );
+
+      await controller.removeFromQueue(1);
+
+      // 播放器里还剩下一条，队列保持激活：控制行按钮与队列面板按活动队列
+      // 呈现，不会因为删掉最后一条追加条目而闪没。
+      expect(controller.queueItems, hasLength(1));
+      expect(controller.isQueueActive, isTrue);
+    });
   });
 
   group('MediaPlaybackController.openQueue', () {
