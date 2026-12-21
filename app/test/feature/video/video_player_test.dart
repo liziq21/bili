@@ -306,6 +306,36 @@ void main() {
       addTearDown(bloc.close);
     });
 
+    testWidgets('emptying the queue hides the queue transport buttons', (
+      tester,
+    ) async {
+      final fake = FakePlatformPlayer();
+      final controller = MediaPlaybackController(fake);
+      final bloc = VideoBloc(repository: _NoStreamRepository());
+      await pumpPlayer(tester, bloc: bloc, controller: controller);
+
+      await controller.openQueue([
+        MediaStream(videoUrl: 'https://example.com/1.m4s'),
+        MediaStream(videoUrl: 'https://example.com/2.m4s'),
+      ]);
+      await tester.pump();
+      expect(find.byTooltip('Next'), findsOneWidget);
+
+      // 用户把队列条目一条条删掉后，已经没有可切换的对象。
+      await controller.removeFromQueue(0);
+      await controller.removeFromQueue(0);
+      await tester.pump();
+
+      expect(controller.queueItems, isEmpty);
+      expect(find.byTooltip('Previous'), findsNothing);
+      expect(find.byTooltip('Next'), findsNothing);
+      expect(find.byTooltip('Loop: off'), findsNothing);
+      expect(find.byTooltip('Playback queue'), findsOneWidget);
+
+      addTearDown(controller.dispose);
+      addTearDown(bloc.close);
+    });
+
     testWidgets('reopening a single video hides the queue transport buttons', (
       tester,
     ) async {
