@@ -754,6 +754,20 @@ void main() {
       expect(controller.isQueueActive, isFalse);
     });
 
+    test('adding to a single video queue activates the transport', () async {
+      await controller.open(
+        MediaStream(videoUrl: 'https://cdn.example.com/v.m4s'),
+      );
+
+      // 相关视频卡片的「加入队列」走 addToQueue，不经过 openQueueItems。
+      await controller.addToQueue(
+        MediaStream(videoUrl: 'https://cdn.example.com/next.m4s'),
+      );
+
+      expect(controller.queueItems, hasLength(2));
+      expect(controller.isQueueActive, isTrue);
+    });
+
     test('removing the last queue item leaves no queue to drive', () async {
       await controller.openQueue([
         MediaStream(videoUrl: 'https://cdn.example.com/1.m4s'),

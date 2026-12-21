@@ -306,6 +306,32 @@ void main() {
       addTearDown(bloc.close);
     });
 
+    testWidgets('adding a related video to a single video queue shows them', (
+      tester,
+    ) async {
+      final fake = FakePlatformPlayer();
+      final controller = MediaPlaybackController(fake);
+      final bloc = VideoBloc(repository: _NoStreamRepository());
+      await pumpPlayer(tester, bloc: bloc, controller: controller);
+
+      await controller.open(MediaStream(videoUrl: 'https://example.com/v.m4s'));
+      await tester.pump();
+      expect(find.byTooltip('Next'), findsNothing);
+
+      // 相关视频卡片的「加入队列」把播放列表变成两条，切换真的可用。
+      await controller.addToQueue(
+        MediaStream(videoUrl: 'https://example.com/next.m4s'),
+      );
+      await tester.pump();
+
+      expect(find.byTooltip('Previous'), findsOneWidget);
+      expect(find.byTooltip('Next'), findsOneWidget);
+      expect(find.byTooltip('Loop: off'), findsOneWidget);
+
+      addTearDown(controller.dispose);
+      addTearDown(bloc.close);
+    });
+
     testWidgets('emptying the queue hides the queue transport buttons', (
       tester,
     ) async {

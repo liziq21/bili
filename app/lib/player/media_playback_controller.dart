@@ -291,7 +291,12 @@ class MediaPlaybackController([
   /// 单条 [open] 会关闭队列，此时播放器里只有当前这一条，上一个 / 下一个 /
   /// 循环模式都没有可作用的对象；[openQueueItems] / [openQueue] 打开队列后
   /// 才为真。队列被删空时同样视为没有队列。
-  bool get isQueueActive => _queue.isActive && !_queue.isEmpty;
+  ///
+  /// 单条播放后再 [addToQueue] 不走 [openQueueItems]，队列仍是未激活状态，
+  /// 但播放器播放列表已经有两条，上一个 / 下一个真的能切换，所以条目多于一条
+  /// 也算有队列可驱动。
+  bool get isQueueActive =>
+      !_queue.isEmpty && (_queue.isActive || _queue.length > 1);
 
   /// 队列条目的变化流。订阅者应使用 [queueItems] 读取初始快照。
   Stream<List<PlaybackQueueItem>> get queueItemStates =>

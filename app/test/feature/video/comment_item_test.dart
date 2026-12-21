@@ -162,15 +162,19 @@ void main() {
       expect(labelRect.left, closeTo(bodyRect.left, 0.5));
     });
 
-    testWidgets('the tap target stays 48dp outside the glyphs', (tester) async {
+    testWidgets('the tap target extends past the glyphs', (tester) async {
       await pumpItem(tester);
 
       final box = tester.getRect(toggle());
+      final glyphs = tester.getRect(toggleLabel());
       expect(box.width, greaterThanOrEqualTo(kMinInteractiveDimension));
       expect(box.height, greaterThanOrEqualTo(kMinInteractiveDimension));
+      // 标签比 48dp 宽，横向没有死区；纵向文字居中，上下各留约 14dp。
+      expect(glyphs.top, greaterThan(box.top));
+      expect(glyphs.bottom, lessThan(box.bottom));
 
-      // 点在文字左侧的空白处：仍是按钮的命中区，不是视觉留白造成的死区。
-      await tester.tapAt(Offset(box.left + 2, box.center.dy));
+      // 点在字形上方的留白里：仍是按钮命中区，不是只有文字能点。
+      await tester.tapAt(Offset(box.center.dx, box.top + 2));
       await tester.pump();
 
       expect(bloc.state.replyStates['c1']?.isExpanded, isTrue);
