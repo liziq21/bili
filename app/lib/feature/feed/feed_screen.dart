@@ -121,9 +121,20 @@ class const FeedScreen({
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     // 角标是全局未读总数：来源筛选只收窄列表，不改变统计口径。
-                    Badge.count(
-                      count: state.totalUnreadCount,
+                    // `Badge.count` 不暴露 label，无法只给数字加语义；这里复刻
+                    // 它的 `999+` 截断，让读屏播报「N 条未读」而不是裸数字。
+                    // 开关自身的名称与动作留在 IconButton 上，不合并进角标。
+                    Badge(
                       isLabelVisible: state.totalUnreadCount > 0,
+                      label: Semantics(
+                        label: l10n.feedUnreadCount(state.totalUnreadCount),
+                        excludeSemantics: true,
+                        child: Text(
+                          state.totalUnreadCount > 999
+                              ? '999+'
+                              : '${state.totalUnreadCount}',
+                        ),
+                      ),
                       child: IconButton(
                         isSelected: unreadOnly,
                         tooltip: unreadOnly

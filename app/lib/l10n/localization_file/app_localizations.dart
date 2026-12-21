@@ -2375,7 +2375,7 @@ abstract class AppLocalizations {
   /// **'Link'**
   String get feedEntryTypeLink;
 
-  /// Unread entry count badge of a channel group
+  /// Unread entry count badge of a channel group or the feed app bar total
   ///
   /// In en, this message translates to:
   /// **'{count} unread'**
