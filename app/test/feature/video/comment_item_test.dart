@@ -187,7 +187,8 @@ void main() {
       expect(collapsed.flagsCollection.isButton, isTrue);
       expect(collapsed.flagsCollection.isEnabled, Tristate.isTrue);
       expect(collapsed.flagsCollection.isExpanded, Tristate.isFalse);
-      expect(collapsed.label, contains('15'));
+      // 精确匹配：合并语义时若同时声明外层 label，读屏会把同一句话念两遍。
+      expect(collapsed.label, '查看 15 条回复');
       // 展开状态与点击动作必须落在同一个节点上，否则读屏能读到的那个节点
       // 点不动、能点的那个节点又没有展开状态。
       expect(collapsed.hasAction(SemanticsAction.tap), isTrue);
@@ -197,6 +198,7 @@ void main() {
 
       final expanded = tester.getSemantics(toggle()).getSemanticsData();
       expect(expanded.flagsCollection.isExpanded, Tristate.isTrue);
+      expect(expanded.label, '收起回复');
 
       semantics.dispose();
     });
