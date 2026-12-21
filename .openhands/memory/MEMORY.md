@@ -9,6 +9,14 @@
 
 # bili project memory
 
+## Video detail layout (#1216, PR #1246)
+
+- Master-detail breakpoint is **661dp of content width** (380 left + 280 right + 1dp divider), measured after subtracting the 320dp queue sidebar; 600–660dp falls back to the single-column 3-tab layout. Side pane: 38% clamped 280–340 below 840dp, 36% clamped 340–400 above.
+- Fixed-width `TabBar` clips labels silently: compare `RenderParagraph.size.width` to `getMaxIntrinsicWidth()` in a 2.0x test. The video side pane uses `isScrollable: true` for that reason.
+- "Has queue" means `items.isNotEmpty || requestedCount > 0` — an all-failed queue still has to open `PlaybackQueueSheet` to show the unavailable count.
+- `golden_font_contract_test.dart` scans string literals in `app/lib` **and** `app/test`; a Chinese `reason:` in a test can fail it with tofu chars. Reword to ASCII rather than re-subsetting.
+
+
 ## Testing
 
 - `app/test/golden/hardcoded_copy_test.dart` rejects non-ASCII string literals in `app/lib` (comments are fine).
