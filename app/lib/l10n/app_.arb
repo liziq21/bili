@@ -29,9 +29,13 @@
   "@notFoundTitle": {
     "description": "404 screen app bar title"
   },
-  "notFoundBody": "Can't find a page for: {uri} \n Path: {path}",
+  "notFoundBody": "This link does not open in the app. Check the address, or go back home and keep browsing.",
   "@notFoundBody": {
-    "description": "404 screen body for an unroutable link; both values are sanitized before display",
+    "description": "404 screen body for an unroutable link. User-facing next step only: raw URI diagnostics live in notFoundDiagnostics and are shown in debug builds."
+  },
+  "notFoundDiagnostics": "Requested: {uri}\nPath: {path}",
+  "@notFoundDiagnostics": {
+    "description": "404 screen diagnostic block, debug builds only; both values are sanitized before display",
     "placeholders": {
       "uri": {
         "type": "String",
@@ -41,9 +45,13 @@
       "path": {
         "type": "String",
         "example": "/missing",
-        "description": "Sanitized route path with host and scheme details"
+        "description": "Sanitized route path"
       }
     }
+  },
+  "backToHome": "Go home",
+  "@backToHome": {
+    "description": "Primary action on the not-found and source-unavailable fallback screens; navigates to the home tab"
   },
   "settingsTitle": "Settings",
   "@settingsTitle": {

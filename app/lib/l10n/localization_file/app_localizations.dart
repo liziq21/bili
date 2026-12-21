@@ -137,11 +137,23 @@ abstract class AppLocalizations {
   /// **'Page Not Found'**
   String get notFoundTitle;
 
-  /// 404 screen body for an unroutable link; both values are sanitized before display
+  /// 404 screen body for an unroutable link. User-facing next step only: raw URI diagnostics live in notFoundDiagnostics and are shown in debug builds.
   ///
   /// In en, this message translates to:
-  /// **'Can\'t find a page for: {uri} \n Path: {path}'**
-  String notFoundBody(String uri, String path);
+  /// **'This link does not open in the app. Check the address, or go back home and keep browsing.'**
+  String get notFoundBody;
+
+  /// 404 screen diagnostic block, debug builds only; both values are sanitized before display
+  ///
+  /// In en, this message translates to:
+  /// **'Requested: {uri}\nPath: {path}'**
+  String notFoundDiagnostics(String uri, String path);
+
+  /// Primary action on the not-found and source-unavailable fallback screens; navigates to the home tab
+  ///
+  /// In en, this message translates to:
+  /// **'Go home'**
+  String get backToHome;
 
   /// Settings screen title
   ///

@@ -71,7 +71,7 @@ void main() {
       await tester.pump();
 
       expect(find.text('页面不存在'), findsOneWidget);
-      expect(find.textContaining('找不到这个页面'), findsOneWidget);
+      expect(find.textContaining('这个链接打不开'), findsOneWidget);
     });
   });
 }

@@ -31,9 +31,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get notFoundTitle => '页面不存在';
 
   @override
-  String notFoundBody(String uri, String path) {
-    return '找不到这个页面：$uri \n 路径：$path';
+  String get notFoundBody => '这个链接打不开。请检查地址，或回到首页继续浏览。';
+
+  @override
+  String notFoundDiagnostics(String uri, String path) {
+    return '请求地址：$uri\n路径：$path';
   }
+
+  @override
+  String get backToHome => '回到首页';
 
   @override
   String get settingsTitle => '设置';

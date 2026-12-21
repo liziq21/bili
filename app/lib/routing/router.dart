@@ -175,8 +175,7 @@ Widget notFoundScreenFor(BuildContext context, Uri? uri) {
   return NotFoundScreen(
     l10n: AppLocalizations.of(context)!,
     uri: uri.toString(),
-    path:
-        "${uri?.path ?? ''}\nHost: ${uri?.host ?? ''}\nScheme: ${uri?.scheme ?? ''}",
+    path: uri?.path ?? '',
   );
 }
 

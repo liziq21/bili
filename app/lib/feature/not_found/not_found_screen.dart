@@ -1,8 +1,10 @@
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/localization_file/app_localizations.dart';
 import '../../main.dart';
 import '../../ui/common/scroll_safe_center.dart';
+import 'fallback_home_button.dart';
 
 class const NotFoundScreen({
   super.key,
@@ -46,9 +48,25 @@ class const NotFoundScreen({
       appBar: AppBar(title: Text(l10n.notFoundTitle)),
       body: ScrollSafeCenter(
         padding: EdgeInsets.all($styles.insets.lg),
-        child: Text(
-          l10n.notFoundBody(sanitizedUri, sanitizedPath),
-          textAlign: TextAlign.center,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(l10n.notFoundBody, textAlign: TextAlign.center),
+            // 诊断信息只留给 debug 构建：普通用户看不懂 Host / Scheme，
+            // 排查时仍然需要原始地址。
+            if (kDebugMode) ...[
+              SizedBox(height: $styles.insets.md),
+              Text(
+                l10n.notFoundDiagnostics(sanitizedUri, sanitizedPath),
+                textAlign: TextAlign.center,
+                style: $styles.text.bodySmall.copyWith(
+                  color: $styles.colors.onSurfaceVariant,
+                ),
+              ),
+            ],
+            SizedBox(height: $styles.insets.lg),
+            FallbackHomeButton(l10n: l10n),
+          ],
         ),
       ),
     );

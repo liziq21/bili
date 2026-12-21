@@ -1,6 +1,8 @@
+import 'package:app/feature/not_found/no_media_source_screen.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:app/routing/router.dart';
 import 'package:app/routing/routes.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:logging/logging.dart';
@@ -160,6 +162,90 @@ void main() {
 
       await tester.pump();
       expect(records, hasLength(1));
+
+      // 冷启动到未知 location 时兜底屏是栈底，AppBar 没有返回箭头；主操作是
+      // 用户唯一的出口，必须真的落到首页分支（#1233）。
+      await tester.tap(find.widgetWithText(FilledButton, 'Go home'));
+      await tester.pumpAndSettle();
+      expect(find.text('home'), findsOneWidget);
+      expect(testRouter.state.uri.path, Routes.home);
+    });
+
+    testWidgets('the 404 home action is reachable from the keyboard', (
+      tester,
+    ) async {
+      final testRouter = GoRouter(
+        initialLocation: '/no-such-page',
+        errorBuilder: (_, state) => RouteErrorScreen(state: state),
+        routes: [
+          GoRoute(
+            path: Routes.home,
+            builder: (_, _) => const Scaffold(body: Text('home')),
+          ),
+        ],
+      );
+      addTearDown(testRouter.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp.router(
+          routerConfig: testRouter,
+          localizationsDelegates: const [
+            ...AppLocalizations.localizationsDelegates,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('en'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 桌面 / Web 上 Tab 应能聚焦主操作，回车触发。
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pumpAndSettle();
+      // 按钮的 Focus 节点在按钮内部，从按钮里的文字向上取最近祖先即是它。
+      expect(Focus.of(tester.element(find.text('Go home'))).hasFocus, isTrue);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(find.text('home'), findsOneWidget);
+    });
+
+    testWidgets('the no-source fallback also offers a way home', (
+      tester,
+    ) async {
+      final testRouter = GoRouter(
+        initialLocation: '/unavailable',
+        routes: [
+          GoRoute(
+            path: '/unavailable',
+            builder: (_, _) => const NoMediaSourceScreen(),
+          ),
+          GoRoute(
+            path: Routes.home,
+            builder: (_, _) => const Scaffold(body: Text('home')),
+          ),
+        ],
+      );
+      addTearDown(testRouter.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp.router(
+          routerConfig: testRouter,
+          localizationsDelegates: const [
+            ...AppLocalizations.localizationsDelegates,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('en'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('No media source available'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, 'Go home'));
+      await tester.pumpAndSettle();
+      expect(find.text('home'), findsOneWidget);
+      expect(testRouter.state.uri.path, Routes.home);
     });
 
     testWidgets('a trailing slash with an empty source still opens the video', (

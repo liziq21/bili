@@ -64,7 +64,7 @@ void main() {
 
   testWidgets('keeps the not-found body off the screen edges', (tester) async {
     final l10n = AppLocalizationsZh();
-    final body = l10n.notFoundBody('/video/BV1', '/video/BV1');
+    final body = l10n.notFoundBody;
 
     await tester.pumpWidget(
       _app(NotFoundScreen(uri: '/video/BV1', path: '/video/BV1', l10n: l10n)),
@@ -74,6 +74,70 @@ void main() {
     final rect = tester.getRect(find.text(body));
     expect(rect.left, greaterThanOrEqualTo(32));
     expect(rect.right, lessThanOrEqualTo(800 - 32));
+  });
+
+  testWidgets('offers an enabled home action on the not-found screen', (
+    tester,
+  ) async {
+    final l10n = AppLocalizationsZh();
+
+    await tester.pumpWidget(
+      _app(NotFoundScreen(uri: '/nope', path: '/nope', l10n: l10n)),
+    );
+    await tester.pumpAndSettle();
+
+    final button = find.widgetWithText(FilledButton, l10n.backToHome);
+    expect(button, findsOneWidget);
+    expect(tester.widget<FilledButton>(button).onPressed, isNotNull);
+    expect(
+      tester.getSemantics(button),
+      matchesSemantics(
+        label: l10n.backToHome,
+        isButton: true,
+        hasEnabledState: true,
+        isEnabled: true,
+        isFocusable: true,
+        hasTapAction: true,
+        hasFocusAction: true,
+      ),
+    );
+  });
+
+  testWidgets('offers the same home action when no source is available', (
+    tester,
+  ) async {
+    final l10n = AppLocalizationsZh();
+
+    await tester.pumpWidget(_app(const NoMediaSourceScreen()));
+    await tester.pumpAndSettle();
+
+    expect(find.text(l10n.sourceUnavailableBody), findsOneWidget);
+    final button = find.widgetWithText(FilledButton, l10n.backToHome);
+    expect(button, findsOneWidget);
+    expect(tester.widget<FilledButton>(button).onPressed, isNotNull);
+  });
+
+  testWidgets('keeps the not-found copy free of developer diagnostics', (
+    tester,
+  ) async {
+    // Given 一条带 query 的深链。
+    final l10n = AppLocalizationsZh();
+    await tester.pumpWidget(
+      _app(
+        NotFoundScreen(
+          uri: '/video/BV1?token=secret',
+          path: '/video/BV1',
+          l10n: l10n,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Then 面向用户的正文不出现开发诊断键名；debug 构建的地址块已脱敏。
+    expect(find.text(l10n.notFoundBody), findsOneWidget);
+    expect(find.textContaining('Host:'), findsNothing);
+    expect(find.textContaining('Scheme:'), findsNothing);
+    expect(find.textContaining('secret'), findsNothing);
   });
 
   testWidgets('scrolls a long no-source body in a short window', (

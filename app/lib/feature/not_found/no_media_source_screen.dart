@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../l10n/localization_file/app_localizations.dart';
 import '../../main.dart';
 import '../../ui/common/scroll_safe_center.dart';
+import 'fallback_home_button.dart';
 
 /// Shown when no registered source can satisfy a route.
 ///
@@ -17,9 +18,16 @@ class const NoMediaSourceScreen({super.key, final String? message})
       appBar: AppBar(title: Text(l10n.sourceUnavailable)),
       body: ScrollSafeCenter(
         padding: EdgeInsets.all($styles.insets.lg),
-        child: Text(
-          message ?? l10n.sourceUnavailableBody,
-          textAlign: TextAlign.center,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              message ?? l10n.sourceUnavailableBody,
+              textAlign: TextAlign.center,
+            ),
+            SizedBox(height: $styles.insets.lg),
+            FallbackHomeButton(l10n: l10n),
+          ],
         ),
       ),
     );
