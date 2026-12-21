@@ -41,6 +41,7 @@ class _DanmakuSettingsSheetState() extends State<DanmakuSettingsSheet> {
   DanmakuSettings _persisted = const DanmakuSettings();
   PreferencesDataSource? _preferences;
   bool _loading = true;
+  bool _saveFailed = false;
 
   bool get _dirty => _settings != _persisted;
 
@@ -87,26 +88,22 @@ class _DanmakuSettingsSheetState() extends State<DanmakuSettingsSheet> {
     _preview(settings);
     final preferences = _preferences;
     if (preferences == null) return;
-    // 保存失败时列表可能已经重建，先在 await 之前取好 messenger。
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    final l10n = AppLocalizations.of(context);
     try {
       await settings.save(preferences);
       if (!mounted) return;
-      setState(() => _persisted = settings);
+      setState(() {
+        _persisted = settings;
+        _saveFailed = false;
+      });
     } on Object {
       if (!mounted) return;
-      // 保留面板内的预览值：用户刚看到的画面不跳回去；重新打开面板时会读到
-      // 存储里的真实值。
-      messenger?.showSnackBar(
-        SnackBar(
-          content: Text(
-            l10n?.danmakuSettingsSaveFailed ??
-                'Could not save danmaku settings',
-          ),
-          duration: $styles.snackBarDuration,
-        ),
-      );
+      // 失败提示画在面板里：SnackBar 交给底层页面的 Scaffold，会被模态面板
+      // 与遮罩挡住，用户看不到。同时回退到已落盘的值——画面跟着存储走，面板
+      // 若继续显示没写进去的值，用户会以为已经生效。
+      setState(() {
+        _settings = _persisted;
+        _saveFailed = true;
+      });
     }
   }
 
@@ -148,6 +145,24 @@ class _DanmakuSettingsSheetState() extends State<DanmakuSettingsSheet> {
                         MediaQuery.paddingOf(context).bottom,
                   ),
                   children: [
+                    if (_saveFailed)
+                      Padding(
+                        padding: EdgeInsetsDirectional.only(
+                          start: $styles.insets.md,
+                          end: $styles.insets.md,
+                          top: $styles.insets.sm,
+                        ),
+                        child: Semantics(
+                          liveRegion: true,
+                          child: Text(
+                            l10n?.danmakuSettingsSaveFailed ??
+                                'Could not save danmaku settings',
+                            style: $styles.text.bodySmall.copyWith(
+                              color: $styles.colors.errorText,
+                            ),
+                          ),
+                        ),
+                      ),
                     SwitchListTile(
                       title: Text(l10n?.showDanmaku ?? 'Show danmaku'),
                       value: _settings.enabled,

@@ -141,6 +141,73 @@ Future<int> _darkPixelCount(
   return count;
 }
 
+/// 规划时使用的宽度估算：与 [DanmakuTimeline] 内部一致（按全角字 1em/字）。
+double _plannedWidth(
+  DanmakuComment comment,
+  DanmakuSettings settings,
+  Size size,
+) => comment.content.runes.length * danmakuFontSize(comment, settings, size);
+
+/// 按真实滚动几何在整段时间线上采样，返回同轨重叠的描述。
+///
+/// 只比较同一轨道上相邻的两条：只要相邻不重叠，整条轨道就不会叠字。
+List<String> _sameLaneOverlaps(
+  DanmakuTimeline timeline, {
+  required Size size,
+  required DanmakuSettings settings,
+}) {
+  final duration = settings.regularDuration;
+  final conflicts = <String>[];
+  for (var step = 0; step <= duration * 60; step++) {
+    final now = step / 10;
+    final byLane = <int, List<DanmakuSlot>>{};
+    for (final slot in timeline.slotsAt(now)) {
+      byLane.putIfAbsent(slot.lane, () => []).add(slot);
+    }
+    for (final entry in byLane.entries) {
+      final slots = entry.value
+        ..sort((a, b) => a.comment.startTime.compareTo(b.comment.startTime));
+      for (var i = 1; i < slots.length; i++) {
+        final previous = slots[i - 1].comment;
+        final current = slots[i].comment;
+        final previousWidth = _plannedWidth(previous, settings, size);
+        final currentWidth = _plannedWidth(current, settings, size);
+        final previousLeft = danmakuTextOffset(
+          size: size,
+          textWidth: previousWidth,
+          lane: entry.key,
+          lineHeight: danmakuLineHeight(settings, size),
+          progress:
+              ((now -
+                          previous.startTime.inMicroseconds /
+                              Duration.microsecondsPerSecond) /
+                      duration)
+                  .clamp(0.0, 1.0),
+        ).dx;
+        final currentLeft = danmakuTextOffset(
+          size: size,
+          textWidth: currentWidth,
+          lane: entry.key,
+          lineHeight: danmakuLineHeight(settings, size),
+          progress:
+              ((now -
+                          current.startTime.inMicroseconds /
+                              Duration.microsecondsPerSecond) /
+                      duration)
+                  .clamp(0.0, 1.0),
+        ).dx;
+        if (currentLeft < previousLeft + previousWidth) {
+          conflicts.add(
+            'lane ${entry.key} @${now.toStringAsFixed(1)}s: '
+            '${current.content} over ${previous.content}',
+          );
+        }
+      }
+    }
+  }
+  return conflicts;
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -346,6 +413,103 @@ void main() {
       final dense = scheduled(DanmakuDensity.dense);
 
       // Then 三档结果两两不同，且稀疏档不会比标准档更密、密集档不会更稀。
+      expect(sparse, lessThan(standard));
+      expect(standard, lessThan(dense));
+    });
+
+    test('never lets a long comment overtake a short one in the same lane', () {
+      // Given 单轨道画面：短弹幕之后紧跟一条 20 倍长的弹幕。
+      // 更长的弹幕在同一时长里要走更远的路，因此跑得更快。
+      const size = Size(800, 14);
+      final comments = [
+        _comment(DanmakuMode.scrolling, content: 'a', rowId: 0),
+        _comment(
+          DanmakuMode.scrolling,
+          startSeconds: .4,
+          content: 'a' * 20,
+          rowId: 0,
+        ),
+      ];
+
+      // When 三档密度分别规划整段时间线。
+      for (final density in DanmakuDensity.values) {
+        final settings = DanmakuSettings(density: density);
+        final timeline = DanmakuTimeline.build(
+          comments: comments,
+          size: size,
+          settings: settings,
+        );
+
+        // Then 任何时刻同轨都不叠字：放行时刻同时考虑了后一条会不会追上。
+        expect(
+          _sameLaneOverlaps(timeline, size: size, settings: settings),
+          isEmpty,
+          reason: '$density',
+        );
+      }
+    });
+
+    test('keeps mixed-length comments apart at every density', () {
+      // Given 长短交替的弹幕流，同一轨道上必然出现「长追短」的组合。
+      final comments = [
+        for (var i = 0; i < 120; i++)
+          _comment(
+            DanmakuMode.scrolling,
+            startSeconds: i * .12,
+            content: i.isEven ? 'short' : 'a much longer comment $i',
+            rowId: i % 4,
+          ),
+      ];
+
+      // When 三档密度分别规划整段时间线。
+      for (final density in DanmakuDensity.values) {
+        final settings = DanmakuSettings(density: density);
+        final timeline = DanmakuTimeline.build(
+          comments: comments,
+          size: _size,
+          settings: settings,
+        );
+
+        // Then 每条轨道在整段时间里都不出现重叠。
+        expect(
+          _sameLaneOverlaps(timeline, size: _size, settings: settings),
+          isEmpty,
+          reason: '$density',
+        );
+      }
+    });
+
+    test('never puts fewer comments on screen as density increases', () {
+      // Given 一条等间隔、等长的稳态弹幕流（速度相同，不触发追及约束）。
+      final comments = [
+        for (var i = 0; i < 600; i++)
+          _comment(
+            DanmakuMode.scrolling,
+            startSeconds: i * .1,
+            content: 'steady',
+            rowId: i,
+          ),
+      ];
+      int peakOnScreen(DanmakuDensity density) {
+        final timeline = DanmakuTimeline.build(
+          comments: comments,
+          size: _size,
+          settings: DanmakuSettings(density: density),
+        );
+        var peak = 0;
+        for (var step = 0; step <= 600; step++) {
+          final visible = timeline.slotsAt(step / 10).length;
+          if (visible > peak) peak = visible;
+        }
+        return peak;
+      }
+
+      // When 三档密度各跑完整条流。
+      final sparse = peakOnScreen(DanmakuDensity.sparse);
+      final standard = peakOnScreen(DanmakuDensity.standard);
+      final dense = peakOnScreen(DanmakuDensity.dense);
+
+      // Then 同屏容量随密度单调不减，且三档确实拉开差距。
       expect(sparse, lessThan(standard));
       expect(standard, lessThan(dense));
     });

@@ -246,7 +246,9 @@ void main() {
     expect(segmented.selected, {DanmakuDensity.standard});
   });
 
-  testWidgets('reports a failed save and keeps the preview', (tester) async {
+  testWidgets('reports a failed save and falls back to the stored value', (
+    tester,
+  ) async {
     // Given 偏好存储写不进去。
     final failing = FakePreferencesDataSource()..failWrites = true;
     await tester.pumpWidget(_host(failing));
@@ -259,12 +261,28 @@ void main() {
     await tester.tap(find.byType(SwitchListTile));
     await tester.pumpAndSettle();
 
-    // Then 面板提示保存失败，且保留用户刚看到的预览值，不回弹。
-    expect(find.text(l10n.danmakuSettingsSaveFailed), findsOneWidget);
+    // Then 失败提示画在面板里（SnackBar 会被面板挡住），开关回退到已落盘的
+    // 值：面板不能显示一个没写进去的配置。
+    expect(
+      find.descendant(
+        of: find.byType(DanmakuSettingsSheet),
+        matching: find.text(l10n.danmakuSettingsSaveFailed),
+      ),
+      findsOneWidget,
+    );
+    expect(find.byType(SnackBar), findsNothing);
     expect(
       tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
-      isFalse,
+      isTrue,
     );
+
+    // When 存储恢复后再改一次。
+    failing.failWrites = false;
+    await tester.tap(find.byType(SwitchListTile));
+    await tester.pumpAndSettle();
+
+    // Then 提示消失，说明失败状态跟着下一次成功写入清掉。
+    expect(find.text(l10n.danmakuSettingsSaveFailed), findsNothing);
   });
 
   testWidgets('merges slider title, value and adjust actions into one node', (

@@ -174,20 +174,60 @@ bool _isUnrenderableRune(int rune) =>
 double _estimatedWidth(String content, double fontSize) =>
     content.characters.length * fontSize;
 
+/// 一条轨道上最后一条弹幕的开始时刻与估算宽度。
+typedef _LaneOccupancy = ({double start, double width});
+
+/// 该轨道最早能接纳宽度为 [width] 的弹幕的时刻。
+///
+/// 放行时刻取两个条件的较大值：
+///
+///  * 上一条的尾巴已经进入画面，否则首尾相接；
+///  * 新弹幕在上一条离场前追不上它——[danmakuTextOffset] 让更长的弹幕跑得
+///    更快（同样的时长里要走更远的路），只按「尾巴进画面」放行，后到的长
+///    弹幕会在画面里穿过前面的短弹幕。
+double _laneFreeAt(
+  _LaneOccupancy? previous,
+  double width, {
+  required double duration,
+  required double screenWidth,
+  required double laneGap,
+}) {
+  if (previous == null) return double.negativeInfinity;
+  final tailEntered =
+      previous.start +
+      duration * previous.width / (screenWidth + previous.width);
+  final noCatchUp =
+      previous.start +
+      duration -
+      duration * screenWidth / (screenWidth + width);
+  return math.max(tailEntered, noCatchUp) + laneGap;
+}
+
 /// 选一条可用轨道：先用弹幕自身指定的轨道，被占用时顺延。
 ///
 /// 返回 null 表示所有轨道都还没空出来。
 int? _claimLane(
-  List<double> freeAt,
+  List<_LaneOccupancy?> lanes,
   int laneCount,
   DanmakuComment comment,
   double start,
-) {
+  double width, {
+  required double duration,
+  required double screenWidth,
+  required double laneGap,
+}) {
   final preferred =
       (comment.rowId ?? comment.content.hashCode).abs() % laneCount;
   for (var offset = 0; offset < laneCount; offset++) {
     final lane = (preferred + offset) % laneCount;
-    if (freeAt[lane] <= start) return lane;
+    final freeAt = _laneFreeAt(
+      lanes[lane],
+      width,
+      duration: duration,
+      screenWidth: screenWidth,
+      laneGap: laneGap,
+    );
+    if (freeAt <= start) return lane;
   }
   return null;
 }
@@ -239,7 +279,7 @@ final class const DanmakuTimeline(
       ordered = [for (final index in order) comments[index]];
     }
 
-    final freeAt = List<double>.filled(laneCount, double.negativeInfinity);
+    final lanes = List<_LaneOccupancy?>.filled(laneCount, null);
     final entries = <DanmakuTimelineEntry>[];
     for (final comment in ordered) {
       final content = sanitizeDanmakuContent(comment.content);
@@ -256,18 +296,23 @@ final class const DanmakuTimeline(
               rowId: comment.rowId,
             );
       final start = _startSeconds(renderable);
-      final lane = _claimLane(freeAt, laneCount, renderable, start);
-      if (lane == null) continue;
-
       final width = _estimatedWidth(
         renderable.content,
         danmakuFontSize(renderable, settings, size),
       );
-      // 滚动弹幕的尾巴越过右边缘后轨道就可以给下一条。
-      freeAt[lane] =
-          start +
-          settings.regularDuration * width / (size.width + width) +
-          laneGap;
+      final lane = _claimLane(
+        lanes,
+        laneCount,
+        renderable,
+        start,
+        width,
+        duration: settings.regularDuration,
+        screenWidth: size.width,
+        laneGap: laneGap,
+      );
+      if (lane == null) continue;
+
+      lanes[lane] = (start: start, width: width);
       entries.add((comment: renderable, lane: lane, start: start));
     }
     return DanmakuTimeline(
