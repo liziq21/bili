@@ -751,6 +751,7 @@ class _VideoContentState() extends State<_VideoContent> {
   /// 340–400dp，让大屏上的评论区不再被压成窄条。
   static const double _sidePaneMinWidth = 280;
   static const double _sidePaneWideMinWidth = 840;
+  static const double _sidePaneWideMinSideWidth = 340;
   static const double _sidePaneMaxWidth = 400;
 
   /// 常驻播放队列侧栏的最小可用宽度。
@@ -874,7 +875,7 @@ class _VideoContentState() extends State<_VideoContent> {
             // 画面顶边对齐，评论区因此从屏高的一小段变成通高（#1216）。
             final sideWidth = contentWidth >= _sidePaneWideMinWidth
                 ? (contentWidth * 0.36).clamp(
-                    _sidePaneMinWidth,
+                    _sidePaneWideMinSideWidth,
                     _sidePaneMaxWidth,
                   )
                 : (contentWidth * 0.38).clamp(_sidePaneMinWidth, 340.0);
@@ -937,7 +938,11 @@ class _VideoContentState() extends State<_VideoContent> {
   /// 队列时不加 TabBar：两个标签里有一个是空的，只会白占一行高度。
   Widget _buildSidePane(AppLocalizations l10n, {required bool hasQueuePane}) {
     final queue = widget.queue;
-    if (hasQueuePane || queue == null || queue.items.isEmpty) {
+    // 请求过队列就算「有队列」：全部条目解流失败时 items 为空，但队列面板仍要
+    // 能打开，否则「N 项不可用」的说明在双栏宽度下无处可看。
+    final hasQueue =
+        queue != null && (queue.items.isNotEmpty || queue.requestedCount > 0);
+    if (hasQueuePane || !hasQueue) {
       return const VideoCommentsView(showHeader: true);
     }
     return DefaultTabController(
@@ -947,7 +952,7 @@ class _VideoContentState() extends State<_VideoContent> {
           _buildTabBar([
             Tab(text: l10n.commentsTab),
             Tab(text: l10n.playbackQueue),
-          ]),
+          ], scrollable: true),
           Expanded(
             child: TabBarView(
               children: [
@@ -973,10 +978,14 @@ class _VideoContentState() extends State<_VideoContent> {
   }
 
   /// 详情 / 评论 / 队列共用的标签栏样式。
-  Widget _buildTabBar(List<Widget> tabs) {
+  Widget _buildTabBar(List<Widget> tabs, {bool scrollable = false}) {
     return Container(
       color: $styles.colors.surface,
       child: TabBar(
+        // 右栏最窄只有 280dp：两个标签在放大字号下会被等分宽度挤扁，改为按内容
+        // 排布、放不下时横向滚动（#1216）。
+        isScrollable: scrollable,
+        tabAlignment: scrollable ? TabAlignment.start : null,
         labelColor: $styles.colors.accentText,
         unselectedLabelColor: $styles.colors.onSurfaceVariant,
         indicatorColor: $styles.colors.accentFill,

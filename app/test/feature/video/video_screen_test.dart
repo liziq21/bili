@@ -18,6 +18,7 @@ import 'package:app/feature/video/video_screen.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:data/data.dart';
 import 'package:drift/native.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -402,6 +403,21 @@ void main() {
       expect(find.byType(TabBar), findsNothing);
       final player = tester.getRect(find.byType(VideoPlayer));
       expect(player.width, closeTo(380, 1));
+      expect(tester.takeException(), isNull);
+      await unmount(tester);
+    });
+
+    testWidgets('the wide side pane never shrinks below 340dp', (tester) async {
+      // 839dp 走 38% 分支（约 318.8dp），840dp 起走 36% 分支但下限是 340dp：
+      // 跨过断点时右栏只能变宽，不能因为换公式反而缩窄（heydeer review）。
+      await pumpAt(tester, const Size(839, 800));
+      final narrowSide = tester.getRect(find.byType(VideoCommentsView)).width;
+      await unmount(tester);
+
+      await pumpAt(tester, const Size(840, 800));
+      final wideSide = tester.getRect(find.byType(VideoCommentsView)).width;
+      expect(wideSide, greaterThanOrEqualTo(340));
+      expect(wideSide, greaterThanOrEqualTo(narrowSide));
       expect(tester.takeException(), isNull);
       await unmount(tester);
     });
@@ -1059,6 +1075,7 @@ void main() {
       required VideoQueueRequest queue,
       VideoDetailRepository repository = const _FailingVideoDetailRepository(),
       Size size = const Size(1440, 900),
+      double textScale = 1,
     }) async {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1.0;
@@ -1082,11 +1099,17 @@ void main() {
                     ],
                     supportedLocales: AppLocalizations.supportedLocales,
                     locale: const Locale('zh'),
-                    home: VideoScreen(
-                      videoId: 'one',
-                      queue: queue,
-                      playbackController: controller,
-                      surfaceBuilder: (_) => const SizedBox.expand(),
+                    home: Builder(
+                      builder: (context) => MediaQuery(
+                        data: MediaQuery.of(context)
+                            .copyWith(textScaler: TextScaler.linear(textScale)),
+                        child: VideoScreen(
+                          videoId: 'one',
+                          queue: queue,
+                          playbackController: controller,
+                          surfaceBuilder: (_) => const SizedBox.expand(),
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -1137,6 +1160,62 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
 
       expect(find.byType(PlaybackQueueSheet), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('scaled labels stay inside the narrow side pane', (
+      tester,
+    ) async {
+      final fake = FakePlatformPlayer();
+      final controller = MediaPlaybackController(fake);
+
+      // 661dp 时右栏只有 280dp：两个中文标签在 2.0x 字号下不能互相挤压或
+      // 溢出（codacy review 提出的 MEDIUM 风险）。
+      await pumpPage(
+        tester,
+        controller: controller,
+        queue: VideoQueueRequest(videoIds: const ['one', 'two']),
+        repository: const _ReadyQueueRepository(),
+        size: const Size(661, 800),
+        textScale: 2,
+      );
+
+      expect(tester.takeException(), isNull);
+      expect(find.byType(TabBar), findsOneWidget);
+      expect(find.text('评论区'), findsOneWidget);
+      expect(find.text('播放队列'), findsOneWidget);
+      // 等分宽度会静默裁掉字形：标签实际排版宽度不能小于它自己的固有宽度。
+      final label = tester.renderObject<RenderParagraph>(find.text('播放队列'));
+      expect(
+        label.size.width,
+        greaterThanOrEqualTo(label.getMaxIntrinsicWidth(double.infinity) - 0.5),
+        reason: '放大字号下标签被挤扁就会裁字',
+      );
+    });
+
+    testWidgets('a queue whose entries all failed keeps the queue tab', (
+      tester,
+    ) async {
+      final fake = FakePlatformPlayer();
+      final controller = MediaPlaybackController(fake);
+
+      // 起播项解流失败：items 为空，但用户确实请求过队列，右栏仍要能打开队列
+      // 面板看到「1 项不可用」，不能静默换成纯评论区（baz review）。
+      await pumpPage(
+        tester,
+        controller: controller,
+        queue: VideoQueueRequest(videoIds: const ['one']),
+        size: const Size(900, 800),
+      );
+
+      final l10n = AppLocalizations.of(tester.element(find.byType(TabBar)))!;
+      await tester.tap(find.text(l10n.playbackQueue));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(find.byType(PlaybackQueueSheet), findsOneWidget);
+      expect(find.text(l10n.playbackQueueCount(1)), findsOneWidget);
+      expect(find.text(l10n.queueUnavailableItems(1)), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
