@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:app/l10n/localization_file/app_localizations_zh.dart';
 import 'package:app/providers/media_sources_provider.dart';
@@ -7,6 +9,7 @@ import 'package:data/data.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -30,6 +33,19 @@ final class _HostResolver(final String host, final SourceLinkTarget target)
 final class _ThrowingResolver() implements SourceLinkResolver {
   @override
   SourceLinkTarget? resolve(Uri uri) => throw StateError('resolver failure');
+}
+
+/// 抛出的错误消息里带原始 URL：日志不能把它带出去。
+final class _LeakyResolver() implements SourceLinkResolver {
+  @override
+  SourceLinkTarget? resolve(Uri uri) => throw StateError('failed for $uri');
+}
+
+/// 由测试控制何时完成的 launcher：用来模拟拉起期间页面已退出。
+final class _DeferredLauncher(final Future<bool> result)
+    implements ExternalLinkLauncher {
+  @override
+  Future<bool> openExternal(Uri uri) => result;
 }
 
 final class _BlankIdResolver() implements SourceLinkResolver {
@@ -227,6 +243,26 @@ void main() {
       },
     );
 
+    test('logs the source id without the failing link', () {
+      final records = <LogRecord>[];
+      final subscription = Logger.root.onRecord.listen(records.add);
+      addTearDown(subscription.cancel);
+      final leakyRouter = SourceLinkRouter(
+        MediaSourceCatalog([_definition('leaky', resolver: _LeakyResolver())]),
+      );
+
+      final decision = leakyRouter.resolve(
+        'https://example.com/watch?token=super-secret',
+      );
+
+      expect(decision, isA<ExternalSourceLinkDecision>());
+      final logged = records.map((r) => '${r.message} ${r.error}').join('\n');
+      expect(logged, contains('leaky'));
+      expect(logged, contains('StateError'));
+      // 异常消息里带着原始 URL，日志不能把它（连同查询参数）写出去。
+      expect(logged, isNot(contains('super-secret')));
+    });
+
     test('ignores a target whose id is blank after trimming', () {
       final router = SourceLinkRouter(
         MediaSourceCatalog([
@@ -304,6 +340,7 @@ void main() {
       String? currentSourceId,
       bool launcherResult = true,
       MediaSourceCatalog? catalog,
+      ExternalLinkLauncher? externalLauncher,
     }) {
       result = null;
       launcher = _RecordingLauncher(result: launcherResult);
@@ -317,7 +354,9 @@ void main() {
                 Provider<MediaSourceCatalog>.value(
                   value: catalog ?? _productionCatalog,
                 ),
-                Provider<ExternalLinkLauncher>.value(value: launcher),
+                Provider<ExternalLinkLauncher>.value(
+                  value: externalLauncher ?? launcher,
+                ),
               ],
               child: Scaffold(
                 body: Builder(
@@ -458,6 +497,29 @@ void main() {
       expect(result, LinkOpenResult.rejected);
       expect(launcher.opened, isEmpty);
       expect(find.text(AppLocalizationsZh().linkInvalid), findsOneWidget);
+    });
+
+    testWidgets('a launch that fails after the page is gone stays silent', (
+      tester,
+    ) async {
+      final pending = Completer<bool>();
+      await tester.pumpWidget(
+        harness(
+          link: 'https://example.com/article/1',
+          externalLauncher: _DeferredLauncher(pending.future),
+        ),
+      );
+
+      await tester.tap(find.text('open'));
+      await tester.pump();
+
+      // 拉起期间整棵树连同 ScaffoldMessenger 一起销毁。
+      await tester.pumpWidget(const SizedBox.shrink());
+      pending.complete(false);
+      await tester.pump();
+
+      expect(result, LinkOpenResult.failed);
+      expect(tester.takeException(), isNull);
     });
   });
 }
