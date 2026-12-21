@@ -199,3 +199,8 @@
 - Issue #1177 is an umbrella audit of unresolved review threads on merged PRs; each item is claimed with an `[AI CLAIM] openhands — 事项 …` comment and closed with `[AI HANDOFF]`. Claim **one item per PR**.
 - Done: A1 (#1168, `9034340`), A2 (#1167 threads, PR #1256 `1c867c7` — ALREADY_FIXED by #1169, test-only), A3/A5/A6/A10–A14 earlier. Remaining: A4 (#1137), A7 (#1123), A8 (#1119), A9 (#1160), B (#1164 ×2, #1161, #1143).
 - Feed pagination facts (from #1169): filters are pushed into `FeedDao.getEntriesPage` before `LIMIT`; channel unread is `getUnreadCountsByChannel()` grouped by `(source_id, channel_id)`; global unread is `getUnreadCountForAllSources()`; `availableSourceIds` comes from subscriptions only. Any "window hides X" finding against `FeedCubit` predates this.
+
+## #1233 done (2026-12-21, PR #1247, merge `13cc886`)
+
+- `$styles` is only assigned when an `AppScaffold` builds, so screens that can render outside it (the router `errorBuilder`, `NoMediaSourceScreen`) must read `Theme.of(context).colorScheme.*`; `dark_theme_golden_test` wraps `AppScaffold` and cannot catch this.
+- Feature widgets must not import `go_router` / `routing/routes.dart`; pass a `VoidCallback` (`goHomeCallback(context)` supplies it at 8 call sites).
