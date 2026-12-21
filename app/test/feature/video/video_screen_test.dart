@@ -267,6 +267,9 @@ void main() {
       VoidCallback? onBack,
       VideoDetailRepository detailRepository =
           const _FailingVideoDetailRepository(),
+      MediaPlaybackController? playbackController,
+      Widget Function(MediaPlaybackController controller)? surfaceBuilder,
+      double textScale = 1,
     }) async {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1.0;
@@ -284,7 +287,17 @@ void main() {
               ],
               supportedLocales: AppLocalizations.supportedLocales,
               locale: const Locale('zh'),
-              home: VideoScreen(onBackClick: onBack ?? () {}),
+              home: Builder(
+                builder: (context) => MediaQuery(
+                  data: MediaQuery.of(context)
+                      .copyWith(textScaler: TextScaler.linear(textScale)),
+                  child: VideoScreen(
+                    onBackClick: onBack ?? () {},
+                    playbackController: playbackController,
+                    surfaceBuilder: surfaceBuilder,
+                  ),
+                ),
+              ),
             ),
           ),
         ),
@@ -345,6 +358,88 @@ void main() {
       // 双栏没有 TabBar，右栏必须有区块头说明这是评论区。
       expect(find.byKey(const Key('commentsSectionHeader')), findsOneWidget);
       expect(tester.takeException(), isNull);
+
+      await unmount(tester);
+    });
+
+    testWidgets('foldable portrait gives the comments pane full height', (
+      tester,
+    ) async {
+      // 折叠屏展开态竖屏 760×800：改造前播放器占掉上半屏，详情与评论被挤到
+      // 底部约 35%；主从双栏后右栏与画面顶边对齐并通高（#1216）。
+      await pumpAt(tester, const Size(760, 800));
+
+      expect(find.byType(TabBar), findsNothing);
+      final player = tester.getRect(find.byType(VideoPlayer));
+      final comments = tester.getRect(find.byType(VideoCommentsView));
+      expect(comments.top, closeTo(player.top, 1));
+      expect(comments.height, closeTo(800, 1));
+      // 左栏 470dp：16:9 画面按左栏宽度铺满，不再两侧留黑边。
+      final leftPaneWidth = 760 - 760 * 0.38 - 1;
+      expect(player.width, closeTo(leftPaneWidth, 1));
+      final picture = tester.getRect(
+        find.descendant(
+          of: find.byType(VideoPlayer),
+          matching: find.byType(AspectRatio),
+        ),
+      );
+      expect(picture.width, closeTo(leftPaneWidth, 1));
+      expect(tester.takeException(), isNull);
+
+      await unmount(tester);
+    });
+
+    testWidgets('the master-detail breakpoint needs room for both panes', (
+      tester,
+    ) async {
+      // 左栏最小 380dp + 右栏最小 280dp + 1dp 分隔线 = 661dp。少 1dp 就放不下
+      // 两栏的最小宽度，退回标签页；宽度按扣除队列侧栏后的内容宽度计算。
+      await pumpAt(tester, const Size(660, 800));
+      expect(find.byType(TabBar), findsOneWidget);
+      await unmount(tester);
+
+      await pumpAt(tester, const Size(661, 800));
+      expect(find.byType(TabBar), findsNothing);
+      final player = tester.getRect(find.byType(VideoPlayer));
+      expect(player.width, closeTo(380, 1));
+      expect(tester.takeException(), isNull);
+      await unmount(tester);
+    });
+
+    testWidgets('folding across the breakpoint keeps the player alive', (
+      tester,
+    ) async {
+      final fake = FakePlatformPlayer();
+      final controller = MediaPlaybackController(fake);
+      addTearDown(controller.dispose);
+
+      await pumpAt(
+        tester,
+        const Size(660, 800),
+        playbackController: controller,
+        detailRepository: const _ReadyStreamRepository(),
+        surfaceBuilder: (_) => const SizedBox.expand(),
+      );
+      expect(fake.openCalls, hasLength(1));
+
+      // 同一棵树换到双栏宽度：GlobalKey 让播放器被搬移而不是重建，媒体不会
+      // 重新 open，播放进度与弹幕开关因此不丢（#1216）。
+      tester.view.physicalSize = const Size(760, 800);
+      await tester.pump();
+      await tester.pump();
+
+      expect(fake.openCalls, hasLength(1));
+      expect(find.byType(TabBar), findsNothing);
+      expect(tester.takeException(), isNull);
+
+      await unmount(tester);
+    });
+
+    testWidgets('master-detail tolerates a doubled text scale', (tester) async {
+      await pumpAt(tester, const Size(760, 800), textScale: 2);
+
+      expect(tester.takeException(), isNull);
+      expect(find.byType(TabBar), findsNothing);
 
       await unmount(tester);
     });
@@ -963,8 +1058,9 @@ void main() {
       required MediaPlaybackController controller,
       required VideoQueueRequest queue,
       VideoDetailRepository repository = const _FailingVideoDetailRepository(),
+      Size size = const Size(1440, 900),
     }) async {
-      tester.view.physicalSize = const Size(1440, 900);
+      tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
 
@@ -1007,6 +1103,42 @@ void main() {
         await tester.pump(const Duration(milliseconds: 50));
       }
     }
+
+    testWidgets('master-detail width tabs the queue beside the comments', (
+      tester,
+    ) async {
+      final fake = FakePlatformPlayer();
+      final controller = MediaPlaybackController(fake);
+
+      // 900dp：够双栏，但不够 320dp 的独立队列侧栏（>=1280 才放得下）。
+      await pumpPage(
+        tester,
+        controller: controller,
+        queue: VideoQueueRequest(videoIds: const ['one', 'two']),
+        repository: const _ReadyQueueRepository(),
+        size: const Size(900, 800),
+      );
+
+      // 右栏通高、不占宽度：评论区与播放队列用两个标签切换（#1216）。
+      final player = tester.getRect(find.byType(VideoPlayer));
+      final tabBar = tester.getRect(find.byType(TabBar));
+      final comments = tester.getRect(find.byType(VideoCommentsView));
+      expect(tabBar.top, closeTo(player.top, 1));
+      expect(comments.bottom, closeTo(800, 1));
+      expect(find.byType(PlaybackQueueSheet), findsNothing);
+      final tabs = tester
+          .widgetList<Tab>(find.byType(Tab))
+          .map((tab) => tab.text)
+          .toList();
+      expect(tabs, ['评论区', '播放队列']);
+
+      await tester.tap(find.text('播放队列'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(find.byType(PlaybackQueueSheet), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
 
     testWidgets('queue pane keeps entries whose stream could not be resolved', (
       tester,
