@@ -552,9 +552,23 @@ class MainTest(unittest.TestCase):
                                 "liziq21/bili",
                                 "--repo-root",
                                 self.tmp.name,
+                                "--allow-no-tags",
                             ]
                         )
         return code, stdout.getvalue()
+
+    def test_no_tags_without_allow_flag_fails(self):
+        with unittest.mock.patch.object(gc, "collect_tags", return_value=[]):
+            with unittest.mock.patch.object(gc, "fetch_merged_pull_requests") as fetch:
+                with unittest.mock.patch.dict(os.environ, {"GH_TOKEN": "t"}):
+                    with contextlib.redirect_stderr(io.StringIO()) as stderr:
+                        code = gc.main(
+                            ["--repo", "liziq21/bili", "--repo-root", self.tmp.name]
+                        )
+        self.assertEqual(code, 1)
+        self.assertIn("--allow-no-tags", stderr.getvalue())
+        fetch.assert_not_called()
+        self.assertFalse(os.path.exists(self.path))
 
     def test_first_run_writes_the_file(self):
         code, output = self._run([pr(7, "feat: x", at(2026, 10, 1))])
