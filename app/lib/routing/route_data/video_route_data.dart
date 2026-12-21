@@ -113,7 +113,7 @@ class const VideoRouteData({
           return VideoScreen(
             videoId: id,
             queue: queue,
-            onBackClick: () => context.pop(),
+            onBackClick: () => popOrGo(context, Routes.home),
             // 选择器属于媒体库 Feature：在这里组装，视频页只接收回调。
             onAddToPlaylist: showLocalPlaylistPicker,
           );

@@ -24,7 +24,7 @@ class const SpaceRouteData({required final String mid, final String? source})
       child: Builder(
         builder: (context) => SpaceScreen(
           mid: mid,
-          onBackClick: () => context.pop(),
+          onBackClick: () => popOrGo(context, Routes.home),
           onVideo: context.defaultNavigateToVideo,
           onPlaylist: (playlistId) => context.navigateToPlaylist(
             playlistId,

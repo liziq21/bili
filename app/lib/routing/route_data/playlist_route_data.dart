@@ -24,7 +24,7 @@ class const PlaylistRouteData({
       source: effectiveSource.id,
       child: PlaylistScreen(
         playlistId: playlistId,
-        onBackClick: () => context.pop(),
+        onBackClick: () => popOrGo(context, Routes.home),
       ),
     );
   }

@@ -137,6 +137,21 @@ MediaSourceDefinition? _resolveSource(
   return catalog.resolvePersisted(persistedSource);
 }
 
+/// 返回上一页；当前没有可退的路由时改为跳转到 [fallbackLocation]。
+///
+/// 根级推入页（视频 / 直播 / 空间 / 播放列表 / 设置）在深链冷启动时就是导航
+/// 栈底，直接 `context.pop()` 会抛 `GoError: There is nothing to pop`，返回键
+/// 变成死键（#1211）。[GoRouter.canPop] 连同 ShellRoute 内层 navigator 一起
+/// 检查，能区分「栈内推入」与「冷启动栈底」：栈内仍执行 pop，回到真实来源页；
+/// 只有栈底才 go 到 [fallbackLocation]，避免把正常返回变成一律跳首页。
+void popOrGo(BuildContext context, String fallbackLocation) {
+  if (context.canPop()) {
+    context.pop();
+  } else {
+    context.go(fallbackLocation);
+  }
+}
+
 final _log = Logger('Router');
 
 /// 安全脱敏的纯函数：只保留 URI 的 path（剥离 query / fragment / user-info），
@@ -322,7 +337,7 @@ final GoRouter router = GoRouter(
         GoRoute(
           path: Routes.settings,
           builder: (context, _) => SettingScreen(
-            onBackClick: () => context.pop(),
+            onBackClick: () => popOrGo(context, Routes.home),
             onSectionSelected: (section) =>
                 context.push<void>(switch (section) {
                   SettingsSection.player => Routes.settingsPlayer,
