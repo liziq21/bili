@@ -26,10 +26,11 @@ Future<void> showDanmakuSettingsSheet(BuildContext context) {
 
 /// 播放器内的弹幕设置面板。
 ///
-/// 滑块拖动过程中只更新面板内的预览（画面立即跟着变），松手时才落盘，避免
-/// 一次拖动写出几十次；开关、密度档位与恢复默认是一次性选择，立即落盘。
-/// 面板关闭时若仍有未落盘的预览值，会补写一次，保证下次进入看到的是用户
-/// 最后看到的值。
+/// 滑块拖动过程中只更新面板内的数值，松手时才落盘，避免一次拖动写出几十次；
+/// 落盘后浮层经偏好流重排，画面在松手时更新，不需要离开播放器。开关、密度
+/// 档位与恢复默认是一次性选择，点击即落盘、即时生效。面板关闭时若仍有未落盘
+/// 的数值（拖动中途被关掉），会补写一次，保证下次进入看到的是用户最后看到的
+/// 值。
 class const DanmakuSettingsSheet({super.key}) extends StatefulWidget {
   @override
   State<DanmakuSettingsSheet> createState() => _DanmakuSettingsSheetState();
@@ -77,7 +78,7 @@ class _DanmakuSettingsSheetState() extends State<DanmakuSettingsSheet> {
     });
   }
 
-  /// 只更新面板内的预览，不落盘。
+  /// 只更新面板内的数值，不落盘；画面在松手落盘后更新。
   void _preview(DanmakuSettings settings) =>
       setState(() => _settings = settings);
 
