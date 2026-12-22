@@ -4,12 +4,11 @@ import 'package:cached_network_image_ce/cached_network_image.dart';
 import 'package:data/data.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:provider/provider.dart';
 
 import '../../l10n/compact_count.dart';
-import '../../l10n/creator_audience_count_resolver.dart';
 import '../../l10n/localization_file/app_localizations.dart';
 import '../../main.dart';
+import '../creator_audience_count_label.dart';
 import '../creator_subscribe_button.dart';
 import '../metadata_line.dart';
 
@@ -71,13 +70,10 @@ class const CreatorProfileItem({
     // 缺少 AppLocalizations 时整行统计一起省略，不单独渲染裸数字。
     final audienceCount = l10n == null || formattedSubscribers.isEmpty
         ? ''
-        : (context.read<CreatorAudienceCountResolver?>() ??
-                  fallbackCreatorAudienceCountResolver)
-              .audienceCountLabel(
-                context,
-                sourceId: sourceId,
-                count: formattedSubscribers,
-              );
+        : context.audienceCountLabel(
+            sourceId: sourceId,
+            count: formattedSubscribers,
+          );
 
     // 字段顺序与优先级分开：显示顺序是「关注数 · 视频数 · 直播中 · UID」，
     // 窄卡片上先丢 UID 再丢视频数——UID 对读者最没有信息量，却最长，排在

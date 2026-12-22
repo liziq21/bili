@@ -9,11 +9,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../design/design.dart';
 import '../../../../design/motion.dart';
-import '../../../../l10n/creator_audience_count_resolver.dart';
 import '../../../../l10n/localization_file/app_localizations.dart';
 import '../../../../main.dart';
 import '../../../../routing/router.dart';
 import '../../../../routing/source_link_navigation.dart';
+import '../../../../ui/creator_audience_count_label.dart';
 import '../../bloc/video_bloc.dart';
 import '../avatar_image.dart';
 import 'video_info_formatters.dart';
@@ -200,13 +200,10 @@ class const CreatorProfileSection({super.key}) extends StatelessWidget {
         // 不用示例数字冒充。
         if (subscribers != null)
           Text(
-            (context.read<CreatorAudienceCountResolver?>() ??
-                    fallbackCreatorAudienceCountResolver)
-                .audienceCountLabel(
-                  context,
-                  sourceId: sourceId,
-                  count: formatVideoInfoCount(subscribers, l10n),
-                ),
+            context.audienceCountLabel(
+              sourceId: sourceId,
+              count: formatVideoInfoCount(subscribers, l10n),
+            ),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: $styles.text.metaDense.copyWith(
