@@ -1547,7 +1547,7 @@ void main() {
     );
   });
 
-  testWidgets('keeps the header when the pane has room for it', (tester) async {
+  testWidgets('restores the header after the pane grows back', (tester) async {
     final comments = VideoCommentBloc(
       repository: _FakeVideoCommentRepository(),
     );
@@ -1559,17 +1559,33 @@ void main() {
     final headerHeight = tester
         .getSize(find.byKey(const Key('commentsSectionHeader')))
         .height;
+    final tall = Size(800, headerHeight + 60);
+
+    // When the pane drops below the header and then grows back.
+    await pumpDualPaneComments(
+      tester,
+      video: video,
+      comments: comments,
+      size: Size(800, headerHeight - 2),
+    );
+    await tester.pump();
+    expect(find.byKey(const Key('commentsSectionHeader')), findsNothing);
 
     await pumpDualPaneComments(
       tester,
       video: video,
       comments: comments,
-      size: Size(800, headerHeight + 2),
+      size: tall,
     );
     await tester.pump();
 
+    // Then the header is visible again at its natural height.
     expect(tester.takeException(), isNull);
-    expect(find.byKey(const Key('commentsSectionHeader')), findsOneWidget);
+    expect(
+      tester.getSize(find.byKey(const Key('commentsSectionHeader'))).height,
+      headerHeight,
+    );
+    expect(find.text('Comments 128'), findsOneWidget);
   });
 }
 
