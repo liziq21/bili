@@ -9,6 +9,15 @@
 
 # bili project memory
 
+## #1224 done (2026-12-22, PR #1279, merge `acf0a7d`) — reviewer workflow never started
+
+- `.github/workflows/reviewer.yml` had **1209 runs, all `startup_failure`**, from run #1 (2026-12-09): 0 check runs, 0 annotations, no job logs. Action/SHA resolvable, YAML actionlint-clean, third-party actions allowed elsewhere, and another repo runs the same pinned SHA fine — the only structural difference was `pull_request_target` + workflow-level `pull-requests: write`.
+- **Test pattern for workflow changes**: `pull_request` reads the workflow from the PR head, `pull_request_target` reads it from the base branch. So a PR on the same commit produces both a `pull_request` run of the new file (works / `skipped` while draft) and a `pull_request_target` run of the old file (`startup_failure`). That A/B proves the new configuration starts and the old one does not; it does **not** isolate which variable mattered (event, permission placement and the new `if` all changed at once). A draft PR yielding `skipped` already proves the workflow starts; `gh pr ready` triggers `ready_for_review` for a real run.
+- Fixed by triggering on `pull_request` (+`ready_for_review`, +`converted_to_draft` so concurrency cancels an in-flight review when the PR returns to draft), `contents: read` at workflow level, `pull-requests: write` only on the job, no checkout of PR code, skip when `secrets.LLM_API_KEY` is empty (fork PRs never get secrets), `continue-on-error` + timeouts. `reviewer.yml` is the one documented exception to "only `ci.yml` may trigger on push/PR": it needs `pull-requests: write`, above `ci.yml`'s `pull-requests: read` call ceiling, and must not share cancel semantics with gates.
+- Residual, unresolved: the action posts its own review and has no dry-run/structured output, so the two-stage split (read-only generate → minimal-permission submit) is impossible without replacing/forking it → #1280. Do not describe this workflow as "credentials isolated from untrusted content".
+- `GET /repos/{o}/{r}/actions/permissions` returns 403 for the fine-grained token here, so repo Actions policy is unreadable; say so instead of guessing.
+
+
 ## Tooling facts (verified 2026-12-22)
 
 - Dart configuration URIs: `X == 'stringLiteral'` is valid and the string form matches (`dart run` selects the io branch for `if (dart.library.io == 'true')`); raw strings do not interpolate; `import '\u0064art:io';` resolves to `dart:io` (the analyzer reports `Unused import: 'dart:io'`).
