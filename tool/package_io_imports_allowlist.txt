@@ -12,9 +12,9 @@
 # 该分支在 Web 上永远不会被选中。`dart:io` 作为默认 URI，或挂在别的条件下
 # （例如 `dart.library.js_interop`），仍然会被选中，照常报错。
 #
-# 清单只减不增：CI 先把 base 分支上的这份清单写到临时文件，再用
-# `--base-allowlist` 对比，新增条目会直接失败。确需新增时要连同本条规则一起改
-# （见 AGENTS.md「不得触碰」段），而不是悄悄追加一行。
+# 清单只减不增：CI 先把 base 提交上的这份清单写到临时文件，再用
+# `--base-allowlist` 对比，新增条目会直接失败。确需新增时必须同时修改门禁本身
+# （`_added` 检查与 workflow 的对比步骤），只改文档或只追加一行都不会放行。
 
 # zlib 解码带输出上限（防压缩炸弹），依赖 dart:io 的 ZLibDecoder 分块解码：
 # 分块回调能在输出超限时立刻中止，换成纯 Dart 实现（package:archive）需要

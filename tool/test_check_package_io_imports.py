@@ -102,6 +102,45 @@ class ConditionalDirectiveTest(unittest.TestCase):
         with _TempTree({'a.dart': source}) as root:
             self.assertTrue(io_check.imports_dart_io(root / 'a.dart'))
 
+    def test_string_form_of_the_io_test_is_safe(self):
+        source = "import 'stub.dart' if (dart.library.io == 'true') 'dart:io';\n"
+        with _TempTree({'a.dart': source}) as root:
+            self.assertFalse(io_check.imports_dart_io(root / 'a.dart'))
+
+    def test_negated_string_form_is_reported(self):
+        source = "import 'stub.dart' if (dart.library.io == 'false') 'dart:io';\n"
+        with _TempTree({'a.dart': source}) as root:
+            self.assertTrue(io_check.imports_dart_io(root / 'a.dart'))
+
+    def test_string_form_of_another_test_is_reported(self):
+        source = (
+            "import 'stub.dart'\n"
+            "  if (dart.library.io) 'native.dart'\n"
+            "  if (dart.library.js_interop == 'true') 'dart:io';\n"
+        )
+        with _TempTree({'a.dart': source}) as root:
+            self.assertTrue(io_check.imports_dart_io(root / 'a.dart'))
+
+    def test_escaped_uri_is_reported(self):
+        source = "import '\\u0064art:io';\n"
+        with _TempTree({'a.dart': source}) as root:
+            self.assertTrue(io_check.imports_dart_io(root / 'a.dart'))
+
+    def test_hex_escaped_uri_is_reported(self):
+        source = "import '\\x64art:io';\n"
+        with _TempTree({'a.dart': source}) as root:
+            self.assertTrue(io_check.imports_dart_io(root / 'a.dart'))
+
+    def test_raw_string_escape_is_not_decoded(self):
+        source = "import r'\\u0064art:io';\n"
+        with _TempTree({'a.dart': source}) as root:
+            self.assertFalse(io_check.imports_dart_io(root / 'a.dart'))
+
+    def test_raw_string_does_not_swallow_the_next_import(self):
+        source = "const s = r'${ \"not } interpolation';\nimport 'dart:io';\n"
+        with _TempTree({'a.dart': source}) as root:
+            self.assertTrue(io_check.imports_dart_io(root / 'a.dart'))
+
     def test_branch_is_guarded_by_the_condition_before_it(self):
         source = (
             "import 'a.dart'\n"
