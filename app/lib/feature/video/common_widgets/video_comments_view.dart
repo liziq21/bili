@@ -16,6 +16,9 @@ import 'comment_list.dart';
 import 'info/video_info_formatters.dart';
 import 'video_failure_panel.dart';
 
+/// 区块头底部分隔线的宽度：`reservedHeight` 与真实头部共用同一个值。
+const double _headerDividerWidth = 1;
+
 typedef _CommentsStatus = ({
   bool isLoading,
   Object? error,
@@ -41,12 +44,24 @@ class const VideoCommentsView({
   Widget build(BuildContext context) {
     final body = _buildBody(context);
     if (!showHeader) return body;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const _CommentsSectionHeader(),
-        Expanded(child: body),
-      ],
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // 面板矮到连一行区块头都放不下时（桌面窗口被压到几十 dp、超大字号），
+        // 固定的头部会把 Column 撑出 RenderFlex 溢出；这种高度下头部也没有
+        // 信息价值，整块高度让给内容。
+        if (constraints.hasBoundedHeight &&
+            constraints.maxHeight <
+                _CommentsSectionHeader.reservedHeight(context)) {
+          return body;
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const _CommentsSectionHeader(),
+            Expanded(child: body),
+          ],
+        );
+      },
     );
   }
 
@@ -170,6 +185,22 @@ class const _CommentsFailure({
 /// 总数取自 [VideoBloc] 的详情（`stat.reply`），不是已加载的根评论条数：
 /// 列表是分页的，`VideoCommentState.comments.length` 只是当前页。
 class const _CommentsSectionHeader() extends StatelessWidget {
+  /// 区块头占用的自然高度：一行文字 + 上下内边距 + 底部分隔线。
+  ///
+  /// 头部是单行省略号文本，高度与具体文案无关，所以量一个字符即可。调用方用
+  /// 它判断面板能否放得下头部，避免固定头部在极矮面板里撑出溢出。
+  static double reservedHeight(BuildContext context) {
+    final painter = TextPainter(
+      text: TextSpan(text: '0', style: $styles.text.bodySmallBold),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    final height = painter.height + $styles.insets.xs * 2 + _headerDividerWidth;
+    painter.dispose();
+    return height;
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
@@ -188,6 +219,7 @@ class const _CommentsSectionHeader() extends StatelessWidget {
         border: Border(
           bottom: BorderSide(
             color: $styles.colors.outline.withValues(alpha: 0.2),
+            width: _headerDividerWidth,
           ),
         ),
       ),
