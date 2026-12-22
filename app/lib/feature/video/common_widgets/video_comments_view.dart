@@ -16,6 +16,9 @@ import 'comment_list.dart';
 import 'info/video_info_formatters.dart';
 import 'video_failure_panel.dart';
 
+/// 区块头底部分隔线的宽度：`reservedHeight` 与真实头部共用同一个值。
+const double _headerDividerWidth = 1;
+
 typedef _CommentsStatus = ({
   bool isLoading,
   Object? error,
@@ -41,13 +44,50 @@ class const VideoCommentsView({
   Widget build(BuildContext context) {
     final body = _buildBody(context);
     if (!showHeader) return body;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const _CommentsSectionHeader(),
-        Expanded(child: body),
-      ],
+    final headerText = _headerText(context);
+    // 量高与渲染共用同一份样式，两者不可能漂移。
+    final headerStyle = _CommentsSectionHeader.effectiveStyle(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // 面板矮到连一行区块头都放不下时（桌面窗口被压到几十 dp、超大字号），
+        // 固定的头部会把 Column 撑出 RenderFlex 溢出。头部这时也没有信息价值：
+        // 让它退位（占 0 高度、不参与语义）而不是从树里移除，列表因此不会在
+        // 跨阈值时重建、丢滚动位置。
+        final fits =
+            !constraints.hasBoundedHeight ||
+            constraints.maxHeight >=
+                _CommentsSectionHeader.reservedHeight(
+                  context,
+                  headerText,
+                  headerStyle,
+                );
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Offstage(
+              offstage: !fits,
+              child: _CommentsSectionHeader(
+                text: headerText,
+                style: headerStyle,
+              ),
+            ),
+            Expanded(child: body),
+          ],
+        );
+      },
     );
+  }
+
+  /// 区块头文案：标题 + 平台上报的评论总数（`stat.reply`）。
+  String _headerText(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final count = context.select<VideoBloc, int?>(
+      (bloc) => bloc.state.videoDetail?.commentCount,
+    );
+    final formatted = formatVideoInfoCount(count, l10n);
+    return formatted.isEmpty
+        ? l10n.commentsTab
+        : l10n.commentsWithCount(formatted);
   }
 
   Widget _buildBody(BuildContext context) {
@@ -169,14 +209,40 @@ class const _CommentsFailure({
 ///
 /// 总数取自 [VideoBloc] 的详情（`stat.reply`），不是已加载的根评论条数：
 /// 列表是分页的，`VideoCommentState.comments.length` 只是当前页。
-class const _CommentsSectionHeader() extends StatelessWidget {
+class const _CommentsSectionHeader({
+  required final String text,
+  required final TextStyle style,
+}) extends StatelessWidget {
+  /// 头部实际生效的文字样式。
+  ///
+  /// [Text] 会把自身的 `style` 合并到环境的 `DefaultTextStyle` 上，而环境
+  /// 那一层带着 [Material] 主题声明的字体族等继承项。量高必须用同一份样式，
+  /// 否则测得比渲染矮，边界处仍会溢出。
+  static TextStyle effectiveStyle(BuildContext context) =>
+      DefaultTextStyle.of(context).style.merge($styles.text.bodySmallBold);
+
+  /// 区块头占用的自然高度：一行文字 + 上下内边距 + 底部分隔线。
+  ///
+  /// 按**真实文案**量高：CJK 与拉丁字形可能来自不同回退字体，行高不一致，
+  /// 拿一个字符代替会让边界附近仍然溢出。
+  static double reservedHeight(
+    BuildContext context,
+    String text,
+    TextStyle style,
+  ) {
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    final height = painter.height + $styles.insets.xs * 2 + _headerDividerWidth;
+    painter.dispose();
+    return height;
+  }
+
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final count = context.select<VideoBloc, int?>(
-      (bloc) => bloc.state.videoDetail?.commentCount,
-    );
-    final formatted = formatVideoInfoCount(count, l10n);
     return Container(
       key: const Key('commentsSectionHeader'),
       padding: EdgeInsets.symmetric(
@@ -188,18 +254,15 @@ class const _CommentsSectionHeader() extends StatelessWidget {
         border: Border(
           bottom: BorderSide(
             color: $styles.colors.outline.withValues(alpha: 0.2),
+            width: _headerDividerWidth,
           ),
         ),
       ),
       child: Text(
-        formatted.isEmpty
-            ? l10n.commentsTab
-            : l10n.commentsWithCount(formatted),
+        text,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: $styles.text.bodySmallBold.copyWith(
-          color: $styles.colors.onSurfaceStrong,
-        ),
+        style: style.copyWith(color: $styles.colors.onSurfaceStrong),
       ),
     );
   }

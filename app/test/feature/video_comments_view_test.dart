@@ -54,6 +54,43 @@ class _FakeVideoCommentRepository() implements VideoCommentRepository {
   );
 }
 
+/// 足够多的根评论，让列表在 800dp 宽、600dp 高下真的能滚动。
+class _ManyCommentsRepository() implements VideoCommentRepository {
+  @override
+  bool get supportsReplies => true;
+
+  @override
+  Future<Result<Page<VideoComment>, Exception>> getVideoComments(
+    String videoId, {
+    int page = 1,
+    int pageSize = 20,
+  }) async {
+    final start = (page - 1) * pageSize;
+    return Result.success(
+      Page(
+        number: page,
+        totalPages: 4,
+        data: [
+          for (var i = start; i < start + pageSize; i++)
+            VideoComment(
+              id: 'c$i',
+              authorName: 'Author $i',
+              content: 'Comment $i',
+            ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Future<Result<Page<VideoComment>, Exception>> getVideoCommentReplies(
+    String videoId,
+    String rootCommentId, {
+    int page = 1,
+    int pageSize = 20,
+  }) async => Result.success(Page(number: 1, totalPages: 1, data: []));
+}
+
 /// Records every requested video id and always fails, so the error state and
 /// its retry path can be exercised through the real bloc.
 class _FailingVideoCommentRepository() implements VideoCommentRepository {
@@ -509,6 +546,51 @@ void main() {
               context,
             ).copyWith(textScaler: textScaler ?? TextScaler.linear(textScale)),
             child: AppScaffold(child: Material(child: content)),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 双栏评论面板：头部从 [VideoBloc] 取评论总数，列表由 [VideoCommentBloc]
+  /// 驱动，两者都必须提供。
+  Future<void> pumpDualPaneComments(
+    WidgetTester tester, {
+    required VideoBloc video,
+    VideoCommentBloc? comments,
+    Size size = const Size(800, 600),
+    double textScale = 1,
+    Locale locale = const Locale('en'),
+    bool showHeader = true,
+  }) async {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: const [
+          ...AppLocalizations.localizationsDelegates,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: locale,
+        theme: appThemeData(AppColors(BrandPalette.of(Brightness.light))),
+        home: Builder(
+          builder: (context) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: TextScaler.linear(textScale)),
+            child: AppScaffold(
+              child: Material(
+                child: MultiBlocProvider(
+                  providers: [
+                    BlocProvider<VideoBloc>.value(value: video),
+                    if (comments != null)
+                      BlocProvider<VideoCommentBloc>.value(value: comments),
+                  ],
+                  child: VideoCommentsView(showHeader: showHeader),
+                ),
+              ),
+            ),
           ),
         ),
       ),
@@ -1314,45 +1396,14 @@ void main() {
           repository: _FakeVideoCommentRepository(),
         );
         addTearDown(comments.close);
-        final video = _MockVideoBloc(
-          VideoState(
-            videoDetail: VideoDetail(
-              video: const VideoModel(
-                id: 'video',
-                title: 'A video',
-                url: 'https://example.com/video',
-              ),
-              commentCount: 128,
-            ),
-          ),
-        );
+        final video = _dualPaneVideoBloc(commentCount: 128);
         addTearDown(video.close);
 
-        tester.view.physicalSize = const Size(800, 600);
-        tester.view.devicePixelRatio = 1;
-        addTearDown(tester.view.reset);
-
-        await tester.pumpWidget(
-          MaterialApp(
-            localizationsDelegates: const [
-              ...AppLocalizations.localizationsDelegates,
-              ...GlobalMaterialLocalizations.delegates,
-            ],
-            supportedLocales: AppLocalizations.supportedLocales,
-            locale: locale,
-            theme: appThemeData(AppColors(BrandPalette.of(Brightness.light))),
-            home: AppScaffold(
-              child: Material(
-                child: MultiBlocProvider(
-                  providers: [
-                    BlocProvider<VideoBloc>.value(value: video),
-                    BlocProvider<VideoCommentBloc>.value(value: comments),
-                  ],
-                  child: const VideoCommentsView(showHeader: true),
-                ),
-              ),
-            ),
-          ),
+        await pumpDualPaneComments(
+          tester,
+          video: video,
+          comments: comments,
+          locale: locale,
         );
         comments.add(const LoadVideoComments('video'));
         await tester.pump();
@@ -1371,45 +1422,10 @@ void main() {
       repository: _FakeVideoCommentRepository(),
     );
     addTearDown(comments.close);
-    final video = _MockVideoBloc(
-      VideoState(
-        videoDetail: VideoDetail(
-          video: const VideoModel(
-            id: 'video',
-            title: 'A video',
-            url: 'https://example.com/video',
-          ),
-        ),
-      ),
-    );
+    final video = _dualPaneVideoBloc();
     addTearDown(video.close);
 
-    tester.view.physicalSize = const Size(800, 600);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-
-    await tester.pumpWidget(
-      MaterialApp(
-        localizationsDelegates: const [
-          ...AppLocalizations.localizationsDelegates,
-          ...GlobalMaterialLocalizations.delegates,
-        ],
-        supportedLocales: AppLocalizations.supportedLocales,
-        locale: const Locale('en'),
-        theme: appThemeData(AppColors(BrandPalette.of(Brightness.light))),
-        home: AppScaffold(
-          child: Material(
-            child: MultiBlocProvider(
-              providers: [
-                BlocProvider<VideoBloc>.value(value: video),
-                BlocProvider<VideoCommentBloc>.value(value: comments),
-              ],
-              child: const VideoCommentsView(showHeader: true),
-            ),
-          ),
-        ),
-      ),
-    );
+    await pumpDualPaneComments(tester, video: video, comments: comments);
     comments.add(const LoadVideoComments('video'));
     await tester.pump();
     await tester.pump();
@@ -1424,51 +1440,152 @@ void main() {
       repository: _FakeVideoCommentRepository(),
     );
     addTearDown(comments.close);
-    final video = _MockVideoBloc(
-      VideoState(
-        videoDetail: VideoDetail(
-          video: const VideoModel(
-            id: 'video',
-            title: 'A video',
-            url: 'https://example.com/video',
-          ),
-          commentCount: 128,
-        ),
-      ),
-    );
+    final video = _dualPaneVideoBloc(commentCount: 128);
     addTearDown(video.close);
 
-    tester.view.physicalSize = const Size(800, 600);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-
-    await tester.pumpWidget(
-      MaterialApp(
-        localizationsDelegates: const [
-          ...AppLocalizations.localizationsDelegates,
-          ...GlobalMaterialLocalizations.delegates,
-        ],
-        supportedLocales: AppLocalizations.supportedLocales,
-        locale: const Locale('en'),
-        theme: appThemeData(AppColors(BrandPalette.of(Brightness.light))),
-        home: AppScaffold(
-          child: Material(
-            child: MultiBlocProvider(
-              providers: [
-                BlocProvider<VideoBloc>.value(value: video),
-                BlocProvider<VideoCommentBloc>.value(value: comments),
-              ],
-              child: const VideoCommentsView(),
-            ),
-          ),
-        ),
-      ),
+    await pumpDualPaneComments(
+      tester,
+      video: video,
+      comments: comments,
+      showHeader: false,
     );
     comments.add(const LoadVideoComments('video'));
     await tester.pump();
     await tester.pump();
 
     expect(find.byKey(const Key('commentsSectionHeader')), findsNothing);
+  });
+
+  // 真实文案 + 真实字号：CJK 与拉丁字形的回退字体行高不同，两者都要在边界上
+  // 验证一次，否则「按实际文案量高」这件事没有测试锁住。
+  for (final (locale, textScale) in [
+    (const Locale('en'), 1.0),
+    (const Locale('zh'), 2.0),
+  ]) {
+    testWidgets('drops the header instead of overflowing a shorter pane '
+        '(${locale.languageCode}, ${textScale}x)', (tester) async {
+      final comments = VideoCommentBloc(
+        repository: _FakeVideoCommentRepository(),
+      );
+      addTearDown(comments.close);
+      final video = _dualPaneVideoBloc(commentCount: 128);
+      addTearDown(video.close);
+
+      await pumpDualPaneComments(
+        tester,
+        video: video,
+        comments: comments,
+        locale: locale,
+        textScale: textScale,
+      );
+      final headerHeight = tester
+          .getSize(find.byKey(const Key('commentsSectionHeader')))
+          .height;
+
+      // When the pane is shorter than one line of header.
+      await pumpDualPaneComments(
+        tester,
+        video: video,
+        comments: comments,
+        locale: locale,
+        textScale: textScale,
+        size: Size(800, headerHeight - 2),
+      );
+      comments.add(const LoadVideoComments('video'));
+      await tester.pump();
+      await tester.pump();
+
+      // Then nothing paints outside the pane and the comments keep all of it.
+      expect(tester.takeException(), isNull);
+      expect(find.byKey(const Key('commentsSectionHeader')), findsNothing);
+      // 头部只是退位，没有从树里移除：列表因此不会在跨阈值时重建。
+      expect(
+        find.byKey(const Key('commentsSectionHeader'), skipOffstage: false),
+        findsOneWidget,
+      );
+      expect(find.text('Root comment'), findsOneWidget);
+    });
+  }
+
+  testWidgets('keeps the comment scroll position when the header gives way', (
+    tester,
+  ) async {
+    final comments = VideoCommentBloc(repository: _ManyCommentsRepository());
+    addTearDown(comments.close);
+    final video = _dualPaneVideoBloc(commentCount: 128);
+    addTearDown(video.close);
+
+    await pumpDualPaneComments(tester, video: video, comments: comments);
+    comments.add(const LoadVideoComments('video'));
+    await tester.pump();
+    await tester.pump();
+    await tester.drag(find.byType(ListView), const Offset(0, -240));
+    await tester.pump();
+    final before = tester
+        .state<ScrollableState>(find.byType(Scrollable).last)
+        .position
+        .pixels;
+    expect(before, greaterThan(0));
+
+    // When the pane shrinks below one line of header.
+    await pumpDualPaneComments(
+      tester,
+      video: video,
+      comments: comments,
+      size: const Size(800, 30),
+    );
+    await tester.pump();
+
+    // Then the list was not rebuilt and the reader keeps their place.
+    expect(tester.takeException(), isNull);
+    expect(
+      tester
+          .state<ScrollableState>(find.byType(Scrollable).last)
+          .position
+          .pixels,
+      before,
+    );
+  });
+
+  testWidgets('restores the header after the pane grows back', (tester) async {
+    final comments = VideoCommentBloc(
+      repository: _FakeVideoCommentRepository(),
+    );
+    addTearDown(comments.close);
+    final video = _dualPaneVideoBloc(commentCount: 128);
+    addTearDown(video.close);
+
+    await pumpDualPaneComments(tester, video: video, comments: comments);
+    final headerHeight = tester
+        .getSize(find.byKey(const Key('commentsSectionHeader')))
+        .height;
+    final tall = Size(800, headerHeight + 60);
+
+    // When the pane drops below the header and then grows back.
+    await pumpDualPaneComments(
+      tester,
+      video: video,
+      comments: comments,
+      size: Size(800, headerHeight - 2),
+    );
+    await tester.pump();
+    expect(find.byKey(const Key('commentsSectionHeader')), findsNothing);
+
+    await pumpDualPaneComments(
+      tester,
+      video: video,
+      comments: comments,
+      size: tall,
+    );
+    await tester.pump();
+
+    // Then the header is visible again at its natural height.
+    expect(tester.takeException(), isNull);
+    expect(
+      tester.getSize(find.byKey(const Key('commentsSectionHeader'))).height,
+      headerHeight,
+    );
+    expect(find.text('Comments 128'), findsOneWidget);
   });
 }
 
@@ -1494,6 +1611,19 @@ final class const _SquareTextScaler() extends TextScaler {
 }
 
 /// 只提供 [VideoState]，让评论区头部读取 `commentCount`。
+_MockVideoBloc _dualPaneVideoBloc({int? commentCount}) => _MockVideoBloc(
+  VideoState(
+    videoDetail: VideoDetail(
+      video: const VideoModel(
+        id: 'video',
+        title: 'A video',
+        url: 'https://example.com/video',
+      ),
+      commentCount: commentCount,
+    ),
+  ),
+);
+
 class _MockVideoBloc(super.initialState)
     extends Cubit<VideoState>
     implements VideoBloc {
