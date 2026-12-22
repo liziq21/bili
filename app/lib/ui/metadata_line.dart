@@ -204,19 +204,27 @@ class RenderMetadataLine extends RenderBox {
   static _InkTier _tierOf(Iterable<String> texts) =>
       texts.any(_ideograph.hasMatch) ? _InkTier.ideograph : _InkTier.latin;
 
-  double get _inkAboveBaseline => _tier == _InkTier.ideograph
+  static double _inkAbove(_InkTier tier) => tier == _InkTier.ideograph
       ? _ideographInkAboveBaseline
       : _latinInkAboveBaseline;
 
-  double get _inkBelowBaseline => _tier == _InkTier.ideograph
+  static double _inkBelow(_InkTier tier) => tier == _InkTier.ideograph
       ? _ideographInkBelowBaseline
       : _latinInkBelowBaseline;
 
+  double get _inkAboveBaseline => _inkAbove(_tier);
+
+  double get _inkBelowBaseline => _inkBelow(_tier);
+
   double get _fontSize => _style.fontSize ?? 14;
 
-  /// 本行正文最高的墨迹高度（未按 [TextScaler] 缩放）：图标与它等高即与
-  /// 最高的字形齐平。
-  double get _inkHeight => (_inkAboveBaseline + _inkBelowBaseline) * _fontSize;
+  /// [tier] 档正文最高的墨迹高度，已按 [TextScaler] 缩放。
+  ///
+  /// 缩放必须作用在字号上再乘比例，不能把「比例 × 字号」整体交给 scaler：
+  /// 非线性 scaler 下 `scale(ratio × F) != ratio × scale(F)`，图标会与正文
+  /// 缩成不同比例（#1177 事项 A 第 7 条）。
+  double _scaledInkHeight(_InkTier tier) =>
+      (_inkAbove(tier) + _inkBelow(tier)) * _textScaler.scale(_fontSize);
 
   final TextPainter _scratch = TextPainter(maxLines: 1);
 
@@ -317,6 +325,7 @@ class RenderMetadataLine extends RenderBox {
 
   _Segment _buildSegment(
     MetadataPart part, {
+    required _InkTier tier,
     String? text,
     double maxWidth = double.infinity,
     bool ellipsis = false,
@@ -336,7 +345,7 @@ class RenderMetadataLine extends RenderBox {
       part,
       content,
       painter: painter,
-      icon: icon == null ? null : _buildIconSlot(icon),
+      icon: icon == null ? null : _buildIconSlot(icon, tier),
       truncated: truncated,
     );
   }
@@ -346,7 +355,7 @@ class RenderMetadataLine extends RenderBox {
   /// 不直接拿字形步进宽度当占位：为了把 0.58em 高的三角形撑到汉字墨迹的
   /// 高度，字号要放大到约 1.6 倍，步进宽度也随之变宽，左右各留一大段空白。
   /// 按墨迹宽度推进、落笔时回退墨迹左边距，图标的左右间距就与字号无关。
-  _IconSlot _buildIconSlot(IconData icon) {
+  _IconSlot _buildIconSlot(IconData icon, _InkTier tier) {
     final painter = TextPainter(
       text: TextSpan(
         text: String.fromCharCode(icon.codePoint),
@@ -355,7 +364,7 @@ class RenderMetadataLine extends RenderBox {
           package: icon.fontPackage,
           // 目标墨迹高度已经按平台 scaler 缩放过了，这里直接给出最终字号：
           // 再经一遍非线性 scaler 会把图标缩成另一个比例，与正文错开。
-          fontSize: _textScaler.scale(_inkHeight) / _iconInkHeightRatio,
+          fontSize: _scaledInkHeight(tier) / _iconInkHeightRatio,
           height: 1,
           color: _style.color,
         ),
@@ -382,7 +391,7 @@ class RenderMetadataLine extends RenderBox {
   }
 
   /// 能完整排进 [maxWidth] 的字段子集，保持原有顺序。
-  List<_Segment> _fit(List<_Segment> segments, double maxWidth) {
+  List<_Segment> _fit(List<_Segment> segments, double maxWidth, _InkTier tier) {
     if (!maxWidth.isFinite || segments.length < 2) return segments;
 
     final separatorWidth = _measure(_separator);
@@ -399,6 +408,7 @@ class RenderMetadataLine extends RenderBox {
         if (text.isNotEmpty) {
           final replacement = _buildSegment(
             target.part,
+            tier: tier,
             text: text,
             truncated: true,
           );
@@ -431,21 +441,24 @@ class RenderMetadataLine extends RenderBox {
   ///
   /// 只降不升：字段只会越丢越少，重排不会把丢掉的字段再拉回来，因此不会在
   /// 两档之间来回震荡。
-  List<_Segment> _retuneInk(List<_Segment> segments, double maxWidth) {
-    if (_tier == _InkTier.latin) return segments;
+  List<_Segment> _retuneInk(
+    List<_Segment> segments,
+    double maxWidth,
+    _InkTier tier,
+  ) {
+    if (tier == _InkTier.latin) return segments;
     if (_tierOf(segments.map((segment) => segment.text)) ==
         _InkTier.ideograph) {
       return segments;
     }
-    _tier = _InkTier.latin;
     for (var i = 0; i < segments.length; i++) {
       final segment = segments[i];
       final icon = segment.part.icon;
       if (icon == null) continue;
       segment.icon?.dispose();
-      segments[i] = segment.withIcon(_buildIconSlot(icon));
+      segments[i] = segment.withIcon(_buildIconSlot(icon, _InkTier.latin));
     }
-    return _fit(segments, maxWidth);
+    return _fit(segments, maxWidth, _InkTier.latin);
   }
 
   /// 当前还能让位的可截断字段；同分时取靠后的那个。
@@ -516,17 +529,22 @@ class RenderMetadataLine extends RenderBox {
         ? constraints.maxWidth
         : double.infinity;
     final separatorWidth = _measure(_separator);
-    _tier = _tierOf(_visible.map((part) => part.text));
-    var segments = _fit([
-      for (final part in _visible) _buildSegment(part),
-    ], maxWidth);
-    segments = _retuneInk(segments, maxWidth);
+    final tier = _tierOf(_visible.map((part) => part.text));
+    var segments = _fit(
+      [for (final part in _visible) _buildSegment(part, tier: tier)],
+      maxWidth,
+      tier,
+    );
+    segments = _retuneInk(segments, maxWidth, tier);
+    // 绘制按最终留在行里的文字对齐：`_place` 读的就是这个字段。
+    _tier = _tierOf(segments.map((segment) => segment.text));
 
     if (segments.length == 1 &&
         _totalWidthOf(segments, separatorWidth) > maxWidth) {
       // 只剩一个字段仍放不下：省略号是唯一还能表达「这里还有内容」的手段。
       final single = _buildSegment(
         segments.single.part,
+        tier: _tier,
         maxWidth: maxWidth,
         ellipsis: true,
       );
@@ -554,7 +572,10 @@ class RenderMetadataLine extends RenderBox {
     if (_visible.isEmpty) return constraints.constrain(Size(0, lineHeight));
 
     final separatorWidth = _measure(_separator);
-    final segments = [for (final part in _visible) _buildSegment(part)];
+    final tier = _tierOf(_visible.map((part) => part.text));
+    final segments = [
+      for (final part in _visible) _buildSegment(part, tier: tier),
+    ];
     var width = _totalWidthOf(segments, separatorWidth);
     for (final segment in segments) {
       segment.dispose();
@@ -568,7 +589,9 @@ class RenderMetadataLine extends RenderBox {
     if (_visible.isEmpty) return 0;
     // 一行至少要有最高分那个字段的宽度，否则它也只能显示成省略号。
     final best = _visible.reduce((a, b) => b.priority > a.priority ? b : a);
-    final segment = _buildSegment(best);
+    // 固有宽度必须按被量的文字自己定档：读上一次排版留下的 `_tier`，窄布局
+    // 丢掉汉字之后会低估 CJK 内容，首次排版之前又会高估纯数字内容。
+    final segment = _buildSegment(best, tier: _tierOf([best.text]));
     final width = segment.width;
     segment.dispose();
     return width;
@@ -577,7 +600,10 @@ class RenderMetadataLine extends RenderBox {
   @override
   double computeMaxIntrinsicWidth(double height) {
     if (_visible.isEmpty) return 0;
-    final segments = [for (final part in _visible) _buildSegment(part)];
+    final tier = _tierOf(_visible.map((part) => part.text));
+    final segments = [
+      for (final part in _visible) _buildSegment(part, tier: tier),
+    ];
     final width = _totalWidthOf(segments, _measure(_separator));
     for (final segment in segments) {
       segment.dispose();
