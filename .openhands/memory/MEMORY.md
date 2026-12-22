@@ -194,9 +194,11 @@
 - `Paint.strokeWidth` is float32 → compare with `closeTo(x, 1e-5)`.
 - Production-path proof pattern: paint one frame with `DanmakuRenderCache`, then `obtain(...)` with the expected key — a cache **hit** proves the value the painter used.
 
-## SDK bump to Flutter 3.50.4 / Dart 3.14.4 + #1177 icon/ARB fix (2026-12-22, PR #1260)
+## SDK bump to Flutter 3.50.4 / Dart 3.14.4 + #1177 icon/ARB fix (2026-12-22, PR #1260, merge `b2e7402`)
 
-- Same PR carries the bump and the #1177 item-B-2 fix (`f818304`); auto-merge squash left enabled because the ruleset still names the 3.50.2 checks.
+- Same PR carries the bump and the #1177 item-B-2 fix (`f818304`). It sat BLOCKED until the maintainer updated ruleset `23869296`; required checks are now `format / Check Formatting`, `test / Flutter Test Setup (3.50.4, 3.14.4)`, `build / Build Flutter App (android) (3.50.4, 3.14.4)` — note **`Flutter Test Setup`, not `Run Flutter Test`**. Auto-merge squash then fired on its own once the conflict was gone.
+- After merging `main` into a long-lived branch, run `flutter pub get` before `flutter analyze`: a stale `.dart_tool/package_config.json` reports every package URI as missing plus thousands of cascading errors that look like a broken merge.
+- `/tmp/sqlitelib` (the `libsqlite3.so` symlink Drift tests need) disappears when the sandbox is recreated; recreate it before `flutter test`, otherwise ~180 tests fail with `Failed to load dynamic library 'libsqlite3.so'`.
 - **Bumping the lower bound removes the old required check name from the matrix** (single-entry matrix → `(3.50.4, 3.14.4)`), so `gh pr merge` answers "the base branch policy prohibits the merge" while every emitted check is green. `--admin` is a bypass; do not use it — report the blocker instead.
 - `tool/test_arb_metadata.py` requires **identical placeholder metadata (`type`/`example`/`description`) across locales**; a Chinese placeholder description fails it even though the top-level `description` may differ.
 - `check_unused_arb_keys.py` scans `app/test` too, so an ARB-level unit test referencing the key hides a production-code revert to string concatenation. Keep the key referenced only from `app/lib` (assert rendered text in a widget test instead) and the gate becomes the structural guard.
