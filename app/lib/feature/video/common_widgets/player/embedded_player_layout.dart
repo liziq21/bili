@@ -140,25 +140,31 @@ class _RenderEmbeddedPlayerLayout(
 
     // 画面矮到放不下叠层时（横屏极矮窗口）叠层退回盒子左上角：宁可偏离画面，
     // 也不能让页面唯一的返回入口被裁掉或落到画面外。
-    final overlayAtCorner = videoHeight < overlayExtent;
+    var overlayAtCorner = videoHeight < overlayExtent;
 
-    // 叠层在左上角、又与控制栏纵向重叠时，给叠层让出左侧一条：叠层最后绘制，
-    // 压住首行左侧按钮时点击会落到返回入口，点播放反而退出页面（#1177）。
-    // 收窄后控制栏变高就退回整宽，否则会把它重新顶出盒子。
+    // 叠层与控制栏纵向重叠时，给叠层让出左侧一条：叠层最后绘制，压住首行左侧
+    // 按钮时点击会落到返回入口，点播放反而退出页面（#1177）。让出的宽度不超过
+    // 控制栏的最小固有宽度，否则传输行这类不换行的 Row 会横向溢出被裁掉；收窄
+    // 后控制栏变高也退回整宽，否则会把它重新顶出盒子。
     var controlsLane = 0.0;
-    if (overlay != null && overlayAtCorner && controlsTop < overlayExtent) {
-      final fullWidthHeight = controls.size.height;
-      controls.layout(
-        BoxConstraints(maxWidth: math.max(0.0, maxWidth - overlayExtent)),
-        parentUsesSize: true,
-      );
-      if (controls.size.height <= fullWidthHeight) {
-        controlsLane = overlayExtent;
-      } else {
+    if (overlay != null && controlsTop < overlayExtent) {
+      final minWidth = controls.getMinIntrinsicWidth(double.infinity);
+      final lane = math.min(overlayExtent, math.max(0.0, maxWidth - minWidth));
+      if (lane > 0) {
+        final fullWidthHeight = controls.size.height;
         controls.layout(
-          BoxConstraints(maxWidth: maxWidth),
+          BoxConstraints(maxWidth: maxWidth - lane),
           parentUsesSize: true,
         );
+        if (controls.size.height <= fullWidthHeight) {
+          controlsLane = lane;
+          overlayAtCorner = true;
+        } else {
+          controls.layout(
+            BoxConstraints(maxWidth: maxWidth),
+            parentUsesSize: true,
+          );
+        }
       }
     }
 

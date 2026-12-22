@@ -965,6 +965,7 @@ void main() {
       double textScale = 1,
       VideoParams videoParams = const VideoParams(dw: 1920, dh: 1080),
       VoidCallback? onToggleFullscreen,
+      VideoQueueResult? queue,
     }) async {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
@@ -996,6 +997,7 @@ void main() {
               value: bloc,
               child: VideoPlayer(
                 controller: controller,
+                queue: queue,
                 overlayLeading: overlayLeading,
                 onToggleFullscreen: onToggleFullscreen,
                 surfaceBuilder: (_) =>
@@ -1011,6 +1013,20 @@ void main() {
       await tester.pump();
       return fake;
     }
+
+    VideoQueueResult twoItemQueue() => VideoQueueResult(
+      items: [
+        VideoQueueItem(
+          videoId: 'one',
+          stream: MediaStream(videoUrl: 'https://example.com/1.m4s'),
+        ),
+        VideoQueueItem(
+          videoId: 'two',
+          stream: MediaStream(videoUrl: 'https://example.com/2.m4s'),
+        ),
+      ],
+      requestedCount: 2,
+    );
 
     Rect rowRect(WidgetTester tester, String tooltip) => tester.getRect(
       find
@@ -1211,11 +1227,14 @@ void main() {
       final box = tester.getRect(find.byType(VideoPlayer));
       final transport = transportRowRect(tester);
       final secondary = rowRect(tester, 'Fullscreen');
+      final leading = tester.getRect(find.byKey(const ValueKey('leading')));
 
       for (final row in [transport, secondary]) {
         expect(row.top, greaterThanOrEqualTo(box.top - 0.5));
         expect(row.bottom, lessThanOrEqualTo(box.bottom + 0.5));
       }
+      // 控制栏让出的左侧一条归返回入口：入口贴在盒子左边，不再浮在画面中部。
+      expect(leading.left, closeTo(box.left + 8, 0.5));
       expect(coveredButtons(tester), isEmpty);
 
       await tester.tap(find.byTooltip('Fullscreen'));
@@ -1327,6 +1346,70 @@ void main() {
         await tester.pump();
         expect(fake.playCalls.length + fake.pauseCalls.length, 1);
         expect(backTaps, 0);
+      },
+    );
+
+    testWidgets(
+      'a narrow short player keeps the transport row inside the box',
+      (tester) async {
+        var backTaps = 0;
+        // 300×130 + 队列：传输行 5 个按钮约 280dp。返回入口让位时不能把控制栏
+        // 压到最小固有宽度以下，否则不换行的传输行会横向溢出、最右按钮被裁掉。
+        final fake = await pumpViewport(
+          tester,
+          const Size(300, 130),
+          queue: twoItemQueue(),
+          videoParams: const VideoParams(dw: 1080, dh: 1080),
+          overlayLeading: GestureDetector(
+            key: const ValueKey('leading'),
+            behavior: HitTestBehavior.opaque,
+            onTap: () => backTaps++,
+            child: const SizedBox(width: 48, height: 48),
+          ),
+        );
+
+        final box = tester.getRect(find.byType(VideoPlayer));
+        final transport = transportRowRect(tester);
+        final queueButton = tester.getRect(find.byTooltip('Playback queue'));
+
+        expect(transport.right, lessThanOrEqualTo(box.right + 0.5));
+        expect(queueButton.right, lessThanOrEqualTo(box.right + 0.5));
+        expect(coveredButtons(tester), isEmpty);
+
+        await tester.tap(playPauseButton());
+        await tester.pump();
+        expect(fake.playCalls.length + fake.pauseCalls.length, 1);
+        expect(backTaps, 0);
+      },
+    );
+
+    testWidgets(
+      'a square short player keeps the back button off the transport row',
+      (tester) async {
+        var backTaps = 0;
+        // 360×130 + 1:1 画面：画面占满高度，返回入口落在画面中部。队列激活后
+        // 传输行有 5 个按钮，入口不能压住其中任何一个的中心（#1177）。
+        await pumpViewport(
+          tester,
+          const Size(360, 130),
+          queue: twoItemQueue(),
+          videoParams: const VideoParams(dw: 1080, dh: 1080),
+          overlayLeading: GestureDetector(
+            key: const ValueKey('leading'),
+            behavior: HitTestBehavior.opaque,
+            onTap: () => backTaps++,
+            child: const SizedBox(width: 48, height: 48),
+          ),
+        );
+
+        expect(coveredButtons(tester), isEmpty);
+
+        await tester.tap(find.byTooltip('Next'));
+        await tester.pump();
+        expect(backTaps, 0);
+
+        await tester.tap(find.byKey(const ValueKey('leading')));
+        expect(backTaps, 1);
       },
     );
 
