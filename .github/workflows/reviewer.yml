@@ -1,18 +1,59 @@
+# Advisory PR review. Deliberately `pull_request`, not `pull_request_target`:
+# this workflow hands the PR diff to third-party code plus an LLM credential and a
+# `pull-requests: write` token, so it must never run in the base repository's
+# privileged context. `pull_request` keeps `contents: read` at workflow level,
+# grants write only for posting the review, and never checks out PR code; GitHub
+# withholds the secrets and downgrades the token to read-only for fork PRs.
+# (`pull_request_target` here never started a single job: issue #1224.)
+#
+# Residual boundary: the action posts the review itself, so the step that reads PR
+# content also holds `pull-requests: write`. It offers no dry-run or structured
+# output that a separate posting stage could consume, so the two-stage split
+# requested by #1224 needs a different action; tracked in issue #1280.
 name: OpenRabbit Reviewer
 
 on:
-  pull_request_target:
-    types: [opened, reopened, edited, synchronize]
+  pull_request:
+    types: [opened, reopened, edited, synchronize, ready_for_review, converted_to_draft]
 
 permissions:
   contents: read
-  pull-requests: write
+
+concurrency:
+  group: openrabbit-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 jobs:
   review:
+    name: OpenRabbit (advisory)
     runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      pull-requests: write
+    if: >-
+      !github.event.pull_request.draft &&
+      github.event.pull_request.user.login != 'dependabot[bot]'
     steps:
+      - name: Check for an LLM credential
+        id: credentials
+        shell: bash
+        env:
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+        run: |
+          if [[ -z "$LLM_API_KEY" ]]; then
+            echo "::warning::OpenRabbit skipped: no LLM credential is available to this run."
+            echo "OpenRabbit was skipped because it has no LLM credential (fork PRs never receive repository secrets)." >> "$GITHUB_STEP_SUMMARY"
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "available=true" >> "$GITHUB_OUTPUT"
+
       - name: OpenRabbit
+        id: openrabbit
+        if: steps.credentials.outputs.available == 'true'
+        continue-on-error: true
+        timeout-minutes: 75
         uses: aryanbrite/openrabbit@0350c5ff79e6efb3ba92898a46a2e420ae1c526c # main
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
@@ -21,3 +62,8 @@ jobs:
           llm_model: nvidia/nemotron-3-ultra-550b-a55b:free # Use world-class models for $0
           review_mode: both
           tone_mode: balanced
+
+      - name: Report advisory failure
+        if: always() && steps.openrabbit.outcome == 'failure'
+        shell: bash
+        run: echo "::warning::OpenRabbit could not complete; its review is advisory and blocks nothing."
