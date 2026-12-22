@@ -138,13 +138,39 @@ class _RenderEmbeddedPlayerLayout(
       totalHeight = controlsTop + controls.size.height;
     }
 
+    // 画面矮到放不下叠层时（横屏极矮窗口）叠层退回盒子左上角：宁可偏离画面，
+    // 也不能让页面唯一的返回入口被裁掉或落到画面外。
+    final overlayAtCorner = videoHeight < overlayExtent;
+
+    // 叠层在左上角、又与控制栏纵向重叠时，给叠层让出左侧一条：叠层最后绘制，
+    // 压住首行左侧按钮时点击会落到返回入口，点播放反而退出页面（#1177）。
+    // 收窄后控制栏变高就退回整宽，否则会把它重新顶出盒子。
+    var controlsLane = 0.0;
+    if (overlay != null && overlayAtCorner && controlsTop < overlayExtent) {
+      final fullWidthHeight = controls.size.height;
+      controls.layout(
+        BoxConstraints(maxWidth: math.max(0.0, maxWidth - overlayExtent)),
+        parentUsesSize: true,
+      );
+      if (controls.size.height <= fullWidthHeight) {
+        controlsLane = overlayExtent;
+      } else {
+        controls.layout(
+          BoxConstraints(maxWidth: maxWidth),
+          parentUsesSize: true,
+        );
+      }
+    }
+
     surface.layout(
       BoxConstraints.tight(Size(videoWidth, videoHeight)),
       parentUsesSize: true,
     );
 
     final videoLeft = math.max(0.0, (maxWidth - videoWidth) / 2);
-    final controlsLeft = math.max(0.0, (maxWidth - controls.size.width) / 2);
+    final controlsLeft =
+        controlsLane +
+        math.max(0.0, (maxWidth - controlsLane - controls.size.width) / 2);
     (surface.parentData! as MultiChildLayoutParentData).offset = Offset(
       videoLeft,
       0,
@@ -156,10 +182,7 @@ class _RenderEmbeddedPlayerLayout(
 
     final boxSize = constraints.constrain(Size(maxWidth, totalHeight));
     if (overlay != null) {
-      // 画面矮到放不下叠层时（横屏极矮窗口）退回盒子左上角：宁可偏离画面，
-      // 也不能让页面唯一的返回入口被裁掉或落到画面外。
-      final fitsOnPicture = videoHeight >= overlayExtent;
-      final left = fitsOnPicture ? videoLeft + overlayInset : overlayInset;
+      final left = overlayAtCorner ? overlayInset : videoLeft + overlayInset;
       (overlay.parentData! as MultiChildLayoutParentData).offset = Offset(
         left.clamp(0.0, math.max(0.0, maxWidth - overlay.size.width)),
         overlayInset.clamp(
@@ -174,9 +197,9 @@ class _RenderEmbeddedPlayerLayout(
 
   /// 控制栏顶端的位置：让开叠层的同时必须整条留在盒子内。
   ///
-  /// 高度不够时优先保住控制栏：它被裁掉的下半截既看不见也点不到，而叠层只是
-  /// 与最上面一行控制按钮的左上角重叠（仍画在最上层，仍可点，见 [performLayout]
-  /// 里叠层的定位）。极矮窗口里给叠层预留整条高度会把控制行顶出盒子（#1160）。
+  /// 高度不够时优先保住控制栏：它被裁掉的下半截既看不见也点不到。极矮窗口里
+  /// 给叠层预留整条高度会把控制行顶出盒子（#1160）；叠层改由 [performLayout]
+  /// 里的左侧让位避开首行按钮（#1177）。
   double _controlsTop(double preferred, double controlsHeight) {
     if (!constraints.hasBoundedHeight) return math.max(0.0, preferred);
     final cap = math.max(0.0, constraints.maxHeight - controlsHeight);

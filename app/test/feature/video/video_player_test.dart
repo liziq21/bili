@@ -1253,6 +1253,83 @@ void main() {
       expect(fake.playCalls.length + fake.pauseCalls.length, 1);
     });
 
+    testWidgets(
+      'a very short landscape player keeps the back button off play',
+      (tester) async {
+        var backTaps = 0;
+        // 800×130：两行控制 + 返回入口放不下，旧实现把控制行顶出盒子；贴顶后又
+        // 会让返回入口压住播放按钮中心，点播放反而退出页面（#1177）。
+        final fake = await pumpViewport(
+          tester,
+          const Size(800, 130),
+          overlayLeading: GestureDetector(
+            key: const ValueKey('leading'),
+            behavior: HitTestBehavior.opaque,
+            onTap: () => backTaps++,
+            child: const SizedBox(width: 48, height: 48),
+          ),
+        );
+
+        final box = tester.getRect(find.byType(VideoPlayer));
+        final transport = transportRowRect(tester);
+        final secondary = rowRect(tester, 'Fullscreen');
+        final picture = tester.getRect(find.byType(AspectRatio));
+
+        for (final row in [transport, secondary]) {
+          expect(row.top, greaterThanOrEqualTo(box.top - 0.5));
+          expect(row.bottom, lessThanOrEqualTo(box.bottom + 0.5));
+        }
+        // 高度不够时先合并成一行：画面还剩 66dp，返回入口能站在画面上，不必
+        // 与控制行抢位置。
+        expect(picture.height, greaterThanOrEqualTo(64));
+        expect(coveredButtons(tester), isEmpty);
+
+        await tester.tap(playPauseButton());
+        await tester.pump();
+        expect(fake.playCalls.length + fake.pauseCalls.length, 1);
+        expect(backTaps, 0);
+
+        await tester.tap(find.byKey(const ValueKey('leading')));
+        expect(backTaps, 1);
+      },
+    );
+
+    testWidgets(
+      'a narrow short player keeps the controls clear of the back button',
+      (tester) async {
+        var backTaps = 0;
+        // 500×130：宽度不够合并成一行，控制行贴顶后返回入口会压住播放按钮。
+        final fake = await pumpViewport(
+          tester,
+          const Size(500, 130),
+          overlayLeading: GestureDetector(
+            key: const ValueKey('leading'),
+            behavior: HitTestBehavior.opaque,
+            onTap: () => backTaps++,
+            child: const SizedBox(width: 48, height: 48),
+          ),
+        );
+
+        final box = tester.getRect(find.byType(VideoPlayer));
+        final transport = transportRowRect(tester);
+        final secondary = rowRect(tester, 'Fullscreen');
+
+        // 控制行整体让到返回入口右侧：叠层最后绘制，压住按钮中心时点播放会
+        // 触发返回（#1177）。
+        expect(transport.left, greaterThanOrEqualTo(56));
+        for (final row in [transport, secondary]) {
+          expect(row.top, greaterThanOrEqualTo(box.top - 0.5));
+          expect(row.bottom, lessThanOrEqualTo(box.bottom + 0.5));
+        }
+        expect(coveredButtons(tester), isEmpty);
+
+        await tester.tap(playPauseButton());
+        await tester.pump();
+        expect(fake.playCalls.length + fake.pauseCalls.length, 1);
+        expect(backTaps, 0);
+      },
+    );
+
     testWidgets('a larger text scale keeps the two control rows apart', (
       tester,
     ) async {
