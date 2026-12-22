@@ -13,6 +13,7 @@
 
 - Dart configuration URIs: `X == 'stringLiteral'` is valid and the string form matches (`dart run` selects the io branch for `if (dart.library.io == 'true')`); raw strings do not interpolate; `import '\u0064art:io';` resolves to `dart:io` (the analyzer reports `Unused import: 'dart:io'`).
 - GitHub accepts `git fetch --depth=1 origin <full 40-char sha>` but rejects short SHAs. CI base comparisons should pin `github.event.pull_request.base.sha`.
+- A fresh sandbox has an empty apt index, so `apt-get install <pkg>` fails with `Unable to locate package` even for packages that exist: run `sudo apt-get update -qq` first (this is why `libsqlite3-dev` looked unavailable; it installs fine afterwards and Drift tests then need no `LD_LIBRARY_PATH`).
 - `tool/check_package_io_imports.py` is a pure-Python guard (no `subprocess`, no network): `--base-allowlist <file>` enforces "allowlist only shrinks", and the workflow writes the base revision's allowlist to `$RUNNER_TEMP`.
 - Bot gates on PRs: CodeFactor fails on cyclomatic complexity > ~10 (`radon cc` measures the same); Codacy runs bandit, so any `subprocess` use becomes a finding. Keep shell/git work in the workflow, not in `tool/*.py`.
 
