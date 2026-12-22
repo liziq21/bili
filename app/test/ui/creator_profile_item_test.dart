@@ -16,6 +16,61 @@ import 'package:provider/provider.dart';
 import '../flutter_test_config.dart' show clearImageCacheDuringTest;
 import '../golden/golden_font.dart';
 
+/// Pumps [body] inside the shell every test in this file shares.
+///
+/// [withSourceTerms] registers the composition-root resolver and the source
+/// localizations it reads; without them the item keeps the bare count, which is
+/// the fallback a host that registers no resolver sees.
+Future<void> pumpCreatorProfileItem(
+  WidgetTester tester,
+  Widget body, {
+  Locale locale = const Locale('en'),
+  ThemeData? theme,
+  bool withSourceTerms = false,
+}) {
+  Widget app = MaterialApp(
+    theme: theme,
+    localizationsDelegates: [
+      ...AppLocalizations.localizationsDelegates,
+      ...GlobalMaterialLocalizations.delegates,
+      if (withSourceTerms) ...sourceLocalizationsDelegates,
+    ],
+    supportedLocales: AppLocalizations.supportedLocales,
+    locale: locale,
+    home: Scaffold(body: body),
+  );
+  if (withSourceTerms) {
+    app = Provider<CreatorAudienceCountResolver>.value(
+      value: creatorAudienceCountResolver,
+      child: app,
+    );
+  }
+  return tester.pumpWidget(app);
+}
+
+/// The item at its usual card size.
+Widget creatorProfileItem({
+  required CreatorProfile creator,
+  String? sourceId,
+  double width = 320,
+  double height = 80,
+  VoidCallback? onTap,
+  bool? isSubscribed,
+  VoidCallback? onToggleSubscribe,
+  double? availableWidth,
+}) => SizedBox(
+  width: width,
+  height: height,
+  child: CreatorProfileItem(
+    creatorProfile: creator,
+    sourceId: sourceId,
+    onTap: onTap,
+    isSubscribed: isSubscribed,
+    onToggleSubscribe: onToggleSubscribe,
+    availableWidth: availableWidth,
+  ),
+);
+
 void main() {
   // 宽度断言必须用 golden 字体子集排版：Ahem 的每个字形都是 1em 宽，
   // 量不出真实卡片里「UID 放不下、关注数与视频数放得下」这个关系。
@@ -37,27 +92,9 @@ void main() {
         thumbnailUrl: 'https://example.com/avatar.jpg',
       );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          localizationsDelegates: const [
-            ...AppLocalizations.localizationsDelegates,
-            ...GlobalMaterialLocalizations.delegates,
-          ],
-          supportedLocales: AppLocalizations.supportedLocales,
-          locale: const Locale('en'),
-          home: Scaffold(
-            body: SizedBox(
-              width: 320,
-              height: 80,
-              child: CreatorProfileItem(
-                creatorProfile: creator,
-                onTap: () {
-                  tapped = true;
-                },
-              ),
-            ),
-          ),
-        ),
+      await pumpCreatorProfileItem(
+        tester,
+        creatorProfileItem(creator: creator, onTap: () => tapped = true),
       );
 
       // Verify Semantics label exists for screen readers
@@ -79,29 +116,10 @@ void main() {
         subscribers: 500,
       );
 
-      Future<void> pumpWithSource(String? sourceId) => tester.pumpWidget(
-        Provider<CreatorAudienceCountResolver>.value(
-          value: creatorAudienceCountResolver,
-          child: MaterialApp(
-            localizationsDelegates: [
-              ...AppLocalizations.localizationsDelegates,
-              ...GlobalMaterialLocalizations.delegates,
-              ...sourceLocalizationsDelegates,
-            ],
-            supportedLocales: AppLocalizations.supportedLocales,
-            locale: const Locale('en'),
-            home: Scaffold(
-              body: SizedBox(
-                width: 320,
-                height: 80,
-                child: CreatorProfileItem(
-                  creatorProfile: creator,
-                  sourceId: sourceId,
-                ),
-              ),
-            ),
-          ),
-        ),
+      Future<void> pumpWithSource(String? sourceId) => pumpCreatorProfileItem(
+        tester,
+        creatorProfileItem(creator: creator, sourceId: sourceId),
+        withSourceTerms: true,
       );
 
       String renderedStats() => tester
@@ -138,29 +156,11 @@ void main() {
         subscribers: 500,
       );
 
-      await tester.pumpWidget(
-        Provider<CreatorAudienceCountResolver>.value(
-          value: creatorAudienceCountResolver,
-          child: MaterialApp(
-            localizationsDelegates: [
-              ...AppLocalizations.localizationsDelegates,
-              ...GlobalMaterialLocalizations.delegates,
-              ...sourceLocalizationsDelegates,
-            ],
-            supportedLocales: AppLocalizations.supportedLocales,
-            locale: const Locale('zh'),
-            home: const Scaffold(
-              body: SizedBox(
-                width: 320,
-                height: 80,
-                child: CreatorProfileItem(
-                  creatorProfile: creator,
-                  sourceId: 'bilibili',
-                ),
-              ),
-            ),
-          ),
-        ),
+      await pumpCreatorProfileItem(
+        tester,
+        creatorProfileItem(creator: creator, sourceId: 'bilibili'),
+        locale: const Locale('zh'),
+        withSourceTerms: true,
       );
 
       final stats = tester
@@ -176,22 +176,9 @@ void main() {
     (WidgetTester tester) async {
       const creator = CreatorProfile(id: '188339', name: 'CodeCraft');
 
-      await tester.pumpWidget(
-        const MaterialApp(
-          localizationsDelegates: [
-            ...AppLocalizations.localizationsDelegates,
-            ...GlobalMaterialLocalizations.delegates,
-          ],
-          supportedLocales: AppLocalizations.supportedLocales,
-          locale: Locale('en'),
-          home: Scaffold(
-            body: SizedBox(
-              width: 320,
-              height: 80,
-              child: CreatorProfileItem(creatorProfile: creator),
-            ),
-          ),
-        ),
+      await pumpCreatorProfileItem(
+        tester,
+        creatorProfileItem(creator: creator),
       );
 
       expect(find.bySemanticsLabel('CodeCraft, @188339'), findsOneWidget);
@@ -208,26 +195,13 @@ void main() {
         name: 'Very Long Creator Profile Name Designed To Assert Ellipsis',
       );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          // 只有换上 golden 字体子集，宽度才是真实比例字体的宽度；默认的
-          // Ahem 每个字形都是 1em 方块，量不出「放得下几个字段」。
-          theme: goldenTestTheme(),
-          localizationsDelegates: const [
-            ...AppLocalizations.localizationsDelegates,
-            ...GlobalMaterialLocalizations.delegates,
-          ],
-          supportedLocales: AppLocalizations.supportedLocales,
-          locale: const Locale('en'),
-          home: const Scaffold(
-            body: SizedBox(
-              // 比 20 位 UID 在该字号下的宽度更窄，省略号才有机会出现。
-              width: 160,
-              height: 80,
-              child: CreatorProfileItem(creatorProfile: creator),
-            ),
-          ),
-        ),
+      await pumpCreatorProfileItem(
+        tester,
+        // 比 20 位 UID 在该字号下的宽度更窄，省略号才有机会出现。
+        creatorProfileItem(creator: creator, width: 160),
+        // 只有换上 golden 字体子集，宽度才是真实比例字体的宽度；默认的
+        // Ahem 每个字形都是 1em 方块，量不出「放得下几个字段」。
+        theme: goldenTestTheme(),
       );
 
       final nameWidget = tester.widget<Text>(
@@ -260,23 +234,11 @@ void main() {
         isLive: true,
       );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: goldenTestTheme(),
-          localizationsDelegates: const [
-            ...AppLocalizations.localizationsDelegates,
-            ...GlobalMaterialLocalizations.delegates,
-          ],
-          supportedLocales: AppLocalizations.supportedLocales,
-          locale: const Locale('zh'),
-          home: const Scaffold(
-            body: SizedBox(
-              width: 320,
-              height: 80,
-              child: CreatorProfileItem(creatorProfile: creator),
-            ),
-          ),
-        ),
+      await pumpCreatorProfileItem(
+        tester,
+        creatorProfileItem(creator: creator),
+        locale: const Locale('zh'),
+        theme: goldenTestTheme(),
       );
 
       final subtitle = tester.renderObject<RenderMetadataLine>(
@@ -299,28 +261,17 @@ void main() {
     var itemTapped = false;
     var toggles = 0;
 
-    Widget build({required bool isSubscribed}) => MaterialApp(
-      localizationsDelegates: const [
-        ...AppLocalizations.localizationsDelegates,
-        ...GlobalMaterialLocalizations.delegates,
-      ],
-      supportedLocales: AppLocalizations.supportedLocales,
-      locale: const Locale('en'),
-      home: Scaffold(
-        body: SizedBox(
-          width: 320,
-          height: 80,
-          child: CreatorProfileItem(
-            creatorProfile: creator,
-            onTap: () => itemTapped = true,
-            isSubscribed: isSubscribed,
-            onToggleSubscribe: () => toggles++,
-          ),
-        ),
+    Future<void> pump({required bool isSubscribed}) => pumpCreatorProfileItem(
+      tester,
+      creatorProfileItem(
+        creator: creator,
+        onTap: () => itemTapped = true,
+        isSubscribed: isSubscribed,
+        onToggleSubscribe: () => toggles++,
       ),
     );
 
-    await tester.pumpWidget(build(isSubscribed: false));
+    await pump(isSubscribed: false);
 
     expect(find.text('Follow'), findsOneWidget);
     expect(find.byIcon(AppIcons.chevronRight), findsNothing);
@@ -329,7 +280,7 @@ void main() {
     expect(toggles, 1);
     expect(itemTapped, isFalse);
 
-    await tester.pumpWidget(build(isSubscribed: true));
+    await pump(isSubscribed: true);
 
     expect(find.text('Following'), findsOneWidget);
     await tester.tap(find.text('Following'));
@@ -344,25 +295,9 @@ void main() {
     var tapCount = 0;
     const creator = CreatorProfile(id: '188339', name: 'CodeCraft');
 
-    await tester.pumpWidget(
-      MaterialApp(
-        localizationsDelegates: const [
-          ...AppLocalizations.localizationsDelegates,
-          ...GlobalMaterialLocalizations.delegates,
-        ],
-        supportedLocales: AppLocalizations.supportedLocales,
-        locale: const Locale('en'),
-        home: Scaffold(
-          body: SizedBox(
-            width: 320,
-            height: 80,
-            child: CreatorProfileItem(
-              creatorProfile: creator,
-              onTap: () => tapCount++,
-            ),
-          ),
-        ),
-      ),
+    await pumpCreatorProfileItem(
+      tester,
+      creatorProfileItem(creator: creator, onTap: () => tapCount++),
     );
 
     final node = tester.getSemantics(
@@ -384,23 +319,7 @@ void main() {
     final semantics = tester.ensureSemantics();
     const creator = CreatorProfile(id: '188339', name: 'CodeCraft');
 
-    await tester.pumpWidget(
-      const MaterialApp(
-        localizationsDelegates: [
-          ...AppLocalizations.localizationsDelegates,
-          ...GlobalMaterialLocalizations.delegates,
-        ],
-        supportedLocales: AppLocalizations.supportedLocales,
-        locale: Locale('en'),
-        home: Scaffold(
-          body: SizedBox(
-            width: 320,
-            height: 80,
-            child: CreatorProfileItem(creatorProfile: creator),
-          ),
-        ),
-      ),
-    );
+    await pumpCreatorProfileItem(tester, creatorProfileItem(creator: creator));
 
     final node = tester.getSemantics(find.byType(CreatorProfileItem));
     expect(node.getSemanticsData().hasAction(SemanticsAction.tap), isFalse);
@@ -421,30 +340,19 @@ void main() {
         videos: 42,
       );
 
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: goldenTestTheme(),
-          localizationsDelegates: const [
-            ...AppLocalizations.localizationsDelegates,
-            ...GlobalMaterialLocalizations.delegates,
-          ],
-          supportedLocales: AppLocalizations.supportedLocales,
-          locale: const Locale('en'),
-          home: Scaffold(
-            body: Builder(
-              builder: (context) => SizedBox(
-                width: 200,
-                height: CreatorProfileItem.extent(context, 200),
-                child: CreatorProfileItem(
-                  creatorProfile: creator,
-                  availableWidth: 200,
-                  isSubscribed: true,
-                  onToggleSubscribe: () {},
-                ),
-              ),
-            ),
+      await pumpCreatorProfileItem(
+        tester,
+        Builder(
+          builder: (context) => creatorProfileItem(
+            creator: creator,
+            width: 200,
+            height: CreatorProfileItem.extent(context, 200),
+            availableWidth: 200,
+            isSubscribed: true,
+            onToggleSubscribe: () {},
           ),
         ),
+        theme: goldenTestTheme(),
       );
 
       expect(tester.takeException(), isNull);
