@@ -1253,6 +1253,12 @@ abstract class AppLocalizations {
   /// **'Comments'**
   String get commentsTab;
 
+  /// Video screen - comments section header with the formatted comment count; {p1} is the count
+  ///
+  /// In en, this message translates to:
+  /// **'Comments {p1}'**
+  String commentsWithCount(String p1);
+
   /// Danmaku settings screen and section title
   ///
   /// In en, this message translates to:

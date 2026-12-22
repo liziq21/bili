@@ -42,7 +42,7 @@ class const PlaylistsTab({
         if (snapshot.connectionState == ConnectionState.waiting &&
             !snapshot.hasData) {
           return LibraryMessage(
-            icon: AppIcons.queue,
+            icon: AppIcons.videoLibrary,
             message: l10n.loadingPlaylists,
             loading: true,
           );
@@ -61,7 +61,7 @@ class const PlaylistsTab({
             .toList(growable: false);
         if (playlists.isEmpty) {
           return LibraryMessage(
-            icon: AppIcons.queue,
+            icon: AppIcons.videoLibrary,
             message: l10n.noPlaylistsYet,
             action: (label: l10n.newPlaylist, onPressed: onCreate),
           );
@@ -159,7 +159,7 @@ class const _PlaylistCard({
             ),
             child: Row(
               children: [
-                Icon(AppIcons.queue, color: $styles.colors.accentText),
+                Icon(AppIcons.videoLibrary, color: $styles.colors.accentText),
                 SizedBox(width: $styles.insets.xs),
                 Expanded(
                   child: Text(

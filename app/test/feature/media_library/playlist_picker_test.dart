@@ -2,6 +2,7 @@ import 'dart:ui' show SemanticsAction;
 
 import 'package:app/data/repository/local_library_repository.dart';
 import 'package:app/database/app_database.dart';
+import 'package:app/design/app_icons.dart';
 import 'package:app/feature/media_library/playlist_picker.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:data/data.dart';
@@ -305,6 +306,23 @@ void main() {
       await pumpDb(tester);
       await tester.tap(find.text('选择列表'));
       await pumpRoute(tester);
+
+      // 列表行用「本地播放列表」的字形（videoLibrary），不是播放队列的
+      // queue：两者同属播放相关，但一个是持久库、一个是本次播放队列（#1177）。
+      expect(
+        find.descendant(
+          of: find.widgetWithText(ListTile, 'Watch later'),
+          matching: find.byIcon(AppIcons.videoLibrary),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.widgetWithText(ListTile, 'Watch later'),
+          matching: find.byIcon(AppIcons.queue),
+        ),
+        findsNothing,
+      );
 
       final node = tester.getSemantics(
         find.bySemanticsLabel('添加到播放列表 Watch later'),

@@ -682,6 +682,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get commentsTab => 'Comments';
 
   @override
+  String commentsWithCount(String p1) {
+    return 'Comments $p1';
+  }
+
+  @override
   String get danmakuSettingsTitle => 'Danmaku settings';
 
   @override
