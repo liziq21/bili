@@ -635,6 +635,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get commentsTab => '评论区';
 
   @override
+  String commentsWithCount(String p1) {
+    return '评论区 $p1';
+  }
+
+  @override
   String get danmakuSettingsTitle => '弹幕设置';
 
   @override

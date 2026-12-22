@@ -69,6 +69,10 @@ abstract final class AppIcons() {
 
   // 媒体与内容。
   static const IconData videoLibrary = Icons.video_library_rounded;
+
+  /// 加入本地播放列表的动作。与播放队列（[queue]）区分：`queue` 只表示
+  /// 本次播放的临时队列，本地播放列表是持久库（#1177）。
+  static const IconData libraryAdd = Icons.library_add_rounded;
   static const IconData movie = Icons.movie_rounded;
 
   /// 专栏/文章条目：正文类内容，与视频的播放标记区分。

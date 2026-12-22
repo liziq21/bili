@@ -129,7 +129,7 @@ class _LocalPlaylistPickerDialogState()
                             excludeSemantics: true,
                             child: ListTile(
                               enabled: !_isSaving,
-                              leading: const Icon(AppIcons.queue),
+                              leading: const Icon(AppIcons.videoLibrary),
                               title: Text(playlist.name),
                               onTap: addToPlaylist,
                             ),

@@ -946,6 +946,17 @@
   "@commentsTab": {
     "description": "Video screen - comments tab label"
   },
+  "commentsWithCount": "评论区 {p1}",
+  "@commentsWithCount": {
+    "description": "Video screen - comments section header with the formatted comment count; {p1} is the count",
+    "placeholders": {
+      "p1": {
+        "type": "String",
+        "example": "128",
+        "description": "Formatted comment count"
+      }
+    }
+  },
   "danmakuSettingsTitle": "弹幕设置",
   "@danmakuSettingsTitle": {
     "description": "Danmaku settings screen and section title"

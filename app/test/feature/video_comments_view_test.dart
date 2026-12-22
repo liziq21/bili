@@ -1302,60 +1302,67 @@ void main() {
     expect(scrollable.position.maxScrollExtent, greaterThan(0));
   });
 
-  testWidgets('dual-pane header shows the platform comment total', (
-    tester,
-  ) async {
-    final comments = VideoCommentBloc(
-      repository: _FakeVideoCommentRepository(),
-    );
-    addTearDown(comments.close);
-    final video = _MockVideoBloc(
-      VideoState(
-        videoDetail: VideoDetail(
-          video: const VideoModel(
-            id: 'video',
-            title: 'A video',
-            url: 'https://example.com/video',
-          ),
-          commentCount: 128,
-        ),
-      ),
-    );
-    addTearDown(video.close);
-
-    tester.view.physicalSize = const Size(800, 600);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-
-    await tester.pumpWidget(
-      MaterialApp(
-        localizationsDelegates: const [
-          ...AppLocalizations.localizationsDelegates,
-          ...GlobalMaterialLocalizations.delegates,
-        ],
-        supportedLocales: AppLocalizations.supportedLocales,
-        locale: const Locale('en'),
-        theme: appThemeData(AppColors(BrandPalette.of(Brightness.light))),
-        home: AppScaffold(
-          child: Material(
-            child: MultiBlocProvider(
-              providers: [
-                BlocProvider<VideoBloc>.value(value: video),
-                BlocProvider<VideoCommentBloc>.value(value: comments),
-              ],
-              child: const VideoCommentsView(showHeader: true),
+  for (final (locale, header) in [
+    (const Locale('en'), 'Comments 128'),
+    // 计数与标签都由 ARB 消息组装：任一 locale 缺占位符替换都会在这里暴露。
+    (const Locale('zh'), '评论区 128'),
+  ]) {
+    testWidgets(
+      'dual-pane header shows the platform comment total (${locale.languageCode})',
+      (tester) async {
+        final comments = VideoCommentBloc(
+          repository: _FakeVideoCommentRepository(),
+        );
+        addTearDown(comments.close);
+        final video = _MockVideoBloc(
+          VideoState(
+            videoDetail: VideoDetail(
+              video: const VideoModel(
+                id: 'video',
+                title: 'A video',
+                url: 'https://example.com/video',
+              ),
+              commentCount: 128,
             ),
           ),
-        ),
-      ),
-    );
-    comments.add(const LoadVideoComments('video'));
-    await tester.pump();
-    await tester.pump();
+        );
+        addTearDown(video.close);
 
-    expect(find.byKey(const Key('commentsSectionHeader')), findsOneWidget);
-    expect(find.text('Comments 128'), findsOneWidget);
-  });
+        tester.view.physicalSize = const Size(800, 600);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            localizationsDelegates: const [
+              ...AppLocalizations.localizationsDelegates,
+              ...GlobalMaterialLocalizations.delegates,
+            ],
+            supportedLocales: AppLocalizations.supportedLocales,
+            locale: locale,
+            theme: appThemeData(AppColors(BrandPalette.of(Brightness.light))),
+            home: AppScaffold(
+              child: Material(
+                child: MultiBlocProvider(
+                  providers: [
+                    BlocProvider<VideoBloc>.value(value: video),
+                    BlocProvider<VideoCommentBloc>.value(value: comments),
+                  ],
+                  child: const VideoCommentsView(showHeader: true),
+                ),
+              ),
+            ),
+          ),
+        );
+        comments.add(const LoadVideoComments('video'));
+        await tester.pump();
+        await tester.pump();
+
+        expect(find.byKey(const Key('commentsSectionHeader')), findsOneWidget);
+        expect(find.text(header), findsOneWidget);
+      },
+    );
+  }
 
   testWidgets('header omits the count when the source does not report one', (
     tester,

@@ -330,6 +330,25 @@ void main() {
   );
 
   testLibraryWidgets(
+    'the playlists tab uses the local-library icon, not the playback queue one',
+    (tester) async {
+      await tester.pumpWidget(app(screen()));
+      await pumpLibrary(tester);
+      await openTab(tester, '播放列表');
+
+      expect(find.byIcon(AppIcons.videoLibrary), findsOneWidget);
+      expect(find.byIcon(AppIcons.queue), findsNothing);
+
+      await repository.createPlaylist('bilibili', 'Queue');
+      await pumpLibrary(tester);
+
+      expect(find.text('Queue'), findsOneWidget);
+      expect(find.byIcon(AppIcons.videoLibrary), findsWidgets);
+      expect(find.byIcon(AppIcons.queue), findsNothing);
+    },
+  );
+
+  testLibraryWidgets(
     'explains the required name when the keyboard submits an empty one',
     (tester) async {
       await tester.pumpWidget(app(screen()));

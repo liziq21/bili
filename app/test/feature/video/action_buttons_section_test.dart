@@ -131,18 +131,24 @@ void main() {
     expect(surfaceOf(AppIcons.favorite).decoration, isNotNull);
   });
 
-  testWidgets('the local playlist action uses the playlist-add icon', (
+  testWidgets('the local playlist action uses the library-add icon', (
     tester,
   ) async {
     await tester.pumpWidget(_mount());
 
     final section = find.byType(ActionButtonsSection);
     expect(
-      find.descendant(of: section, matching: find.byIcon(AppIcons.playlistAdd)),
+      find.descendant(of: section, matching: find.byIcon(AppIcons.libraryAdd)),
       findsOneWidget,
     );
+    // 播放队列的 `queue` 与「加入队列」动作的 `playlistAdd` 都不属于这一行：
+    // 本地播放列表是持久库，与本次播放的临时队列是两件事（#1177）。
     expect(
       find.descendant(of: section, matching: find.byIcon(AppIcons.queue)),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: section, matching: find.byIcon(AppIcons.playlistAdd)),
       findsNothing,
     );
   });
@@ -268,7 +274,7 @@ void main() {
     for (final icon in [
       AppIcons.like,
       AppIcons.favorite,
-      AppIcons.playlistAdd,
+      AppIcons.libraryAdd,
       AppIcons.share,
       AppIcons.danmakuOn,
     ]) {
@@ -291,7 +297,7 @@ void main() {
     final centers = [
       AppIcons.like,
       AppIcons.favorite,
-      AppIcons.playlistAdd,
+      AppIcons.libraryAdd,
       AppIcons.share,
       AppIcons.danmakuOn,
     ].map((icon) => tester.getCenter(find.byIcon(icon))).toList();

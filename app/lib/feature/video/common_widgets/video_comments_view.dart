@@ -192,7 +192,9 @@ class const _CommentsSectionHeader() extends StatelessWidget {
         ),
       ),
       child: Text(
-        formatted.isEmpty ? l10n.commentsTab : '${l10n.commentsTab} $formatted',
+        formatted.isEmpty
+            ? l10n.commentsTab
+            : l10n.commentsWithCount(formatted),
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: $styles.text.bodySmallBold.copyWith(

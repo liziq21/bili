@@ -211,8 +211,8 @@ class const _ActionButtonsRow({
   );
 
   Widget _playlistButton(BuildContext context) => _ActionButton(
-    icon: AppIcons.playlistAdd,
-    activeIcon: AppIcons.playlistAdd,
+    icon: AppIcons.libraryAdd,
+    activeIcon: AppIcons.libraryAdd,
     label: l10n.list,
     actionName: l10n.addToPlaylist,
     tooltip: l10n.addToLocalPlaylist,

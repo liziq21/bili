@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:app/data/repository/video_detail_repository.dart';
 import 'package:app/feature/video/bloc/video_bloc.dart';
+import 'package:app/feature/video/common_widgets/info/action_buttons_section.dart';
 import 'package:app/feature/video/common_widgets/info/related_video_card.dart';
 import 'package:app/feature/video/common_widgets/video_info_view.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
@@ -49,7 +50,7 @@ class _MockVideoBloc(super.initialState)
 }
 
 void main() {
-  // 操作栏的「加入本地播放列表」用 playlistAdd，关联卡片的「加入播放队列」
+  // 操作栏的「加入本地播放列表」用 libraryAdd，关联卡片的「加入播放队列」
   // 用 queue；按卡片范围定位，避免把两个动作混在一起。
   Finder relatedAddButton() => find.descendant(
     of: find.byType(RelatedVideoCard),
@@ -161,8 +162,22 @@ void main() {
     expect(
       find.descendant(
         of: find.byType(RelatedVideoCard),
-        matching: find.byIcon(AppIcons.playlistAdd),
+        matching: find.byIcon(AppIcons.libraryAdd),
       ),
+      findsNothing,
+    );
+    // 同屏两个动作必须用不同字形：本地播放列表是持久库（libraryAdd），
+    // 加入播放队列是临时队列（queue）（#1177）。
+    final actionRow = find.byType(ActionButtonsSection);
+    expect(
+      find.descendant(
+        of: actionRow,
+        matching: find.byIcon(AppIcons.libraryAdd),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: actionRow, matching: find.byIcon(AppIcons.queue)),
       findsNothing,
     );
   });
@@ -405,8 +420,8 @@ void main() {
     await tester.pump();
 
     // 本用例没有 QueueAddController，关联卡片的加入队列按钮不渲染，
-    // playlistAdd 只属于操作栏的「加入本地播放列表」。
-    await tester.tap(find.byIcon(AppIcons.playlistAdd));
+    // libraryAdd 只属于操作栏的「加入本地播放列表」。
+    await tester.tap(find.byIcon(AppIcons.libraryAdd));
     await tester.pump();
 
     expect(pickerCalled, isFalse);
