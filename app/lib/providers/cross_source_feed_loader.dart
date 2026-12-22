@@ -15,11 +15,13 @@ import 'media_sources_provider.dart';
 ///
 /// 来源之间独立执行：一个来源抛错只记入它自己的 [FeedSourceRefreshOutcome]，
 /// 不阻塞其他来源，也不清空本地已有条目。拉取复用 [FeedRepository] 的增量
-/// 逻辑，本类只负责遍历来源、隔离失败、记录结果和合并未读计数。所有订阅来源
-/// 都失败时把第一个错误抛给调用方，让空时间线显示失败而不是「暂无更新」。
-/// 来源实例按需创建并在加载结束后关闭：能力实例（分页 continuation、直播
-/// 弹幕流等）只服务本次加载，不跨刷新持有。共享的 HTTP client 由来源包注入，
-/// 关闭来源不会关闭它。
+/// 逻辑，本类只负责遍历来源、隔离失败、记录结果和合并未读计数。
+///
+/// 全部来源都失败时同样返回逐来源结果，不抛异常：调用方需要这份报告才能保留
+/// 已缓存内容并给出失败来源与重试入口；空时间线的失败态由调用方按
+/// [FeedRefreshReport.isTotalFailure] 决定。来源实例按需创建并在加载结束后
+/// 关闭：能力实例（分页 continuation、直播弹幕流等）只服务本次加载，不跨刷新
+/// 持有。共享的 HTTP client 由来源包注入，关闭来源不会关闭它。
 final class CrossSourceFeedLoader({
   required final MediaSourceCatalog catalog,
   required final FeedDao feedDao,
@@ -33,21 +35,9 @@ final class CrossSourceFeedLoader({
   @override
   Future<FeedRefreshReport> refreshAll() async {
     final outcomes = <FeedSourceRefreshOutcome>[];
-    var succeededSources = 0;
-    Object? firstError;
-    StackTrace? firstStackTrace;
 
     for (final definition in catalog.definitions) {
-      final outcome = await _refreshSource(definition);
-      outcomes.add(outcome);
-      if (outcome.isFailure) {
-        firstError ??= StateError(
-          'All feed channels failed for ${definition.id}',
-        );
-        firstStackTrace ??= StackTrace.current;
-      } else if (outcome.didRequest) {
-        succeededSources += 1;
-      }
+      outcomes.add(await _refreshSource(definition));
     }
 
     final unreadCount = await _publishUnreadCount();
@@ -57,13 +47,6 @@ final class CrossSourceFeedLoader({
       completedAt: DateTime.now(),
     );
     await _recordSuccess(report);
-
-    // 无订阅的来源会正常「加载成功」，不能用它掩盖别的来源全部失败；只要
-    // 有来源失败且没有任何来源成功，就把第一个错误交给调用方。
-    if (report.hasFailures && succeededSources == 0) {
-      Error.throwWithStackTrace(firstError!, firstStackTrace!);
-    }
-
     return report;
   }
 
@@ -78,6 +61,11 @@ final class CrossSourceFeedLoader({
     }
     final outcome = await _refreshSource(definition);
     await _publishUnreadCount();
+    // 单来源重试成功同样要落盘：否则重启后「上次更新」会退回更早的值，
+    // 与全量刷新写下的时间戳不一致。
+    if (outcome.succeeded) {
+      await _persistLastRefreshAt(DateTime.now());
+    }
     return outcome;
   }
 
@@ -96,6 +84,10 @@ final class CrossSourceFeedLoader({
   Future<void> _recordSuccess(FeedRefreshReport report) async {
     final completedAt = report.completedAt;
     if (completedAt == null || report.refreshedSourceCount == 0) return;
+    await _persistLastRefreshAt(completedAt);
+  }
+
+  Future<void> _persistLastRefreshAt(DateTime completedAt) async {
     final written = await preferences.set(
       PreferencesKey.feedLastRefreshAt,
       completedAt.millisecondsSinceEpoch,
@@ -149,6 +141,16 @@ final class CrossSourceFeedLoader({
         return FeedSourceRefreshOutcome(
           sourceId: sourceId,
           status: FeedSourceRefreshStatus.failed,
+        );
+      }
+      // 部分频道/能力失败仍算这个来源刷新不完整：已落库内容有效，但要给
+      // 用户一个重试入口，不能报成完全成功。
+      if (result.failedChannelIds.isNotEmpty) {
+        _log.warning('Some feed channels failed for $sourceId');
+        return FeedSourceRefreshOutcome(
+          sourceId: sourceId,
+          status: FeedSourceRefreshStatus.partiallyFailed,
+          newEntryCount: result.newEntryCount,
         );
       }
       return FeedSourceRefreshOutcome(

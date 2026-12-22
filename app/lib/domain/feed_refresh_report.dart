@@ -3,9 +3,9 @@ import 'package:meta/meta.dart';
 
 /// 单个来源在一次前台刷新里的结果。
 ///
-/// 只有 [failed] 需要用户处理；其余三种都是「不需要动作」的正常结果，但要
-/// 分开记录：把「没有新条目」显示成失败会让人以为来源坏了，把「没有订阅」
-/// 当成成功又会让全部来源都没订时看起来像刷新成功。
+/// 只有 [failed] 与 [partiallyFailed] 需要用户处理；其余三种都是「不需要
+/// 动作」的正常结果，但要分开记录：把「没有新条目」显示成失败会让人以为来源
+/// 坏了，把「没有订阅」当成成功又会让全部来源都没订时看起来像刷新成功。
 enum FeedSourceRefreshStatus() {
   /// 拉到了新条目。
   updated,
@@ -15,6 +15,12 @@ enum FeedSourceRefreshStatus() {
 
   /// 该来源下的频道全部失败，或来源创建失败。
   failed,
+
+  /// 该来源至少一个频道拿到了内容，但至少一个频道或能力失败。
+  ///
+  /// 与 [failed] 分开记录：来源整体没坏，已落库的内容有效，只需重试没成功的
+  /// 那部分；把它当成成功又会把「有内容没拉到」藏起来。
+  partiallyFailed,
 
   /// 该来源没有任何订阅频道，本次没有发出请求。
   noSubscriptions,
@@ -30,7 +36,16 @@ final class const FeedSourceRefreshOutcome({
   required final FeedSourceRefreshStatus status,
   final int newEntryCount = 0,
 }) extends Equatable {
+  /// 该来源本次没有任何内容刷新成功。
   bool get isFailure => status == FeedSourceRefreshStatus.failed;
+
+  /// 需要用户重试：整体失败，或部分频道/能力失败。
+  bool get needsRetry =>
+      status == FeedSourceRefreshStatus.failed ||
+      status == FeedSourceRefreshStatus.partiallyFailed;
+
+  /// 至少有一个频道或能力拿到了内容，[partiallyFailed] 也算。
+  bool get succeeded => didRequest && !isFailure;
 
   /// 本次是否真的向来源发过请求（成功或失败）。
   ///
@@ -38,7 +53,8 @@ final class const FeedSourceRefreshOutcome({
   bool get didRequest =>
       status == FeedSourceRefreshStatus.updated ||
       status == FeedSourceRefreshStatus.noUpdate ||
-      status == FeedSourceRefreshStatus.failed;
+      status == FeedSourceRefreshStatus.failed ||
+      status == FeedSourceRefreshStatus.partiallyFailed;
 
   FeedSourceRefreshOutcome copyWith({
     FeedSourceRefreshStatus? status,
@@ -67,15 +83,22 @@ final class const FeedRefreshReport({
 
   List<FeedSourceRefreshOutcome> get failures => [
     for (final outcome in outcomes)
-      if (outcome.isFailure) outcome,
+      if (outcome.needsRetry) outcome,
   ];
 
-  bool get hasFailures => outcomes.any((outcome) => outcome.isFailure);
+  bool get hasFailures => outcomes.any((outcome) => outcome.needsRetry);
 
-  /// 真正发出过请求、并且没有失败的来源数。
-  int get refreshedSourceCount => outcomes
-      .where((outcome) => outcome.didRequest && !outcome.isFailure)
-      .length;
+  /// 真正发出过请求、并且至少一个频道拿到内容的来源数。
+  ///
+  /// 部分失败也算成功：那次请求确实落库了一部分内容，「上次更新」应该推进。
+  int get refreshedSourceCount =>
+      outcomes.where((outcome) => outcome.succeeded).length;
+
+  /// 有来源需要重试，且没有任何来源拿到内容。
+  ///
+  /// 界面据此决定空时间线显示失败态而不是「暂无更新」；已有缓存时仍保留内容，
+  /// 由逐来源结果给出失败来源和重试入口。
+  bool get isTotalFailure => hasFailures && refreshedSourceCount == 0;
 
   /// 用单来源重试的结果替换对应条目。
   ///
@@ -101,6 +124,10 @@ final class const FeedRefreshReport({
 /// 加载器或来源实例。
 abstract interface class FeedRefresher() {
   /// 逐个已注册来源拉一次增量，返回每个来源的结果。
+  ///
+  /// 全部来源失败时同样返回报告而不抛异常：调用方需要这份报告保留已缓存
+  /// 内容并给出失败来源与重试入口，空时间线的失败态按
+  /// [FeedRefreshReport.isTotalFailure] 判断。
   Future<FeedRefreshReport> refreshAll();
 
   /// 只重试一个来源，用于部分失败后的恢复入口。

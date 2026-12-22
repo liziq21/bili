@@ -148,6 +148,40 @@ void main() {
     expect(retried, ['youtube']);
   });
 
+  testWidgets('lists a partially failed source with its own retry action', (
+    tester,
+  ) async {
+    // Given a source that refreshed some channels and failed others.
+    final retried = <String>[];
+    final l10n = await _pump(
+      tester,
+      const FeedState(
+        refreshReport: FeedRefreshReport(
+          outcomes: [
+            FeedSourceRefreshOutcome(
+              sourceId: 'bilibili',
+              status: FeedSourceRefreshStatus.noUpdate,
+            ),
+            FeedSourceRefreshOutcome(
+              sourceId: 'youtube',
+              status: FeedSourceRefreshStatus.partiallyFailed,
+              newEntryCount: 3,
+            ),
+          ],
+        ),
+      ),
+      onRetrySource: retried.add,
+    );
+
+    // Then the incomplete source keeps its retry entry instead of being
+    // reported as fully refreshed.
+    expect(find.text(l10n.feedRefreshPartialFailure(1)), findsOneWidget);
+    expect(find.text('youtube'), findsOneWidget);
+
+    await tester.tap(find.byTooltip(l10n.feedRefreshRetrySource('youtube')));
+    expect(retried, ['youtube']);
+  });
+
   testWidgets('replaces the retry icon with progress while retrying', (
     tester,
   ) async {
