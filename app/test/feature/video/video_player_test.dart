@@ -958,12 +958,13 @@ void main() {
     // 1080×1200 是折叠屏展开 / 平板竖屏的一档：画面按宽度铺满，控制栏若仍
     // 拆成三行就要吃掉 160dp，把画面压小。合并成两行后传输控制贴左、次要
     // 控制贴右，省下的高度还给画面。
-    Future<void> pumpViewport(
+    Future<FakePlatformPlayer> pumpViewport(
       WidgetTester tester,
       Size size, {
       Widget? overlayLeading,
       double textScale = 1,
       VideoParams videoParams = const VideoParams(dw: 1920, dh: 1080),
+      VoidCallback? onToggleFullscreen,
     }) async {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
@@ -996,6 +997,7 @@ void main() {
               child: VideoPlayer(
                 controller: controller,
                 overlayLeading: overlayLeading,
+                onToggleFullscreen: onToggleFullscreen,
                 surfaceBuilder: (_) =>
                     const ColoredBox(color: Color(0xFF000000)),
               ),
@@ -1007,6 +1009,7 @@ void main() {
       fake.emitVideoParams(videoParams);
       await tester.pump();
       await tester.pump();
+      return fake;
     }
 
     Rect rowRect(WidgetTester tester, String tooltip) => tester.getRect(
@@ -1079,6 +1082,24 @@ void main() {
       expect(transport.bottom, lessThanOrEqualTo(secondary.top));
     });
 
+    /// 中心被叠层（返回入口）压住的按钮。
+    ///
+    /// 叠层画在控制栏之上，压住按钮中心时点下去会退出页面而不是触发按钮
+    /// （#1144）。盒子矮到放不下「叠层 + 全部控制行」时，只能让叠层与最上面
+    /// 一行的边角重叠：控制行整条可见优先于边角不重叠（#1160），但任何按钮的
+    /// 中心都不能被压住。
+    List<String> coveredButtons(WidgetTester tester) {
+      final lead = tester.getRect(find.byKey(const ValueKey('leading')));
+      return [
+        for (final tip
+            in tester
+                .widgetList<Tooltip>(find.byType(Tooltip))
+                .map((tooltip) => tooltip.message)
+                .whereType<String>())
+          if (lead.contains(tester.getCenter(find.byTooltip(tip)))) tip,
+      ];
+    }
+
     testWidgets('the leading overlay stays inside a very short player', (
       tester,
     ) async {
@@ -1128,11 +1149,108 @@ void main() {
       );
 
       final leading = tester.getRect(find.byKey(const ValueKey('leading')));
+      final secondary = rowRect(tester, 'Fullscreen');
+
+      // 480×160 放不下「返回入口 + 两行控制」：入口可以让开最下面一行，但任何
+      // 按钮的中心都不能被它压住，否则点按钮会退出页面（#1144 / #1160）。
+      expect(leading.overlaps(secondary), isFalse);
+      expect(coveredButtons(tester), isEmpty);
+    });
+
+    testWidgets(
+      'a very short landscape player keeps every control row inside',
+      (tester) async {
+        var toggles = 0;
+        // 800×160：画面 + 两行控制 + 48dp 返回入口，高度不够。控制行必须整条
+        // 留在盒子内：下半截被裁掉既看不见也点不到（#1160）。
+        await pumpViewport(
+          tester,
+          const Size(800, 160),
+          overlayLeading: const SizedBox(
+            key: ValueKey('leading'),
+            width: 48,
+            height: 48,
+          ),
+          onToggleFullscreen: () => toggles++,
+        );
+
+        final box = tester.getRect(find.byType(VideoPlayer));
+        final transport = transportRowRect(tester);
+        final secondary = rowRect(tester, 'Fullscreen');
+
+        for (final row in [transport, secondary]) {
+          expect(row.top, greaterThanOrEqualTo(box.top - 0.5));
+          expect(row.bottom, lessThanOrEqualTo(box.bottom + 0.5));
+        }
+        // 保住控制行的代价是叠层可以与最上面一行重叠，但不能压住按钮。
+        expect(coveredButtons(tester), isEmpty);
+
+        await tester.tap(find.byTooltip('Fullscreen'));
+        expect(toggles, 1);
+      },
+    );
+
+    testWidgets('a very short portrait player keeps every control row inside', (
+      tester,
+    ) async {
+      var toggles = 0;
+      // 480×160 竖屏：浮层控制栏 + 返回入口的预留区合计超过盒子高度，旧实现
+      // 把次要控制行的下半截顶到盒子外（#1160）。
+      await pumpViewport(
+        tester,
+        const Size(480, 160),
+        videoParams: const VideoParams(dw: 1080, dh: 1920),
+        overlayLeading: const SizedBox(
+          key: ValueKey('leading'),
+          width: 48,
+          height: 48,
+        ),
+        onToggleFullscreen: () => toggles++,
+      );
+
+      final box = tester.getRect(find.byType(VideoPlayer));
       final transport = transportRowRect(tester);
       final secondary = rowRect(tester, 'Fullscreen');
 
-      expect(leading.overlaps(transport), isFalse);
-      expect(leading.overlaps(secondary), isFalse);
+      for (final row in [transport, secondary]) {
+        expect(row.top, greaterThanOrEqualTo(box.top - 0.5));
+        expect(row.bottom, lessThanOrEqualTo(box.bottom + 0.5));
+      }
+      expect(coveredButtons(tester), isEmpty);
+
+      await tester.tap(find.byTooltip('Fullscreen'));
+      expect(toggles, 1);
+    });
+
+    testWidgets('a very short player keeps the transport row usable at 2.0x', (
+      tester,
+    ) async {
+      // 480×160 + 2.0 字号：控制栏自身（两行合计 184dp）就超过盒子高度，物理上
+      // 放不全。此时不能把高度浪费在叠层的预留区上：控制栏贴住盒子顶部，传输
+      // 行（播放/暂停）完整可见可点；次要行放不下的部分仍会被裁掉，属于已知限制。
+      final fake = await pumpViewport(
+        tester,
+        const Size(480, 160),
+        videoParams: const VideoParams(dw: 1080, dh: 1920),
+        textScale: 2,
+        overlayLeading: const SizedBox(
+          key: ValueKey('leading'),
+          width: 48,
+          height: 48,
+        ),
+      );
+
+      final box = tester.getRect(find.byType(VideoPlayer));
+      final transport = transportRowRect(tester);
+
+      expect(transport.top, closeTo(box.top, 0.5));
+      expect(transport.bottom, lessThanOrEqualTo(box.bottom + 0.5));
+      expect(coveredButtons(tester), isEmpty);
+
+      await tester.tap(playPauseButton());
+      await tester.pump();
+      // 点击落到播放/暂停按钮上：控制栏被裁掉时这一步点不到。
+      expect(fake.playCalls.length + fake.pauseCalls.length, 1);
     });
 
     testWidgets('a larger text scale keeps the two control rows apart', (
