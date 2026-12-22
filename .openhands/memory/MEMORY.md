@@ -9,12 +9,20 @@
 
 # bili project memory
 
+## Tooling facts (verified 2026-12-22)
+
+- Dart configuration URIs: `X == 'stringLiteral'` is valid and the string form matches (`dart run` selects the io branch for `if (dart.library.io == 'true')`); raw strings do not interpolate; `import '\u0064art:io';` resolves to `dart:io` (the analyzer reports `Unused import: 'dart:io'`).
+- GitHub accepts `git fetch --depth=1 origin <full 40-char sha>` but rejects short SHAs. CI base comparisons should pin `github.event.pull_request.base.sha`.
+- A fresh sandbox has an empty apt index, so `apt-get install <pkg>` fails with `Unable to locate package` even for packages that exist: run `sudo apt-get update -qq` first (this is why `libsqlite3-dev` looked unavailable; it installs fine afterwards and Drift tests then need no `LD_LIBRARY_PATH`).
+- `tool/check_package_io_imports.py` is a pure-Python guard (no `subprocess`, no network): `--base-allowlist <file>` enforces "allowlist only shrinks", and the workflow writes the base revision's allowlist to `$RUNNER_TEMP`.
+- Bot gates on PRs: CodeFactor fails on cyclomatic complexity > ~10 (`radon cc` measures the same); Codacy runs bandit, so any `subprocess` use becomes a finding. Keep shell/git work in the workflow, not in `tool/*.py`.
+
 ## Testing
 
 - `app/test/golden/hardcoded_copy_test.dart` rejects non-ASCII string literals in `app/lib` (comments are fine).
 - `app/test/golden/golden_font_contract_test.dart` scans string literals in `app/test` too and requires every non-ASCII char to have a glyph in `app/test/fonts/NotoSansSC-golden-subset.otf`. New tests with Chinese text can fail the font contract; use ASCII strings or build non-ASCII via `String.fromCharCode`.
 - Run `flutter test` from `app/`, not the workspace root: from the root it fails with `Unable to load asset: "packages/material_ui/shaders/ink_sparkle.frag"`.
-- Local Drift/DB tests need `LD_LIBRARY_PATH` pointing at a directory containing `libsqlite3.so`; create it with `ln -s /usr/lib/x86_64-linux-gnu/libsqlite3.so.0 /tmp/sqlite-lib/libsqlite3.so`. Without it, `sqlite3_temp_directory` resolution fails and unrelated DB tests look broken.
+- Local Drift/DB tests need `libsqlite3.so`. The supported setup is `sudo apt-get update -qq && sudo apt-get install -y libsqlite3-dev` (a fresh sandbox has an empty apt index, so the install reports `Unable to locate package` until you update). Only if installing is impossible, fall back to `LD_LIBRARY_PATH` with `ln -s /usr/lib/x86_64-linux-gnu/libsqlite3.so.0 /tmp/sqlite-lib/libsqlite3.so`; without either, `sqlite3_temp_directory` resolution fails and unrelated DB tests look broken.
 - Adding or moving a test file requires adding it to the `TEST_MATRIX` dict in `tool/test_matrix.py`, then running `python3 tool/test_matrix.py --report` and committing `app/test/TEST_MATRIX.md`; `--check` alone does not satisfy CI's `git diff --exit-code` step.
 - `python3 tool/generate_subset_characters.py --check` scans only `app/lib` and `app/test`, not `packages/`. New CJK in packages does not need a font re-subset; new CJK in app tests does. If the missing chars are only from a test finder, avoid adding them by finding a widget type (e.g. `DropdownButton<SortOption>`) instead of a Chinese label.
 - `Page` collides between `package:data/data.dart` and `material_ui`; widget tests that need data's `Page` import `package:material_ui/material_ui.dart' hide Page;`.
