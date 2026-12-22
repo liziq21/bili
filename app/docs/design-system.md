@@ -153,7 +153,7 @@ DynamicColorBuilder 拿到壁纸色  →  ThemeData.copyWith(colorScheme: dynami
 | 未选中 / 关闭 | 空心（`_outlined` / `_border_rounded`） | `x` |
 | 选中 / 开启 | 实心（`_rounded`） | `xSelected` |
 
-- `AppNavDestination` 的 `icon` / `selectedIcon` 都必须给出；`NavigationBar` 与 `NavigationRail` 必须分别传入 `icon` / `selectedIcon`。没有空心 / 实心两套字形的图标（如搜索）两个字段同值。
+- `AppNavDestination` 的 `icon` / `selectedIcon` 都必须给出；`NavigationBar` 与 `NavigationRail` 必须分别传入 `icon` / `selectedIcon`。没有空心 / 实心两套字形的图标两个字段同值，当前是搜索与活动记录：Material 的 `history` 只有一种图形（`history_outlined` 与 `history_rounded` 渲染相同），所以 `activityLogSelected` 与 `activityLog` 同值，选中态由指示器、颜色与标签表达。不要用 `history_toggle_off` 之类「另一个图形」冒充实心态——选中时看起来像换了图标。
 - 只有一种状态、不可切换的图标（返回、关闭、刷新等）只声明一个常量。
 - 同一屏内不得用同一字形表示两个不同状态（例如播放模式的「关闭」与「循环」）。
 
