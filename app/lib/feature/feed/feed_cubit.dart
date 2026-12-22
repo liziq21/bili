@@ -430,7 +430,7 @@ class FeedCubit({
         _refreshFailed = report.hasFailures;
         // 全部来源失败且本地没有缓存时，空时间线必须显示失败态，而不是
         // 「暂无更新」。有缓存时保留内容：逐来源结果会给出失败来源和重试入口。
-        final totalFailure = report.isTotalFailure && !state.hasEntries;
+        final totalFailure = _isTotalFailure(report);
         emit(
           state.copyWith(
             isLoading: false,
@@ -499,17 +499,29 @@ class FeedCubit({
     }
     if (_isClosing || isClosed) return;
     final retrying = {...state.retryingSourceIds}..remove(sourceId);
-    final report = state.refreshReport;
+    final next = state.refreshReport?.replace(outcome);
+    if (next != null) _refreshFailed = next.hasFailures;
+    // 重试成功后必须按替换后的报告重算失败态：否则全失败时写入的 error 会
+    // 留在 state 里，页面停在失败态（重试可能没有新条目，不会触发 _emitGroups）。
+    final totalFailure = _isTotalFailure(next);
     emit(
       state.copyWith(
         retryingSourceIds: retrying,
-        refreshReport: report?.replace(outcome),
+        refreshReport: next,
+        clearError: next != null && !totalFailure,
+        error: totalFailure
+            ? (state.error ?? StateError('All feed sources failed'))
+            : null,
         // 只有真的发出并成功的请求才算一次更新：没有订阅或来源不支持都
         // 没拉到东西，失败也不动时间戳。部分失败仍算更新过一部分内容。
         lastRefreshAt: outcome.succeeded ? DateTime.now() : state.lastRefreshAt,
       ),
     );
   }
+
+  /// 本轮报告是否意味着「全部来源失败且没有缓存」，此时空时间线要显示失败页。
+  bool _isTotalFailure(FeedRefreshReport? report) =>
+      report != null && report.isTotalFailure && !state.hasEntries;
 
   void toggleChannel(String groupKey) {
     final collapsed = {...state.collapsedChannelIds};

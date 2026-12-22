@@ -1386,6 +1386,74 @@ void main() {
   );
 
   test(
+    'clears the total-failure error when a retry recovers the only source',
+    () async {
+      final refresher = _ScriptedRefresher(
+        report: const FeedRefreshReport(
+          outcomes: [
+            FeedSourceRefreshOutcome(
+              sourceId: 'bilibili',
+              status: FeedSourceRefreshStatus.failed,
+            ),
+          ],
+        ),
+        retried: const FeedSourceRefreshOutcome(
+          sourceId: 'bilibili',
+          status: FeedSourceRefreshStatus.noUpdate,
+        ),
+      );
+      final feedCubit = FeedCubit(
+        feedDao: db.feedDao,
+        subscriptionsDao: db.subscriptionsDao,
+        refresher: refresher,
+      );
+      addTearDown(feedCubit.close);
+      await _waitForState(feedCubit, (state) => state.hasError);
+
+      // When the only source is retried successfully without new entries.
+      await feedCubit.retrySource('bilibili');
+
+      // Then the failure page is gone even though nothing was written.
+      expect(feedCubit.state.hasError, isFalse);
+      expect(feedCubit.state.failedSources, isEmpty);
+      expect(feedCubit.state.isEmpty, isTrue);
+    },
+  );
+
+  test('keeps the failure state when a retry fails again', () async {
+    final refresher = _ScriptedRefresher(
+      report: const FeedRefreshReport(
+        outcomes: [
+          FeedSourceRefreshOutcome(
+            sourceId: 'bilibili',
+            status: FeedSourceRefreshStatus.failed,
+          ),
+        ],
+      ),
+      retried: const FeedSourceRefreshOutcome(
+        sourceId: 'bilibili',
+        status: FeedSourceRefreshStatus.failed,
+      ),
+    );
+    final feedCubit = FeedCubit(
+      feedDao: db.feedDao,
+      subscriptionsDao: db.subscriptionsDao,
+      refresher: refresher,
+    );
+    addTearDown(feedCubit.close);
+    await _waitForState(feedCubit, (state) => state.hasError);
+
+    // When the retry fails again.
+    await feedCubit.retrySource('bilibili');
+
+    // Then the empty timeline keeps showing the failure and the retry entry.
+    expect(feedCubit.state.hasError, isTrue);
+    expect(feedCubit.state.failedSources.map((outcome) => outcome.sourceId), [
+      'bilibili',
+    ]);
+  });
+
+  test(
     'keeps a completed refresh time when the persisted read lands later',
     () async {
       final persisted = Completer<DateTime?>();
