@@ -19,6 +19,7 @@ void main() {
     required double width,
     double textScale = 1,
     TextScaler? scaler,
+    TextStyle style = _style,
   }) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -39,7 +40,7 @@ void main() {
                 child: MetadataLine(
                   parts: parts,
                   separator: _separator,
-                  style: _style,
+                  style: style,
                 ),
               ),
             ),
@@ -351,14 +352,20 @@ void main() {
   testWidgets('keeps the icon at text height under a nonlinear text scaler', (
     WidgetTester tester,
   ) async {
-    // Android 14+ 的大字号缩放不是线性的：图标字号若先放大再交给 scaler，
-    // 就会与正文缩成不同比例。这里用一条「超过 12 就减半」的曲线验证图标与
-    // 正文仍然等高。
+    // Android 14+ 的大字号缩放不是线性的：图标字号若把「比例 × 字号」整体
+    // 交给 scaler，就会与正文缩成不同比例。这里用一条「超过 12 就减半」的
+    // 曲线验证图标与正文仍然等高。
+    //
+    // 字号取 14 而不是 10：14 已经越过阈值，`scale(0.94 × 14) = 12.58` 与
+    // `0.94 × scale(14) = 12.22` 相差 0.36dp，图标若用前者会比正文墨迹带高
+    // 出一截；字号 10 时两条算式都在阈值以下，测不出这条差异。
     const scaler = _HalvingScaler(12);
+    const style = TextStyle(fontSize: 14);
     await pumpLine(
       tester,
       width: 400,
       scaler: scaler,
+      style: style,
       parts: const [
         MetadataPart('1.2万', icon: AppIcons.playOutline, priority: 3),
         MetadataPart('3天前', priority: 1),
@@ -366,11 +373,63 @@ void main() {
     );
 
     final rects = renderObject(tester).fieldRects(0);
-    final scaledFontSize = scaler.scale(_style.fontSize!);
+    final scaledFontSize = scaler.scale(style.fontSize!);
     expect(rects.ink.height, closeTo(scaledFontSize * 0.94, 0.01));
-    expect(rects.iconInk!.height, closeTo(scaledFontSize * 0.94, 0.5));
-    expect(rects.iconInk!.top, closeTo(rects.ink.top, 0.5));
-    expect(rects.iconInk!.bottom, closeTo(rects.ink.bottom, 0.5));
+    // 容差留给字形 em 框取整：图标按 0.58em 反推字号，框高落不到整像素时
+    // 墨迹高度会有零点几 dp 的余量。0.36dp 的比例错位会被这条断言拦住。
+    expect(rects.iconInk!.height, closeTo(scaledFontSize * 0.94, 0.1));
+    expect(rects.iconInk!.top, closeTo(rects.ink.top, 0.1));
+    expect(rects.iconInk!.bottom, closeTo(rects.ink.bottom, 0.1));
+  });
+
+  testWidgets('intrinsic width does not depend on the previous layout', (
+    WidgetTester tester,
+  ) async {
+    // 固有宽度按被量的文字自己定档。读上一次排版留下的 `_tier`，窄布局把
+    // 汉字字段全丢掉之后，再量同一串 CJK 内容会低估一个档位的图标宽度。
+    const parts = [
+      MetadataPart('作者名字', truncatable: true, priority: 1),
+      MetadataPart('21', icon: AppIcons.playOutline, priority: 3),
+      MetadataPart('3天前', priority: 2),
+    ];
+
+    await pumpLine(tester, width: 400, parts: parts);
+    final wide = renderObject(tester);
+    expect(wide.renderedText, '作者名字|21|3天前');
+    final maxWidth = wide.computeMaxIntrinsicWidth(0);
+    final minWidth = wide.computeMinIntrinsicWidth(0);
+
+    await pumpLine(tester, width: 45, parts: parts);
+    final narrow = renderObject(tester);
+    expect(narrow.renderedText, '21');
+
+    expect(narrow.computeMaxIntrinsicWidth(0), closeTo(maxWidth, 0.01));
+    expect(narrow.computeMinIntrinsicWidth(0), closeTo(minWidth, 0.01));
+  });
+
+  test('intrinsic width of a digit-only line ignores the default tier', () {
+    // 首次排版之前没有「上一次排版」可读，档位若取默认值就会按汉字墨迹给
+    // 图标定尺寸，纯数字内容的固有宽度因此偏大。
+    const parts = [MetadataPart('21', icon: AppIcons.playOutline, priority: 3)];
+    RenderMetadataLine line() => RenderMetadataLine(
+      parts: parts,
+      separator: _separator,
+      style: _style,
+      textScaler: const TextScaler.linear(1),
+      textDirection: TextDirection.ltr,
+    );
+
+    final beforeLayout = line();
+    addTearDown(beforeLayout.dispose);
+    final before = beforeLayout.computeMaxIntrinsicWidth(0);
+
+    final afterLayout = line();
+    addTearDown(afterLayout.dispose);
+    afterLayout.layout(const BoxConstraints(maxWidth: 200));
+    expect(afterLayout.renderedText, '21');
+
+    expect(afterLayout.computeMaxIntrinsicWidth(0), closeTo(before, 0.01));
+    expect(afterLayout.computeMinIntrinsicWidth(0), closeTo(before, 0.01));
   });
 
   testWidgets('skips empty fields and renders nothing when all are empty', (
