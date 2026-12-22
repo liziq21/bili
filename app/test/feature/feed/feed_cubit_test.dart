@@ -1313,6 +1313,113 @@ void main() {
       expect(feedCubit.state.lastRefreshAt, previousSuccess);
     },
   );
+
+  test(
+    'keeps cached entries and exposes failed sources when every source fails',
+    () async {
+      await addSubscription('c1', 'One');
+      await addEntry('c1', 'v1', publishedAt: DateTime(2026, 5, 1));
+      final refresher = _ScriptedRefresher(
+        report: const FeedRefreshReport(
+          outcomes: [
+            FeedSourceRefreshOutcome(
+              sourceId: 'bilibili',
+              status: FeedSourceRefreshStatus.failed,
+            ),
+            FeedSourceRefreshOutcome(
+              sourceId: 'youtube',
+              status: FeedSourceRefreshStatus.failed,
+            ),
+          ],
+        ),
+      );
+      final feedCubit = FeedCubit(
+        feedDao: db.feedDao,
+        subscriptionsDao: db.subscriptionsDao,
+        refresher: refresher,
+      );
+      addTearDown(feedCubit.close);
+
+      await _waitForState(
+        feedCubit,
+        (state) => state.refreshReport != null && state.groups.isNotEmpty,
+      );
+
+      // Then the cached timeline stays on screen, the failure stays visible and
+      // each failed source keeps its retry entry.
+      expect(feedCubit.state.groups, isNotEmpty);
+      expect(feedCubit.state.hasError, isFalse);
+      expect(feedCubit.state.failedSources.map((outcome) => outcome.sourceId), [
+        'bilibili',
+        'youtube',
+      ]);
+    },
+  );
+
+  test(
+    'shows a failure state when every source fails and nothing is cached',
+    () async {
+      final refresher = _ScriptedRefresher(
+        report: const FeedRefreshReport(
+          outcomes: [
+            FeedSourceRefreshOutcome(
+              sourceId: 'bilibili',
+              status: FeedSourceRefreshStatus.failed,
+            ),
+          ],
+        ),
+      );
+      final feedCubit = FeedCubit(
+        feedDao: db.feedDao,
+        subscriptionsDao: db.subscriptionsDao,
+        refresher: refresher,
+      );
+      addTearDown(feedCubit.close);
+
+      await _waitForState(feedCubit, (state) => state.hasError);
+
+      // Then an empty timeline shows the failure instead of "nothing new".
+      expect(feedCubit.state.groups, isEmpty);
+      expect(feedCubit.state.isEmpty, isFalse);
+      expect(feedCubit.state.refreshReport, isNotNull);
+    },
+  );
+
+  test(
+    'keeps a completed refresh time when the persisted read lands later',
+    () async {
+      final persisted = Completer<DateTime?>();
+      final refresher = _ScriptedRefresher(
+        report: FeedRefreshReport(
+          outcomes: const [
+            FeedSourceRefreshOutcome(
+              sourceId: 'bilibili',
+              status: FeedSourceRefreshStatus.updated,
+            ),
+          ],
+          completedAt: DateTime(2026, 5, 1, 12),
+        ),
+        pendingLastSuccessAt: persisted,
+      );
+      final feedCubit = FeedCubit(
+        feedDao: db.feedDao,
+        subscriptionsDao: db.subscriptionsDao,
+        refresher: refresher,
+      );
+      addTearDown(feedCubit.close);
+
+      await _waitForState(feedCubit, (state) => state.lastRefreshAt != null);
+      expect(feedCubit.state.lastRefreshAt, DateTime(2026, 5, 1, 12));
+
+      // The persisted read started before the refresh wrote its time and only
+      // resolves with the older value afterwards.
+      persisted.complete(DateTime(2026, 4, 30, 9));
+      await pumpEventQueue();
+
+      // Then the stale value does not overwrite the completed refresh.
+      expect(feedCubit.state.lastRefreshAt, DateTime(2026, 5, 1, 12));
+    },
+  );
 }
 
 Future<void> _waitForState(
@@ -1353,6 +1460,7 @@ final class _ScriptedRefresher({
   final Completer<FeedRefreshReport>? pending,
   final FeedSourceRefreshOutcome? retried,
   final DateTime? storedLastSuccessAt,
+  final Completer<DateTime?>? pendingLastSuccessAt,
 }) implements FeedRefresher {
   int refreshAllCalls = 0;
   final retriedSourceIds = <String>[];
@@ -1374,5 +1482,6 @@ final class _ScriptedRefresher({
   }
 
   @override
-  Future<DateTime?> lastSuccessAt() async => storedLastSuccessAt;
+  Future<DateTime?> lastSuccessAt() =>
+      pendingLastSuccessAt?.future ?? Future.value(storedLastSuccessAt);
 }
