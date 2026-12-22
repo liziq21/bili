@@ -124,6 +124,10 @@ final class const FeedRefreshReport({
 /// 加载器或来源实例。
 abstract interface class FeedRefresher() {
   /// 逐个已注册来源拉一次增量，返回每个来源的结果。
+  ///
+  /// 全部来源失败时同样返回报告而不抛异常：调用方需要这份报告保留已缓存
+  /// 内容并给出失败来源与重试入口，空时间线的失败态按
+  /// [FeedRefreshReport.isTotalFailure] 判断。
   Future<FeedRefreshReport> refreshAll();
 
   /// 只重试一个来源，用于部分失败后的恢复入口。
