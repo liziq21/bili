@@ -31,7 +31,25 @@ jobs:
         run: python3 tool/check_workflow_action_pins.py
 
       - name: Check package dart:io imports
-        run: python3 tool/check_package_io_imports.py --check
+        # PR 上对比本次事件对应的 base 提交上的清单，新增条目直接失败（清单只减
+        # 不增）。用 base.sha 而不是分支名：分支会在 PR 打开后前进，同一提交重跑
+        # 时结果应保持一致。push 事件没有 base.sha，只做常规检查。清单在 base 上
+        # 不存在时按空清单处理，现存条目全被判为新增并失败——方向是失败，不会静默
+        # 通过。
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ -n "$BASE_SHA" ]; then
+            git fetch --depth=1 origin "$BASE_SHA"
+            if ! git show "FETCH_HEAD:tool/package_io_imports_allowlist.txt" \
+                > "$RUNNER_TEMP/base-allowlist.txt" 2>/dev/null; then
+              : > "$RUNNER_TEMP/base-allowlist.txt"
+            fi
+            python3 tool/check_package_io_imports.py --check \
+              --base-allowlist "$RUNNER_TEMP/base-allowlist.txt"
+          else
+            python3 tool/check_package_io_imports.py --check
+          fi
 
       - name: Refresh test matrix document
         run: |
