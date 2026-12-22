@@ -92,7 +92,7 @@ GitHub Issues is the authoritative project tracking and scheduling system. Its s
 | `ci-golden-provenance.yml` | 由 `ci.yml` 调用 | Check Golden Provenance（PR 改动的 golden PNG 必须可追溯到 `rerecord-goldens.yml` run） |
 | `rerecord-goldens.yml` | workflow_dispatch | 生成 golden 基线 PR |
 | `release.yml` | workflow_dispatch / tag | 发布构建 |
-| `reviewer.yml` | pull_request | OpenRabbit（advisory，非门禁：`continue-on-error`，不进 ruleset required checks） |
+| `reviewer.yml` | pull_request (opened / reopened / edited / synchronize / ready_for_review) | OpenRabbit（advisory，非门禁：`continue-on-error`，不进 ruleset required checks） |
 
 **只有 `ci.yml` 是触发入口，其余 `ci-*.yml` 都是 `on: workflow_call` 的可复用 workflow。** 新增门禁请加进 `ci.yml`，不要新建监听 push/PR 的顶层 workflow：独立监听的 workflow 会在同一个 commit 上另起一个 check suite，Actions 页面按 suite 分行显示，排查时要跨多个 run 对照。
 
