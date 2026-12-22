@@ -22,20 +22,21 @@ directive quoted in a comment or a fixture string never counts as an import.
 Remaining offenders live in `tool/package_io_imports_allowlist.txt`, one path
 per line with the reason attached. The list may only shrink: an entry that no
 longer needs `dart:io`, or no longer exists, fails the check so it is deleted in
-the same change, and `--base-ref` fails on entries the base revision does not
-have, so a new entry cannot be appended quietly.
+the same change, and `--base-allowlist` fails on entries the base revision does
+not have, so a new entry cannot be appended quietly. CI writes the base
+revision's allowlist to a file and passes that path; this script never shells
+out, so the check itself needs no repository or network access.
 
 Usage:
   python3 tool/check_package_io_imports.py           # check every package
   python3 tool/check_package_io_imports.py --check   # same, CI spelling
-  python3 tool/check_package_io_imports.py --check --base-ref FETCH_HEAD
+  python3 tool/check_package_io_imports.py --check --base-allowlist BASE.txt
 """
 
 from __future__ import annotations
 
 import argparse
 import re
-import subprocess
 import sys
 from pathlib import Path
 
@@ -68,71 +69,96 @@ def library_files(packages_dir: Path = PACKAGES_DIR) -> list[Path]:
     )
 
 
-def _blanked(source: str) -> tuple[str, list[tuple[int, str]]]:
-    """`source` with comments and string literals blanked, plus the literals.
+class _Scanner:
+    """Dart source with comments and string literals blanked out.
 
     Blanking keeps every offset and newline in place, so a match on the result
-    still maps back to the original text. Literals are returned with their
-    offsets because directive URIs are plain string literals that have to be
-    read back after blanking.
+    still maps back to the original text. Literals are kept with their offsets
+    because directive URIs are plain string literals that have to be read back
+    after blanking.
     """
-    length = len(source)
-    blanked = list(source)
-    literals: list[tuple[int, str]] = []
 
-    def blank(start: int, end: int) -> None:
-        for index in range(start, min(end, length)):
-            if blanked[index] != '\n':
-                blanked[index] = ' '
+    def __init__(self, source: str) -> None:
+        self.source = source
+        self.length = len(source)
+        self.blanked = list(source)
+        self.literals: list[tuple[int, str]] = []
+        self._scan()
 
-    def skip_line_comment(start: int) -> int:
-        end = source.find('\n', start)
-        return length if end < 0 else end
+    @property
+    def text(self) -> str:
+        return ''.join(self.blanked)
 
-    def skip_block_comment(start: int) -> int:
+    def _scan(self) -> None:
+        index = 0
+        while index < self.length:
+            index = self._consume(index)
+
+    def _consume(self, index: int) -> int:
+        """Blank the comment or literal starting at `index`; return the next one."""
+        if self.source.startswith('//', index):
+            return self._blank(index, self._line_comment_end(index))
+        if self.source.startswith('/*', index):
+            return self._blank(index, self._block_comment_end(index))
+        if self.source[index] in '\'"':
+            end = self._string_end(index)
+            self.literals.append((index, self.source[index:end]))
+            return self._blank(index, end)
+        return index + 1
+
+    def _blank(self, start: int, end: int) -> int:
+        for index in range(start, min(end, self.length)):
+            if self.blanked[index] != '\n':
+                self.blanked[index] = ' '
+        return end
+
+    def _line_comment_end(self, start: int) -> int:
+        end = self.source.find('\n', start)
+        return self.length if end < 0 else end
+
+    def _block_comment_end(self, start: int) -> int:
         depth = 0
         index = start
-        while index < length:
-            if source.startswith('/*', index):
+        while index < self.length:
+            if self.source.startswith('/*', index):
                 depth += 1
                 index += 2
-            elif source.startswith('*/', index):
+            elif self.source.startswith('*/', index):
                 depth -= 1
                 index += 2
                 if depth == 0:
                     return index
             else:
                 index += 1
-        return length
+        return self.length
 
-    def skip_string(start: int) -> int:
-        quote = source[start]
-        raw = start > 0 and source[start - 1] in 'rR'
-        delimiter = quote * 3 if source.startswith(quote * 3, start) else quote
+    def _string_end(self, start: int) -> int:
+        quote = self.source[start]
+        raw = start > 0 and self.source[start - 1] in 'rR'
+        delimiter = quote * 3 if self.source.startswith(quote * 3, start) else quote
         index = start + len(delimiter)
-        while index < length:
-            if not raw and source[index] == '\\':
+        while index < self.length:
+            if not raw and self.source[index] == '\\':
                 index += 2
-                continue
-            if source.startswith(delimiter, index):
+            elif self.source.startswith(delimiter, index):
                 return index + len(delimiter)
-            if source.startswith('${', index):
-                index = skip_interpolation(index + 2)
-                continue
-            index += 1
-        return length
+            elif self.source.startswith('${', index):
+                index = self._interpolation_end(index + 2)
+            else:
+                index += 1
+        return self.length
 
-    def skip_interpolation(start: int) -> int:
+    def _interpolation_end(self, start: int) -> int:
         depth = 1
         index = start
-        while index < length:
-            char = source[index]
+        while index < self.length:
+            char = self.source[index]
             if char in '\'"':
-                index = skip_string(index)
-            elif source.startswith('//', index):
-                index = skip_line_comment(index)
-            elif source.startswith('/*', index):
-                index = skip_block_comment(index)
+                index = self._string_end(index)
+            elif self.source.startswith('//', index):
+                index = self._line_comment_end(index)
+            elif self.source.startswith('/*', index):
+                index = self._block_comment_end(index)
             elif char == '{':
                 depth += 1
                 index += 1
@@ -143,26 +169,7 @@ def _blanked(source: str) -> tuple[str, list[tuple[int, str]]]:
                     return index
             else:
                 index += 1
-        return length
-
-    index = 0
-    while index < length:
-        if source.startswith('//', index):
-            end = skip_line_comment(index)
-            blank(index, end)
-            index = end
-        elif source.startswith('/*', index):
-            end = skip_block_comment(index)
-            blank(index, end)
-            index = end
-        elif source[index] in '\'"':
-            end = skip_string(index)
-            literals.append((index, source[index:end]))
-            blank(index, end)
-            index = end
-        else:
-            index += 1
-    return ''.join(blanked), literals
+        return self.length
 
 
 def _uri(literal: str) -> str:
@@ -177,37 +184,51 @@ def dart_io_directives(source: str) -> list[int]:
     never selected on Web, which is the supported way to keep platform code out
     of the Web build.
     """
-    blanked, literals = _blanked(source)
+    scanner = _Scanner(source)
+    blanked = scanner.text
     offences = []
     for keyword in _DIRECTIVE.finditer(blanked):
         end = blanked.find(';', keyword.end())
         end = len(blanked) if end < 0 else end
-        uris = [
-            (start, _uri(literal))
-            for start, literal in literals
-            if keyword.end() <= start < end
-        ]
+        uris = _uris(scanner.literals, keyword.end(), end)
         if not uris:
             continue
-        conditions = [
-            (match.start(), match.group(1))
-            for match in _CONDITION.finditer(blanked, keyword.end(), end)
-        ]
-        for start, uri in uris:
-            if uri != 'dart:io':
-                continue
-            guard = next(
-                (
-                    condition
-                    for position, condition in reversed(conditions)
-                    if position < start
-                ),
-                None,
-            )
-            if guard != _IO_CONDITION:
-                offences.append(keyword.start())
-                break
+        conditions = _conditions(blanked, keyword.end(), end)
+        if any(_selects_dart_io(uri, conditions, offset) for offset, uri in uris):
+            offences.append(keyword.start())
     return offences
+
+
+def _uris(
+    literals: list[tuple[int, str]], start: int, end: int
+) -> list[tuple[int, str]]:
+    """The `(offset, value)` of every string literal inside one directive."""
+    return [
+        (offset, _uri(literal))
+        for offset, literal in literals
+        if start <= offset < end
+    ]
+
+
+def _conditions(blanked: str, start: int, end: int) -> list[tuple[int, str]]:
+    """`(offset, condition)` for each `if (...)` inside one directive."""
+    return [
+        (match.start(), match.group(1))
+        for match in _CONDITION.finditer(blanked, start, end)
+    ]
+
+
+def _selects_dart_io(
+    uri: str, conditions: list[tuple[int, str]], offset: int
+) -> bool:
+    """Whether this URI is `dart:io` and can be picked off an io platform."""
+    if uri != 'dart:io':
+        return False
+    guard = next(
+        (condition for position, condition in reversed(conditions) if position < offset),
+        None,
+    )
+    return guard != _IO_CONDITION
 
 
 def imports_dart_io(path: Path) -> bool:
@@ -230,37 +251,6 @@ def read_allowlist(path: Path = ALLOWLIST_PATH) -> list[str]:
     return _parse_allowlist(path.read_text(encoding='utf-8'))
 
 
-def read_allowlist_at(ref: str, path: Path = ALLOWLIST_PATH) -> list[str] | None:
-    """Allowlist as committed at `ref`; `None` when that revision lacks it.
-
-    Raises `ValueError` when `ref` is not a commit, so a typo in the CI wiring
-    fails loudly instead of silently comparing against an empty list.
-    """
-    relative = path.relative_to(REPO_ROOT).as_posix()
-    resolved = subprocess.run(
-        ['git', 'rev-parse', '--verify', '--quiet', f'{ref}^{{commit}}'],
-        cwd=REPO_ROOT,
-        capture_output=True,
-    )
-    if resolved.returncode != 0:
-        raise ValueError(f'unknown git ref: {ref}')
-    exists = subprocess.run(
-        ['git', 'cat-file', '-e', f'{ref}:{relative}'],
-        cwd=REPO_ROOT,
-        capture_output=True,
-    )
-    if exists.returncode != 0:
-        return None
-    shown = subprocess.run(
-        ['git', 'show', f'{ref}:{relative}'],
-        cwd=REPO_ROOT,
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    return _parse_allowlist(shown.stdout)
-
-
 def check(
     packages_dir: Path = PACKAGES_DIR,
     allowlist: list[str] | None = None,
@@ -270,32 +260,46 @@ def check(
     """Problems found, as human-readable lines; empty means the check passes."""
     entries = read_allowlist() if allowlist is None else allowlist
     allowed = set(entries)
-    files = library_files(packages_dir)
-    offenders = {
+    offenders = _offenders(packages_dir, root)
+    problems = _unlisted(offenders - allowed)
+    problems.extend(_stale(allowed - offenders))
+    if base_allowlist is not None:
+        problems.extend(_added(entries, set(base_allowlist)))
+    return problems
+
+
+def _offenders(packages_dir: Path, root: Path) -> set[str]:
+    """Repo-relative paths of library files that can reach `dart:io`."""
+    return {
         path.relative_to(root).as_posix()
-        for path in files
+        for path in library_files(packages_dir)
         if imports_dart_io(path)
     }
 
-    problems = [
+
+def _unlisted(offenders: set[str]) -> list[str]:
+    return [
         f'{path}: imports dart:io; the Web target throws UnsupportedError '
         'on first use (see issue #1150)'
-        for path in sorted(offenders - allowed)
+        for path in sorted(offenders)
     ]
-    problems.extend(
+
+
+def _stale(allowed: set[str]) -> list[str]:
+    return [
         f'{entry}: allowlisted but no longer imports dart:io; '
         f'delete the entry from {ALLOWLIST_PATH.relative_to(REPO_ROOT)}'
-        for entry in sorted(allowed - offenders)
-    )
-    if base_allowlist is not None:
-        base = set(base_allowlist)
-        problems.extend(
-            f'{entry}: allowlist entry is not in the base revision; the list may '
-            'only shrink (fix the import instead of adding an entry)'
-            for entry in entries
-            if entry not in base
-        )
-    return problems
+        for entry in sorted(allowed)
+    ]
+
+
+def _added(entries: list[str], base: set[str]) -> list[str]:
+    return [
+        f'{entry}: allowlist entry is not in the base revision; the list may '
+        'only shrink (fix the import instead of adding an entry)'
+        for entry in entries
+        if entry not in base
+    ]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -306,20 +310,17 @@ def main(argv: list[str] | None = None) -> int:
         help='CI spelling; the check runs either way',
     )
     parser.add_argument(
-        '--base-ref',
-        metavar='REF',
-        help='git ref the allowlist is compared against; entries it does not '
-        'have are rejected, so the list can only shrink',
+        '--base-allowlist',
+        metavar='PATH',
+        type=Path,
+        help='the allowlist as committed on the base revision; entries this '
+        'file does not have are rejected, so the list can only shrink',
     )
     args = parser.parse_args(argv)
 
     base_allowlist = None
-    if args.base_ref:
-        try:
-            base_allowlist = read_allowlist_at(args.base_ref) or []
-        except ValueError as error:
-            print(error, file=sys.stderr)
-            return 2
+    if args.base_allowlist is not None:
+        base_allowlist = read_allowlist(args.base_allowlist)
 
     problems = check(base_allowlist=base_allowlist)
     if problems:

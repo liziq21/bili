@@ -32,13 +32,19 @@ jobs:
 
       - name: Check package dart:io imports
         # PR 上对比 base 分支的清单，新增条目直接失败（清单只减不增）。push 事件
-        # 没有 base_ref，只做常规检查。
+        # 没有 base_ref，只做常规检查。清单在 base 上不存在时按空清单处理，任何
+        # 现存条目都会被判为新增并失败——方向是失败，不会静默通过。
         env:
           BASE_REF: ${{ github.base_ref }}
         run: |
           if [ -n "$BASE_REF" ]; then
             git fetch --depth=1 origin "$BASE_REF"
-            python3 tool/check_package_io_imports.py --check --base-ref FETCH_HEAD
+            if ! git show "FETCH_HEAD:tool/package_io_imports_allowlist.txt" \
+                > "$RUNNER_TEMP/base-allowlist.txt" 2>/dev/null; then
+              : > "$RUNNER_TEMP/base-allowlist.txt"
+            fi
+            python3 tool/check_package_io_imports.py --check \
+              --base-allowlist "$RUNNER_TEMP/base-allowlist.txt"
           else
             python3 tool/check_package_io_imports.py --check
           fi

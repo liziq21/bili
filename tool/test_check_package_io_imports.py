@@ -8,7 +8,6 @@ Run from the repo root:
 from __future__ import annotations
 
 import io
-import subprocess
 import sys
 import tempfile
 import unittest
@@ -185,58 +184,40 @@ class AllowlistBaseTest(unittest.TestCase):
         self.assertEqual(problems, [])
 
 
-class AllowlistAtRefTest(unittest.TestCase):
-    """`read_allowlist_at` reads the allowlist out of git history."""
+class BaseAllowlistFileTest(unittest.TestCase):
+    """`--base-allowlist` keeps the allowlist from growing."""
 
-    def _repo(self, root: Path, allowlist: str | None) -> None:
-        def git(*args: str) -> None:
-            subprocess.run(['git', *args], cwd=root, check=True, capture_output=True)
+    def test_entries_missing_from_the_base_file_are_rejected(self):
+        with _TempTree({'bilibili/lib/a.dart': "import 'dart:io';\n"}) as root:
+            base = root / 'base-allowlist.txt'
+            base.write_text('# nothing on the base branch\n', encoding='utf-8')
+            problems = io_check.check(
+                root,
+                allowlist=['bilibili/lib/a.dart'],
+                root=root,
+                base_allowlist=io_check.read_allowlist(base),
+            )
+        self.assertEqual(len(problems), 1)
+        self.assertIn('only shrink', problems[0])
 
-        git('init', '-q')
-        git('config', 'user.name', 'test')
-        git('config', 'user.email', 'test@example.com')
-        (root / 'README').write_text('x', encoding='utf-8')
-        if allowlist is not None:
-            path = root / 'tool' / 'package_io_imports_allowlist.txt'
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(allowlist, encoding='utf-8')
-        git('add', '-A')
-        git('commit', '-qm', 'init')
-
-    def test_reads_entries_at_ref(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            self._repo(root, '# c\npackages/a/lib/x.dart  # reason\n')
-            path = root / 'tool' / 'package_io_imports_allowlist.txt'
-            with mock.patch.object(io_check, 'REPO_ROOT', root):
-                self.assertEqual(
-                    io_check.read_allowlist_at('HEAD', path),
-                    ['packages/a/lib/x.dart'],
-                )
-
-    def test_missing_file_at_ref_is_none(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            self._repo(root, None)
-            path = root / 'tool' / 'package_io_imports_allowlist.txt'
-            with mock.patch.object(io_check, 'REPO_ROOT', root):
-                self.assertIsNone(io_check.read_allowlist_at('HEAD', path))
-
-    def test_unknown_ref_raises(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            self._repo(root, None)
-            with mock.patch.object(io_check, 'REPO_ROOT', root):
-                with self.assertRaises(ValueError):
-                    io_check.read_allowlist_at('no-such-ref')
+    def test_missing_base_file_reads_as_empty(self):
+        missing = Path(tempfile.gettempdir()) / 'definitely-missing-base.txt'
+        self.assertEqual(io_check.read_allowlist(missing), [])
 
 
 class CommandLineTest(unittest.TestCase):
-    def test_unknown_base_ref_exits_two(self):
-        with mock.patch('sys.stderr', new=io.StringIO()):
-            self.assertEqual(
-                io_check.main(['--check', '--base-ref', 'no-such-ref']), 2
-            )
+    def test_base_allowlist_flag_is_forwarded(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory) / 'base-allowlist.txt'
+            base.write_text('packages/a/lib/x.dart  # reason\n', encoding='utf-8')
+            with mock.patch.object(io_check, 'check', return_value=[]) as check:
+                code = io_check.main(
+                    ['--check', '--base-allowlist', str(base)]
+                )
+        self.assertEqual(code, 0)
+        self.assertEqual(
+            check.call_args.kwargs['base_allowlist'], ['packages/a/lib/x.dart']
+        )
 
 
 class CheckTest(unittest.TestCase):
