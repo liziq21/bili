@@ -7,10 +7,13 @@ Run from the repo root:
 
 from __future__ import annotations
 
+import io
+import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -81,6 +84,159 @@ class ImportsDartIoTest(unittest.TestCase):
     def test_comment_mention_is_not_an_import(self):
         with _TempTree({'a.dart': "// avoid import 'dart:io' here\n"}) as root:
             self.assertFalse(io_check.imports_dart_io(root / 'a.dart'))
+
+
+class ConditionalDirectiveTest(unittest.TestCase):
+    """`dart:io` is only safe behind `if (dart.library.io)`."""
+
+    def test_io_guarded_branch_is_not_an_import(self):
+        source = "import 'stub.dart'\n    if (dart.library.io) 'dart:io';\n"
+        with _TempTree({'a.dart': source}) as root:
+            self.assertFalse(io_check.imports_dart_io(root / 'a.dart'))
+
+    def test_default_io_uri_is_reported(self):
+        source = "import 'dart:io' if (dart.library.js_interop) 'stub.dart';\n"
+        with _TempTree({'a.dart': source}) as root:
+            self.assertTrue(io_check.imports_dart_io(root / 'a.dart'))
+
+    def test_branch_guarded_by_another_condition_is_reported(self):
+        source = "import 'stub.dart' if (dart.library.js_interop) 'dart:io';\n"
+        with _TempTree({'a.dart': source}) as root:
+            self.assertTrue(io_check.imports_dart_io(root / 'a.dart'))
+
+    def test_branch_is_guarded_by_the_condition_before_it(self):
+        source = (
+            "import 'a.dart'\n"
+            "  if (dart.library.io) 'b.dart'\n"
+            "  if (dart.library.html) 'dart:io';\n"
+        )
+        with _TempTree({'a.dart': source}) as root:
+            self.assertTrue(io_check.imports_dart_io(root / 'a.dart'))
+
+
+class CommentAndStringTest(unittest.TestCase):
+    """Only code counts: a directive quoted in prose or a fixture is not one."""
+
+    def test_block_comment_is_not_an_import(self):
+        source = "/*\nimport 'dart:io';\n*/\nimport 'dart:async';\n"
+        with _TempTree({'a.dart': source}) as root:
+            self.assertFalse(io_check.imports_dart_io(root / 'a.dart'))
+
+    def test_nested_block_comment_is_not_an_import(self):
+        source = "/* /* */\nimport 'dart:io';\n*/\n"
+        with _TempTree({'a.dart': source}) as root:
+            self.assertFalse(io_check.imports_dart_io(root / 'a.dart'))
+
+    def test_string_literal_is_not_an_import(self):
+        source = "const snippet = \"import 'dart:io';\";\n"
+        with _TempTree({'a.dart': source}) as root:
+            self.assertFalse(io_check.imports_dart_io(root / 'a.dart'))
+
+    def test_line_comment_marker_inside_a_string_keeps_the_import(self):
+        source = "const url = 'https://example.com/x';\nimport 'dart:io';\n"
+        with _TempTree({'a.dart': source}) as root:
+            self.assertTrue(io_check.imports_dart_io(root / 'a.dart'))
+
+    def test_interpolation_with_nested_quotes_keeps_the_import(self):
+        source = "const s = '${m['k']}';\nimport 'dart:io';\n"
+        with _TempTree({'a.dart': source}) as root:
+            self.assertTrue(io_check.imports_dart_io(root / 'a.dart'))
+
+
+class AllowlistBaseTest(unittest.TestCase):
+    """`--base-ref` keeps the allowlist from growing."""
+
+    def test_added_entry_is_rejected(self):
+        with _TempTree({'bilibili/lib/a.dart': "import 'dart:io';\n"}) as root:
+            problems = io_check.check(
+                root,
+                allowlist=['bilibili/lib/a.dart'],
+                root=root,
+                base_allowlist=[],
+            )
+        self.assertEqual(len(problems), 1)
+        self.assertIn('only shrink', problems[0])
+
+    def test_unchanged_entry_passes(self):
+        with _TempTree({'bilibili/lib/a.dart': "import 'dart:io';\n"}) as root:
+            problems = io_check.check(
+                root,
+                allowlist=['bilibili/lib/a.dart'],
+                root=root,
+                base_allowlist=['bilibili/lib/a.dart'],
+            )
+        self.assertEqual(problems, [])
+
+    def test_removed_entry_passes(self):
+        with _TempTree({'bilibili/lib/a.dart': "import 'dart:async';\n"}) as root:
+            problems = io_check.check(
+                root,
+                allowlist=[],
+                root=root,
+                base_allowlist=['bilibili/lib/a.dart'],
+            )
+        self.assertEqual(problems, [])
+
+    def test_without_a_base_ref_additions_are_not_checked(self):
+        with _TempTree({'bilibili/lib/a.dart': "import 'dart:io';\n"}) as root:
+            problems = io_check.check(
+                root, allowlist=['bilibili/lib/a.dart'], root=root
+            )
+        self.assertEqual(problems, [])
+
+
+class AllowlistAtRefTest(unittest.TestCase):
+    """`read_allowlist_at` reads the allowlist out of git history."""
+
+    def _repo(self, root: Path, allowlist: str | None) -> None:
+        def git(*args: str) -> None:
+            subprocess.run(['git', *args], cwd=root, check=True, capture_output=True)
+
+        git('init', '-q')
+        git('config', 'user.name', 'test')
+        git('config', 'user.email', 'test@example.com')
+        (root / 'README').write_text('x', encoding='utf-8')
+        if allowlist is not None:
+            path = root / 'tool' / 'package_io_imports_allowlist.txt'
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(allowlist, encoding='utf-8')
+        git('add', '-A')
+        git('commit', '-qm', 'init')
+
+    def test_reads_entries_at_ref(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self._repo(root, '# c\npackages/a/lib/x.dart  # reason\n')
+            path = root / 'tool' / 'package_io_imports_allowlist.txt'
+            with mock.patch.object(io_check, 'REPO_ROOT', root):
+                self.assertEqual(
+                    io_check.read_allowlist_at('HEAD', path),
+                    ['packages/a/lib/x.dart'],
+                )
+
+    def test_missing_file_at_ref_is_none(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self._repo(root, None)
+            path = root / 'tool' / 'package_io_imports_allowlist.txt'
+            with mock.patch.object(io_check, 'REPO_ROOT', root):
+                self.assertIsNone(io_check.read_allowlist_at('HEAD', path))
+
+    def test_unknown_ref_raises(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self._repo(root, None)
+            with mock.patch.object(io_check, 'REPO_ROOT', root):
+                with self.assertRaises(ValueError):
+                    io_check.read_allowlist_at('no-such-ref')
+
+
+class CommandLineTest(unittest.TestCase):
+    def test_unknown_base_ref_exits_two(self):
+        with mock.patch('sys.stderr', new=io.StringIO()):
+            self.assertEqual(
+                io_check.main(['--check', '--base-ref', 'no-such-ref']), 2
+            )
 
 
 class CheckTest(unittest.TestCase):

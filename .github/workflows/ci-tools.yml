@@ -31,7 +31,17 @@ jobs:
         run: python3 tool/check_workflow_action_pins.py
 
       - name: Check package dart:io imports
-        run: python3 tool/check_package_io_imports.py --check
+        # PR 上对比 base 分支的清单，新增条目直接失败（清单只减不增）。push 事件
+        # 没有 base_ref，只做常规检查。
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if [ -n "$BASE_REF" ]; then
+            git fetch --depth=1 origin "$BASE_REF"
+            python3 tool/check_package_io_imports.py --check --base-ref FETCH_HEAD
+          else
+            python3 tool/check_package_io_imports.py --check
+          fi
 
       - name: Refresh test matrix document
         run: |

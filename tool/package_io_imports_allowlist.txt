@@ -7,6 +7,13 @@
 #
 # 这些文件在 Web 上能编译，但第一次用到 dart:io 的成员就会抛 UnsupportedError，
 # 因此它们是「Web 运行时」的已知缺口，不是构建阻塞（见 #1150）。
+#
+# 条件导入 `import 'stub.dart' if (dart.library.io) 'dart:io';` 不在门禁范围内：
+# 该分支在 Web 上永远不会被选中。`dart:io` 作为默认 URI，或挂在别的条件下
+# （例如 `dart.library.js_interop`），仍然会被选中，照常报错。
+#
+# 清单只减不增：CI 用 `--base-ref` 对比 PR base，新增条目会直接失败。确需新增时
+# 要连同本条规则一起改（见 AGENTS.md「不得触碰」段），而不是悄悄追加一行。
 
 # zlib 解码带输出上限（防压缩炸弹），依赖 dart:io 的 ZLibDecoder 分块解码：
 # 分块回调能在输出超限时立刻中止，换成纯 Dart 实现（package:archive）需要

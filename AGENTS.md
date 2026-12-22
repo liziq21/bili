@@ -142,7 +142,7 @@ PR 上的 `c:` 标签优先于标题前缀分桶。agent 派单时须在 brief �
 - 不得对全库跑 `dart format`，只格式化本次改动触及的文件。
 - 不得手写 golden 基线。
 - 变更日志不在 CI 中自动生成，也不提交 `CHANGELOG.md`。发布时用 `tool/generate_changelog.py` 重新生成；不要手写变更日志，也不要为变更日志单独开 PR。
-- 不得在 `packages/*/lib` 中 import `dart:io`：它在 Web 上编译成 unsupported stub，构建不报错、首次使用才在浏览器里抛 `UnsupportedError`，`flutter analyze` 也看不出来。存量清单在 `tool/package_io_imports_allowlist.txt`（逐条写明原因，只减不增），`tool/check_package_io_imports.py` 在 `Tool Tests` job 中执行该检查，登记项失效同样报错。
+- 不得在 `packages/*/lib` 中 import `dart:io`：它在 Web 上编译成 unsupported stub，构建不报错、首次使用才在浏览器里抛 `UnsupportedError`，`flutter analyze` 也看不出来。存量清单在 `tool/package_io_imports_allowlist.txt`（逐条写明原因，只减不增），`tool/check_package_io_imports.py` 在 `Tool Tests` job 中执行该检查：登记项失效、或相对 PR base 新增条目都会报错；`import 'stub.dart' if (dart.library.io) 'dart:io';` 这种条件导入在 Web 上不会选中 io 分支，不算违规。
 - 不得在 `.github/workflows/` 中把外部 action 引用到可变 ref（分支、tag、短 SHA）。每个外部 `uses:` 必须是 40 位 commit SHA 或 `docker://…@sha256:` 摘要，本地 `./` 复用 workflow 除外。`tool/check_workflow_action_pins.py` 在 `Tool Tests` job 中执行该检查，并额外拦截 `pull_request_target` 向未固定 action 传递 secret 的写法。
 
 ### SDK 版本
