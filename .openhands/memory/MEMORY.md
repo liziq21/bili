@@ -214,3 +214,4 @@
 
 - `$styles` is only assigned when an `AppScaffold` builds, so screens that can render outside it (the router `errorBuilder`, `NoMediaSourceScreen`) must read `Theme.of(context).colorScheme.*`; `dark_theme_golden_test` wraps `AppScaffold` and cannot catch this.
 - Feature widgets must not import `go_router` / `routing/routes.dart`; pass a `VoidCallback` (`goHomeCallback(context)` supplies it at 8 call sites).
+- **A conflicted PR gets no `pull_request` workflow runs at all** — the check suite reads `startup_failure` with 0 check runs and `gh run list` shows nothing, which looks like a GitHub outage. `mergeable: CONFLICTING` is the tell: fetch main, merge it into the branch, and CI starts on the next push. Closing/reopening or pushing empty commits does not help while the conflict stands.
