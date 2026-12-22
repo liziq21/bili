@@ -7,6 +7,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+/// 壳层当前选中的目的地：紧凑宽度读 [NavigationBar]，宽屏读 [NavigationRail]。
+///
+/// 没有字形对的目的地（活动记录）两个状态同值，选中态只能这样断言。
+int selectedIndex(WidgetTester tester) {
+  final rail = find.byType(NavigationRail);
+  if (rail.evaluate().isNotEmpty) {
+    return tester.widget<NavigationRail>(rail).selectedIndex ?? -1;
+  }
+  return tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex;
+}
+
 /// 用真实的 go_router 搭一个两分支外壳：分支 0 有根页与子页，
 /// 分支 1 有根页。这样「重复点按」发生在子页上，才能验证 CodeRabbit 指出的
 /// 缺陷——重复点按时若先导航回分支根，回调就作用在用户已被带离的页面上。
@@ -410,8 +421,9 @@ void main() {
     expect(find.text('home root'), findsOneWidget);
   });
 
-  // R10：未选中目的地渲染空心图标，选中目的地渲染实心图标。底部导航与侧边
-  // 导航都必须遵守——只断言一个壳层会漏掉另一条渲染路径。
+  // R10：有字形对的目的地按选中状态切换字形；没有字形对的目的地（活动记录）
+  // 两个状态同值，选中态只能由壳层的 selectedIndex 表达。底部导航与侧边导航
+  // 都必须遵守——只断言一个壳层会漏掉另一条渲染路径。
   for (final (width, description) in [
     (400.0, 'bottom navigation'),
     (1200.0, 'rail'),
@@ -467,16 +479,20 @@ void main() {
       await tester.pumpWidget(MaterialApp.router(routerConfig: router));
       await tester.pumpAndSettle();
 
+      // 有字形对的目的地：未选中渲染空心，选中渲染实心。
       expect(find.byIcon(AppIcons.discoverSelected), findsOneWidget);
       expect(find.byIcon(AppIcons.discover), findsNothing);
+      // 活动记录没有空心 / 实心两套字形（Material 的 history 只有一个图形），
+      // 两个状态同值，因此这里断言的是「字形始终一致」，选中态交给壳层断言。
+      expect(AppIcons.activityLogSelected, AppIcons.activityLog);
       expect(find.byIcon(AppIcons.activityLog), findsOneWidget);
-      expect(find.byIcon(AppIcons.activityLogSelected), findsNothing);
+      expect(selectedIndex(tester), 0);
 
       await tester.tap(find.text('活动记录'));
       await tester.pumpAndSettle();
 
-      expect(find.byIcon(AppIcons.activityLogSelected), findsOneWidget);
-      expect(find.byIcon(AppIcons.activityLog), findsNothing);
+      expect(selectedIndex(tester), 1);
+      expect(find.byIcon(AppIcons.activityLog), findsOneWidget);
       expect(find.byIcon(AppIcons.discover), findsOneWidget);
       expect(find.byIcon(AppIcons.discoverSelected), findsNothing);
     });
