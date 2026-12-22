@@ -775,6 +775,43 @@ void main() {
       },
     );
 
+    testWidgets(
+      'keeps the search field state when text scale crosses the breakpoint',
+      (tester) async {
+        await pumpHeader(tester, size: const Size(480, 640), textScale: 1);
+
+        // 480dp 在 1 倍字号下单行放得下。
+        final narrowSelector = tester.getRect(find.byType(MediaSourceSelector));
+        final bar = tester.getRect(find.byType(SearchBar).first);
+        expect(narrowSelector.top, lessThan(bar.bottom));
+
+        final anchorState = tester.state(find.byType(AppSearchAnchor));
+        await tester.tap(find.byType(TextField).first);
+        await tester.enterText(find.byType(TextField).first, 'flutter');
+        await tester.pumpAndSettle();
+        expect(tester.testTextInput.isVisible, isTrue);
+
+        // 只调系统字号也能越过断点（判据按缩放后的 400dp 计算）。搜索框的
+        // element 必须被复用：否则 `SearchController` 随重建被 dispose，
+        // 输入焦点、键盘与已输入内容一起丢。
+        tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+        await tester.pumpAndSettle();
+
+        final wideSelector = tester.getRect(find.byType(MediaSourceSelector));
+        final wideBar = tester.getRect(find.byType(SearchBar).first);
+        expect(wideSelector.top, greaterThanOrEqualTo(wideBar.bottom));
+        expect(
+          identical(tester.state(find.byType(AppSearchAnchor)), anchorState),
+          isTrue,
+        );
+        // 已输入的内容仍在同一个输入框里，键盘也没有收起。
+        final field = tester.widget<TextField>(find.byType(TextField).first);
+        expect(field.controller?.text, 'flutter');
+        expect(tester.testTextInput.isVisible, isTrue);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
     testWidgets('keeps the single-row header at 1280dp', (tester) async {
       await pumpHeader(tester, size: const Size(1280, 800), textScale: 1);
 
