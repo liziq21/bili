@@ -958,12 +958,14 @@ void main() {
     // 1080×1200 是折叠屏展开 / 平板竖屏的一档：画面按宽度铺满，控制栏若仍
     // 拆成三行就要吃掉 160dp，把画面压小。合并成两行后传输控制贴左、次要
     // 控制贴右，省下的高度还给画面。
-    Future<void> pumpViewport(
+    Future<FakePlatformPlayer> pumpViewport(
       WidgetTester tester,
       Size size, {
       Widget? overlayLeading,
       double textScale = 1,
       VideoParams videoParams = const VideoParams(dw: 1920, dh: 1080),
+      VoidCallback? onToggleFullscreen,
+      VideoQueueResult? queue,
     }) async {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
@@ -995,7 +997,9 @@ void main() {
               value: bloc,
               child: VideoPlayer(
                 controller: controller,
+                queue: queue,
                 overlayLeading: overlayLeading,
+                onToggleFullscreen: onToggleFullscreen,
                 surfaceBuilder: (_) =>
                     const ColoredBox(color: Color(0xFF000000)),
               ),
@@ -1007,7 +1011,22 @@ void main() {
       fake.emitVideoParams(videoParams);
       await tester.pump();
       await tester.pump();
+      return fake;
     }
+
+    VideoQueueResult twoItemQueue() => VideoQueueResult(
+      items: [
+        VideoQueueItem(
+          videoId: 'one',
+          stream: MediaStream(videoUrl: 'https://example.com/1.m4s'),
+        ),
+        VideoQueueItem(
+          videoId: 'two',
+          stream: MediaStream(videoUrl: 'https://example.com/2.m4s'),
+        ),
+      ],
+      requestedCount: 2,
+    );
 
     Rect rowRect(WidgetTester tester, String tooltip) => tester.getRect(
       find
@@ -1079,6 +1098,24 @@ void main() {
       expect(transport.bottom, lessThanOrEqualTo(secondary.top));
     });
 
+    /// 中心被叠层（返回入口）压住的按钮。
+    ///
+    /// 叠层画在控制栏之上，压住按钮中心时点下去会退出页面而不是触发按钮
+    /// （#1144）。盒子矮到放不下「叠层 + 全部控制行」时，只能让叠层与最上面
+    /// 一行的边角重叠：控制行整条可见优先于边角不重叠（#1160），但任何按钮的
+    /// 中心都不能被压住。
+    List<String> coveredButtons(WidgetTester tester) {
+      final lead = tester.getRect(find.byKey(const ValueKey('leading')));
+      return [
+        for (final tip
+            in tester
+                .widgetList<Tooltip>(find.byType(Tooltip))
+                .map((tooltip) => tooltip.message)
+                .whereType<String>())
+          if (lead.contains(tester.getCenter(find.byTooltip(tip)))) tip,
+      ];
+    }
+
     testWidgets('the leading overlay stays inside a very short player', (
       tester,
     ) async {
@@ -1128,12 +1165,253 @@ void main() {
       );
 
       final leading = tester.getRect(find.byKey(const ValueKey('leading')));
-      final transport = transportRowRect(tester);
       final secondary = rowRect(tester, 'Fullscreen');
 
-      expect(leading.overlaps(transport), isFalse);
+      // 480×160 放不下「返回入口 + 两行控制」：入口可以让开最下面一行，但任何
+      // 按钮的中心都不能被它压住，否则点按钮会退出页面（#1144 / #1160）。
       expect(leading.overlaps(secondary), isFalse);
+      expect(coveredButtons(tester), isEmpty);
     });
+
+    testWidgets(
+      'a very short landscape player keeps every control row inside',
+      (tester) async {
+        var toggles = 0;
+        // 800×160：画面 + 两行控制 + 48dp 返回入口，高度不够。控制行必须整条
+        // 留在盒子内：下半截被裁掉既看不见也点不到（#1160）。
+        await pumpViewport(
+          tester,
+          const Size(800, 160),
+          overlayLeading: const SizedBox(
+            key: ValueKey('leading'),
+            width: 48,
+            height: 48,
+          ),
+          onToggleFullscreen: () => toggles++,
+        );
+
+        final box = tester.getRect(find.byType(VideoPlayer));
+        final transport = transportRowRect(tester);
+        final secondary = rowRect(tester, 'Fullscreen');
+
+        for (final row in [transport, secondary]) {
+          expect(row.top, greaterThanOrEqualTo(box.top - 0.5));
+          expect(row.bottom, lessThanOrEqualTo(box.bottom + 0.5));
+        }
+        // 保住控制行的代价是叠层可以与最上面一行重叠，但不能压住按钮。
+        expect(coveredButtons(tester), isEmpty);
+
+        await tester.tap(find.byTooltip('Fullscreen'));
+        expect(toggles, 1);
+      },
+    );
+
+    testWidgets('a very short portrait player keeps every control row inside', (
+      tester,
+    ) async {
+      var toggles = 0;
+      // 480×160 竖屏：浮层控制栏 + 返回入口的预留区合计超过盒子高度，旧实现
+      // 把次要控制行的下半截顶到盒子外（#1160）。
+      await pumpViewport(
+        tester,
+        const Size(480, 160),
+        videoParams: const VideoParams(dw: 1080, dh: 1920),
+        overlayLeading: const SizedBox(
+          key: ValueKey('leading'),
+          width: 48,
+          height: 48,
+        ),
+        onToggleFullscreen: () => toggles++,
+      );
+
+      final box = tester.getRect(find.byType(VideoPlayer));
+      final transport = transportRowRect(tester);
+      final secondary = rowRect(tester, 'Fullscreen');
+      final leading = tester.getRect(find.byKey(const ValueKey('leading')));
+
+      for (final row in [transport, secondary]) {
+        expect(row.top, greaterThanOrEqualTo(box.top - 0.5));
+        expect(row.bottom, lessThanOrEqualTo(box.bottom + 0.5));
+      }
+      // 控制栏让出的左侧一条归返回入口：入口贴在盒子左边，不再浮在画面中部。
+      expect(leading.left, closeTo(box.left + 8, 0.5));
+      expect(coveredButtons(tester), isEmpty);
+
+      await tester.tap(find.byTooltip('Fullscreen'));
+      expect(toggles, 1);
+    });
+
+    testWidgets('a very short player keeps the transport row usable at 2.0x', (
+      tester,
+    ) async {
+      // 480×160 + 2.0 字号：控制栏自身（两行合计 184dp）就超过盒子高度，物理上
+      // 放不全。此时不能把高度浪费在叠层的预留区上：控制栏贴住盒子顶部，传输
+      // 行（播放/暂停）完整可见可点；次要行放不下的部分仍会被裁掉，属于已知限制。
+      final fake = await pumpViewport(
+        tester,
+        const Size(480, 160),
+        videoParams: const VideoParams(dw: 1080, dh: 1920),
+        textScale: 2,
+        overlayLeading: const SizedBox(
+          key: ValueKey('leading'),
+          width: 48,
+          height: 48,
+        ),
+      );
+
+      final box = tester.getRect(find.byType(VideoPlayer));
+      final transport = transportRowRect(tester);
+
+      expect(transport.top, closeTo(box.top, 0.5));
+      expect(transport.bottom, lessThanOrEqualTo(box.bottom + 0.5));
+      expect(coveredButtons(tester), isEmpty);
+
+      await tester.tap(playPauseButton());
+      await tester.pump();
+      // 点击落到播放/暂停按钮上：控制栏被裁掉时这一步点不到。
+      expect(fake.playCalls.length + fake.pauseCalls.length, 1);
+    });
+
+    testWidgets(
+      'a very short landscape player keeps the back button off play',
+      (tester) async {
+        var backTaps = 0;
+        // 800×130：两行控制 + 返回入口放不下，旧实现把控制行顶出盒子；贴顶后又
+        // 会让返回入口压住播放按钮中心，点播放反而退出页面（#1177）。
+        final fake = await pumpViewport(
+          tester,
+          const Size(800, 130),
+          overlayLeading: GestureDetector(
+            key: const ValueKey('leading'),
+            behavior: HitTestBehavior.opaque,
+            onTap: () => backTaps++,
+            child: const SizedBox(width: 48, height: 48),
+          ),
+        );
+
+        final box = tester.getRect(find.byType(VideoPlayer));
+        final transport = transportRowRect(tester);
+        final secondary = rowRect(tester, 'Fullscreen');
+        final picture = tester.getRect(find.byType(AspectRatio));
+
+        for (final row in [transport, secondary]) {
+          expect(row.top, greaterThanOrEqualTo(box.top - 0.5));
+          expect(row.bottom, lessThanOrEqualTo(box.bottom + 0.5));
+        }
+        // 高度不够时先合并成一行：画面还剩 66dp，返回入口能站在画面上，不必
+        // 与控制行抢位置。
+        expect(picture.height, greaterThanOrEqualTo(64));
+        expect(coveredButtons(tester), isEmpty);
+
+        await tester.tap(playPauseButton());
+        await tester.pump();
+        expect(fake.playCalls.length + fake.pauseCalls.length, 1);
+        expect(backTaps, 0);
+
+        await tester.tap(find.byKey(const ValueKey('leading')));
+        expect(backTaps, 1);
+      },
+    );
+
+    testWidgets(
+      'a narrow short player keeps the controls clear of the back button',
+      (tester) async {
+        var backTaps = 0;
+        // 500×130：宽度不够合并成一行，控制行贴顶后返回入口会压住播放按钮。
+        final fake = await pumpViewport(
+          tester,
+          const Size(500, 130),
+          overlayLeading: GestureDetector(
+            key: const ValueKey('leading'),
+            behavior: HitTestBehavior.opaque,
+            onTap: () => backTaps++,
+            child: const SizedBox(width: 48, height: 48),
+          ),
+        );
+
+        final box = tester.getRect(find.byType(VideoPlayer));
+        final transport = transportRowRect(tester);
+        final secondary = rowRect(tester, 'Fullscreen');
+
+        // 控制行整体让到返回入口右侧：叠层最后绘制，压住按钮中心时点播放会
+        // 触发返回（#1177）。
+        expect(transport.left, greaterThanOrEqualTo(56));
+        for (final row in [transport, secondary]) {
+          expect(row.top, greaterThanOrEqualTo(box.top - 0.5));
+          expect(row.bottom, lessThanOrEqualTo(box.bottom + 0.5));
+        }
+        expect(coveredButtons(tester), isEmpty);
+
+        await tester.tap(playPauseButton());
+        await tester.pump();
+        expect(fake.playCalls.length + fake.pauseCalls.length, 1);
+        expect(backTaps, 0);
+      },
+    );
+
+    testWidgets(
+      'a narrow short player keeps the transport row inside the box',
+      (tester) async {
+        var backTaps = 0;
+        // 300×130 + 队列：传输行 5 个按钮约 280dp。返回入口让位时不能把控制栏
+        // 压到最小固有宽度以下，否则不换行的传输行会横向溢出、最右按钮被裁掉。
+        final fake = await pumpViewport(
+          tester,
+          const Size(300, 130),
+          queue: twoItemQueue(),
+          videoParams: const VideoParams(dw: 1080, dh: 1080),
+          overlayLeading: GestureDetector(
+            key: const ValueKey('leading'),
+            behavior: HitTestBehavior.opaque,
+            onTap: () => backTaps++,
+            child: const SizedBox(width: 48, height: 48),
+          ),
+        );
+
+        final box = tester.getRect(find.byType(VideoPlayer));
+        final transport = transportRowRect(tester);
+        final queueButton = tester.getRect(find.byTooltip('Playback queue'));
+
+        expect(transport.right, lessThanOrEqualTo(box.right + 0.5));
+        expect(queueButton.right, lessThanOrEqualTo(box.right + 0.5));
+        expect(coveredButtons(tester), isEmpty);
+
+        await tester.tap(playPauseButton());
+        await tester.pump();
+        expect(fake.playCalls.length + fake.pauseCalls.length, 1);
+        expect(backTaps, 0);
+      },
+    );
+
+    testWidgets(
+      'a square short player keeps the back button off the transport row',
+      (tester) async {
+        var backTaps = 0;
+        // 360×130 + 1:1 画面：画面占满高度，返回入口落在画面中部。队列激活后
+        // 传输行有 5 个按钮，入口不能压住其中任何一个的中心（#1177）。
+        await pumpViewport(
+          tester,
+          const Size(360, 130),
+          queue: twoItemQueue(),
+          videoParams: const VideoParams(dw: 1080, dh: 1080),
+          overlayLeading: GestureDetector(
+            key: const ValueKey('leading'),
+            behavior: HitTestBehavior.opaque,
+            onTap: () => backTaps++,
+            child: const SizedBox(width: 48, height: 48),
+          ),
+        );
+
+        expect(coveredButtons(tester), isEmpty);
+
+        await tester.tap(find.byTooltip('Next'));
+        await tester.pump();
+        expect(backTaps, 0);
+
+        await tester.tap(find.byKey(const ValueKey('leading')));
+        expect(backTaps, 1);
+      },
+    );
 
     testWidgets('a larger text scale keeps the two control rows apart', (
       tester,

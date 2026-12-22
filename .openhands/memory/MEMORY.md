@@ -203,3 +203,14 @@
 - `AppIcons.libraryAdd = Icons.library_add_rounded` is the "add to local playlist" glyph; `queue` stays for the temporary playback queue, `videoLibrary` for the local-playlist family.
 - Linux desktop verification works in this container: `apt-get install clang cmake ninja-build pkg-config libgtk-3-dev libmpv-dev libsqlite3-dev xvfb imagemagick xdotool`, then `flutter build linux --debug`, `Xvfb :99 -screen 0 1400x900x24`, run `build/linux/x64/debug/bundle/app` with `DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1`, capture with `import -window root`, drive with `xdotool`. The app reaches the real Bilibili API, so pages render with live data.
 - Drift tests need a `libsqlite3.so` symlink in this image: `ln -s /usr/lib/x86_64-linux-gnu/libsqlite3.so.0 /tmp/sqlitelib/libsqlite3.so` + `LD_LIBRARY_PATH=/tmp/sqlitelib`.
+## #1177 audit items (2026-12-21)
+
+- Issue #1177 is an umbrella audit of unresolved review threads on merged PRs; each item is claimed with an `[AI CLAIM] openhands — 事项 …` comment and closed with `[AI HANDOFF]`. Claim **one item per PR**.
+- Done: A1 (#1168, `9034340`), A2 (#1167 threads, PR #1256 `1c867c7`), A9 (#1160, PR #1259 `0c27e51` — 2026-12-22), A3/A5/A6/A10–A14 earlier. Remaining: A4 (#1137), A7 (#1123), A8 (#1119), B (#1164 ×2, #1161, #1143).
+- Player layout contract (from A9): the back-entry overlay must never cover a button **center** (`coveredButtons`); full non-overlap is not always possible — 300dp wide + queue needs 56 + 280 > 300. `_RenderEmbeddedPlayerLayout` keeps controls inside the box by clamping `controlsTop`, combines rows when the box is short, and gives the overlay a left lane capped by `controls.getMinIntrinsicWidth(infinity)` (the non-wrapping transport `Row` does not grow in height, so a too-wide lane overflows silently).
+- Feed pagination facts (from #1169): filters are pushed into `FeedDao.getEntriesPage` before `LIMIT`; channel unread is `getUnreadCountsByChannel()` grouped by `(source_id, channel_id)`; global unread is `getUnreadCountForAllSources()`; `availableSourceIds` comes from subscriptions only. Any "window hides X" finding against `FeedCubit` predates this.
+
+## #1233 done (2026-12-21, PR #1247, merge `13cc886`)
+
+- `$styles` is only assigned when an `AppScaffold` builds, so screens that can render outside it (the router `errorBuilder`, `NoMediaSourceScreen`) must read `Theme.of(context).colorScheme.*`; `dark_theme_golden_test` wraps `AppScaffold` and cannot catch this.
+- Feature widgets must not import `go_router` / `routing/routes.dart`; pass a `VoidCallback` (`goHomeCallback(context)` supplies it at 8 call sites).

@@ -161,6 +161,14 @@ class _VideoPlayerState() extends State<VideoPlayer> {
   /// 只用于估算「合并后画面能有多宽」，不参与排版；估算偏大只会让合并更保守。
   static const double _controlsHeightCombined = 112;
 
+  /// 返回入口预留区的估算高度：48dp 按钮 + 上下各 8dp 边距。
+  static const double _overlayBandHeight = 64;
+
+  /// 进度行 + 传输行 + 次要行的自然高度（含上下 padding）。
+  ///
+  /// 只用于判断「返回入口 + 两行控制」还放不放得下，不参与排版。
+  static const double _controlsHeightStacked = 164;
+
   /// 合并行的最小可用宽度。
   ///
   /// 五个传输按钮约 286，定时 / 画质 / 倍速 / 全屏约 269，加上间距与行内边距
@@ -619,7 +627,18 @@ class _VideoPlayerState() extends State<VideoPlayer> {
     // 次要控制的 chip 是文字，系统字号放大后整行更宽；阈值跟着放大，否则
     // 合并行会在收窄后换行变高，反过来把画面挤小。
     final textScale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 2.0);
-    return pictureWidth >= _minWidthForCombinedControls * textScale;
+    final minWidth = _minWidthForCombinedControls * textScale;
+    // 盒子矮到放不下「返回入口 + 两行控制」时优先合并：合并后控制栏矮一半，
+    // 返回入口才有自己的一条高度，控制行也不会被顶出盒子（#1177）。合并行
+    // 保持整宽，所以按可用宽度而不是画面宽度判断。
+    if (widget.overlayLeading != null &&
+        cap != null &&
+        cap.isFinite &&
+        cap < _overlayBandHeight + _controlsHeightStacked &&
+        constraints.maxWidth >= minWidth) {
+      return true;
+    }
+    return pictureWidth >= minWidth;
   }
 
   /// 传输控制（上一个 / 下一个 / 循环 / 队列）只有注入 controller 时才显示，
