@@ -22,10 +22,16 @@ abstract final class AppIcons() {
   static const IconData search = Icons.search_rounded;
   static const IconData searchSelected = Icons.search_rounded;
 
-  /// 活动记录（观看历史 / 收藏 / 播放列表等本地记录）。未选中空心、选中实心
-  /// （R10）；不再使用人物图标，产品没有账号体系。
-  static const IconData activityLog = Icons.history_toggle_off_rounded;
-  static const IconData activityLogSelected = Icons.history_rounded;
+  /// 活动记录（观看历史 / 收藏 / 播放列表等本地记录）。
+  ///
+  /// Material 的 `history` 只有一个图形：`history_outlined` 与 `history_rounded`
+  /// 渲染结果相同，没有空心 / 实心两套字形，两个状态同值（R10）。选中态由
+  /// NavigationBar / NavigationRail 的选中指示器、颜色与标签表达。
+  ///
+  /// 不使用 `history_toggle_off`（虚线时钟，是另一个图形，选中时像换了图标），
+  /// 也不使用人物图标，产品没有账号体系。
+  static const IconData activityLog = Icons.history_rounded;
+  static const IconData activityLogSelected = activityLog;
 
   // 通用动作。
   static const IconData back = Icons.arrow_back_rounded;
