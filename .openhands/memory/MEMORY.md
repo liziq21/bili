@@ -197,7 +197,8 @@
 ## #1177 audit items (2026-12-21)
 
 - Issue #1177 is an umbrella audit of unresolved review threads on merged PRs; each item is claimed with an `[AI CLAIM] openhands — 事项 …` comment and closed with `[AI HANDOFF]`. Claim **one item per PR**.
-- Done: A1 (#1168, `9034340`), A2 (#1167 threads, PR #1256 `1c867c7` — ALREADY_FIXED by #1169, test-only), A3/A5/A6/A10–A14 earlier. Remaining: A4 (#1137), A7 (#1123), A8 (#1119), A9 (#1160), B (#1164 ×2, #1161, #1143).
+- Done: A1 (#1168, `9034340`), A2 (#1167 threads, PR #1256 `1c867c7`), A9 (#1160, PR #1259 `0c27e51` — 2026-12-22), A3/A5/A6/A10–A14 earlier. Remaining: A4 (#1137), A7 (#1123), A8 (#1119), B (#1164 ×2, #1161, #1143).
+- Player layout contract (from A9): the back-entry overlay must never cover a button **center** (`coveredButtons`); full non-overlap is not always possible — 300dp wide + queue needs 56 + 280 > 300. `_RenderEmbeddedPlayerLayout` keeps controls inside the box by clamping `controlsTop`, combines rows when the box is short, and gives the overlay a left lane capped by `controls.getMinIntrinsicWidth(infinity)` (the non-wrapping transport `Row` does not grow in height, so a too-wide lane overflows silently).
 - Feed pagination facts (from #1169): filters are pushed into `FeedDao.getEntriesPage` before `LIMIT`; channel unread is `getUnreadCountsByChannel()` grouped by `(source_id, channel_id)`; global unread is `getUnreadCountForAllSources()`; `availableSourceIds` comes from subscriptions only. Any "window hides X" finding against `FeedCubit` predates this.
 
 ## #1233 done (2026-12-21, PR #1247, merge `13cc886`)
