@@ -298,6 +298,25 @@ void main() {
       expect(result, isA<Error<MediaStream, Exception>>());
       await youtube.close();
     });
+
+    test('rejects a page index: YouTube videos have no parts', () async {
+      var requested = false;
+      final youtube = YouTube(
+        httpClient: MockClient((_) async {
+          requested = true;
+          return _jsonResponse(_fixture('player.json'));
+        }),
+      );
+
+      final result = await youtube.capabilities.video.stream!.getMediaStream(
+        'dQw4w9WgXcQ',
+        pageIndex: 2,
+      );
+
+      expect(result, isA<Error<MediaStream, Exception>>());
+      expect(requested, isFalse, reason: '没有分 P 概念时不应发出请求，更不应静默播放第一条');
+      await youtube.close();
+    });
   });
 
   group('YouTubeUserVideosRemoteDataSource', () {

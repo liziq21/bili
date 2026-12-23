@@ -109,10 +109,16 @@ abstract class const MediaStreamRemoteDataSource() extends RemoteDataSource {
   /// [videoId] 为该源体系内的媒体标识。[preferStreamId] 为记住的清晰度 id，
   /// 源按它精确匹配，取不到时退回 [preferHeight] 就近选取；两者都为 null 时
   /// 由源取默认档。
+  ///
+  /// [pageIndex] 为 1 起算的分 P 序号，null 表示取默认（第一）分 P。把序号
+  /// 映射成源内的播放标识（如 B 站的 cid）属于来源的视频详情数据，因此由源
+  /// 自己完成，调用方不解析也不传平台标识。序号超出实际分 P 数量时返回错误，
+  /// 不得静默退回第一分 P；源没有分 P 概念时也应返回错误而不是忽略它。
   Future<Result<MediaStream, Exception>> getMediaStream(
     String videoId, {
     int? preferHeight,
     int? preferStreamId,
+    int? pageIndex,
   });
 }
 

@@ -17,6 +17,7 @@ import 'package:app/player/media_playback_controller.dart';
 import 'package:app/feature/video/video_queue_request.dart';
 import 'package:app/feature/video/video_screen.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
+import 'package:app/l10n/localization_file/app_localizations_zh.dart';
 import 'package:data/data.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/rendering.dart';
@@ -704,6 +705,8 @@ void main() {
       WidgetTester tester, {
       required MediaPlaybackController controller,
       String videoId = 'BV1resume',
+      int? pageIndex,
+      int? startAtSeconds,
       VideoDetailRepository repository = const _ReadyStreamRepository(),
     }) async {
       tester.view.physicalSize = const Size(800, 1200);
@@ -730,6 +733,8 @@ void main() {
                     locale: const Locale('zh'),
                     home: VideoScreen(
                       videoId: videoId,
+                      pageIndex: pageIndex,
+                      startAtSeconds: startAtSeconds,
                       playbackController: controller,
                       surfaceBuilder: (_) => const SizedBox.expand(),
                     ),
@@ -760,6 +765,99 @@ void main() {
       expect(fake.seekCalls.single, const Duration(seconds: 42));
       // seek 只该发生一次：续播位置用完即清零，重建不该再跳。
       expect(controller.restorePositionSeconds, 0);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      addTearDown(controller.dispose);
+    });
+
+    testWidgets(
+      'starts at the second the link asked for, not the resume spot',
+      (tester) async {
+        await saveHistoryProgress('BV1resume', 42);
+        final fake = FakePlatformPlayer();
+        final controller = MediaPlaybackController(fake);
+
+        await pumpPage(tester, controller: controller, startAtSeconds: 90);
+
+        expect(fake.seekCalls.single, const Duration(seconds: 90));
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump();
+        addTearDown(controller.dispose);
+      },
+    );
+
+    testWidgets('a part link starts at its beginning instead of resuming', (
+      tester,
+    ) async {
+      // 本地进度可能属于别的分 P，从那里续播会跳过本集开头。
+      await saveHistoryProgress('BV1resume', 42);
+      final fake = FakePlatformPlayer();
+      final controller = MediaPlaybackController(fake);
+
+      await pumpPage(tester, controller: controller, pageIndex: 2);
+
+      expect(fake.seekCalls, isEmpty);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      addTearDown(controller.dispose);
+    });
+
+    testWidgets('a part link resolves the stream for that part', (
+      tester,
+    ) async {
+      final repository = _PageRecordingRepository();
+      final fake = FakePlatformPlayer();
+      final controller = MediaPlaybackController(fake);
+
+      await pumpPage(
+        tester,
+        controller: controller,
+        pageIndex: 3,
+        repository: repository,
+      );
+
+      expect(repository.streamCalls, [('BV1resume', 3)]);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      addTearDown(controller.dispose);
+    });
+
+    testWidgets('an unavailable part fails instead of playing another part', (
+      tester,
+    ) async {
+      final fake = FakePlatformPlayer();
+      final controller = MediaPlaybackController(fake);
+
+      await pumpPage(
+        tester,
+        controller: controller,
+        pageIndex: 9,
+        repository: const _MissingPartRepository(),
+      );
+      await tester.pump(const Duration(milliseconds: 10));
+
+      expect(fake.openCalls, isEmpty, reason: '不得静默播放第一分 P');
+      expect(find.text(AppLocalizationsZh().videoLoadFailed), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      addTearDown(controller.dispose);
+    });
+
+    testWidgets('a negative start position falls back to the beginning', (
+      tester,
+    ) async {
+      await saveHistoryProgress('BV1resume', 42);
+      final fake = FakePlatformPlayer();
+      final controller = MediaPlaybackController(fake);
+
+      await pumpPage(tester, controller: controller, startAtSeconds: -10);
+
+      expect(fake.seekCalls, isEmpty);
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
@@ -897,6 +995,7 @@ void main() {
       required MediaHistoryRepository repository,
       required MediaPlaybackController controller,
       VideoQueueRequest? queue,
+      int? pageIndex,
       VideoDetailRepository detailRepository = const _ReadyStreamRepository(),
     }) async {
       tester.view.physicalSize = const Size(800, 1200);
@@ -921,6 +1020,7 @@ void main() {
                   locale: const Locale('zh'),
                   home: VideoScreen(
                     videoId: 'BV1repo',
+                    pageIndex: pageIndex,
                     queue: queue,
                     playbackController: controller,
                     surfaceBuilder: (_) => const SizedBox.expand(),
@@ -1100,6 +1200,36 @@ void main() {
           title: null,
         ),
       ]);
+    });
+
+    testWidgets('a part link never writes its position as the video resume', (
+      tester,
+    ) async {
+      final repository = _FakeMediaHistoryRepository();
+      final fake = FakePlatformPlayer();
+      final controller = MediaPlaybackController(fake);
+      addTearDown(controller.dispose);
+
+      await pumpPage(
+        tester,
+        repository: repository,
+        controller: controller,
+        pageIndex: 3,
+      );
+
+      fake.emitPosition(const Duration(seconds: 120));
+      await tester.pump();
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+
+      // 历史行没有分 P 维度：把第 3 P 的 120 秒写进去，下次不带 p 打开会从
+      // 那里续播第 1 P。只要刷新历史行（最近观看），不写进度。
+      expect(repository.saveProgressCalls, isEmpty);
+      expect(repository.touchCalls.map((call) => call.videoId), ['BV1repo']);
     });
 
     testWidgets('saves queue playback under the item that is playing', (
@@ -1491,6 +1621,7 @@ class const _ReadyStreamRepository() implements VideoDetailRepository {
     String id, {
     int? preferHeight,
     int? preferStreamId,
+    int? pageIndex,
   }) async => Result.success(
     MediaStream(videoUrl: 'https://example.com/$id.m4s', height: 1080),
   );
@@ -1517,6 +1648,7 @@ class const _TitledVideoRepository() implements VideoDetailRepository {
     String id, {
     int? preferHeight,
     int? preferStreamId,
+    int? pageIndex,
   }) async => Result.success(
     MediaStream(videoUrl: 'https://example.com/$id.m4s', height: 1080),
   );
@@ -1546,9 +1678,60 @@ class _RecordingDetailRepository() implements VideoDetailRepository {
     String id, {
     int? preferHeight,
     int? preferStreamId,
+    int? pageIndex,
   }) async {
     streamIds.add(id);
     return Result.success(MediaStream(videoUrl: 'https://example.com/$id.m4s'));
+  }
+}
+
+/// 记录取流请求的分 P 序号，用于断言链接的定位意图到达了仓库层。
+class _PageRecordingRepository() implements VideoDetailRepository {
+  final streamCalls = <(String, int?)>[];
+
+  @override
+  Future<Result<VideoDetail, Exception>> getVideoDetail(String id) async =>
+      Result.success(
+        VideoDetail(
+          video: VideoModel(id: id, title: 'Title $id', url: id),
+        ),
+      );
+
+  @override
+  Future<Result<MediaStream, Exception>> getMediaStream(
+    String id, {
+    int? preferHeight,
+    int? preferStreamId,
+    int? pageIndex,
+  }) async {
+    streamCalls.add((id, pageIndex));
+    return Result.success(MediaStream(videoUrl: 'https://example.com/$id.m4s'));
+  }
+}
+
+/// 只认第一分 P：请求其他分 P 时报错，用于验证越界不静默回落。
+class const _MissingPartRepository() implements VideoDetailRepository {
+  @override
+  Future<Result<VideoDetail, Exception>> getVideoDetail(String id) async =>
+      Result.success(
+        VideoDetail(
+          video: VideoModel(id: id, title: 'Title', url: id),
+        ),
+      );
+
+  @override
+  Future<Result<MediaStream, Exception>> getMediaStream(
+    String id, {
+    int? preferHeight,
+    int? preferStreamId,
+    int? pageIndex,
+  }) async {
+    if (pageIndex != null && pageIndex != 1) {
+      return Result.error(Exception('no such part'));
+    }
+    return Result.success(
+      MediaStream(videoUrl: 'https://example.com/$id.m4s', height: 1080),
+    );
   }
 }
 
@@ -1580,6 +1763,7 @@ class const _DetailWithCreatorRepository() implements VideoDetailRepository {
     String id, {
     int? preferHeight,
     int? preferStreamId,
+    int? pageIndex,
   }) async => Result.error(Exception('unused'));
 }
 
@@ -1601,6 +1785,7 @@ class const _FailingVideoDetailRepository() implements VideoDetailRepository {
     String id, {
     int? preferHeight,
     int? preferStreamId,
+    int? pageIndex,
   }) async => Result.error(Exception('unused'));
 }
 
@@ -1615,6 +1800,7 @@ class const _ReadyQueueRepository() implements VideoDetailRepository {
     String id, {
     int? preferHeight,
     int? preferStreamId,
+    int? pageIndex,
   }) async =>
       Result.success(MediaStream(videoUrl: 'https://cdn.example.com/$id.m4s'));
 }
@@ -1632,6 +1818,7 @@ class _StartOnlyQueueRepository() implements VideoDetailRepository {
     String id, {
     int? preferHeight,
     int? preferStreamId,
+    int? pageIndex,
   }) {
     if (id == 'one') {
       return Future.value(
@@ -1655,6 +1842,7 @@ class const _QualityQueueRepository() implements VideoDetailRepository {
     String id, {
     int? preferHeight,
     int? preferStreamId,
+    int? pageIndex,
   }) async {
     final height = preferHeight ?? 1080;
     return Result.success(
@@ -1679,6 +1867,7 @@ class const _PartiallyReadyQueueRepository(final String failingId)
     String id, {
     int? preferHeight,
     int? preferStreamId,
+    int? pageIndex,
   }) async => id == failingId
       ? Result.error(Exception('unavailable'))
       : Result.success(
@@ -1699,6 +1888,7 @@ final class _ToggleQueueRepository() implements VideoDetailRepository {
     String id, {
     int? preferHeight,
     int? preferStreamId,
+    int? pageIndex,
   }) async => failing
       ? Result.error(Exception('unavailable'))
       : Result.success(
@@ -1715,6 +1905,7 @@ final class _FakeMediaHistoryRepository({final int? savedProgress})
         ({String sourceId, String videoId, int progressSeconds, String? title})
       >[];
   final upsertCalls = <({String sourceId, String videoId, String? title})>[];
+  final touchCalls = <({String sourceId, String videoId, String? title})>[];
 
   @override
   Future<int?> findProgress({
@@ -1739,6 +1930,21 @@ final class _FakeMediaHistoryRepository({final int? savedProgress})
     DateTime? uploadDate,
   }) async {
     upsertCalls.add((sourceId: sourceId, videoId: videoId, title: title));
+  }
+
+  @override
+  Future<void> touchHistory({
+    required String sourceId,
+    required String videoId,
+    String type = Media.typeVideo,
+    String? title,
+    String? url,
+    String? thumbnailUrl,
+    String? creatorProfileName,
+    String? creatorProfileId,
+    DateTime? uploadDate,
+  }) async {
+    touchCalls.add((sourceId: sourceId, videoId: videoId, title: title));
   }
 
   @override

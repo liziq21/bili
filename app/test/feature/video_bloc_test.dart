@@ -67,6 +67,7 @@ class _FailingStreamDataSource() extends MediaStreamRemoteDataSource {
     String id, {
     int? preferHeight,
     int? preferStreamId,
+    int? pageIndex,
   }) async => Result.error(Exception('stream offline'));
 }
 

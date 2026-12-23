@@ -23,5 +23,6 @@ class _Repo() implements VideoDetailRepository {
     String id, {
     int? preferHeight,
     int? preferStreamId,
+    int? pageIndex,
   }) async => Completer<Result<MediaStream, Exception>>().future;
 }

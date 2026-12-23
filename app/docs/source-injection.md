@@ -140,6 +140,41 @@ MediaSourceDefinition(
   （例如 YouTube 没有 Live capability，`/live/<id>` 不解析成 `LiveRoomLinkTarget`）。
 - 短链（`b23.tv` 等）需要 HTTP 重定向才能确定目标，保持外部打开。
 
+定位参数（`VideoLinkTarget.pageIndex` / `startAtSeconds`，决策见 issue #1244）：
+
+- 平台参数由来源解析器翻译成**来源中立**字段：B 站 `?p=<n>` → `pageIndex`
+  （1 起算），YouTube `?t=`（优先）/ `?start=` → `startAtSeconds`（非负整数
+  秒，支持 `90` 与 `1h2m3s` / `2m30s`）。平台参数名不得进入应用路由模型。
+- 解析器仍须同步、纯函数、无网络请求：`pageIndex` → 源内播放标识（B 站 cid）
+  的映射属于来源视频详情数据，由 `MediaStreamRemoteDataSource.getMediaStream`
+  的 `pageIndex` 参数在来源内完成，不在解析器里请求 pagelist。
+- 用 `Uri.queryParametersAll` 检测重复参数：同一参数出现多个值时不任选一个。
+  非法、空值、负数、溢出或无法解析的受支持参数一律返回 `null`，由下面的
+  决策顺序交给系统浏览器——静默退回第一分 P 或 0 秒会打开用户没有要求的内容。
+- 不相关查询参数（`spm_id_from`、`vd_source`、`si` 等）继续忽略；没有携带
+  受支持定位参数的 URL 行为不变。
+
+应用侧的传递边界：`openSourceLink` 把定位意图原样交给类型化路由
+（`VideoRouteData.pageIndex` / `startAtSeconds`），视频页再交给
+`VideoDetailRepository.getMediaStream(pageIndex: ...)`。定位意图优先于本地
+续播：给了 `startAtSeconds` 就从该位置起播；只给 `pageIndex` 时从该分 P 起点
+起播，不套用可能属于其他分 P 的本地进度；都没有时保持原有续播行为。序号超出
+详情返回的分 P 数量或该分 P 不可播放时，来源返回错误、由视频页呈现既有的
+失败状态，不得静默播放第一分 P。
+
+分 P 身份只跟随“这一条路由视频”：
+
+- 重新解析地址的两条路径都必须带上它——换画质（`QualityPickerChip`）与授权
+  失败后的重解析（`_VideoSurface._reResolveQueueItem`）。通过相关推荐追加到
+  队列的其他视频没有分 P 维度，一律取自己的默认分 P，不得套用路由分 P。
+- 同一路径只换定位参数时（Web 上编辑地址栏、将来用 `go`）go_router 复用同一
+  个 page，`VideoRouteData.build` 用定位参数做 `VideoScreen` 的 key，让新的
+  定位意图重建播放会话。
+- 本地进度记录没有分 P 维度：非默认分 P 的播放位置不写进该视频的进度（只补写
+  历史元数据），否则下次不带 `p` 打开会从别的分 P 的位置续播。
+- 已知边界（后续工单）：弹幕与章节仍按第一分 P 的 cid 解析，外链播非首分 P
+  时这两项与画面不对应；`DanmakuRemoteDataSource` / 详情能力都只收视频 id。
+
 应用侧入口 `context.openSourceLink(rawLink, currentSourceId: ...)`
 （`app/lib/routing/source_link_navigation.dart`）按以下顺序决策：
 

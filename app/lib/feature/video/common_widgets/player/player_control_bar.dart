@@ -27,6 +27,7 @@ class const _PlayerControlBar({
   required final MediaPlaybackController controller,
   required final MediaStream stream,
   required final bool fullscreen,
+  final int? pageIndex,
   required final VoidCallback? onToggleFullscreen,
   final VoidCallback? onMinimize,
   final VoidCallback? onExit,
@@ -49,7 +50,11 @@ class const _PlayerControlBar({
     final l10n = AppLocalizations.of(context);
     final items = <Widget>[
       SleepTimerChip(controller: controller, onExit: onExit),
-      QualityPickerChip(controller: controller, stream: stream),
+      QualityPickerChip(
+        controller: controller,
+        stream: stream,
+        pageIndex: pageIndex,
+      ),
       PlaybackSpeedChip(controller: controller),
       _DanmakuSettingsButton(),
       _FullscreenButton(fullscreen: fullscreen, onPressed: onToggleFullscreen),
@@ -82,6 +87,7 @@ class const _SecondaryControls({
   required final MediaStream stream,
   required final VoidCallback? onToggleFullscreen,
   final VoidCallback? onExit,
+  final int? pageIndex,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -90,7 +96,11 @@ class const _SecondaryControls({
       runSpacing: 6,
       children: [
         SleepTimerChip(controller: controller, onExit: onExit),
-        QualityPickerChip(controller: controller, stream: stream),
+        QualityPickerChip(
+          controller: controller,
+          stream: stream,
+          pageIndex: pageIndex,
+        ),
         PlaybackSpeedChip(controller: controller),
         _DanmakuSettingsButton(),
         _FullscreenButton(fullscreen: false, onPressed: onToggleFullscreen),
@@ -108,6 +118,7 @@ class const _SecondaryControlsRow({
   required final MediaStream stream,
   required final VoidCallback? onToggleFullscreen,
   final VoidCallback? onExit,
+  final int? pageIndex,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -119,6 +130,7 @@ class const _SecondaryControlsRow({
           stream: stream,
           onToggleFullscreen: onToggleFullscreen,
           onExit: onExit,
+          pageIndex: pageIndex,
         ),
       ),
     );
@@ -136,6 +148,7 @@ class const _CombinedControlsRow({
   required final VoidCallback? onToggleFullscreen,
   final VoidCallback? onExit,
   final int unavailableCount = 0,
+  final int? pageIndex,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -155,6 +168,7 @@ class const _CombinedControlsRow({
             stream: stream,
             onToggleFullscreen: onToggleFullscreen,
             onExit: onExit,
+            pageIndex: pageIndex,
           ),
         ],
       ),

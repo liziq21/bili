@@ -118,11 +118,69 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 10));
 
-      expect(repository.lastRequest, ('video', 1080, 81));
+      expect(repository.lastRequest, ('video', 1080, 81, null));
       expect(bloc.state.mediaStream?.streamId, 81);
       expect(controller.openedStreams, isEmpty);
     },
   );
+
+  testWidgets('keeps the part number when re-resolving the address', (
+    tester,
+  ) async {
+    final repository = _RecordingVideoDetailRepository();
+    final bloc = VideoBloc(repository: repository);
+    final controller = _RecordingPlaybackController();
+    addTearDown(bloc.close);
+    addTearDown(controller.dispose);
+
+    bloc.add(const LoadVideoDetail('video'));
+    await tester.pump();
+    await tester.pump();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: const [
+          ...AppLocalizations.localizationsDelegates,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('en'),
+        home: Scaffold(
+          body: BlocProvider.value(
+            value: bloc,
+            child: RepositoryProvider<VideoDetailRepository>.value(
+              value: repository,
+              child: QualityPickerChip(
+                controller: controller,
+                pageIndex: 2,
+                stream: MediaStream(
+                  videoUrl: 'https://cdn.example/high.m4s',
+                  height: 1080,
+                  qualityLabel: '1080P high',
+                  alternatives: [
+                    MediaQualityOption(height: 720, label: '720P'),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('1080P high'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('720P'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 10));
+
+    expect(repository.lastRequest, (
+      'video',
+      720,
+      null,
+      2,
+    ), reason: 'dropping the part index would restart at the first part');
+  });
 
   testWidgets('drops rows whose rendered label and bitrate are identical', (
     tester,
@@ -388,7 +446,7 @@ class _RecordingPlaybackController() extends MediaPlaybackController {
 }
 
 class _RecordingVideoDetailRepository() implements VideoDetailRepository {
-  (String, int?, int?)? lastRequest;
+  (String, int?, int?, int?)? lastRequest;
 
   @override
   Future<Result<VideoDetail, Exception>> getVideoDetail(String id) async =>
@@ -407,8 +465,9 @@ class _RecordingVideoDetailRepository() implements VideoDetailRepository {
     String id, {
     int? preferHeight,
     int? preferStreamId,
+    int? pageIndex,
   }) async {
-    lastRequest = (id, preferHeight, preferStreamId);
+    lastRequest = (id, preferHeight, preferStreamId, pageIndex);
     return Result.success(
       MediaStream(
         videoUrl: 'https://cdn.example/low.m4s',

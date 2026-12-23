@@ -110,6 +110,17 @@ class const VideoPlayer({
   /// 渲染会挂住 pump，故测试经此参数注入纯 Flutter 画面，只测外围交互。
   final Widget Function(MediaPlaybackController controller)? surfaceBuilder,
 
+  /// 1 起算的分 P 序号；null 表示默认（第一）分 P。
+  ///
+  /// 换画质要重新解析地址，带上它才不会跳回第一分 P。
+  final int? pageIndex,
+
+  /// 路由打开的那条视频 id。
+  ///
+  /// [pageIndex] 只属于它：追加到队列的其他视频重新解析地址时不能套用。
+  /// 单独用详情里的 videoId 判断不可靠——详情未加载时它是 null。
+  final String? routeVideoId,
+
   /// 已解析的播放队列。非空时以队列方式起播，而不是只播当前这一条。
   ///
   /// 解析在页面层完成（需要 repository 与失败跳过），播放层只接收结果。
@@ -413,6 +424,8 @@ class _VideoPlayerState() extends State<VideoPlayer> {
               key: _surfaceKey,
               controller: _playback!,
               stream: stream,
+              pageIndex: widget.pageIndex,
+              routeVideoId: widget.routeVideoId,
               videoId: data.videoId,
               title: data.title,
               creatorName: data.creatorName,
@@ -446,6 +459,7 @@ class _VideoPlayerState() extends State<VideoPlayer> {
                           controller: _playback!,
                           stream: stream,
                           fullscreen: false,
+                          pageIndex: widget.pageIndex,
                           showProgressBar: showProgressBar,
                           onToggleFullscreen: widget.onToggleFullscreen,
                           onExit: widget.onExit,
@@ -456,6 +470,7 @@ class _VideoPlayerState() extends State<VideoPlayer> {
                             stream: stream,
                             onToggleFullscreen: widget.onToggleFullscreen,
                             onExit: widget.onExit,
+                            pageIndex: widget.pageIndex,
                             unavailableCount:
                                 widget.queue?.unavailableCount ?? 0,
                           )
@@ -467,6 +482,7 @@ class _VideoPlayerState() extends State<VideoPlayer> {
                               stream: stream,
                               onToggleFullscreen: widget.onToggleFullscreen,
                               onExit: widget.onExit,
+                              pageIndex: widget.pageIndex,
                             ),
                         ],
                       ],

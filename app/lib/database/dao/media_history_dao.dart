@@ -44,6 +44,16 @@ class MediaHistoryDao(super.db)
     );
   }
 
+  /// 只刷新历史行的「最近观看」时间，不改进度。
+  ///
+  /// 进度按视频记录，非默认分 P 的播放位置不能写进去；但「看过」这件事仍要
+  /// 计入历史列表的排序与时间。
+  Future<void> touchHistory(int mediaId) async {
+    await (update(mediaHistory)..where((h) => h.mediaId.equals(mediaId))).write(
+      MediaHistoryCompanion(accessedAt: Value(DateTime.now())),
+    );
+  }
+
   /// 按 (sourceId, originalId, type) 查找 media 行的 internalId；
   /// 不存在时插入 media + media_history 行并返回新 id。
   ///

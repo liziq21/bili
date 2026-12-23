@@ -297,6 +297,29 @@ void main() {
       expect(rows.single.media.url, 'https://example.com/video');
     });
 
+    test(
+      'touchHistory refreshes the viewed time without touching progress',
+      () async {
+        final historyDao = db.mediaHistoryDao;
+
+        final mediaId = await historyDao.getOrCreateMediaId(
+          'bilibili',
+          'BV_TOUCH',
+          Media.typeVideo,
+        );
+        await historyDao.saveProgress(mediaId, 42);
+        final before = (await historyDao.getHistoryWithMedia()).single.history;
+
+        // 非默认分 P 的播放不写进度，但历史排序要按这次观看走。
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+        await historyDao.touchHistory(mediaId);
+
+        final after = (await historyDao.getHistoryWithMedia()).single.history;
+        expect(after.progressSeconds, before.progressSeconds);
+        expect(after.accessedAt.isAfter(before.accessedAt), isTrue);
+      },
+    );
+
     test('backfills title and cover when metadata arrives later', () async {
       final historyDao = db.mediaHistoryDao;
 

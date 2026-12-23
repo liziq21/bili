@@ -22,21 +22,36 @@ final class BiliMediaStreamRemoteDataSource({
     String videoId, {
     int? preferHeight,
     int? preferStreamId,
+    int? pageIndex,
   }) async {
     try {
       final sanitizedVideoId = videoId.replaceAll(_controlChars, '').trim();
       if (sanitizedVideoId.isEmpty) {
         return Result.error(Exception('Video ID cannot be empty'));
       }
+      if (pageIndex != null && pageIndex < 1) {
+        return Result.error(Exception('分 P 序号必须从 1 开始'));
+      }
 
       // B站的播放地址按分P（cid）下发，而能力接口收的是媒体标识（bvid），
-      // 故先取详情取首个分P的 cid。
+      // 故先取详情取对应分P的 cid。
       final detail = await network.getVideoDetail(bvid: sanitizedVideoId);
       final pages = detail.pages;
       if (pages == null || pages.isEmpty) {
         return Result.error(Exception('视频 $sanitizedVideoId 没有可用分P，无法解析播放地址'));
       }
-      final cid = pages.first.cid;
+      // 链接指定的分 P 越界时报错，不回落到第一 P：
+      // 静默换一集会播放用户没有要求的内容（#1244）。
+      if (pageIndex != null && pageIndex > pages.length) {
+        return Result.error(
+          Exception(
+            '视频 $sanitizedVideoId 没有第 $pageIndex 个分P，共 ${pages.length} 个',
+          ),
+        );
+      }
+      final cid = pageIndex == null
+          ? pages.first.cid
+          : pages[pageIndex - 1].cid;
 
       final playUrl = await network.getPlayUrl(
         bvid: sanitizedVideoId,

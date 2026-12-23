@@ -11,6 +11,7 @@ import 'video_comment_bloc.dart';
 List<BlocProvider> getVideoBlocProviders(
   BuildContext context, {
   required String videoId,
+  int? pageIndex,
   VideoDetailRepository? customDetailRepo,
   VideoCommentRepository? customCommentRepo,
 }) {
@@ -30,7 +31,7 @@ List<BlocProvider> getVideoBlocProviders(
                 sourceId: sourceId,
               )
               ..add(LoadVideoDetail(videoId))
-              ..add(LoadMediaStream(videoId)),
+              ..add(LoadMediaStream(videoId, pageIndex: pageIndex)),
       ),
     if (commentRepo != null)
       BlocProvider<VideoCommentBloc>(

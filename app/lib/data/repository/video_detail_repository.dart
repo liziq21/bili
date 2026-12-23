@@ -16,10 +16,14 @@ abstract interface class VideoDetailRepository() {
   ///
   /// [preferHeight] 为期望的画面高度，源按自身可用清晰度就近选取；为
   /// null 时由源取默认档。播放地址带签名时效，调用方取到即播。
+  ///
+  /// [pageIndex] 为 1 起算的分 P 序号，null 表示取默认（第一）分 P。
+  /// 序号到源内播放标识（如 cid）的映射属于来源视频详情数据，由源完成。
   Future<Result<MediaStream, Exception>> getMediaStream(
     String id, {
     int? preferHeight,
     int? preferStreamId,
+    int? pageIndex,
   });
 }
 
@@ -47,12 +51,14 @@ class AppVideoDetailRepository([
     String id, {
     int? preferHeight,
     int? preferStreamId,
+    int? pageIndex,
   }) async {
     if (_mediaStreamDataSource != null) {
       return _mediaStreamDataSource.getMediaStream(
         id,
         preferHeight: preferHeight,
         preferStreamId: preferStreamId,
+        pageIndex: pageIndex,
       );
     }
     return Result.error(

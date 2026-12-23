@@ -25,21 +25,39 @@ final class const BiliLinkResolver() implements SourceLinkResolver {
   /// 用户 mid、直播间号与合集号都是正整数，不接受前导零。
   static final _positiveIntPattern = RegExp(r'^[1-9][0-9]*$');
 
+  /// 分 P 序号的查询参数名。
+  static const _pageQueryKey = 'p';
+
   @override
   SourceLinkTarget? resolve(Uri uri) {
     if (!_isPlainHttp(uri)) return null;
     final segments = _segmentsOf(uri);
 
-    if (_videoHosts.contains(uri.host)) return _video(segments);
+    if (_videoHosts.contains(uri.host)) return _video(uri, segments);
     if (uri.host == _spaceHost) return _space(segments);
     if (uri.host == _liveHost) return _live(segments);
     return null;
   }
 
-  SourceLinkTarget? _video(List<String> segments) {
+  /// `?p=<n>` 是分 P 序号（1 起算），翻译成中立目标字段。
+  ///
+  /// 其它查询参数（`spm_id_from`、`vd_source`、B 站自己的 `t=` 等）忽略：
+  /// 只有 `p` 会影响「打开哪一集」，也才需要拒绝无法表达的取值。取值非法时
+  /// 返回 null 交给系统浏览器——静默播放第一 P 会打开用户没有要求的内容。
+  SourceLinkTarget? _video(Uri uri, List<String> segments) {
     if (segments.length != 2 || segments.first != 'video') return null;
     final bvid = segments[1];
-    return _bvidPattern.hasMatch(bvid) ? VideoLinkTarget(bvid) : null;
+    if (!_bvidPattern.hasMatch(bvid)) return null;
+
+    final pageValues = uri.queryParametersAll[_pageQueryKey];
+    if (pageValues == null) return VideoLinkTarget(bvid);
+    // 重复的 `p` 没有唯一解释，不按出现顺序猜一个。
+    if (pageValues.length != 1) return null;
+    final page = pageValues.single;
+    if (!_positiveIntPattern.hasMatch(page)) return null;
+    final pageIndex = int.tryParse(page);
+    if (pageIndex == null) return null;
+    return VideoLinkTarget(bvid, pageIndex: pageIndex);
   }
 
   /// `space.bilibili.com/<mid>` 是创作者主页；

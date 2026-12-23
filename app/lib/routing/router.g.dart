@@ -236,6 +236,16 @@ mixin $VideoRouteData on GoRouteData {
     commentRootId: state.uri.queryParameters['comment-root-id'],
     commentSecondaryId: state.uri.queryParameters['comment-secondary-id'],
     dmProgress: state.uri.queryParameters['dm-progress'],
+    pageIndex: _$convertMapValue(
+      'page-index',
+      state.uri.queryParameters,
+      int.tryParse,
+    ),
+    startAtSeconds: _$convertMapValue(
+      'start-at-seconds',
+      state.uri.queryParameters,
+      int.tryParse,
+    ),
     queueVideoIds: state.uri.queryParametersAll['queue-video-ids']
         ?.map((e) => e)
         .toList(),
@@ -258,6 +268,9 @@ mixin $VideoRouteData on GoRouteData {
       if (_self.commentSecondaryId != null)
         'comment-secondary-id': _self.commentSecondaryId,
       if (_self.dmProgress != null) 'dm-progress': _self.dmProgress,
+      if (_self.pageIndex != null) 'page-index': _self.pageIndex!.toString(),
+      if (_self.startAtSeconds != null)
+        'start-at-seconds': _self.startAtSeconds!.toString(),
       if (_self.queueVideoIds != null)
         'queue-video-ids': _self.queueVideoIds?.map((e) => e).toList(),
       if (_self.queueStartIndex != null)

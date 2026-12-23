@@ -375,8 +375,19 @@ void main() {
           ),
           GoRoute(
             path: '/video/:id',
-            builder: (context, state) =>
-                Scaffold(body: Text('video:${state.pathParameters['id']}')),
+            builder: (context, state) {
+              final pageIndex = state.uri.queryParameters['page-index'];
+              final startAt = state.uri.queryParameters['start-at-seconds'];
+              return Scaffold(
+                body: Column(
+                  children: [
+                    Text('video:${state.pathParameters['id']}'),
+                    if (pageIndex != null) Text('page-index:$pageIndex'),
+                    if (startAt != null) Text('start-at-seconds:$startAt'),
+                  ],
+                ),
+              );
+            },
           ),
           GoRoute(
             path: '/space/:mid',
@@ -436,6 +447,49 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('video:BV1xx411c7mD'), findsOneWidget);
+    });
+
+    testWidgets('carries the bilibili part number into the video route', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        harness(link: 'https://www.bilibili.com/video/BV1xx411c7mD?p=3'),
+      );
+
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('video:BV1xx411c7mD'), findsOneWidget);
+      expect(find.text('page-index:3'), findsOneWidget);
+    });
+
+    testWidgets('carries the youtube start position into the video route', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        harness(link: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=1m30s'),
+      );
+
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('video:dQw4w9WgXcQ'), findsOneWidget);
+      expect(find.text('start-at-seconds:90'), findsOneWidget);
+    });
+
+    testWidgets('a link without positioning intent adds no query parameters', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        harness(link: 'https://www.bilibili.com/video/BV1xx411c7mD'),
+      );
+
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('video:BV1xx411c7mD'), findsOneWidget);
+      expect(find.textContaining('page-index:'), findsNothing);
+      expect(find.textContaining('start-at-seconds:'), findsNothing);
     });
 
     testWidgets('navigates every registered target type', (tester) async {

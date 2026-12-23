@@ -123,7 +123,10 @@ class VideoBloc({
     emit(state.copyWith(streamError: null, streamFailure: null));
     _log.info('Loading media stream for id: ${event.id}');
 
-    final result = await _repository.getMediaStream(event.id);
+    final result = await _repository.getMediaStream(
+      event.id,
+      pageIndex: event.pageIndex,
+    );
     switch (result) {
       case Success(:final success):
         emit(state.copyWith(mediaStream: success, streamFailure: null));

@@ -24,6 +24,9 @@ class const QualityPickerChip({
   super.key,
   required final MediaPlaybackController controller,
   required final MediaStream stream,
+
+  /// 1 起算的分 P 序号；重新解析地址时必须带上，否则换档会跳回第一分 P。
+  final int? pageIndex,
 }) extends StatefulWidget {
   @override
   State<QualityPickerChip> createState() => _QualityPickerChipState();
@@ -236,6 +239,7 @@ class _QualityPickerChipState() extends State<QualityPickerChip> {
         videoId,
         preferHeight: option.height,
         preferStreamId: option.streamId,
+        pageIndex: widget.pageIndex,
       );
       if (!mounted) return;
       switch (result) {

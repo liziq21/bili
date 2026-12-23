@@ -30,6 +30,17 @@ class const VideoScreen({
   final VideoQueueRequest? queue,
   final VoidCallback? onBackClick,
 
+  /// 1 起算的分 P 序号；null 表示播放默认（第一）分 P。
+  ///
+  /// 来自外部链接的定位意图。非空时不套用本地续播位置：那条进度可能属于
+  /// 别的分 P，从这里续播会直接跳过本集开头。
+  final int? pageIndex,
+
+  /// 链接指定的起播秒数；null 表示没有指定位置。
+  ///
+  /// 非空时优先于本地续播进度，从该位置起播。
+  final int? startAtSeconds,
+
   /// 播放器会话，为 null 时页面自建并在销毁时释放。
   ///
   /// 测试用它注入假播放器：真实的 [MediaPlaybackController] 会初始化原生库，
@@ -370,6 +381,28 @@ class VideoScreenState() extends State<VideoScreen> {
     } catch (_) {}
   }
 
+  /// 只把历史行标记为「刚刚看过」，不写进度。
+  Future<void> _touchHistoryMedia(
+    MediaHistoryRepository repository,
+    String sourceId,
+    String videoId,
+  ) async {
+    final video = _videoModel;
+    final matches = video != null && video.id == videoId;
+    try {
+      await repository.touchHistory(
+        sourceId: sourceId,
+        videoId: videoId,
+        title: matches ? video.title : null,
+        url: matches ? video.url : null,
+        thumbnailUrl: matches ? video.thumbnailUrl : null,
+        creatorProfileName: matches ? video.creatorProfileName : null,
+        creatorProfileId: matches ? video.creatorProfileId : null,
+        uploadDate: matches ? video.uploadDate : null,
+      );
+    } catch (_) {}
+  }
+
   /// 保存一条视频的进度，并顺带补写详情元数据。
   ///
   /// 历史行与进度在同一次 upsert 中落库：先 [upsertHistory] 再取一次 id
@@ -380,6 +413,13 @@ class VideoScreenState() extends State<VideoScreen> {
     String videoId,
     int positionSeconds,
   ) async {
+    // 进度按视频记录（历史行没有分 P 维度）：把第 N 分 P 的位置写进去，下次
+    // 不带分 P 打开会从那里续播第 1 分 P。非默认分 P 只刷新历史行（元数据 +
+    // 最近观看时间），不留下会套错位置的进度。
+    if (_isPartSpecificSession && videoId == widget.videoId) {
+      await _touchHistoryMedia(repository, sourceId, videoId);
+      return;
+    }
     final video = _videoModel;
     final matches = video != null && video.id == videoId;
     try {
@@ -472,6 +512,27 @@ class VideoScreenState() extends State<VideoScreen> {
       _observedPositionSeconds = position;
       _lastRawPositionSeconds = position;
     }
+  }
+
+  /// 本次会话播的是否为非默认分 P。
+  ///
+  /// 第 1 分 P 就是默认内容，它的进度写进视频级历史是安全的；其余分 P 的进度
+  /// 一旦写进去，会被当成第 1 分 P 的续播位置。
+  bool get _isPartSpecificSession {
+    final pageIndex = widget.pageIndex;
+    return pageIndex != null && pageIndex != 1;
+  }
+
+  /// 起播位置（秒）。
+  ///
+  /// 链接的定位意图优先于本地续播：给定 [VideoScreen.startAtSeconds] 就从那里
+  /// 起播；只给了 [VideoScreen.pageIndex] 时从该分 P 起点起播，不套用可能属于
+  /// 其他分 P 的本地进度。两者都没有时才用本地续播位置。
+  int get _initialPositionSeconds {
+    final startAt = widget.startAtSeconds;
+    if (startAt != null) return startAt < 0 ? 0 : startAt;
+    if (widget.pageIndex != null) return 0;
+    return _restorePositionSeconds;
   }
 
   /// 队列的起播项是否就是路由 id 那条（无队列时视为是）。
@@ -597,7 +658,11 @@ class VideoScreenState() extends State<VideoScreen> {
 
     final content = MultiBlocProvider(
       providers: [
-        ...getVideoBlocProviders(context, videoId: widget.videoId),
+        ...getVideoBlocProviders(
+          context,
+          videoId: widget.videoId,
+          pageIndex: widget.pageIndex,
+        ),
         Provider<MediaPlaybackController>.value(value: controller),
       ],
       child: QueueAddController(
@@ -606,6 +671,7 @@ class VideoScreenState() extends State<VideoScreen> {
           backgroundColor: $styles.colors.surface,
           body: _VideoContent(
             videoId: widget.videoId,
+            pageIndex: widget.pageIndex,
             playbackController: controller,
             queue: _queueResult,
             onQueueOpened: _startQueuePrefetch,
@@ -640,7 +706,7 @@ class VideoScreenState() extends State<VideoScreen> {
         if (!_restorePositionApplied) {
           _restorePositionApplied = true;
           controller.restorePositionSeconds = _queueStartsAtRouteVideo()
-              ? _restorePositionSeconds
+              ? _initialPositionSeconds
               : 0;
         }
         _startProgressTracking();
@@ -652,6 +718,7 @@ class VideoScreenState() extends State<VideoScreen> {
 
 class const _VideoContent({
   required final String videoId,
+  final int? pageIndex,
   required final MediaPlaybackController playbackController,
   final VideoQueueResult? queue,
   final VoidCallback? onQueueOpened,
@@ -730,7 +797,7 @@ class _VideoContentState() extends State<_VideoContent> {
     // 地址仍指向上一个视频，重试也会打在上一个 id 上。
     context.read<VideoBloc>()
       ..add(LoadVideoDetail(widget.videoId))
-      ..add(LoadMediaStream(widget.videoId));
+      ..add(LoadMediaStream(widget.videoId, pageIndex: widget.pageIndex));
   }
 
   @override
@@ -797,6 +864,8 @@ class _VideoContentState() extends State<_VideoContent> {
       key: _playerKey,
       controller: widget.playbackController,
       fullscreen: _fullscreen,
+      pageIndex: widget.pageIndex,
+      routeVideoId: widget.videoId,
       // 返回入口叠在画面矩形里，而不是按播放器方块定位：画面按高度收缩
       // 居中后，按方块定位的按钮会孤立在远端黑边中（#1144）。
       overlayLeading: widget.onBackClick == null
@@ -811,7 +880,9 @@ class _VideoContentState() extends State<_VideoContent> {
         // 队列与预取都不会恢复。重新解析队列，成功则恢复整条播放队列。
         final queue = widget.queue;
         if (queue != null && queue.items.isEmpty) widget.onRetryQueue?.call();
-        context.read<VideoBloc>().add(LoadMediaStream(widget.videoId));
+        context.read<VideoBloc>().add(
+          LoadMediaStream(widget.videoId, pageIndex: widget.pageIndex),
+        );
       },
       onMinimize: _minimize,
       onExit: _exitOnTimerEnd,

@@ -12,8 +12,8 @@ class FakeMediaStreamRemoteDataSource() extends MediaStreamRemoteDataSource {
   @override
   String get sourceId => 'fake';
 
-  /// 记录收到的 videoId，顺带验证 preferHeight 透传。
-  final List<(String, int?)> requests = [];
+  /// 记录收到的 videoId、preferHeight 与分 P 序号，验证透传。
+  final List<(String, int?, int?)> requests = [];
 
   /// 是否对下一次请求返回失败。
   bool failNext = false;
@@ -26,8 +26,9 @@ class FakeMediaStreamRemoteDataSource() extends MediaStreamRemoteDataSource {
     String videoId, {
     int? preferHeight,
     int? preferStreamId,
+    int? pageIndex,
   }) async {
-    requests.add((videoId, preferHeight));
+    requests.add((videoId, preferHeight, pageIndex));
     final failure = nextFailure;
     if (failure != null) {
       return Result.error(failure);
@@ -87,7 +88,7 @@ void main() {
         // 地址失败不该影响详情与错误通道：简介与评论仍可看。
         expect(videoBloc.state.error, isNull);
         expect(videoBloc.state.videoDetail, isNull);
-        expect(fakeStreamSource.requests.single, ('BV123', null));
+        expect(fakeStreamSource.requests.single, ('BV123', null, null));
       },
     );
 
@@ -103,7 +104,21 @@ void main() {
         ]),
       );
 
-      expect(fakeStreamSource.requests.single, ('BV123', null));
+      expect(fakeStreamSource.requests.single, ('BV123', null, null));
+    });
+
+    test('forwards the part number to the data source', () async {
+      videoBloc.add(const LoadMediaStream('BV123', pageIndex: 3));
+
+      await expectLater(
+        videoBloc.stream,
+        emitsInOrder([
+          predicate<VideoState>((state) => state.streamError == null),
+          predicate<VideoState>((state) => state.mediaStream != null),
+        ]),
+      );
+
+      expect(fakeStreamSource.requests.single, ('BV123', null, 3));
     });
 
     test(
@@ -183,7 +198,7 @@ void main() {
       final result = await repo.getMediaStream('BV123', preferHeight: 720);
 
       expect(result.isSuccess(), isTrue);
-      expect(source.requests.single, ('BV123', 720));
+      expect(source.requests.single, ('BV123', 720, null));
     });
   });
 }

@@ -295,6 +295,90 @@ void main() {
       expect(stream.headers['Referer'], 'https://www.bilibili.com/');
     });
 
+    group('分 P 定位', () {
+      /// 在真实详情 fixture 上换一份多分 P 的 pages，其余字段保持真实结构。
+      Map<String, dynamic> detailWithPages(List<int> cids) {
+        final detail =
+            jsonDecode(jsonEncode(videoDetailJson)) as Map<String, dynamic>;
+        final data = detail['data'] as Map<String, dynamic>;
+        data['pages'] = [
+          for (var i = 0; i < cids.length; i++)
+            {
+              'cid': cids[i],
+              'page': i + 1,
+              'from': 'vupload',
+              'part': 'P${i + 1}',
+              'duration': 10,
+            },
+        ];
+        return detail;
+      }
+
+      MockMediaStreamNetwork networkFor(Map<String, dynamic> detail) =>
+          MockMediaStreamNetwork(
+            videoDetailJson: detail,
+            playUrlJson: buildPlayUrl(
+              video: [
+                {
+                  'id': 32,
+                  'baseUrl': 'https://cdn.example/v.m4s',
+                  'height': 720,
+                },
+              ],
+            ),
+          );
+
+      BiliMediaStreamRemoteDataSource sourceFor(
+        MockMediaStreamNetwork network,
+      ) => BiliMediaStreamRemoteDataSource(
+        network: network,
+        browserUserAgent: 'Mozilla/5.0 Test UA',
+      );
+
+      test('没有序号时取第一个分 P', () async {
+        final network = networkFor(detailWithPages([111, 222, 333]));
+
+        expectOk(await sourceFor(network).getMediaStream('BV1GJ411x7vy'));
+
+        expect(network.lastCid, 111);
+      });
+
+      test('按 1 起算的序号选择对应分 P 的 cid', () async {
+        final network = networkFor(detailWithPages([111, 222, 333]));
+
+        expectOk(
+          await sourceFor(network).getMediaStream('BV1GJ411x7vy', pageIndex: 1),
+        );
+        expect(network.lastCid, 111);
+
+        expectOk(
+          await sourceFor(network).getMediaStream('BV1GJ411x7vy', pageIndex: 3),
+        );
+        expect(network.lastCid, 333);
+      });
+
+      test('序号越界时报错而不是回落到第一分 P', () async {
+        final network = networkFor(detailWithPages([111, 222]));
+
+        final result = await sourceFor(network)
+            .getMediaStream('BV1GJ411x7vy', pageIndex: 3);
+
+        expect(result.isSuccess(), isFalse);
+        expect(network.lastCid, isNull, reason: '越界时不应发出任何取址请求');
+      });
+
+      test('序号小于 1 时直接报错', () async {
+        final network = networkFor(detailWithPages([111, 222]));
+
+        for (final pageIndex in [0, -1]) {
+          final result = await sourceFor(network)
+              .getMediaStream('BV1GJ411x7vy', pageIndex: pageIndex);
+          expect(result.isSuccess(), isFalse, reason: '$pageIndex');
+        }
+        expect(network.lastCid, isNull);
+      });
+    });
+
     test('按分P的 cid 取播放地址，而不是直接用 bvid', () async {
       final network = MockMediaStreamNetwork(
         videoDetailJson: videoDetailJson as Map<String, dynamic>,
