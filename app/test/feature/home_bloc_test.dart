@@ -848,7 +848,14 @@ void main() {
         (state) => state.videoSections.first.isFailure,
       );
 
-      bloc.add(FeedsRequested());
+      bloc.add(
+        FeedsRequested(
+          retry: bloc.state.retryFilterFor(
+            HomeFilterKind.videoFeed,
+            'recommend',
+          ),
+        ),
+      );
       while (feed.requests.length < 2) {
         await pumpEventQueue();
       }
@@ -858,6 +865,98 @@ void main() {
       );
 
       expect(bloc.state.videoSections.single.items.single.id, 'retried');
+    });
+
+    test(
+      'retries the feed the user tapped even after switching away',
+      () async {
+        final first = ControlledVideoFeed(id: 'first', title: '推荐');
+        final second = ControlledVideoFeed(id: 'second', title: '热门');
+        mediaSources = [
+          FakeMediaSource(
+            id: 'bilibili',
+            videoFeedDataSources: [first, second],
+          ),
+        ];
+        final bloc = buildBloc();
+        addTearDown(bloc.close);
+
+        while (first.requests.isEmpty) {
+          await pumpEventQueue();
+        }
+        first.failRequest(0);
+        await bloc.stream.firstWhere(
+          (state) => state.videoSections.first.status == FeedStatus.failure,
+        );
+        final retry = bloc.state.retryFilterFor(
+          HomeFilterKind.videoFeed,
+          'first',
+        );
+
+        bloc.add(FilterSelected(HomeState.videoFilterId('second')));
+        while (second.requests.isEmpty) {
+          await pumpEventQueue();
+        }
+        bloc.add(FeedsRequested(retry: retry));
+        while (first.requests.length < 2) {
+          await pumpEventQueue();
+        }
+        first.completeRequest(1, 'retried');
+        await bloc.stream.firstWhere(
+          (state) =>
+              state.videoSections
+                  .firstWhere((section) => section.id == 'first')
+                  .status ==
+              FeedStatus.success,
+        );
+
+        // 重试跟着点击时的区块走，不能因为切走就落到当前选中的 tab 上。
+        expect(second.requests, hasLength(1));
+        expect(
+          bloc.state.videoSections
+              .firstWhere((section) => section.id == 'first')
+              .items
+              .single
+              .id,
+          'retried',
+        );
+      },
+    );
+
+    test('startup load does not retry a tab that failed meanwhile', () async {
+      final first = ControlledVideoFeed(id: 'first', title: '推荐');
+      final second = ControlledVideoFeed(id: 'second', title: '热门');
+      mediaSources = [
+        FakeMediaSource(id: 'bilibili', videoFeedDataSources: [first, second]),
+      ];
+      final manager = _GatedFeedLoadManager();
+      final bloc = HomeBloc(
+        userDataRepository: mockUserDataRepository,
+        preferences: preferences,
+        source: mediaSources.first,
+        feedLoadManager: manager,
+      );
+      addTearDown(bloc.close);
+
+      while (manager.gates.isEmpty) {
+        await pumpEventQueue();
+      }
+      // 订阅增量还卡着，用户切到另一个 tab 且首屏被限流。
+      bloc.add(FilterSelected(HomeState.videoFilterId('second')));
+      while (second.requests.isEmpty) {
+        await pumpEventQueue();
+      }
+      second.failRateLimited(0);
+      await bloc.stream.firstWhere(
+        (state) => state.videoSections.last.status == FeedStatus.failure,
+      );
+
+      manager.completeNext();
+      await pumpEventQueue();
+
+      // 启动事件恢复后只补从未加载过的区块，不能绕过冷却重发被拒的请求。
+      expect(second.requests, hasLength(1));
+      expect(bloc.state.videoSections.last.error, isA<RateLimitedFailure>());
     });
 
     test('does not start the next page while a refresh is loading', () async {

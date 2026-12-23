@@ -142,10 +142,10 @@ class HomeBloc({
       ),
     );
 
-    // 订阅增量可能很慢，期间用户还能切 tab；先锁定这次刷新要重置的那个 Feed，
-    // 否则切换后会去刷新另一个 tab。
-    final refreshTarget = event.refresh ? state.activeFilter : null;
-    if (refreshTarget != null) _resetRefreshTarget(refreshTarget, emit);
+    // 订阅增量可能很慢，期间用户还能切 tab；先锁定这次要重置的那个 Feed，
+    // 否则切换后会去刷新另一个 tab。用户点重试同样锁定自己那个区块。
+    final target = event.retry ?? (event.refresh ? state.activeFilter : null);
+    if (event.refresh && target != null) _resetRefreshTarget(target, emit);
 
     // 启动与下拉刷新都走这里：先拉远端订阅增量落库，再读首页 Feed。
     // 失败不影响首页：Feed 加载是增强，不能让它挡住推荐流。
@@ -155,8 +155,8 @@ class HomeBloc({
     await _loadActiveFeed(
       emit,
       refresh: event.refresh,
-      retryFailure: true,
-      target: refreshTarget,
+      userRetry: event.retry != null,
+      target: target,
     );
     if (emit.isDone) return;
 
@@ -195,12 +195,12 @@ class HomeBloc({
   ///
   /// [refresh] 为真时无论区块状态都重新取首屏（下拉刷新只重置目标流）；
   /// 否则只补还没加载过或上次失败的区块，切换 tab 不会重复请求。
-  /// [retryFailure] 为真表示用户主动重试，失败的区块要重新拉；自动切换 tab
-  /// 或改配置只补从未加载过的区块，免得绕过限流冷却重发被拒的请求。
+  /// [userRetry] 为真表示用户主动点了重试，失败的首页要重新拉；自动切换
+  /// tab、改配置或启动加载只补从未加载过的区块，免得绕过限流冷却重发。
   Future<void> _loadActiveFeed(
     Emitter<HomeState> emit, {
     required bool refresh,
-    bool retryFailure = false,
+    bool userRetry = false,
     HomeFilter? target,
   }) async {
     final filter = target ?? state.activeFilter;
@@ -217,7 +217,7 @@ class HomeBloc({
             .firstOrNull;
         if (feed == null ||
             section == null ||
-            !_shouldLoad(section, refresh, retryFailure)) {
+            !_shouldLoad(section, refresh, userRetry)) {
           return;
         }
         emit(
@@ -242,7 +242,7 @@ class HomeBloc({
             .firstOrNull;
         if (feed == null ||
             section == null ||
-            !_shouldLoad(section, refresh, retryFailure)) {
+            !_shouldLoad(section, refresh, userRetry)) {
           return;
         }
         emit(
@@ -262,15 +262,15 @@ class HomeBloc({
   bool _shouldLoad<T>(
     FeedSectionState<T> section,
     bool refresh,
-    bool retryFailure,
+    bool userRetry,
   ) {
     // 刷新总是重新取首屏：它会开启新世代，把在途的首屏或续页请求作废。
     if (refresh) return true;
     if (section.status == FeedStatus.initial) return true;
-    if (!retryFailure || section.status != FeedStatus.failure) return false;
-    // 续页失败要保留列表与游标，让 footer 重试下一页；只有首屏失败或刷新
-    // 失败才重新取第一页。
-    return section.items.isEmpty || !section.hasMore;
+    if (!userRetry || section.status != FeedStatus.failure) return false;
+    // pageKey 为 0 说明第一页还没成功过（首屏或刷新失败），重试要重取首屏；
+    // 续页失败保留了游标，交给 footer 重试下一页。
+    return section.pageKey == 0;
   }
 
   Future<void> _loadSubscriptions(String sourceId) async {

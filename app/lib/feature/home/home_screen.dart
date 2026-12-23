@@ -226,7 +226,11 @@ class const HomeScreen({
                 )
               : null,
           onLiveTap: (liveRoom) => onLive?.call('${liveRoom.id}'),
-          onRetry: () => context.read<HomeBloc>().add(FeedsRequested()),
+          onRetry: () => context.read<HomeBloc>().add(
+            FeedsRequested(
+              retry: state.retryFilterFor(HomeFilterKind.liveFeed, section.id),
+            ),
+          ),
         ),
       for (final section in videoSections)
         VideoFeedSection(
@@ -249,7 +253,11 @@ class const HomeScreen({
               ),
             );
           },
-          onRetry: () => context.read<HomeBloc>().add(FeedsRequested()),
+          onRetry: () => context.read<HomeBloc>().add(
+            FeedsRequested(
+              retry: state.retryFilterFor(HomeFilterKind.videoFeed, section.id),
+            ),
+          ),
           onLoadMore: () =>
               context.read<HomeBloc>().add(FeedNextPageRequested(section.id)),
         ),

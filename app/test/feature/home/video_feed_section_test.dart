@@ -195,6 +195,8 @@ void main() {
     testWidgets(
       'holds the refresh retry behind the cooldown after a rate limit',
       (tester) async {
+        resetAllRateLimitCooldowns();
+        addTearDown(resetAllRateLimitCooldowns);
         var retried = 0;
         await pumpFooter(
           tester,
