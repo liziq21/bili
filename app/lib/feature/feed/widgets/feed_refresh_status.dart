@@ -72,12 +72,20 @@ class const FeedRefreshStatus({
                 SizedBox(width: $styles.insets.sm),
               if (headline != null)
                 Expanded(
-                  child: Text(
-                    headline,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: failures.isEmpty
-                          ? colorScheme.onSurfaceVariant
-                          : colorScheme.onErrorContainer,
+                  child: Semantics(
+                    // 刷新结束不会移动焦点，读屏用户只能靠实时区域得知结果；
+                    // 标题文字已并入 label，排除其语义避免同一句播报两次。
+                    container: true,
+                    liveRegion: true,
+                    label: headline,
+                    excludeSemantics: true,
+                    child: Text(
+                      headline,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: failures.isEmpty
+                            ? colorScheme.onSurfaceVariant
+                            : colorScheme.onErrorContainer,
+                      ),
                     ),
                   ),
                 )

@@ -806,6 +806,40 @@ void main() {
     expect(manager.loadedSourceIds, everyElement('bilibili'));
   });
 
+  testWidgets('names the app bar refresh progress while a refresh runs', (
+    tester,
+  ) async {
+    // Given a refresh that has not finished yet.
+    final gate = Completer<FeedRefreshReport>();
+    final feedCubit = FeedCubit(
+      feedDao: db.feedDao,
+      subscriptionsDao: db.subscriptionsDao,
+      refresher: _PendingRefresher(gate.future),
+    );
+    extraCubits.add(feedCubit);
+
+    final semantics = tester.ensureSemantics();
+    try {
+      await pumpFeed(tester, target: feedCubit);
+      await settleUntil(tester, () => feedCubit.state.isRefreshing);
+
+      // Then the spinner that replaces the refresh button still carries a
+      // name, instead of leaving screen readers with an unnamed progress.
+      final l10n = l10nOf(tester);
+      expect(find.byIcon(AppIcons.refresh), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byType(AppBar),
+          matching: find.bySemanticsLabel(l10n.feedRefreshInProgress),
+        ),
+        findsOneWidget,
+      );
+    } finally {
+      gate.complete(const FeedRefreshReport());
+      semantics.dispose();
+    }
+  });
+
   testWidgets('the app bar refresh action sits on the content margin', (
     tester,
   ) async {
@@ -1338,6 +1372,23 @@ final class _NoopRefresher() implements FeedRefresher {
       FeedSourceRefreshOutcome(
         sourceId: sourceId,
         status: FeedSourceRefreshStatus.noSubscriptions,
+      );
+
+  @override
+  Future<DateTime?> lastSuccessAt() async => null;
+}
+
+/// 刷新结果由外部挂起的刷新器：用来让页面停在「刷新中」这一状态。
+final class _PendingRefresher(final Future<FeedRefreshReport> pending)
+    implements FeedRefresher {
+  @override
+  Future<FeedRefreshReport> refreshAll() => pending;
+
+  @override
+  Future<FeedSourceRefreshOutcome> refreshSource(String sourceId) async =>
+      FeedSourceRefreshOutcome(
+        sourceId: sourceId,
+        status: FeedSourceRefreshStatus.noUpdate,
       );
 
   @override

@@ -31,6 +31,14 @@ Future<AppLocalizations> _pump(
   return AppLocalizations.of(tester.element(find.byType(FeedRefreshStatus)))!;
 }
 
+/// 状态条标题必须是唯一的实时区域：读屏靠它得知刷新结果，且同一句只能出现一次。
+void _expectLiveRegion(WidgetTester tester, String label) {
+  final finder = find.bySemanticsLabel(label);
+  expect(finder, findsOneWidget);
+  final data = tester.getSemantics(finder).getSemanticsData();
+  expect(data.flagsCollection.isLiveRegion, isTrue);
+}
+
 void main() {
   testWidgets('shows progress while a refresh is running', (tester) async {
     // Given a refresh that has not finished yet.
@@ -215,4 +223,87 @@ void main() {
     expect(find.textContaining('上次更新'), findsNothing);
     expect(find.byType(CircularProgressIndicator), findsNothing);
   });
+
+  testWidgets('announces refresh progress and its result as one live region', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    try {
+      // Given a refresh that has not finished yet.
+      final l10n = await _pump(tester, const FeedState(isRefreshing: true));
+
+      // Then the strip exposes the progress copy through a live region, and
+      // the inner text does not add a second node with the same sentence.
+      _expectLiveRegion(tester, l10n.feedRefreshInProgress);
+
+      // When the refresh finishes with two new entries.
+      await _pump(
+        tester,
+        FeedState(
+          refreshReport: FeedRefreshReport(
+            outcomes: const [
+              FeedSourceRefreshOutcome(
+                sourceId: 'bilibili',
+                status: FeedSourceRefreshStatus.updated,
+                newEntryCount: 2,
+              ),
+            ],
+            completedAt: DateTime.now(),
+          ),
+          lastRefreshAt: DateTime.now(),
+        ),
+      );
+
+      // Then the same live region carries the result instead of the stale copy.
+      _expectLiveRegion(tester, l10n.feedRefreshUpdated(2));
+      expect(find.bySemanticsLabel(l10n.feedRefreshInProgress), findsNothing);
+    } finally {
+      semantics.dispose();
+    }
+  });
+
+  testWidgets(
+    'announces failed sources without swallowing their retry actions',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      try {
+        // Given one source that failed and one that did not.
+        final l10n = await _pump(
+          tester,
+          const FeedState(
+            refreshReport: FeedRefreshReport(
+              outcomes: [
+                FeedSourceRefreshOutcome(
+                  sourceId: 'bilibili',
+                  status: FeedSourceRefreshStatus.noUpdate,
+                ),
+                FeedSourceRefreshOutcome(
+                  sourceId: 'youtube',
+                  status: FeedSourceRefreshStatus.failed,
+                ),
+              ],
+            ),
+          ),
+        );
+
+        // Then the failure notice is the live region …
+        _expectLiveRegion(tester, l10n.feedRefreshPartialFailure(1));
+        // … and it does not absorb the per-source retry row below it: the row
+        // keeps its own label and the button stays a named, activatable control.
+        expect(find.bySemanticsLabel('youtube'), findsOneWidget);
+        expect(
+          tester.getSemantics(
+            find.widgetWithIcon(IconButton, AppIcons.refresh),
+          ),
+          isSemantics(
+            tooltip: l10n.feedRefreshRetrySource('youtube'),
+            isButton: true,
+            hasTapAction: true,
+          ),
+        );
+      } finally {
+        semantics.dispose();
+      }
+    },
+  );
 }
