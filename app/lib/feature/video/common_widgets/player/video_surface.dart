@@ -578,6 +578,7 @@ class _VideoSurfaceState() extends State<_VideoSurface> {
                   stream: widget.stream,
                   fullscreen: true,
                   pageIndex: widget.pageIndex,
+                  routeVideoId: widget.routeVideoId,
                   onToggleFullscreen: widget.onToggleFullscreen,
                   onMinimize: widget.onMinimize,
                   onExit: widget.onExit,

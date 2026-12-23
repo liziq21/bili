@@ -27,6 +27,11 @@ class const QualityPickerChip({
 
   /// 1 起算的分 P 序号；重新解析地址时必须带上，否则换档会跳回第一分 P。
   final int? pageIndex,
+
+  /// 路由打开的那条视频 id。
+  ///
+  /// [pageIndex] 只属于它：队列播到别的条目时不带分 P。
+  final String? routeVideoId,
 }) extends StatefulWidget {
   @override
   State<QualityPickerChip> createState() => _QualityPickerChipState();
