@@ -158,7 +158,7 @@ void main() {
 
       // Then 保留条目被窗口约束，不随直播时长无限增长。
       expect(timeline.scheduledCount, greaterThan(50));
-      expect(timeline.scheduledCount, lessThan(1000));
+      expect(timeline.scheduledCount, lessThanOrEqualTo(1000));
       expect(retainedPeak, lessThan(120));
     });
   });
@@ -348,6 +348,39 @@ void main() {
         settings: settings,
       ).slotsAt(3);
       expect(_shape(slots), _shape(expected));
+    });
+
+    test('rebuilds when the position rewinds so retained comments return', () {
+      // Given 两条分别在 0 秒和 5 秒到达、都仍在缓冲里的弹幕。
+      final cache = DanmakuLayoutCache();
+      final feed = DanmakuLiveFeed()
+        ..append(_comment('early', startSeconds: 0, rowId: 0))
+        ..append(_comment('late', startSeconds: 5, rowId: 1));
+      final snapshot = feed.snapshot();
+
+      // When 先绘制到 9 秒，早的一条已滑出窗口并被增量裁剪。
+      expect(
+        liveSlots(cache, snapshot, 9).map((slot) => slot.comment.content),
+        ['late'],
+      );
+      expect(cache.buildCount, 1);
+
+      // Then 系统时钟回退到 7 秒时，仍在缓冲里的早条应重新出现。
+      // （复用同一快照实例，验证回退判定不依赖列表身份变化。）
+      final rewound = liveSlots(cache, snapshot, 7);
+
+      expect(rewound.map((slot) => slot.comment.content), ['early', 'late']);
+      expect(cache.buildCount, 2);
+      expect(
+        _shape(rewound),
+        _shape(
+          DanmakuTimeline.build(
+            comments: snapshot.retainedComments.toList(),
+            size: _size,
+            settings: settings,
+          ).slotsAt(7),
+        ),
+      );
     });
 
     test('resets the timeline when the feed is cleared', () {

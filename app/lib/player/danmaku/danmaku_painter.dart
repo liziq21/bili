@@ -462,17 +462,14 @@ final class DanmakuIncrementalTimeline({
   double _lastStart = double.negativeInfinity;
   int _appendCount = 0;
 
-  /// 成功进入时间线的追加次数（含之后被裁剪的条目），测试用。
-  @visibleForTesting
-  int get appendCount => _appendCount;
-
   /// 仍保留在缓冲里（未被裁剪）的条目数，用于验证内存有界。
   @visibleForTesting
   int get retainedCount => _entries.length - _head;
 
-  /// 时间线里成功分到轨道的弹幕总数，含已被裁剪的条目。
+  /// 成功分到轨道的弹幕累计数，含已被裁剪的条目；与全量
+  /// [DanmakuTimeline.scheduledCount] 语义一致。
   @visibleForTesting
-  int get scheduledCount => _entries.length;
+  int get scheduledCount => _appendCount;
 
   /// 追加一条弹幕。
   ///
@@ -580,13 +577,17 @@ final class DanmakuLayoutCache() {
   /// 上次增量消费到的追加序号（绝对、单调递增）。
   int _appliedUpTo = 0;
 
+  /// 上次绘制位置；位置回退时增量时间线已按更大位置裁掉了仍在缓冲里的
+  /// 条目，必须从快照重建，否则回退后会漏画。
+  double _liveLastPosition = double.negativeInfinity;
+
   /// 全量重建次数。增量追加不计入，因此可用于断言「不随每条到达线性增长」。
   @visibleForTesting
   int get buildCount => _builds;
 
   /// 增量路径成功追加的条目数，测试用来确认走的是增量而非全量重建。
   @visibleForTesting
-  int get liveAppendCount => _live?.appendCount ?? 0;
+  int get liveAppendCount => _live?.scheduledCount ?? 0;
 
   DanmakuTimeline timelineFor({
     required List<DanmakuComment> comments,
@@ -632,7 +633,16 @@ final class DanmakuLayoutCache() {
     }
     if (size.isEmpty) return const [];
 
-    final timeline = _liveTimeline(comments, size: size, settings: settings);
+    // 位置回退（系统时钟被调回）时，增量时间线已按先前更大的位置裁掉了
+    // 仍在缓冲里的条目；从快照重建才能把它们放回可见窗口，行为与全量路径一致。
+    final rewind = positionSeconds < _liveLastPosition;
+    final timeline = _liveTimeline(
+      comments,
+      size: size,
+      settings: settings,
+      rewind: rewind,
+    );
+    _liveLastPosition = positionSeconds;
     // 窗口是 (position - duration, position]，严格早于下界的条目已经离屏，
     // 裁剪它们不会影响仍在屏上的弹幕。
     timeline.pruneBefore(positionSeconds - settings.regularDuration);
@@ -643,9 +653,11 @@ final class DanmakuLayoutCache() {
     DanmakuLiveFeedSnapshot snapshot, {
     required Size size,
     required DanmakuSettings settings,
+    required bool rewind,
   }) {
     final cached = _live;
-    if (cached != null &&
+    if (!rewind &&
+        cached != null &&
         identical(snapshot, _liveSnapshot) &&
         size == _liveSize &&
         settings == _liveSettings) {
@@ -653,7 +665,8 @@ final class DanmakuLayoutCache() {
     }
 
     final live = cached;
-    if (live != null &&
+    if (!rewind &&
+        live != null &&
         size == _liveSize &&
         settings == _liveSettings &&
         snapshot.epoch == _liveEpoch) {
