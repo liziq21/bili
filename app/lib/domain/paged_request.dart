@@ -3,9 +3,7 @@
 /// 每次「重新查询 / 刷新首屏」开启新世代；在途请求带着发起时的世代号回来，
 /// 只有仍是当前世代才允许写状态。旧世代的结果无论成功还是失败都要丢弃，
 /// 否则晚到的响应会把旧查询的数据写到新条件下面（#1266、#1267）。
-final class RequestGeneration {
-  int _current = 0;
-
+final class RequestGeneration([var int _current = 0]) {
   /// 当前世代号，0 表示还没有发起过请求。
   int get current => _current;
 

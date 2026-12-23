@@ -24,8 +24,11 @@ final class const FeedSectionState<T>({
   /// 列表是否按名次排列（1 为最高），决定卡片是否显示名次而不是头像。
   final bool ranked = false,
 }) extends Equatable {
-  /// 首屏加载中（尚无任何数据可展示）
-  bool get isInitialLoading => status == FeedStatus.loading && items.isEmpty;
+  /// 首屏还没内容可展示：未开始加载（按需加载的未选中 tab）与正在加载
+  /// 都按骨架屏处理，不能落到「没有更多了」的空列表分支。
+  bool get isInitialLoading =>
+      items.isEmpty &&
+      (status == FeedStatus.loading || status == FeedStatus.initial);
 
   /// 正在追加下一页
   bool get isLoadingMore => status == FeedStatus.loadingMore;

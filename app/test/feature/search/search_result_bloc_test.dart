@@ -116,6 +116,102 @@ void main() {
     expect(bloc.state.pagingState.pages.single.single.id, 'fresh');
   });
 
+  test('drops a late success that belongs to the previous query', () async {
+    final repository = _DelayedSearchContentsRepository();
+    final bloc = SearchResultBloc<VideoModel>(
+      searchContentsRepository: repository,
+      query: 'flutter',
+    );
+    addTearDown(bloc.close);
+
+    bloc.add(const FetchNextPage());
+    await _settle();
+    expect(repository.completers, hasLength(1));
+
+    bloc.add(
+      ApplySearchOptions(
+        filters: const [VideoDurationFilter()],
+        sortOption: PhotoOrVideoSearchSort.pubdate,
+      ),
+    );
+    await _settle();
+
+    repository.completers[0].complete(
+      Result.success(
+        Page<VideoModel>(
+          data: const [
+            VideoModel(id: 'stale', title: 'stale', url: 'https://stale'),
+          ],
+          number: 1,
+          totalPages: 1,
+        ),
+      ),
+    );
+    await _settle();
+
+    // 旧条件的结果不能写进新条件的状态，哪怕新条件的请求还没回来。
+    expect(bloc.state.pagingState.pages, isEmpty);
+    expect(repository.completers, hasLength(2));
+
+    repository.completers[1].complete(
+      Result.success(
+        Page<VideoModel>(
+          data: const [
+            VideoModel(id: 'fresh', title: 'fresh', url: 'https://fresh'),
+          ],
+          number: 1,
+          totalPages: 1,
+        ),
+      ),
+    );
+    await _settle();
+
+    expect(bloc.state.pagingState.pages.single.single.id, 'fresh');
+  });
+
+  test('drops a late failure that belongs to the previous query', () async {
+    final repository = _DelayedSearchContentsRepository();
+    final bloc = SearchResultBloc<VideoModel>(
+      searchContentsRepository: repository,
+      query: 'flutter',
+    );
+    addTearDown(bloc.close);
+
+    bloc.add(const FetchNextPage());
+    await _settle();
+
+    bloc.add(
+      ApplySearchOptions(
+        filters: const [VideoDurationFilter()],
+        sortOption: PhotoOrVideoSearchSort.pubdate,
+      ),
+    );
+    await _settle();
+
+    repository.completers[0].complete(Result.error(Exception('boom')));
+    await _settle();
+
+    // 旧条件的失败也不能挂到新条件下面。
+    expect(bloc.state.pagingState.error, isNull);
+    expect(repository.completers, hasLength(2));
+
+    repository.completers[1].complete(
+      Result.success(
+        Page<VideoModel>(
+          data: const [
+            VideoModel(id: 'fresh', title: 'fresh', url: 'https://fresh'),
+          ],
+          number: 1,
+          totalPages: 1,
+        ),
+      ),
+    );
+    await _settle();
+
+    expect(bloc.state.pagingState.error, isNull);
+    expect(bloc.state.pagingState.pages.single.single.id, 'fresh');
+  });
+
   test('keeps results and the chosen sort when a refresh is rejected, '
       'and retry re-runs page one', () async {
     final repository = _FailingRefreshSearchContentsRepository();

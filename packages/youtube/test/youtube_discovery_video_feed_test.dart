@@ -187,6 +187,46 @@ void main() {
       await youtube.close();
     });
 
+    test('a page without a continuation token ends the chain', () async {
+      final requests = <String?>[];
+      final youtube = YouTube(
+        httpClient: MockClient((request) async {
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          requests.add(body['continuation'] as String?);
+          return _jsonResponse(
+            jsonEncode({
+              'contents': {
+                'videoRenderer': {
+                  'videoId': 'onlyVideo',
+                  'title': {
+                    'runs': [
+                      {'text': 'Only page'},
+                    ],
+                  },
+                },
+              },
+            }),
+          );
+        }),
+      );
+
+      final feed = youtube.capabilities.feeds.videos.singleWhere(
+        (feed) => feed.id == 'podcasts',
+      );
+
+      final first = _pageOf(await feed.fetchFeed(pageKey: 1));
+      expect(first.data.single.id, 'onlyVideo');
+      expect(first.totalPages, 1);
+
+      final beyond = _pageOf(await feed.fetchFeed(pageKey: 2));
+      expect(beyond.data, isEmpty);
+      // 没有续页令牌就是链尾：显式结束，不能悄悄再请求一次首屏。
+      expect(beyond.totalPages, 2);
+      expect(requests, [null]);
+
+      await youtube.close();
+    });
+
     test('a refresh drops the tokens of the pages it replaced', () async {
       var pageOneCalls = 0;
       final requests = <String?>[];
