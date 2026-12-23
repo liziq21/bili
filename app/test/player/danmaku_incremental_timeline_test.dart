@@ -72,6 +72,32 @@ void main() {
       }
     });
 
+    test('schedules nothing for an empty viewport like the full builder', () {
+      // Given 一份正常输入。
+      final comments = [
+        _comment('a', startSeconds: 0, rowId: 0),
+        _comment('b', startSeconds: 1, rowId: 1),
+      ];
+      const settings = DanmakuSettings();
+
+      // When 用空视口构建全量与增量时间线。
+      final incremental = DanmakuIncrementalTimeline.build(
+        comments: comments,
+        size: Size.zero,
+        settings: settings,
+      );
+      final full = DanmakuTimeline.build(
+        comments: comments,
+        size: Size.zero,
+        settings: settings,
+      );
+
+      // Then 两者都不排任何弹幕，增量构建与全量行为保持一致。
+      expect(incremental.scheduledCount, 0);
+      expect(full.scheduledCount, 0);
+      expect(incremental.slotsAt(1), isEmpty);
+    });
+
     test('returns false and keeps state for a non-monotonic append', () {
       // Given 时间线已有开始于 5 秒的弹幕。
       final timeline = DanmakuIncrementalTimeline(
@@ -225,6 +251,25 @@ void main() {
         for (var i = 90; i < 100; i++) 'c $i',
       ]);
       expect(snapshot.commentAt(95).content, 'c 95');
+    });
+
+    test('rejects absolute indexes outside the retained range', () {
+      // Given 5 条弹幕，裁掉前 2 条。
+      final feed = DanmakuLiveFeed();
+      for (var i = 0; i < 5; i++) {
+        feed.append(_comment('c $i', startSeconds: i.toDouble()));
+      }
+      feed.pruneBefore(const Duration(seconds: 2));
+      final snapshot = feed.snapshot();
+
+      // Then 保留区间内的序号可读，已裁剪或尚未追加的序号抛 RangeError。
+      expect(snapshot.prunedThrough, 2);
+      expect(snapshot.commentAt(2).content, 'c 2');
+      expect(() => snapshot.commentAt(1), throwsRangeError);
+      expect(
+        () => snapshot.commentAt(snapshot.totalAppended),
+        throwsRangeError,
+      );
     });
   });
 

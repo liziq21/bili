@@ -92,7 +92,18 @@ final class DanmakuLiveFeedSnapshot(
   );
 
   /// 按绝对序号取一条仍保留的弹幕。
-  DanmakuComment commentAt(int absoluteIndex) => _store[absoluteIndex - _base];
+  ///
+  /// 只接受 `[prunedThrough, totalAppended)` 内的序号；越界（含已裁剪或尚未
+  /// 追加）一律抛 [RangeError]，不会因为物理回收进度不同而返回已裁剪条目。
+  DanmakuComment commentAt(int absoluteIndex) {
+    RangeError.checkValueInInterval(
+      absoluteIndex,
+      prunedThrough,
+      totalAppended - 1,
+      'absoluteIndex',
+    );
+    return _store[absoluteIndex - _base];
+  }
 
   /// 按追加顺序遍历仍保留的弹幕。
   Iterable<DanmakuComment> get retainedComments sync* {

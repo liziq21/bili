@@ -444,6 +444,8 @@ final class DanmakuIncrementalTimeline({
     required DanmakuSettings settings,
   }) {
     final timeline = DanmakuIncrementalTimeline(size: size, settings: settings);
+    // 与 DanmakuTimeline.build 一致：空视口不排任何弹幕。
+    if (size.isEmpty) return timeline;
     for (final comment in _orderedByStart(comments)) {
       timeline.append(comment);
     }

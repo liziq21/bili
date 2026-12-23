@@ -60,8 +60,9 @@ class LiveDanmakuOverlayState()
   /// 画面上是否还有弹幕。
   ///
   /// `DanmakuTimeline.slotsAt` 只返回开始时刻落在
-  /// `(position - regularDuration, position]` 的弹幕；列表按开始时刻升序，
-  /// 最后一条就是最晚离场的，它一旦过期，整屏就空了。
+  /// `(position - regularDuration, position]` 的弹幕；缓冲按追加顺序存储，
+  /// 且 [_nextStartTime] 保证开始时刻非降序，因此最后一条即开始时刻最晚、
+  /// 最晚离场的一条，它一旦过期，整屏就空了。
   bool get _hasVisibleComment {
     final last = _feed.last;
     return last != null && last.startTime + _scrollDuration > _elapsed;
@@ -232,7 +233,7 @@ class LiveDanmakuOverlayState()
   /// 缓冲的已裁剪起点，并刷新交给绘制层的快照；增量时间线据此移除已离屏
   /// 条目，但保留轨道占用状态，仍在滚动中的弹幕不会重新排轨跳行。
   void _pruneExpired() {
-    if (!_feed.isEmpty) _feed.pruneBefore(_cutoff);
+    _feed.pruneBefore(_cutoff);
     _snapshot = _feed.snapshot();
   }
 
