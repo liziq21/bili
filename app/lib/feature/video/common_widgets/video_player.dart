@@ -47,6 +47,16 @@ part 'player/loading_error_views.dart';
 part 'player/overlay_buttons.dart';
 part 'player/embedded_player_layout.dart';
 
+/// 画面下方控制行的密度档位（#1216）。
+///
+/// [combined] 把传输与次要控制合并成一行；[compact] 只保留主行七项并把
+/// 低频操作收进溢出菜单；[stacked] 退回传输与次要控制分开的两行。
+enum _ControlsDensity() {
+  combined,
+  compact,
+  stacked,
+}
+
 /// 视频播放器：把 [MediaStream] 接到原生播放管线并渲染画面。
 ///
 /// 替代 `VideoPlayerPlaceholder` 的假件。播放地址由 [VideoBloc] 在
@@ -186,6 +196,21 @@ class _VideoPlayerState() extends State<VideoPlayer> {
   /// 约 592。画面窄于这个宽度时合并行会换行变高，反过来把画面挤得更小，
   /// 所以宁可退回两行分开排（#1144）。
   static const double _minWidthForCombinedControls = 620;
+
+  /// 紧凑单行（主行七项 + 溢出菜单）在 1x 下的实测最小可用宽度。
+  ///
+  /// 实测（`test/feature/video/compact_controls_test.dart`，en 1x，队列非空）：
+  /// 传输核心 144 + 队列入口 48 + 画质 77 / 倍速 48.5 / 全屏 48 / 菜单 48，
+  /// 组间距 8，行内留白 16。widget 测试字体比 Roboto 宽，实测需要 450dp 才
+  /// 不溢出，因此取 452 作为下限；折叠屏左栏 454dp 刚好能进紧凑模式。中文
+  /// 更窄（画质 chip 48.5 vs 77），字号放大后按比例走高或回退到两行。
+  static const double _minWidthForCompactControls = 452;
+
+  /// 紧凑单行的启用下限（视口宽度）。
+  ///
+  /// 小于 600dp 的手机竖屏保留 #737 的三行布局，不在本工单范围内改变；
+  /// 这里比较的是视口宽度而不是设备型号或方向。
+  static const double _compactControlsMinViewportWidth = 600;
 
   /// 是否由本组件创建（进而由本组件释放），区别于外部注入的会话。
   bool _ownsPlayback = false;
@@ -399,7 +424,7 @@ class _VideoPlayerState() extends State<VideoPlayer> {
           late final Widget body;
           late final Widget Function({
             required bool showProgressBar,
-            required bool combinedControls,
+            required _ControlsDensity density,
           })
           buildControls;
 
@@ -447,49 +472,56 @@ class _VideoPlayerState() extends State<VideoPlayer> {
             );
             // 控制行放进同一列，由 [_EmbeddedPlayerLayout] 按画面宽度整体
             // 收窄，队列侧栏展开时不会左对齐到页面而偏离居中的画面（#893）。
-            buildControls =
-                ({required showProgressBar, required combinedControls}) =>
-                    Column(
-                      mainAxisSize: MainAxisSize.min,
-                      // 各行铺满控制栏宽度：合并行只占内容宽度，不拉伸就会
-                      // 居中缩成一条，底色盖不满画面宽度。
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        _PlayerControlBar(
+            buildControls = ({required showProgressBar, required density}) =>
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  // 各行铺满控制栏宽度：合并行只占内容宽度，不拉伸就会
+                  // 居中缩成一条，底色盖不满画面宽度。
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _PlayerControlBar(
+                      controller: _playback!,
+                      stream: stream,
+                      fullscreen: false,
+                      pageIndex: widget.pageIndex,
+                      showProgressBar: showProgressBar,
+                      onToggleFullscreen: widget.onToggleFullscreen,
+                      onExit: widget.onExit,
+                    ),
+                    if (density == _ControlsDensity.combined)
+                      _CombinedControlsRow(
+                        controller: _playback!,
+                        stream: stream,
+                        onToggleFullscreen: widget.onToggleFullscreen,
+                        onExit: widget.onExit,
+                        pageIndex: widget.pageIndex,
+                        routeVideoId: widget.routeVideoId,
+                        unavailableCount: widget.queue?.unavailableCount ?? 0,
+                      )
+                    else if (density == _ControlsDensity.compact)
+                      _CompactControlsRow(
+                        controller: _playback!,
+                        stream: stream,
+                        onToggleFullscreen: widget.onToggleFullscreen,
+                        onExit: widget.onExit,
+                        pageIndex: widget.pageIndex,
+                        routeVideoId: widget.routeVideoId,
+                        unavailableCount: widget.queue?.unavailableCount ?? 0,
+                      )
+                    else ...[
+                      ..._transportRows(),
+                      if (widget.controller != null)
+                        _SecondaryControlsRow(
                           controller: _playback!,
                           stream: stream,
-                          fullscreen: false,
-                          pageIndex: widget.pageIndex,
-                          routeVideoId: widget.routeVideoId,
-                          showProgressBar: showProgressBar,
                           onToggleFullscreen: widget.onToggleFullscreen,
                           onExit: widget.onExit,
+                          pageIndex: widget.pageIndex,
+                          routeVideoId: widget.routeVideoId,
                         ),
-                        if (combinedControls)
-                          _CombinedControlsRow(
-                            controller: _playback!,
-                            stream: stream,
-                            onToggleFullscreen: widget.onToggleFullscreen,
-                            onExit: widget.onExit,
-                            pageIndex: widget.pageIndex,
-                            routeVideoId: widget.routeVideoId,
-                            unavailableCount:
-                                widget.queue?.unavailableCount ?? 0,
-                          )
-                        else ...[
-                          ..._transportRows(),
-                          if (widget.controller != null)
-                            _SecondaryControlsRow(
-                              controller: _playback!,
-                              stream: stream,
-                              onToggleFullscreen: widget.onToggleFullscreen,
-                              onExit: widget.onExit,
-                              pageIndex: widget.pageIndex,
-                              routeVideoId: widget.routeVideoId,
-                            ),
-                        ],
-                      ],
-                    );
+                    ],
+                  ],
+                );
           } else if (data.streamError != null) {
             // 播放地址解析失败也要区分风控/限流：把 `BiliRateLimitedException`
             // 当成普通 mpv 报文再分类，只会落到 unknown，界面就显示
@@ -502,22 +534,20 @@ class _VideoPlayerState() extends State<VideoPlayer> {
               scope: 'video.stream',
               onRetry: widget.onRetry,
             );
-            buildControls =
-                ({required showProgressBar, required combinedControls}) =>
-                    Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: _transportRows(),
-                    );
+            buildControls = ({required showProgressBar, required density}) =>
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: _transportRows(),
+                );
           } else {
             body = const _LoadingView();
-            buildControls =
-                ({required showProgressBar, required combinedControls}) =>
-                    Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: _transportRows(),
-                    );
+            buildControls = ({required showProgressBar, required density}) =>
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: _transportRows(),
+                );
           }
 
           if (widget.fullscreen) return body;
@@ -540,7 +570,7 @@ class _VideoPlayerState() extends State<VideoPlayer> {
                         : null);
               final controls = buildControls(
                 showProgressBar: showProgressBar,
-                combinedControls: _canCombineControlRows(
+                density: _controlsDensity(
                   constraints: constraints,
                   maxVideoHeight: maxVideoHeight,
                 ),
@@ -626,16 +656,16 @@ class _VideoPlayerState() extends State<VideoPlayer> {
         },
       );
 
-  /// 传输控制与次要控制能否并到一行。
+  /// 控制行的三档密度：完整合并 / 紧凑单行 / 两行回退。
   ///
-  /// 合并行比两行各自的最小宽度更宽。画面按高度收缩后若窄于合并行的最小
-  /// 宽度，控制栏会在收窄时换行变高，反过来把画面挤得更小——所以先按合并后
-  /// 的控制栏高度估出画面宽度，够宽才合并，否则退回两行分开排（#1144）。
-  bool _canCombineControlRows({
+  /// 完整合并行（十项全展开）最宽，紧凑单行（主行七项 + 溢出菜单）次之，
+  /// 都放不下时退回传输与次要控制分开的两行（#1144 / #1216）。判断依据是
+  /// 可用宽度与 TextScaler，不按设备型号或方向硬编码。
+  _ControlsDensity _controlsDensity({
     required BoxConstraints constraints,
     required double? maxVideoHeight,
   }) {
-    if (widget.controller == null) return false;
+    if (widget.controller == null) return _ControlsDensity.stacked;
     final cap = maxVideoHeight;
     final pictureWidth = cap == null || !cap.isFinite
         ? constraints.maxWidth
@@ -646,18 +676,26 @@ class _VideoPlayerState() extends State<VideoPlayer> {
     // 次要控制的 chip 是文字，系统字号放大后整行更宽；阈值跟着放大，否则
     // 合并行会在收窄后换行变高，反过来把画面挤小。
     final textScale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 2.0);
-    final minWidth = _minWidthForCombinedControls * textScale;
+    final combinedMinWidth = _minWidthForCombinedControls * textScale;
     // 盒子矮到放不下「返回入口 + 两行控制」时优先合并：合并后控制栏矮一半，
     // 返回入口才有自己的一条高度，控制行也不会被顶出盒子（#1177）。合并行
     // 保持整宽，所以按可用宽度而不是画面宽度判断。
-    if (widget.overlayLeading != null &&
+    final overlayNeedsCombined =
+        widget.overlayLeading != null &&
         cap != null &&
         cap.isFinite &&
         cap < _overlayBandHeight + _controlsHeightStacked &&
-        constraints.maxWidth >= minWidth) {
-      return true;
+        constraints.maxWidth >= combinedMinWidth;
+    if (overlayNeedsCombined || pictureWidth >= combinedMinWidth) {
+      return _ControlsDensity.combined;
     }
-    return pictureWidth >= minWidth;
+    // 控制行与画面共用同一条宽度线（[_EmbeddedPlayerLayout] 把它收窄到画面
+    // 宽度），所以紧凑行同样按画面宽度判断，避免选完密度后又因收窄而溢出。
+    if (MediaQuery.sizeOf(context).width >= _compactControlsMinViewportWidth &&
+        pictureWidth >= _minWidthForCompactControls * textScale) {
+      return _ControlsDensity.compact;
+    }
+    return _ControlsDensity.stacked;
   }
 
   /// 传输控制（上一个 / 下一个 / 循环 / 队列）只有注入 controller 时才显示，

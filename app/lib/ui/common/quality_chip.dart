@@ -15,6 +15,12 @@ class const QualityChip({
   required final String currentLabel,
   required final bool isBusy,
   required final VoidCallback onOpen,
+
+  /// 命中盒的最小高度；null 时命中盒等于药丸本身的高度。
+  ///
+  /// 药丸只有约 31dp 高，低于 48dp 触控目标。紧凑控制行把它撑到 48dp，
+  /// 视觉尺寸不变，只是上下多出可点区域（#1216）。
+  final double? minTapTargetHeight,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -26,6 +32,27 @@ class const QualityChip({
             HapticFeedback.lightImpact();
             onOpen();
           };
+    const borderRadius = BorderRadius.all(Radius.circular(12));
+    final color = $styles.colors.scrim.withValues(alpha: 0.6);
+    final pill = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      child: isBusy
+          ? SizedBox(
+              width: 14,
+              height: 14,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: $styles.colors.onScrim,
+              ),
+            )
+          : Text(
+              currentLabel,
+              style: $styles.text.bodySmall.copyWith(
+                color: $styles.colors.onScrim,
+              ),
+            ),
+    );
+    final minHeight = minTapTargetHeight;
 
     return Tooltip(
       message: label,
@@ -35,33 +62,33 @@ class const QualityChip({
         label: '$label $currentLabel',
         onTap: openPicker,
         excludeSemantics: true,
-        child: Material(
-          color: $styles.colors.scrim.withValues(alpha: 0.6),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: InkWell(
-            onTap: openPicker,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              child: isBusy
-                  ? SizedBox(
-                      width: 14,
-                      height: 14,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: $styles.colors.onScrim,
-                      ),
-                    )
-                  : Text(
-                      currentLabel,
-                      style: $styles.text.bodySmall.copyWith(
-                        color: $styles.colors.onScrim,
+        child: minHeight == null
+            ? Material(
+                color: color,
+                shape: const RoundedRectangleBorder(borderRadius: borderRadius),
+                child: InkWell(onTap: openPicker, child: pill),
+              )
+            : Material(
+                type: MaterialType.transparency,
+                child: SizedBox(
+                  height: minHeight,
+                  child: InkWell(
+                    onTap: openPicker,
+                    customBorder: const RoundedRectangleBorder(
+                      borderRadius: borderRadius,
+                    ),
+                    child: Center(
+                      child: Ink(
+                        decoration: BoxDecoration(
+                          color: color,
+                          borderRadius: borderRadius,
+                        ),
+                        child: pill,
                       ),
                     ),
-            ),
-          ),
-        ),
+                  ),
+                ),
+              ),
       ),
     );
   }

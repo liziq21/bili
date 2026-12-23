@@ -119,6 +119,9 @@ abstract final class AppIcons() {
   static const IconData volumeHigh = Icons.volume_up_rounded;
   static const IconData brightness = Icons.brightness_6_rounded;
 
+  /// 定时关闭（睡眠定时）。
+  static const IconData timer = Icons.timer_rounded;
+
   // 播放模式。`off` 与 `loop` 必须是不同字形，否则用户无法从图标区分状态。
   static const IconData repeatOff = Icons.repeat_rounded;
   static const IconData repeatOne = Icons.repeat_one_rounded;

@@ -310,6 +310,22 @@
   "@sleepTimerTitle": {
     "description": "Sleep timer picker title"
   },
+  "sleepTimerMenuLabel": "{title} · {label}",
+  "@sleepTimerMenuLabel": {
+    "description": "Sleep timer entry in the player overflow menu: title plus the current timer state",
+    "placeholders": {
+      "label": {
+        "type": "String",
+        "example": "12:34",
+        "description": "Current sleep timer state or remaining time"
+      },
+      "title": {
+        "type": "String",
+        "example": "Sleep timer",
+        "description": "Sleep timer title"
+      }
+    }
+  },
   "sleepTimerActionNowLabel": "Pause now",
   "@sleepTimerActionNowLabel": {
     "description": "Sleep timer group heading for pausing as soon as the countdown ends"
@@ -960,6 +976,10 @@
   "danmakuSettingsTitle": "Danmaku settings",
   "@danmakuSettingsTitle": {
     "description": "Danmaku settings screen and section title"
+  },
+  "moreActions": "More actions",
+  "@moreActions": {
+    "description": "Tooltip of the button that opens the player overflow menu."
   },
   "showDanmaku": "Show danmaku",
   "@showDanmaku": {

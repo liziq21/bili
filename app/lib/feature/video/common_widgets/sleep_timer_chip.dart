@@ -9,6 +9,7 @@ import '../../../domain/app_settings.dart' as settings;
 import '../../../domain/sleep_timer_action.dart';
 import '../../../domain/sleep_timer_notifier.dart';
 import '../../../l10n/localization_file/app_localizations.dart';
+import '../../../design/design.dart';
 import '../../../main.dart';
 import '../../../player/media_playback_controller.dart';
 import 'sleep_timer_controller.dart';
@@ -29,6 +30,12 @@ class const SleepTimerChip({
 
   /// 到点行为为「关闭播放器」时调用。缺省时不离开页面，只暂停播放。
   final VoidCallback? onExit,
+
+  /// 以菜单项形态出现（播放器溢出菜单），复用同一个选择器与计时状态。
+  ///
+  /// 菜单项点击后由 [MenuAnchor] 先关闭菜单，本组件再弹出时长选择器，
+  /// 因此两种形态共享同一份状态机，不复制逻辑（#1216）。
+  final bool asMenuItem = false,
 }) extends StatefulWidget {
   @override
   State<SleepTimerChip> createState() => _SleepTimerChipState();
@@ -44,6 +51,9 @@ class _SleepTimerChipState() extends State<SleepTimerChip> {
 
   /// 自建控制器时本按钮独占的提醒 id；走作用域时由播放器分配。
   final int _notificationId = allocateSleepTimerNotificationId();
+
+  /// 菜单项形态下的弹层挂载点（菜单关闭后仍存活）。
+  BuildContext? _sheetHost;
   bool _userSelected = false;
   bool _permissionRequested = false;
   bool _restoredDefault = false;
@@ -151,6 +161,22 @@ class _SleepTimerChipState() extends State<SleepTimerChip> {
       _showPicker();
     }
 
+    if (widget.asMenuItem) {
+      // 菜单项的回调在菜单关闭之后才执行，那时本州已经卸载、context 失效；
+      // 弹层的挂载点必须趁还挂着时取好（Navigator 活得比菜单长）。
+      _sheetHost = Navigator.of(context).context;
+      return MenuItemButton(
+        leadingIcon: Icon(
+          AppIcons.timer,
+          color: $styles.colors.onSurfaceVariant,
+        ),
+        onPressed: openPicker,
+        child: Text(
+          l10n?.sleepTimerMenuLabel(label, timerTitle) ?? '$timerTitle $label',
+        ),
+      );
+    }
+
     return Tooltip(
       message: timerTitle,
       child: Semantics(
@@ -197,8 +223,11 @@ class _SleepTimerChipState() extends State<SleepTimerChip> {
   }
 
   void _showPicker() {
+    // 菜单项形态下本组件可能已经随菜单关闭而卸载，挂载点用展开时缓存的
+    // Navigator context；它也失效时才退回自身 context。
+    final host = _sheetHost;
     showModalBottomSheet<void>(
-      context: context,
+      context: host != null && host.mounted ? host : context,
       builder: (_) => SleepTimerPicker(
         timer: _timer!,
         pendingAction: _pendingAction,

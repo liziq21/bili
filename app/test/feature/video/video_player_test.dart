@@ -1132,16 +1132,21 @@ void main() {
       expect(merged.bottom - progress.top, lessThan(120));
     });
 
-    testWidgets('a narrow picture keeps the two control rows apart', (
+    testWidgets('a short window uses the compact row instead of two rows', (
       tester,
     ) async {
-      // 1280×420：画面被高度压到 448 宽，合并行放不下，退回两行分开排。
+      // 1280×420：画面被高度压窄，十项合并行放不下；但主行七项 + 溢出菜单的
+      // 紧凑行更矮也更窄，放得下就不必退回两行、把画面再压小（#1216）。
       await pumpViewport(tester, const Size(1280, 420));
 
       final transport = transportRowRect(tester);
       final secondary = rowRect(tester, 'Fullscreen');
 
-      expect(transport.bottom, lessThanOrEqualTo(secondary.top));
+      expect(find.byTooltip('More actions'), findsOneWidget);
+      // 同一行：同一个行容器，顶部与高度都相同。
+      expect(secondary.top, transport.top);
+      expect(secondary.height, transport.height);
+      expect(tester.takeException(), isNull);
     });
 
     /// 中心被叠层（返回入口）压住的按钮。

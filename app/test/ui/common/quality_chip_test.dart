@@ -127,4 +127,42 @@ void main() {
 
     expect(selected, 1);
   });
+
+  testWidgets('a taller tap target leaves the pill size unchanged', (
+    tester,
+  ) async {
+    var opened = 0;
+
+    // given: 默认形态的命中盒等于药丸高度
+    await _pump(
+      tester,
+      QualityChip(
+        label: 'Select quality',
+        currentLabel: 'HD',
+        isBusy: false,
+        onOpen: () => opened++,
+      ),
+    );
+    final pillOnly = tester.getSize(find.byType(QualityChip));
+
+    // when: 请求 48dp 命中高度
+    await _pump(
+      tester,
+      QualityChip(
+        label: 'Select quality',
+        currentLabel: 'HD',
+        isBusy: false,
+        minTapTargetHeight: 48,
+        onOpen: () => opened++,
+      ),
+    );
+
+    // then: 命中盒撑到 48dp，可见药丸维持原尺寸
+    expect(tester.getSize(find.byType(QualityChip)).height, 48);
+    expect(tester.getSize(find.byType(Ink)).height, pillOnly.height);
+
+    await tester.tap(find.byType(QualityChip));
+    await tester.pump();
+    expect(opened, 1);
+  });
 }
