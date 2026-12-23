@@ -288,15 +288,18 @@ void main() {
 
         // Then the failure notice is the live region …
         _expectLiveRegion(tester, l10n.feedRefreshPartialFailure(1));
-        // … and it does not absorb the per-source retry row below it.
-        expect(
-          find.byTooltip(l10n.feedRefreshRetrySource('youtube')),
-          findsOneWidget,
-        );
+        // … and it does not absorb the per-source retry row below it: the row
+        // keeps its own label and the button stays a named, activatable control.
         expect(find.bySemanticsLabel('youtube'), findsOneWidget);
         expect(
-          find.bySemanticsLabel(l10n.feedRefreshPartialFailure(1)),
-          findsOneWidget,
+          tester.getSemantics(
+            find.widgetWithIcon(IconButton, AppIcons.refresh),
+          ),
+          containsSemantics(
+            tooltip: l10n.feedRefreshRetrySource('youtube'),
+            isButton: true,
+            hasTapAction: true,
+          ),
         );
       } finally {
         semantics.dispose();
