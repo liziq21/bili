@@ -39,6 +39,45 @@ class const QualityPickerChip({
 
 class _QualityPickerChipState() extends State<QualityPickerChip> {
   bool _switching = false;
+  StreamSubscription<(String, String?)>? _currentItemSubscription;
+
+  @override
+  void initState() {
+    super.initState();
+    _listenToCurrentItem();
+  }
+
+  @override
+  void didUpdateWidget(covariant QualityPickerChip oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.controller, widget.controller)) {
+      unawaited(_currentItemSubscription?.cancel());
+      _listenToCurrentItem();
+    }
+  }
+
+  @override
+  void dispose() {
+    unawaited(_currentItemSubscription?.cancel());
+    super.dispose();
+  }
+
+  /// 队列切条或原地换流后刷新按钮标签。
+  ///
+  /// 内嵌模式下控制栏与 [_VideoSurface] 是兄弟节点，后者监听 `currentIndex`
+  /// 的 `setState` 不会重建这里；宽高比相同的两条视频连 [_VideoPlayer] 的
+  /// 比例重建也不会发生。只订阅条目身份与地址，进度 tick 不触发重建。
+  void _listenToCurrentItem() {
+    _currentItemSubscription = widget.controller.states
+        .map(
+          (state) =>
+              (state.currentItemId, widget.controller.currentStream?.videoUrl),
+        )
+        .distinct()
+        .listen((_) {
+          if (mounted) setState(() {});
+        });
+  }
 
   /// 当前实际在播的流。
   ///
@@ -195,6 +234,8 @@ class _QualityPickerChipState() extends State<QualityPickerChip> {
     final l10n = AppLocalizations.of(context);
     final options = _allOptions;
     final currentHeight = _activeStream.height;
+    // 菜单里的档位属于打开时的这条；自动播到下一条后不能把旧档位套上去。
+    final shownItem = _currentQueueItem();
     final labelCounts = <String, int>{};
     for (final option in options) {
       labelCounts.update(option.label, (count) => count + 1, ifAbsent: () => 1);
@@ -233,6 +274,7 @@ class _QualityPickerChipState() extends State<QualityPickerChip> {
                     option,
                     distinguish: (labelCounts[option.label] ?? 0) > 1,
                   ),
+                  shownItem: shownItem,
                 ),
             ],
           ),
@@ -247,13 +289,14 @@ class _QualityPickerChipState() extends State<QualityPickerChip> {
     required MediaQualityOption option,
     required bool selected,
     required String? subtitle,
+    required PlaybackQueueItem? shownItem,
   }) => QualityOptionTile(
     label: option.label,
     subtitle: subtitle,
     selected: selected,
     onSelected: () {
       Navigator.of(sheetContext).pop();
-      _applyQuality(option);
+      _applyQuality(option, shownItem: shownItem);
     },
   );
 
@@ -262,10 +305,21 @@ class _QualityPickerChipState() extends State<QualityPickerChip> {
   /// 队列播放时只作用于当前条目：按该条目的 id 解析，再原地替换它的地址，
   /// 其余条目与播放位置都保留。走单条路径会按路由视频重开，把追加进来的
   /// 队列一起换掉。
-  Future<void> _applyQuality(MediaQualityOption option) async {
-    if (_isCurrent(option)) return;
+  Future<void> _applyQuality(
+    MediaQualityOption option, {
+    PlaybackQueueItem? shownItem,
+  }) async {
     final controller = widget.controller;
     final queueItem = _currentQueueItem();
+    if (controller.isQueueActive && queueItem == null) return;
+    // 菜单打开后自动播到了下一条：选项属于上一条，不能把它的档位套到新条目。
+    if (controller.isQueueActive &&
+        shownItem != null &&
+        shownItem.id != queueItem?.id) {
+      return;
+    }
+    if (_isCurrent(option)) return;
+
     // 队列播放时只认当前条目：解析不到条目就什么都不做，退回路由视频的单条
     // 路径会重开整条播放列表，把队列一起换掉。
     final videoId = controller.isQueueActive
@@ -285,21 +339,28 @@ class _QualityPickerChipState() extends State<QualityPickerChip> {
       if (!mounted) return;
       switch (result) {
         case Success(:final success):
-          if (queueItem != null) {
+          // 解析期间用户可能追加了视频并激活了队列：此时仍按单条发状态会让
+          // 播放层重开单条流，把刚追加的条目清空，所以按解析时那条视频找回
+          // 队列条目原地替换。
+          final target =
+              queueItem ??
+              (controller.isQueueActive ? _queueItemForVideo(videoId) : null);
+          if (target == null && controller.isQueueActive) break;
+          if (target != null) {
             // 解析期间队列可能已经切走：按控制器分配的稳定条目 id 找回目标，
             // 同一条视频可能在队列里出现多次。
             final index = controller.queueItems.indexWhere(
               (candidate) => candidate.id != null
-                  ? candidate.id == queueItem.id
-                  : identical(candidate, queueItem),
+                  ? candidate.id == target.id
+                  : identical(candidate, target),
             );
             if (index < 0) break;
             // 替换当前条目时控制器会按新地址重开并续接播放位置。
             await controller.replaceQueueItemStream(
               index,
               success,
-              itemId: queueItem.id,
-              expectedStreamUrl: queueItem.stream.videoUrl,
+              itemId: target.id,
+              expectedStreamUrl: target.stream.videoUrl,
             );
           } else {
             // 续接：由 _VideoSurface 在收到新状态后统一重开播放器，避免这里
@@ -316,6 +377,19 @@ class _QualityPickerChipState() extends State<QualityPickerChip> {
     } finally {
       if (mounted) setState(() => _switching = false);
     }
+  }
+
+  /// 队列里属于 [videoId] 的条目：优先当前条目，其次按顺序找第一条。
+  PlaybackQueueItem? _queueItemForVideo(String videoId) {
+    final items = widget.controller.queueItems;
+    final index = widget.controller.state.currentIndex;
+    if (index >= 0 && index < items.length && items[index].videoId == videoId) {
+      return items[index];
+    }
+    for (final item in items) {
+      if (item.videoId == videoId) return item;
+    }
+    return null;
   }
 
   /// 档位是否就是当前在播的那一档。
