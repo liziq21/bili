@@ -167,11 +167,19 @@ void main() {
     // Then the part reaches the repository instead of defaulting to the first.
     expect(repository.requestedPageIndexes, [3]);
 
+    expect(_painterOf(tester).comments.map((comment) => comment.content), [
+      'part three',
+    ]);
+
     // Switching part on the same video must reload: the picture changed, so
     // reusing the previous part's comments would show unrelated danmaku.
+    repository.result = Result.success([_comment('part four')]);
     await tester.pumpWidget(appFor('BV1', pageIndex: 4));
     await tester.pumpAndSettle();
     expect(repository.requestedPageIndexes, [3, 4]);
+    expect(_painterOf(tester).comments.map((comment) => comment.content), [
+      'part four',
+    ]);
 
     await tester.pumpWidget(const SizedBox.shrink());
   });

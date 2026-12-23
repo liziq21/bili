@@ -5,6 +5,7 @@ import 'package:data/data.dart';
 import 'package:model/model.dart';
 
 import '../../bili_utils.dart';
+import 'bili_page_selection.dart';
 import 'bili_playlist_content_remote_data_source.dart';
 import 'bili_remote_data_source.dart';
 import 'bili_result.dart';
@@ -157,13 +158,7 @@ final class BiliVideoDetailRemoteDataSource({
   }) async {
     final pages = detail.pages;
     if (pages == null || pages.isEmpty) return const [];
-    final page = switch (pageIndex) {
-      null => pages.first,
-      _ when pageIndex >= 1 && pageIndex <= pages.length =>
-        pages[pageIndex - 1],
-      _ => null,
-    };
-    final cid = page?.cid;
+    final cid = biliPageAt(pages, pageIndex)?.cid;
     if (cid == null || cid <= 0) return const [];
     try {
       final playerInfo = await network.getPlayerInfo(

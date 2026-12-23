@@ -78,6 +78,59 @@ class _FailingStreamDataSource() extends MediaStreamRemoteDataSource {
   }) async => Result.error(Exception('stream offline'));
 }
 
+/// 按分 P 分别挂起的详情数据源：让测试决定哪个分 P 的请求先返回。
+class _PendingPartDetailDataSource() extends VideoDetailRemoteDataSource {
+  @override
+  String get sourceId => 'pending-parts';
+
+  final pending = <int?, Completer<Result<VideoDetail, Exception>>>{};
+
+  @override
+  Future<Result<VideoDetail, Exception>> getVideoDetail(
+    String id, {
+    int? pageIndex,
+  }) {
+    final completer = Completer<Result<VideoDetail, Exception>>();
+    pending[pageIndex] = completer;
+    return completer.future;
+  }
+
+  void complete(int? pageIndex, String title) => pending[pageIndex]!.complete(
+    Result.success(
+      VideoDetail(
+        video: VideoModel(
+          id: 'BV1',
+          title: title,
+          url: 'https://example.com/BV1',
+        ),
+      ),
+    ),
+  );
+}
+
+/// 按分 P 分别挂起的播放地址数据源。
+class _PendingPartStreamDataSource() extends MediaStreamRemoteDataSource {
+  @override
+  String get sourceId => 'pending-stream-parts';
+
+  final pending = <int?, Completer<Result<MediaStream, Exception>>>{};
+
+  @override
+  Future<Result<MediaStream, Exception>> getMediaStream(
+    String id, {
+    int? preferHeight,
+    int? preferStreamId,
+    int? pageIndex,
+  }) {
+    final completer = Completer<Result<MediaStream, Exception>>();
+    pending[pageIndex] = completer;
+    return completer.future;
+  }
+
+  void complete(int? pageIndex, String videoUrl) => pending[pageIndex]!
+      .complete(Result.success(MediaStream(videoUrl: videoUrl)));
+}
+
 /// 按 id 分别挂起的详情数据源：让测试决定哪个请求先返回。
 class _PendingDetailDataSource() extends VideoDetailRemoteDataSource {
   @override
@@ -382,6 +435,63 @@ void main() {
         expect(fakeDataSource.detailPageIndexes, [3]);
       },
     );
+
+    test('a late detail response for the previous part does not win', () async {
+      // 换分 P 与换视频一样会重发详情：旧分 P 的请求晚到，若照样写状态，
+      // 章节就会又变回上一集的看点。
+      final parts = _PendingPartDetailDataSource();
+      final bloc = VideoBloc(
+        repository: AppVideoDetailRepository(
+          parts,
+          _PendingPartStreamDataSource(),
+        ),
+      );
+      addTearDown(bloc.close);
+
+      bloc.add(const LoadVideoDetail('BV1', pageIndex: 3));
+      await pumpEventQueue();
+      bloc.add(const LoadVideoDetail('BV1', pageIndex: 4));
+      await pumpEventQueue();
+
+      parts.complete(4, 'part four');
+      await pumpEventQueue();
+      expect(bloc.state.videoDetail?.video.title, 'part four');
+
+      parts.complete(3, 'part three');
+      await pumpEventQueue();
+      expect(bloc.state.videoDetail?.video.title, 'part four');
+    });
+
+    test('a late stream response for the previous part does not win', () async {
+      // 播放地址同理：旧分 P 的地址晚到会把画面换成用户没选的那一集。
+      final streams = _PendingPartStreamDataSource();
+      final bloc = VideoBloc(
+        repository: AppVideoDetailRepository(
+          _PendingPartDetailDataSource(),
+          streams,
+        ),
+      );
+      addTearDown(bloc.close);
+
+      bloc.add(const LoadMediaStream('BV1', pageIndex: 3));
+      await pumpEventQueue();
+      bloc.add(const LoadMediaStream('BV1', pageIndex: 4));
+      await pumpEventQueue();
+
+      streams.complete(4, 'https://example.com/part-four.m4s');
+      await pumpEventQueue();
+      expect(
+        bloc.state.mediaStream?.videoUrl,
+        'https://example.com/part-four.m4s',
+      );
+
+      streams.complete(3, 'https://example.com/part-three.m4s');
+      await pumpEventQueue();
+      expect(
+        bloc.state.mediaStream?.videoUrl,
+        'https://example.com/part-four.m4s',
+      );
+    });
 
     blocTest<VideoBloc, VideoState>(
       'LoadVideoDetail loads video detail successfully',

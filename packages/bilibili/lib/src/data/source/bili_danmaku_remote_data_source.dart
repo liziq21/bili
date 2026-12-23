@@ -2,6 +2,7 @@ import 'package:bpi/bpi.dart';
 import 'package:data/data.dart';
 import 'package:model/model.dart';
 
+import 'bili_page_selection.dart';
 import 'bili_remote_data_source.dart';
 
 /// B站弹幕数据源。
@@ -30,16 +31,15 @@ final class BiliDanmakuRemoteDataSource({
         return Result.error(Exception('视频没有可用分P，无法加载弹幕'));
       }
       // 非默认分 P 的弹幕属于另一段内容，越界时报错而不是拿第一分 P 顶上。
-      if (pageIndex != null && pageIndex > pages.length) {
+      final page = biliPageAt(pages, pageIndex);
+      if (page == null) {
         return Result.error(
           Exception(
             '视频 $sanitizedVideoId 没有第 $pageIndex 个分P，共 ${pages.length} 个',
           ),
         );
       }
-      final cid = pageIndex == null
-          ? pages.first.cid
-          : pages[pageIndex - 1].cid;
+      final cid = page.cid;
       if (cid <= 0) {
         return Result.error(Exception('视频没有可用分P，无法加载弹幕'));
       }
