@@ -453,21 +453,14 @@ void main() {
           MediaQualityOption(height: 720, label: '720P', streamId: 64),
         ],
       );
-      final controller = _QueueRecordingPlaybackController(
-        items: [
-          PlaybackQueueItem(
-            id: 'item-1',
-            videoId: 'video',
-            stream: routeStream,
-          ),
-          PlaybackQueueItem(
-            id: 'item-2',
-            videoId: 'other-video',
-            stream: secondStream,
-          ),
-        ],
-        currentIndex: 1,
-      );
+      final controller = _QueueRecordingPlaybackController([
+        PlaybackQueueItem(id: 'item-1', videoId: 'video', stream: routeStream),
+        PlaybackQueueItem(
+          id: 'item-2',
+          videoId: 'other-video',
+          stream: secondStream,
+        ),
+      ], 1);
       addTearDown(bloc.close);
       addTearDown(controller.dispose);
 
@@ -541,24 +534,17 @@ void main() {
           MediaQualityOption(height: 720, label: '720P', streamId: 64),
         ],
       );
-      final controller = _QueueRecordingPlaybackController(
-        items: [
-          PlaybackQueueItem(
-            id: 'item-1',
-            videoId: 'video',
-            stream: routeStream,
+      final controller = _QueueRecordingPlaybackController([
+        PlaybackQueueItem(id: 'item-1', videoId: 'video', stream: routeStream),
+        PlaybackQueueItem(
+          id: 'item-2',
+          videoId: 'other-video',
+          stream: MediaStream(
+            videoUrl: 'https://cdn.example/second.m4s',
+            height: 360,
           ),
-          PlaybackQueueItem(
-            id: 'item-2',
-            videoId: 'other-video',
-            stream: MediaStream(
-              videoUrl: 'https://cdn.example/second.m4s',
-              height: 360,
-            ),
-          ),
-        ],
-        currentIndex: 0,
-      );
+        ),
+      ], 0);
       addTearDown(bloc.close);
       addTearDown(controller.dispose);
 
@@ -606,24 +592,20 @@ void main() {
   );
 }
 
-class _QueueRecordingPlaybackController extends MediaPlaybackController {
-  _QueueRecordingPlaybackController({
-    required List<PlaybackQueueItem> items,
-    required int currentIndex,
-  }) : _items = [...items] {
-    _queueState = PlaybackState(
-      isPlaying: true,
-      isBuffering: false,
-      position: const Duration(seconds: 30),
-      duration: const Duration(minutes: 2),
-      queueLength: _items.length,
-      currentIndex: currentIndex,
-      currentItemId: _items[currentIndex].id ?? '',
-    );
-  }
-
-  final List<PlaybackQueueItem> _items;
-  late PlaybackState _queueState;
+class _QueueRecordingPlaybackController(
+  final List<PlaybackQueueItem> items,
+  final int initialIndex,
+) extends MediaPlaybackController {
+  late final List<PlaybackQueueItem> _items = [...items];
+  late final PlaybackState _queueState = PlaybackState(
+    isPlaying: true,
+    isBuffering: false,
+    position: const Duration(seconds: 30),
+    duration: const Duration(minutes: 2),
+    queueLength: _items.length,
+    currentIndex: initialIndex,
+    currentItemId: _items[initialIndex].id ?? '',
+  );
   final List<(int, MediaStream)> replacements = [];
   final List<MediaStream> openedStreams = [];
 

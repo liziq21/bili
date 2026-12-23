@@ -40,6 +40,31 @@ class const QualityPickerChip({
 class _QualityPickerChipState() extends State<QualityPickerChip> {
   bool _switching = false;
 
+  /// 当前实际在播的流。
+  ///
+  /// 队列切到其他条目后父级不会重建本组件，[QualityPickerChip.stream] 仍停在
+  /// 起播条目；画质选项与「是否已是目标档」必须读控制器的当前条目，否则会按
+  /// 上一条的档位提前返回或列出上一条的档位。
+  MediaStream get _activeStream => widget.controller.isQueueActive
+      ? widget.controller.currentStream ?? widget.stream
+      : widget.stream;
+
+  /// 当前播放的队列条目；单条播放、无队列或下标越界时为 null。
+  PlaybackQueueItem? _currentQueueItem() {
+    final controller = widget.controller;
+    if (!controller.isQueueActive) return null;
+    final items = controller.queueItems;
+    final index = controller.state.currentIndex;
+    if (index < 0 || index >= items.length) return null;
+    return items[index];
+  }
+
+  /// 分 P 序号只属于路由视频，队列播到其他条目时不能套用。
+  int? _pageIndexForItem(PlaybackQueueItem? item) =>
+      item == null || item.videoId == widget.routeVideoId
+      ? widget.pageIndex
+      : null;
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -56,16 +81,16 @@ class _QualityPickerChipState() extends State<QualityPickerChip> {
 
   /// 当前档标签：与候选项取同一来源，保证列表标记与按钮文案一致。
   String _currentLabel(AppLocalizations? l10n) {
-    final height = widget.stream.height;
+    final height = _activeStream.height;
     if (height == null) return l10n?.auto ?? 'Auto';
-    final qualityLabel = widget.stream.qualityLabel;
+    final qualityLabel = _activeStream.qualityLabel;
     if (qualityLabel != null && qualityLabel.isNotEmpty) return qualityLabel;
     return _heightLabel(height);
   }
 
   /// 高度 → 标签：先查候选列表里同高度的条目，取不到用 `{height}P`。
   String _heightLabel(int height) {
-    for (final option in widget.stream.alternatives) {
+    for (final option in _activeStream.alternatives) {
       if (option.height == height) return option.label;
     }
     return '${height}P';
@@ -78,18 +103,19 @@ class _QualityPickerChipState() extends State<QualityPickerChip> {
   /// 后相同、且编码与帧率也相同的行对用户完全不可区分，因此按「渲染结果」
   /// 去重；若重复项里包含当前在播的那一档，保留它，保证勾选标记落在正确行。
   List<MediaQualityOption> get _allOptions {
-    final height = widget.stream.height;
+    final stream = _activeStream;
+    final height = stream.height;
     final current = height == null
         ? null
         : MediaQualityOption(
             height: height,
             label: _currentLabel(AppLocalizations.of(context)),
-            streamId: widget.stream.streamId,
-            bitrate: widget.stream.bitrate,
-            codecs: widget.stream.codecs,
-            frameRate: widget.stream.frameRate,
+            streamId: stream.streamId,
+            bitrate: stream.bitrate,
+            codecs: stream.codecs,
+            frameRate: stream.frameRate,
           );
-    final options = <MediaQualityOption>[...widget.stream.alternatives];
+    final options = <MediaQualityOption>[...stream.alternatives];
     if (current != null) options.add(current);
     options.sort(_compareOptions);
 
@@ -168,7 +194,7 @@ class _QualityPickerChipState() extends State<QualityPickerChip> {
   void _showQualityPicker(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final options = _allOptions;
-    final currentHeight = widget.stream.height;
+    final currentHeight = _activeStream.height;
     final labelCounts = <String, int>{};
     for (final option in options) {
       labelCounts.update(option.label, (count) => count + 1, ifAbsent: () => 1);
@@ -232,10 +258,20 @@ class _QualityPickerChipState() extends State<QualityPickerChip> {
   );
 
   /// 以目标高度重新解析地址，重开播放器并续接当前进度。
+  ///
+  /// 队列播放时只作用于当前条目：按该条目的 id 解析，再原地替换它的地址，
+  /// 其余条目与播放位置都保留。走单条路径会按路由视频重开，把追加进来的
+  /// 队列一起换掉。
   Future<void> _applyQuality(MediaQualityOption option) async {
-    final videoId = context.read<VideoBloc>().state.videoDetail?.video.id;
-    if (videoId == null) return;
     if (_isCurrent(option)) return;
+    final controller = widget.controller;
+    final queueItem = _currentQueueItem();
+    // 队列播放时只认当前条目：解析不到条目就什么都不做，退回路由视频的单条
+    // 路径会重开整条播放列表，把队列一起换掉。
+    final videoId = controller.isQueueActive
+        ? queueItem?.videoId
+        : context.read<VideoBloc>().state.videoDetail?.video.id;
+    if (videoId == null) return;
 
     setState(() => _switching = true);
     try {
@@ -244,16 +280,34 @@ class _QualityPickerChipState() extends State<QualityPickerChip> {
         videoId,
         preferHeight: option.height,
         preferStreamId: option.streamId,
-        pageIndex: widget.pageIndex,
+        pageIndex: _pageIndexForItem(queueItem),
       );
       if (!mounted) return;
       switch (result) {
         case Success(:final success):
-          // 续接：由 _VideoSurface 在收到新状态后统一重开播放器，避免这里
-          // 先 open 一次、状态更新触发 didUpdateWidget 又 open 一次。
-          widget.controller.restorePositionSeconds =
-              widget.controller.state.position.inSeconds;
-          context.read<VideoBloc>().add(MediaStreamChanged(success));
+          if (queueItem != null) {
+            // 解析期间队列可能已经切走：按控制器分配的稳定条目 id 找回目标，
+            // 同一条视频可能在队列里出现多次。
+            final index = controller.queueItems.indexWhere(
+              (candidate) => candidate.id != null
+                  ? candidate.id == queueItem.id
+                  : identical(candidate, queueItem),
+            );
+            if (index < 0) break;
+            // 替换当前条目时控制器会按新地址重开并续接播放位置。
+            await controller.replaceQueueItemStream(
+              index,
+              success,
+              itemId: queueItem.id,
+              expectedStreamUrl: queueItem.stream.videoUrl,
+            );
+          } else {
+            // 续接：由 _VideoSurface 在收到新状态后统一重开播放器，避免这里
+            // 先 open 一次、状态更新触发 didUpdateWidget 又 open 一次。
+            controller.restorePositionSeconds =
+                controller.state.position.inSeconds;
+            context.read<VideoBloc>().add(MediaStreamChanged(success));
+          }
           _persistDefaultQuality(option);
         case Error():
           break;
@@ -268,11 +322,12 @@ class _QualityPickerChipState() extends State<QualityPickerChip> {
   ///
   /// 有源侧 id 时按 id 比：同高度可能有多个码率，只看高度会把两档当成一档。
   bool _isCurrent(MediaQualityOption option, {int? fallbackHeight}) {
-    if (option.streamId != null && widget.stream.streamId != null) {
-      return option.streamId == widget.stream.streamId;
+    final stream = _activeStream;
+    if (option.streamId != null && stream.streamId != null) {
+      return option.streamId == stream.streamId;
     }
     final height = option.height;
-    return height == (fallbackHeight ?? widget.stream.height);
+    return height == (fallbackHeight ?? stream.height);
   }
 
   /// 把选中的整档记为默认画质。无 PreferencesDataSource 注入时跳过。
