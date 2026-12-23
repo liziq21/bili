@@ -2165,6 +2165,10 @@
   "@autoExpandSearchKeyboard": {
     "description": "Search options menu - toggle that focuses the search field and opens the keyboard when the search page is entered"
   },
+  "feedRefresh": "刷新",
+  "@feedRefresh": {
+    "description": "Feed app bar button - refreshes every subscribed source; the app bar is the only refresh entry point on desktop"
+  },
   "feedRefreshInProgress": "正在刷新",
   "@feedRefreshInProgress": {
     "description": "Feed refresh status strip - a foreground refresh is running"

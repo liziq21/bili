@@ -1520,6 +1520,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get autoExpandSearchKeyboard => 'Auto-expand keyboard';
 
   @override
+  String get feedRefresh => 'Refresh';
+
+  @override
   String get feedRefreshInProgress => 'Refreshing';
 
   @override

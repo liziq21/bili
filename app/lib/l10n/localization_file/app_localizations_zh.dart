@@ -1440,6 +1440,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get autoExpandSearchKeyboard => '自动展开键盘';
 
   @override
+  String get feedRefresh => '刷新';
+
+  @override
   String get feedRefreshInProgress => '正在刷新';
 
   @override
