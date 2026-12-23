@@ -56,8 +56,9 @@ class const _DanmakuSource() extends DanmakuRemoteDataSource {
 
   @override
   Future<Result<List<DanmakuComment>, Exception>> getDanmaku(
-    String videoId,
-  ) async => const Result.success(<DanmakuComment>[]);
+    String videoId, {
+    int? pageIndex,
+  }) async => const Result.success(<DanmakuComment>[]);
 }
 
 class const _DanmakuMediaSource() extends MediaSource {

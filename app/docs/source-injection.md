@@ -172,8 +172,11 @@ MediaSourceDefinition(
   定位意图重建播放会话。
 - 本地进度记录没有分 P 维度：非默认分 P 的播放位置不写进该视频的进度（只补写
   历史元数据），否则下次不带 `p` 打开会从别的分 P 的位置续播。
-- 已知边界（后续工单）：弹幕与章节仍按第一分 P 的 cid 解析，外链播非首分 P
-  时这两项与画面不对应；`DanmakuRemoteDataSource` / 详情能力都只收视频 id。
+- 弹幕与章节跟随同一个分 P（#1291）：`DanmakuRemoteDataSource.getDanmaku`
+  与 `VideoDetailRemoteDataSource.getVideoDetail` 都带 `pageIndex`，由来源映射到
+  分 P 标识（B 站 cid）；null 才取第一分 P。序号越界时弹幕返回错误、章节降级为空，
+  都不退回第一分 P 的数据；YouTube 没有分 P，带非空 `pageIndex` 的请求返回错误，
+  而不是忽略它。弹幕浮层与详情重试都原样带回路由的分 P。
 
 应用侧入口 `context.openSourceLink(rawLink, currentSourceId: ...)`
 （`app/lib/routing/source_link_navigation.dart`）按以下顺序决策：

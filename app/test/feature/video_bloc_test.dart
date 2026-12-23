@@ -29,8 +29,15 @@ class FakeVideoDetailRemoteDataSource() extends VideoDetailRemoteDataSource {
   /// 置为未完成的 Completer 时详情请求挂起，用于覆盖「新详情到达前」的中间态。
   Completer<void>? detailGate;
 
+  /// 每次详情请求带的分 P 序号，用于断言外链定位意图到达了能力层。
+  final detailPageIndexes = <int?>[];
+
   @override
-  Future<Result<VideoDetail, Exception>> getVideoDetail(String id) async {
+  Future<Result<VideoDetail, Exception>> getVideoDetail(
+    String id, {
+    int? pageIndex,
+  }) async {
+    detailPageIndexes.add(pageIndex);
     final gate = detailGate;
     if (gate != null) await gate.future;
     if (failDetail) {
@@ -82,7 +89,10 @@ class _PendingDetailDataSource() extends VideoDetailRemoteDataSource {
   bool hang = false;
 
   @override
-  Future<Result<VideoDetail, Exception>> getVideoDetail(String id) {
+  Future<Result<VideoDetail, Exception>> getVideoDetail(
+    String id, {
+    int? pageIndex,
+  }) {
     if (hang) return Completer<Result<VideoDetail, Exception>>().future;
     final completer = Completer<Result<VideoDetail, Exception>>();
     pending[id] = completer;
@@ -359,6 +369,17 @@ void main() {
           (s) => s.error != null,
         );
         expect(failed.detailFailure, same(failure));
+      },
+    );
+
+    test(
+      'LoadVideoDetail forwards the requested part to the capability',
+      () async {
+        videoBloc.add(const LoadVideoDetail('BV1parts', pageIndex: 3));
+
+        await videoBloc.stream.firstWhere((s) => s.videoDetail != null);
+
+        expect(fakeDataSource.detailPageIndexes, [3]);
       },
     );
 

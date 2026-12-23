@@ -5,9 +5,14 @@ sealed class const VideoEvent() extends Equatable {
   List<Object?> get props => [];
 }
 
-final class const LoadVideoDetail(final String id) extends VideoEvent {
+/// 请求加载视频详情。
+///
+/// [pageIndex] 为 1 起算的分 P 序号，null 表示默认（第一）分 P；详情里的
+/// 章节属于具体分 P，外链按 `?p=` 打开时必须取同一集的章节（#1291）。
+final class const LoadVideoDetail(final String id, {final int? pageIndex})
+    extends VideoEvent {
   @override
-  List<Object?> get props => [id];
+  List<Object?> get props => [id, pageIndex];
 }
 
 /// 请求解析当前视频的可播放地址。

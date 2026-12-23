@@ -792,11 +792,15 @@ class _VideoContentState() extends State<_VideoContent> {
   @override
   void didUpdateWidget(covariant _VideoContent oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.videoId == widget.videoId) return;
+    if (oldWidget.videoId == widget.videoId &&
+        oldWidget.pageIndex == widget.pageIndex) {
+      return;
+    }
     // bloc 由上层 provider 持有，换视频时不会重建；不重新派发，详情与播放
-    // 地址仍指向上一个视频，重试也会打在上一个 id 上。
+    // 地址仍指向上一个视频，重试也会打在上一个 id 上。同一 id 换分 P 时
+    // 章节同样属于另一集，必须一起重取（#1291）。
     context.read<VideoBloc>()
-      ..add(LoadVideoDetail(widget.videoId))
+      ..add(LoadVideoDetail(widget.videoId, pageIndex: widget.pageIndex))
       ..add(LoadMediaStream(widget.videoId, pageIndex: widget.pageIndex));
   }
 
@@ -959,6 +963,7 @@ class _VideoContentState() extends State<_VideoContent> {
                       playerPane,
                       Expanded(
                         child: VideoInfoView(
+                          pageIndex: widget.pageIndex,
                           onAddToPlaylist: widget.onAddToPlaylist,
                         ),
                       ),
@@ -1083,7 +1088,10 @@ class _VideoContentState() extends State<_VideoContent> {
           Expanded(
             child: TabBarView(
               children: [
-                VideoInfoView(onAddToPlaylist: widget.onAddToPlaylist),
+                VideoInfoView(
+                  pageIndex: widget.pageIndex,
+                  onAddToPlaylist: widget.onAddToPlaylist,
+                ),
                 VideoCommentsView(),
                 PlaybackQueueSheet(
                   controller: widget.playbackController,

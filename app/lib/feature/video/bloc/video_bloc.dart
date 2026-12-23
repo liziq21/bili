@@ -60,7 +60,7 @@ class VideoBloc({
     );
     _log.info('Loading video detail for id: ${event.id}');
 
-    final result = await _loadDetail(event.id);
+    final result = await _loadDetail(event.id, pageIndex: event.pageIndex);
     // 只让最新一次请求写状态：重试与切换视频会重叠，旧请求晚到会覆盖新
     // 结果，界面上就出现上一个视频的详情或错误。
     if (emit.isDone || state.videoId != event.id) return;
@@ -105,9 +105,14 @@ class VideoBloc({
   }
 
   /// 把挂起的请求转成超时错误，让界面回到可重试的错误态。
-  Future<Result<VideoDetail, Exception>> _loadDetail(String id) async {
+  Future<Result<VideoDetail, Exception>> _loadDetail(
+    String id, {
+    int? pageIndex,
+  }) async {
     try {
-      return await _repository.getVideoDetail(id).timeout(detailTimeout);
+      return await _repository
+          .getVideoDetail(id, pageIndex: pageIndex)
+          .timeout(detailTimeout);
     } on TimeoutException {
       _log.warning('Timed out loading video detail for id: $id');
       return Result.error(

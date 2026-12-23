@@ -30,7 +30,7 @@ List<BlocProvider> getVideoBlocProviders(
                 localLibraryRepository: localLibraryRepository,
                 sourceId: sourceId,
               )
-              ..add(LoadVideoDetail(videoId))
+              ..add(LoadVideoDetail(videoId, pageIndex: pageIndex))
               ..add(LoadMediaStream(videoId, pageIndex: pageIndex)),
       ),
     if (commentRepo != null)

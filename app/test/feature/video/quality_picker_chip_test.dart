@@ -919,16 +919,14 @@ class _RecordingVideoDetailRepository() implements VideoDetailRepository {
   Completer<void>? gate;
 
   @override
-  Future<Result<VideoDetail, Exception>> getVideoDetail(String id) async =>
-      Result.success(
-        VideoDetail(
-          video: VideoModel(
-            id: id,
-            title: 'Video',
-            url: 'https://example.com/$id',
-          ),
-        ),
-      );
+  Future<Result<VideoDetail, Exception>> getVideoDetail(
+    String id, {
+    int? pageIndex,
+  }) async => Result.success(
+    VideoDetail(
+      video: VideoModel(id: id, title: 'Video', url: 'https://example.com/$id'),
+    ),
+  );
 
   @override
   Future<Result<MediaStream, Exception>> getMediaStream(

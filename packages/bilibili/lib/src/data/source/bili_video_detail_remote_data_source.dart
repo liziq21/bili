@@ -15,7 +15,10 @@ final class BiliVideoDetailRemoteDataSource({
   static final RegExp _controlChars = RegExp(r'[\x00-\x1F\x7F]');
 
   @override
-  Future<Result<VideoDetail, Exception>> getVideoDetail(String id) async {
+  Future<Result<VideoDetail, Exception>> getVideoDetail(
+    String id, {
+    int? pageIndex,
+  }) async {
     try {
       final sanitizedId = id.replaceAll(_controlChars, '').trim();
       if (sanitizedId.isEmpty) {
@@ -80,7 +83,11 @@ final class BiliVideoDetailRemoteDataSource({
           )
           .toList();
 
-      final chapters = await _chaptersOf(network, detailData);
+      final chapters = await _chaptersOf(
+        network,
+        detailData,
+        pageIndex: pageIndex,
+      );
       final playlist = _playlistOf(detailData);
 
       final detail = VideoDetail(
@@ -137,20 +144,27 @@ final class BiliVideoDetailRemoteDataSource({
     );
   }
 
-  /// 章节来自 `player/v2` 的 `view_points`（视频看点），按第一个分 P 的 cid
-  /// 查询：详情没有分 P 维度，能力接口也只收视频 id。
+  /// 章节来自 `player/v2` 的 `view_points`（视频看点），按 [pageIndex] 对应
+  /// 分 P 的 cid 查询；null 取第一个分 P（#1291）。
   ///
-  /// 边界：外链可以按 `?p=` 播非首分 P（#1244），此时章节仍是第一分 P 的；
-  /// 按分 P 取章节需要把分 P 传进详情能力，见后续工单。
-  ///
-  /// 章节是可选项，查询失败降级为空列表，不让详情请求整体失败——详情页其余
-  /// 内容（描述、相关推荐、UP 主）仍然可用。
+  /// 章节是可选项：序号越界或查询失败都降级为空列表，不让详情请求整体失败
+  /// ——详情页其余内容（描述、相关推荐、UP 主）仍然可用。也不退回第一分 P
+  /// 的章节：那是另一段内容的看点。
   Future<List<VideoChapter>> _chaptersOf(
     NetworkVideoDataSource network,
-    VideoDetailData detail,
-  ) async {
-    final cid = detail.pages?.firstOrNull?.cid;
-    if (cid == null) return const [];
+    VideoDetailData detail, {
+    int? pageIndex,
+  }) async {
+    final pages = detail.pages;
+    if (pages == null || pages.isEmpty) return const [];
+    final page = switch (pageIndex) {
+      null => pages.first,
+      _ when pageIndex >= 1 && pageIndex <= pages.length =>
+        pages[pageIndex - 1],
+      _ => null,
+    };
+    final cid = page?.cid;
+    if (cid == null || cid <= 0) return const [];
     try {
       final playerInfo = await network.getPlayerInfo(
         bvid: detail.bvid,

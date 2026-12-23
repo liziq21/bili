@@ -820,6 +820,8 @@ void main() {
       );
 
       expect(repository.streamCalls, [('BV1resume', 3)]);
+      // 章节同样属于这一集：详情请求必须带同一个分 P。
+      expect(repository.detailCalls, [('BV1resume', 3)]);
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
@@ -1613,8 +1615,10 @@ void main() {
 /// 立即返回可播流的仓库：让画面本体渲染出来，播放器才有东西可 seek。
 class const _ReadyStreamRepository() implements VideoDetailRepository {
   @override
-  Future<Result<VideoDetail, Exception>> getVideoDetail(String id) async =>
-      Result.error(Exception('unused'));
+  Future<Result<VideoDetail, Exception>> getVideoDetail(
+    String id, {
+    int? pageIndex,
+  }) async => Result.error(Exception('unused'));
 
   @override
   Future<Result<MediaStream, Exception>> getMediaStream(
@@ -1629,19 +1633,21 @@ class const _ReadyStreamRepository() implements VideoDetailRepository {
 
 class const _TitledVideoRepository() implements VideoDetailRepository {
   @override
-  Future<Result<VideoDetail, Exception>> getVideoDetail(String id) async =>
-      Result.success(
-        VideoDetail(
-          video: VideoModel(
-            id: id,
-            title: 'A real title',
-            url: 'https://www.bilibili.com/video/$id',
-            thumbnailUrl: 'https://example.com/cover.jpg',
-            creatorProfileName: 'UP',
-            creatorProfileId: '42',
-          ),
-        ),
-      );
+  Future<Result<VideoDetail, Exception>> getVideoDetail(
+    String id, {
+    int? pageIndex,
+  }) async => Result.success(
+    VideoDetail(
+      video: VideoModel(
+        id: id,
+        title: 'A real title',
+        url: 'https://www.bilibili.com/video/$id',
+        thumbnailUrl: 'https://example.com/cover.jpg',
+        creatorProfileName: 'UP',
+        creatorProfileId: '42',
+      ),
+    ),
+  );
 
   @override
   Future<Result<MediaStream, Exception>> getMediaStream(
@@ -1660,7 +1666,10 @@ class _RecordingDetailRepository() implements VideoDetailRepository {
   final streamIds = <String>[];
 
   @override
-  Future<Result<VideoDetail, Exception>> getVideoDetail(String id) async {
+  Future<Result<VideoDetail, Exception>> getVideoDetail(
+    String id, {
+    int? pageIndex,
+  }) async {
     detailIds.add(id);
     return Result.success(
       VideoDetail(
@@ -1688,14 +1697,20 @@ class _RecordingDetailRepository() implements VideoDetailRepository {
 /// 记录取流请求的分 P 序号，用于断言链接的定位意图到达了仓库层。
 class _PageRecordingRepository() implements VideoDetailRepository {
   final streamCalls = <(String, int?)>[];
+  final detailCalls = <(String, int?)>[];
 
   @override
-  Future<Result<VideoDetail, Exception>> getVideoDetail(String id) async =>
-      Result.success(
-        VideoDetail(
-          video: VideoModel(id: id, title: 'Title $id', url: id),
-        ),
-      );
+  Future<Result<VideoDetail, Exception>> getVideoDetail(
+    String id, {
+    int? pageIndex,
+  }) async {
+    detailCalls.add((id, pageIndex));
+    return Result.success(
+      VideoDetail(
+        video: VideoModel(id: id, title: 'Title $id', url: id),
+      ),
+    );
+  }
 
   @override
   Future<Result<MediaStream, Exception>> getMediaStream(
@@ -1712,12 +1727,14 @@ class _PageRecordingRepository() implements VideoDetailRepository {
 /// 只认第一分 P：请求其他分 P 时报错，用于验证越界不静默回落。
 class const _MissingPartRepository() implements VideoDetailRepository {
   @override
-  Future<Result<VideoDetail, Exception>> getVideoDetail(String id) async =>
-      Result.success(
-        VideoDetail(
-          video: VideoModel(id: id, title: 'Title', url: id),
-        ),
-      );
+  Future<Result<VideoDetail, Exception>> getVideoDetail(
+    String id, {
+    int? pageIndex,
+  }) async => Result.success(
+    VideoDetail(
+      video: VideoModel(id: id, title: 'Title', url: id),
+    ),
+  );
 
   @override
   Future<Result<MediaStream, Exception>> getMediaStream(
@@ -1738,25 +1755,27 @@ class const _MissingPartRepository() implements VideoDetailRepository {
 /// 详情已加载、但流不可用：用于验证信息区布局，不触发播放。
 class const _DetailWithCreatorRepository() implements VideoDetailRepository {
   @override
-  Future<Result<VideoDetail, Exception>> getVideoDetail(String id) async =>
-      Result.success(
-        VideoDetail(
-          video: VideoModel(
-            id: id,
-            title: 'A video',
-            url: 'https://example.com/$id',
-          ),
-          creator: const CreatorProfile(
-            id: '42',
-            name: 'Creator',
-            profileUrl: 'https://space.example.com/42',
-          ),
-          likeCount: 100,
-          favoriteCount: 20,
-          shareCount: 5,
-          commentCount: 128,
-        ),
-      );
+  Future<Result<VideoDetail, Exception>> getVideoDetail(
+    String id, {
+    int? pageIndex,
+  }) async => Result.success(
+    VideoDetail(
+      video: VideoModel(
+        id: id,
+        title: 'A video',
+        url: 'https://example.com/$id',
+      ),
+      creator: const CreatorProfile(
+        id: '42',
+        name: 'Creator',
+        profileUrl: 'https://space.example.com/42',
+      ),
+      likeCount: 100,
+      favoriteCount: 20,
+      shareCount: 5,
+      commentCount: 128,
+    ),
+  );
 
   @override
   Future<Result<MediaStream, Exception>> getMediaStream(
@@ -1777,8 +1796,10 @@ class const _TestMediaSource() extends MediaSource {
 
 class const _FailingVideoDetailRepository() implements VideoDetailRepository {
   @override
-  Future<Result<VideoDetail, Exception>> getVideoDetail(String id) async =>
-      Result.error(Exception('unused'));
+  Future<Result<VideoDetail, Exception>> getVideoDetail(
+    String id, {
+    int? pageIndex,
+  }) async => Result.error(Exception('unused'));
 
   @override
   Future<Result<MediaStream, Exception>> getMediaStream(
@@ -1792,8 +1813,10 @@ class const _FailingVideoDetailRepository() implements VideoDetailRepository {
 /// 队列里每条都能解出可播地址：用于验证队列播放时的进度归属。
 class const _ReadyQueueRepository() implements VideoDetailRepository {
   @override
-  Future<Result<VideoDetail, Exception>> getVideoDetail(String id) async =>
-      Result.error(Exception('unused'));
+  Future<Result<VideoDetail, Exception>> getVideoDetail(
+    String id, {
+    int? pageIndex,
+  }) async => Result.error(Exception('unused'));
 
   @override
   Future<Result<MediaStream, Exception>> getMediaStream(
@@ -1810,8 +1833,10 @@ class _StartOnlyQueueRepository() implements VideoDetailRepository {
   final _hang = Completer<Result<MediaStream, Exception>>();
 
   @override
-  Future<Result<VideoDetail, Exception>> getVideoDetail(String id) async =>
-      Result.error(Exception('unused'));
+  Future<Result<VideoDetail, Exception>> getVideoDetail(
+    String id, {
+    int? pageIndex,
+  }) async => Result.error(Exception('unused'));
 
   @override
   Future<Result<MediaStream, Exception>> getMediaStream(
@@ -1834,8 +1859,10 @@ class _StartOnlyQueueRepository() implements VideoDetailRepository {
 /// 解流时按请求的清晰度返回不同地址：用于验证记住的画质会原地替换队列条目。
 class const _QualityQueueRepository() implements VideoDetailRepository {
   @override
-  Future<Result<VideoDetail, Exception>> getVideoDetail(String id) async =>
-      Result.error(Exception('unused'));
+  Future<Result<VideoDetail, Exception>> getVideoDetail(
+    String id, {
+    int? pageIndex,
+  }) async => Result.error(Exception('unused'));
 
   @override
   Future<Result<MediaStream, Exception>> getMediaStream(
@@ -1859,8 +1886,10 @@ class const _QualityQueueRepository() implements VideoDetailRepository {
 class const _PartiallyReadyQueueRepository(final String failingId)
     implements VideoDetailRepository {
   @override
-  Future<Result<VideoDetail, Exception>> getVideoDetail(String id) async =>
-      Result.error(Exception('unused'));
+  Future<Result<VideoDetail, Exception>> getVideoDetail(
+    String id, {
+    int? pageIndex,
+  }) async => Result.error(Exception('unused'));
 
   @override
   Future<Result<MediaStream, Exception>> getMediaStream(
@@ -1880,8 +1909,10 @@ final class _ToggleQueueRepository() implements VideoDetailRepository {
   bool failing = true;
 
   @override
-  Future<Result<VideoDetail, Exception>> getVideoDetail(String id) async =>
-      Result.error(Exception('unused'));
+  Future<Result<VideoDetail, Exception>> getVideoDetail(
+    String id, {
+    int? pageIndex,
+  }) async => Result.error(Exception('unused'));
 
   @override
   Future<Result<MediaStream, Exception>> getMediaStream(

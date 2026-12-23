@@ -3,7 +3,15 @@ import 'package:model/model.dart';
 
 /// Application boundary for the optional danmaku capability.
 abstract interface class DanmakuRepository() {
-  Future<Result<List<DanmakuComment>, Exception>> getDanmaku(String videoId);
+  /// 加载指定视频的弹幕。
+  ///
+  /// [pageIndex] 为 1 起算的分 P 序号，null 表示默认（第一）分 P；分 P 到
+  /// 源内标识（如 cid）的映射由来源完成。越界由来源返回错误，不静默退回
+  /// 第一分 P 的弹幕。
+  Future<Result<List<DanmakuComment>, Exception>> getDanmaku(
+    String videoId, {
+    int? pageIndex,
+  });
 
   /// 订阅指定直播间的实时弹幕流。
   ///
@@ -16,14 +24,17 @@ final class AppDanmakuRepository(
   final LiveDanmakuRemoteDataSource? _liveDanmakuDataSource,
 ) implements DanmakuRepository {
   @override
-  Future<Result<List<DanmakuComment>, Exception>> getDanmaku(String videoId) {
+  Future<Result<List<DanmakuComment>, Exception>> getDanmaku(
+    String videoId, {
+    int? pageIndex,
+  }) {
     final remote = _remoteDataSource;
     if (remote == null) {
       return Future.value(
         Result.error(Exception('Current source does not support danmaku')),
       );
     }
-    return remote.getDanmaku(videoId);
+    return remote.getDanmaku(videoId, pageIndex: pageIndex);
   }
 
   @override

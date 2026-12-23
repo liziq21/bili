@@ -550,6 +550,7 @@ class _VideoSurfaceState() extends State<_VideoSurface> {
           DanmakuOverlay(
             controller: widget.controller,
             videoId: videoId,
+            pageIndex: widget.pageIndex,
             aspectRatio: widget.aspectRatio,
           ),
         if (widget.fullscreen)

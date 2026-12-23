@@ -16,6 +16,10 @@ class const DanmakuOverlay({
   super.key,
   required final MediaPlaybackController controller,
   required final String videoId,
+
+  /// 1 起算的分 P 序号；null 表示默认（第一）分 P。非默认分 P 的画面内容
+  /// 与第一分 P 不同，弹幕必须跟着同一分 P 走（#1291）。
+  final int? pageIndex,
   // 画面在容器内按 contain 显示时的宽高比。给出后浮层收缩到画面矩形，
   // 全屏下弹幕就不会画到宽银幕黑边上。
   final double? aspectRatio,
@@ -118,7 +122,10 @@ class _DanmakuOverlayState() extends State<DanmakuOverlay> {
       return;
     }
 
-    final result = await repository.getDanmaku(widget.videoId);
+    final result = await repository.getDanmaku(
+      widget.videoId,
+      pageIndex: widget.pageIndex,
+    );
     if (!mounted || generation != _loadGeneration) return;
     setState(() {
       _comments = switch (result) {
@@ -131,7 +138,10 @@ class _DanmakuOverlayState() extends State<DanmakuOverlay> {
   @override
   void didUpdateWidget(covariant DanmakuOverlay oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.videoId == widget.videoId) return;
+    if (oldWidget.videoId == widget.videoId &&
+        oldWidget.pageIndex == widget.pageIndex) {
+      return;
+    }
     setState(() => _comments = const []);
     unawaited(_loadComments());
   }

@@ -492,8 +492,10 @@ class _QueueTestRepository({
   }
 
   @override
-  Future<Result<VideoDetail, Exception>> getVideoDetail(String id) async =>
-      throw UnimplementedError();
+  Future<Result<VideoDetail, Exception>> getVideoDetail(
+    String id, {
+    int? pageIndex,
+  }) async => throw UnimplementedError();
 }
 
 /// 记录追加动作，不触碰原生播放库。

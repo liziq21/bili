@@ -37,8 +37,9 @@ class _FakeDanmakuRepository() implements DanmakuRepository {
 
   @override
   Future<Result<List<DanmakuComment>, Exception>> getDanmaku(
-    String videoId,
-  ) async => const Result.success(<DanmakuComment>[]);
+    String videoId, {
+    int? pageIndex,
+  }) async => const Result.success(<DanmakuComment>[]);
 }
 
 DanmakuComment _comment(String content) => DanmakuComment(

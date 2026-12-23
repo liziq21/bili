@@ -20,12 +20,15 @@ final class _FakeDanmakuRepository() implements DanmakuRepository {
     <DanmakuComment>[],
   );
   final List<String> requestedVideoIds = [];
+  final List<int?> requestedPageIndexes = [];
 
   @override
   Future<Result<List<DanmakuComment>, Exception>> getDanmaku(
-    String videoId,
-  ) async {
+    String videoId, {
+    int? pageIndex,
+  }) async {
     requestedVideoIds.add(videoId);
+    requestedPageIndexes.add(pageIndex);
     return result;
   }
 
@@ -91,37 +94,42 @@ void main() {
     controller.close();
   });
 
-  Widget appFor(String videoId, {double? aspectRatio, Size? box}) =>
-      MaterialApp(
-        locale: const Locale('en'),
-        localizationsDelegates: const [
-          ...AppLocalizations.localizationsDelegates,
-          ...GlobalMaterialLocalizations.delegates,
-        ],
-        supportedLocales: AppLocalizations.supportedLocales,
-        home: Provider<PreferencesDataSource>.value(
-          value: preferences,
-          child: Provider<DanmakuRepository>.value(
-            value: repository,
-            child: Scaffold(
-              body: Center(
-                child: SizedBox.fromSize(
-                  size: box ?? const Size(800, 600),
-                  child: Stack(
-                    children: [
-                      DanmakuOverlay(
-                        controller: controller,
-                        videoId: videoId,
-                        aspectRatio: aspectRatio,
-                      ),
-                    ],
+  Widget appFor(
+    String videoId, {
+    int? pageIndex,
+    double? aspectRatio,
+    Size? box,
+  }) => MaterialApp(
+    locale: const Locale('en'),
+    localizationsDelegates: const [
+      ...AppLocalizations.localizationsDelegates,
+      ...GlobalMaterialLocalizations.delegates,
+    ],
+    supportedLocales: AppLocalizations.supportedLocales,
+    home: Provider<PreferencesDataSource>.value(
+      value: preferences,
+      child: Provider<DanmakuRepository>.value(
+        value: repository,
+        child: Scaffold(
+          body: Center(
+            child: SizedBox.fromSize(
+              size: box ?? const Size(800, 600),
+              child: Stack(
+                children: [
+                  DanmakuOverlay(
+                    controller: controller,
+                    videoId: videoId,
+                    pageIndex: pageIndex,
+                    aspectRatio: aspectRatio,
                   ),
-                ),
+                ],
               ),
             ),
           ),
         ),
-      );
+      ),
+    ),
+  );
 
   testWidgets('loads comments for the requested video into the painter', (
     tester,
@@ -144,6 +152,26 @@ void main() {
       () => _painterOf(tester).comments.add(_comment('mutated')),
       throwsUnsupportedError,
     );
+
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('requests the danmaku of the part on screen', (tester) async {
+    // Given a non-default part opened from a link.
+    repository.result = Result.success([_comment('part three')]);
+
+    // When the overlay opens for that part.
+    await tester.pumpWidget(appFor('BV1', pageIndex: 3));
+    await tester.pumpAndSettle();
+
+    // Then the part reaches the repository instead of defaulting to the first.
+    expect(repository.requestedPageIndexes, [3]);
+
+    // Switching part on the same video must reload: the picture changed, so
+    // reusing the previous part's comments would show unrelated danmaku.
+    await tester.pumpWidget(appFor('BV1', pageIndex: 4));
+    await tester.pumpAndSettle();
+    expect(repository.requestedPageIndexes, [3, 4]);
 
     await tester.pumpWidget(const SizedBox.shrink());
   });

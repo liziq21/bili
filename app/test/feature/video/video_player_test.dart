@@ -3456,8 +3456,10 @@ class _RecordingQueueStreamRepository() implements VideoDetailRepository {
   final streamCalls = <(String, int?)>[];
 
   @override
-  Future<Result<VideoDetail, Exception>> getVideoDetail(String id) async =>
-      Result.error(Exception('unused'));
+  Future<Result<VideoDetail, Exception>> getVideoDetail(
+    String id, {
+    int? pageIndex,
+  }) async => Result.error(Exception('unused'));
 
   @override
   Future<Result<MediaStream, Exception>> getMediaStream(
@@ -3476,8 +3478,10 @@ class _RecordingQueueStreamRepository() implements VideoDetailRepository {
 
 class _NoStreamRepository() implements VideoDetailRepository {
   @override
-  Future<Result<VideoDetail, Exception>> getVideoDetail(String id) async =>
-      Result.error(Exception('unused'));
+  Future<Result<VideoDetail, Exception>> getVideoDetail(
+    String id, {
+    int? pageIndex,
+  }) async => Result.error(Exception('unused'));
 
   @override
   Future<Result<MediaStream, Exception>> getMediaStream(
@@ -3492,8 +3496,10 @@ class _NoStreamRepository() implements VideoDetailRepository {
 
 class _HangingStreamRepository() implements VideoDetailRepository {
   @override
-  Future<Result<VideoDetail, Exception>> getVideoDetail(String id) async =>
-      Result.error(Exception('unused'));
+  Future<Result<VideoDetail, Exception>> getVideoDetail(
+    String id, {
+    int? pageIndex,
+  }) async => Result.error(Exception('unused'));
 
   @override
   Future<Result<MediaStream, Exception>> getMediaStream(
@@ -3511,8 +3517,10 @@ class const _RateLimited() implements RateLimitedFailure;
 
 class _FailingStreamRepository() implements VideoDetailRepository {
   @override
-  Future<Result<VideoDetail, Exception>> getVideoDetail(String id) async =>
-      Result.error(Exception('unused'));
+  Future<Result<VideoDetail, Exception>> getVideoDetail(
+    String id, {
+    int? pageIndex,
+  }) async => Result.error(Exception('unused'));
 
   @override
   Future<Result<MediaStream, Exception>> getMediaStream(
@@ -3552,8 +3560,10 @@ class _RateLimitedStreamRepository() extends _NoStreamRepository {
 /// 立即返回可播流：让画面本体（含浮层控制）渲染出来。
 class _ReadyStreamRepository() implements VideoDetailRepository {
   @override
-  Future<Result<VideoDetail, Exception>> getVideoDetail(String id) async =>
-      Result.error(Exception('unused'));
+  Future<Result<VideoDetail, Exception>> getVideoDetail(
+    String id, {
+    int? pageIndex,
+  }) async => Result.error(Exception('unused'));
 
   @override
   Future<Result<MediaStream, Exception>> getMediaStream(
