@@ -460,6 +460,7 @@ class _VideoPlayerState() extends State<VideoPlayer> {
                           stream: stream,
                           fullscreen: false,
                           pageIndex: widget.pageIndex,
+                          routeVideoId: widget.routeVideoId,
                           showProgressBar: showProgressBar,
                           onToggleFullscreen: widget.onToggleFullscreen,
                           onExit: widget.onExit,
@@ -471,6 +472,7 @@ class _VideoPlayerState() extends State<VideoPlayer> {
                             onToggleFullscreen: widget.onToggleFullscreen,
                             onExit: widget.onExit,
                             pageIndex: widget.pageIndex,
+                            routeVideoId: widget.routeVideoId,
                             unavailableCount:
                                 widget.queue?.unavailableCount ?? 0,
                           )
@@ -483,6 +485,7 @@ class _VideoPlayerState() extends State<VideoPlayer> {
                               onToggleFullscreen: widget.onToggleFullscreen,
                               onExit: widget.onExit,
                               pageIndex: widget.pageIndex,
+                              routeVideoId: widget.routeVideoId,
                             ),
                         ],
                       ],

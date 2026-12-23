@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:ui' show SemanticsAction, Tristate;
 
 import 'package:app/data/repository/video_detail_repository.dart';
 import 'package:app/feature/video/bloc/video_bloc.dart';
 import 'package:app/feature/video/common_widgets/quality_picker_chip.dart';
 import 'package:app/player/media_playback_controller.dart';
+import 'package:app/ui/common/quality_chip.dart';
 import 'package:data/data.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -428,6 +430,471 @@ void main() {
     expect(find.text('1080P high'), findsNWidgets(2));
     semantics.dispose();
   });
+
+  testWidgets(
+    'switching quality replaces the playing queue item, not the route video',
+    (tester) async {
+      final repository = _RecordingVideoDetailRepository();
+      final bloc = VideoBloc(repository: repository);
+      final routeStream = MediaStream(
+        videoUrl: 'https://cdn.example/route.m4s',
+        height: 1080,
+        streamId: 80,
+        qualityLabel: '1080P',
+        alternatives: [
+          MediaQualityOption(height: 720, label: '720P', streamId: 64),
+        ],
+      );
+      final secondStream = MediaStream(
+        videoUrl: 'https://cdn.example/second.m4s',
+        height: 360,
+        streamId: 16,
+        qualityLabel: '360P',
+        alternatives: [
+          MediaQualityOption(height: 720, label: '720P', streamId: 64),
+        ],
+      );
+      final controller = _QueueRecordingPlaybackController([
+        PlaybackQueueItem(id: 'item-1', videoId: 'video', stream: routeStream),
+        PlaybackQueueItem(
+          id: 'item-2',
+          videoId: 'other-video',
+          stream: secondStream,
+        ),
+      ], 1);
+      addTearDown(bloc.close);
+      addTearDown(controller.dispose);
+
+      bloc.add(const LoadVideoDetail('video'));
+      await tester.pump();
+      await tester.pump();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: const [
+            ...AppLocalizations.localizationsDelegates,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('en'),
+          home: Scaffold(
+            body: BlocProvider.value(
+              value: bloc,
+              child: RepositoryProvider<VideoDetailRepository>.value(
+                value: repository,
+                child: QualityPickerChip(
+                  controller: controller,
+                  stream: routeStream,
+                  pageIndex: 2,
+                  routeVideoId: 'video',
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      // 队列已切到第二条，画质按钮应显示当前条目而不是起播条目。
+      expect(find.text('360P'), findsOneWidget);
+
+      await tester.tap(find.byType(QualityChip));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('720P').last);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 10));
+
+      expect(
+        repository.lastRequest,
+        ('other-video', 720, 64, null),
+        reason: 'the playing item id must be used, and a non-route item has no part index',
+      );
+      expect(controller.replacements, hasLength(1));
+      expect(controller.replacements.single.index, 1);
+      expect(controller.replacements.single.stream.height, 720);
+      expect(controller.replacements.single.itemId, 'item-2');
+      expect(
+        controller.replacements.single.expectedStreamUrl,
+        secondStream.videoUrl,
+      );
+      expect(controller.queueItems, hasLength(2));
+      expect(controller.queueItems.first.stream.videoUrl, routeStream.videoUrl);
+      expect(
+        controller.openedStreams,
+        isEmpty,
+        reason: 'single-item open would drop the appended queue',
+      );
+    },
+  );
+
+  testWidgets(
+    'keeps the route part index when the route video plays in a queue',
+    (tester) async {
+      final repository = _RecordingVideoDetailRepository();
+      final bloc = VideoBloc(repository: repository);
+      final routeStream = MediaStream(
+        videoUrl: 'https://cdn.example/route.m4s',
+        height: 1080,
+        streamId: 80,
+        qualityLabel: '1080P',
+        alternatives: [
+          MediaQualityOption(height: 720, label: '720P', streamId: 64),
+        ],
+      );
+      final controller = _QueueRecordingPlaybackController([
+        PlaybackQueueItem(id: 'item-1', videoId: 'video', stream: routeStream),
+        PlaybackQueueItem(
+          id: 'item-2',
+          videoId: 'other-video',
+          stream: MediaStream(
+            videoUrl: 'https://cdn.example/second.m4s',
+            height: 360,
+          ),
+        ),
+      ], 0);
+      addTearDown(bloc.close);
+      addTearDown(controller.dispose);
+
+      bloc.add(const LoadVideoDetail('video'));
+      await tester.pump();
+      await tester.pump();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: const [
+            ...AppLocalizations.localizationsDelegates,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('en'),
+          home: Scaffold(
+            body: BlocProvider.value(
+              value: bloc,
+              child: RepositoryProvider<VideoDetailRepository>.value(
+                value: repository,
+                child: QualityPickerChip(
+                  controller: controller,
+                  stream: routeStream,
+                  pageIndex: 2,
+                  routeVideoId: 'video',
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.byType(QualityChip));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('720P').last);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 10));
+
+      expect(repository.lastRequest, ('video', 720, 64, 2));
+      expect(controller.replacements, hasLength(1));
+      expect(controller.replacements.single.index, 0);
+      expect(controller.replacements.single.itemId, 'item-1');
+      expect(
+        controller.replacements.single.expectedStreamUrl,
+        routeStream.videoUrl,
+      );
+      expect(controller.queueItems, hasLength(2));
+      expect(controller.openedStreams, isEmpty);
+    },
+  );
+
+  testWidgets('the quality button follows the item the queue switched to', (
+    tester,
+  ) async {
+    final repository = _RecordingVideoDetailRepository();
+    final bloc = VideoBloc(repository: repository);
+    final routeStream = MediaStream(
+      videoUrl: 'https://cdn.example/route.m4s',
+      height: 1080,
+      streamId: 80,
+      qualityLabel: '1080P',
+      alternatives: [
+        MediaQualityOption(height: 720, label: '720P', streamId: 64),
+      ],
+    );
+    final controller = _QueueRecordingPlaybackController([
+      PlaybackQueueItem(id: 'item-1', videoId: 'video', stream: routeStream),
+      PlaybackQueueItem(
+        id: 'item-2',
+        videoId: 'other-video',
+        stream: MediaStream(
+          videoUrl: 'https://cdn.example/second.m4s',
+          height: 360,
+          streamId: 16,
+          qualityLabel: '360P',
+        ),
+      ),
+    ], 0);
+    addTearDown(bloc.close);
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: const [
+          ...AppLocalizations.localizationsDelegates,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('en'),
+        home: Scaffold(
+          body: BlocProvider.value(
+            value: bloc,
+            child: RepositoryProvider<VideoDetailRepository>.value(
+              value: repository,
+              child: QualityPickerChip(
+                controller: controller,
+                stream: routeStream,
+                routeVideoId: 'video',
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('1080P'), findsOneWidget);
+
+    controller.switchTo(1);
+    await tester.pump();
+
+    expect(find.text('360P'), findsOneWidget);
+    expect(find.text('1080P'), findsNothing);
+  });
+
+  testWidgets('drops a quality chosen for an item the queue already left', (
+    tester,
+  ) async {
+    final repository = _RecordingVideoDetailRepository();
+    final bloc = VideoBloc(repository: repository);
+    final routeStream = MediaStream(
+      videoUrl: 'https://cdn.example/route.m4s',
+      height: 1080,
+      streamId: 80,
+      qualityLabel: '1080P',
+      alternatives: [
+        MediaQualityOption(height: 720, label: '720P', streamId: 64),
+      ],
+    );
+    final controller = _QueueRecordingPlaybackController([
+      PlaybackQueueItem(id: 'item-1', videoId: 'video', stream: routeStream),
+      PlaybackQueueItem(
+        id: 'item-2',
+        videoId: 'other-video',
+        stream: MediaStream(
+          videoUrl: 'https://cdn.example/second.m4s',
+          height: 360,
+          streamId: 16,
+          qualityLabel: '360P',
+          alternatives: [
+            MediaQualityOption(height: 720, label: '720P', streamId: 64),
+          ],
+        ),
+      ),
+    ], 0);
+    addTearDown(bloc.close);
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: const [
+          ...AppLocalizations.localizationsDelegates,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('en'),
+        home: Scaffold(
+          body: BlocProvider.value(
+            value: bloc,
+            child: RepositoryProvider<VideoDetailRepository>.value(
+              value: repository,
+              child: QualityPickerChip(
+                controller: controller,
+                stream: routeStream,
+                routeVideoId: 'video',
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.byType(QualityChip));
+    await tester.pumpAndSettle();
+
+    // 菜单还停在第一条的选项上时，播放器自动播到了下一条。
+    controller.switchTo(1);
+    await tester.pump();
+
+    await tester.tap(find.text('720P').last);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 10));
+
+    expect(repository.lastRequest, isNull);
+    expect(controller.replacements, isEmpty);
+  });
+
+  testWidgets('keeps a queue appended while a single-item quality resolves', (
+    tester,
+  ) async {
+    final repository = _RecordingVideoDetailRepository()
+      ..gate = Completer<void>();
+    final bloc = VideoBloc(repository: repository);
+    final routeStream = MediaStream(
+      videoUrl: 'https://cdn.example/route.m4s',
+      height: 1080,
+      streamId: 80,
+      qualityLabel: '1080P',
+      alternatives: [
+        MediaQualityOption(height: 720, label: '720P', streamId: 64),
+      ],
+    );
+    final controller = _QueueRecordingPlaybackController([
+      PlaybackQueueItem(id: 'item-1', videoId: 'video', stream: routeStream),
+    ], 0)..active = false;
+    addTearDown(bloc.close);
+    addTearDown(controller.dispose);
+
+    bloc.add(const LoadVideoDetail('video'));
+    await tester.pump();
+    await tester.pump();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: const [
+          ...AppLocalizations.localizationsDelegates,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('en'),
+        home: Scaffold(
+          body: BlocProvider.value(
+            value: bloc,
+            child: RepositoryProvider<VideoDetailRepository>.value(
+              value: repository,
+              child: QualityPickerChip(
+                controller: controller,
+                stream: routeStream,
+                routeVideoId: 'video',
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.byType(QualityChip));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('720P').last);
+    await tester.pump();
+
+    expect(repository.lastRequest, ('video', 720, 64, null));
+
+    // 解析在途时用户又追加了视频，控制器把队列激活。
+    controller.active = true;
+    repository.gate!.complete();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 10));
+
+    expect(controller.replacements, hasLength(1));
+    expect(controller.replacements.single.index, 0);
+    expect(controller.replacements.single.itemId, 'item-1');
+    expect(
+      controller.replacements.single.expectedStreamUrl,
+      routeStream.videoUrl,
+    );
+    expect(
+      controller.openedStreams,
+      isEmpty,
+      reason: 'a single-item state change would clear the appended queue',
+    );
+  });
+}
+
+class _QueueRecordingPlaybackController(
+  final List<PlaybackQueueItem> items,
+  final int initialIndex,
+) extends MediaPlaybackController {
+  late final List<PlaybackQueueItem> _items = [...items];
+  late PlaybackState _queueState = _stateFor(initialIndex);
+
+  PlaybackState _stateFor(int index) => PlaybackState(
+    isPlaying: true,
+    isBuffering: false,
+    position: const Duration(seconds: 30),
+    duration: const Duration(minutes: 2),
+    queueLength: _items.length,
+    currentIndex: index,
+    currentItemId: _items[index].id ?? '',
+  );
+  final StreamController<PlaybackState> _statesController =
+      StreamController.broadcast();
+  final List<
+    ({int index, MediaStream stream, String? itemId, String? expectedStreamUrl})
+  >
+  replacements = [];
+  final List<MediaStream> openedStreams = [];
+
+  /// 模拟单条播放（[false]）与队列播放（[true]）。
+  bool active = true;
+
+  @override
+  PlaybackState get state => _queueState;
+
+  @override
+  Stream<PlaybackState> get states => _statesController.stream;
+
+  @override
+  List<PlaybackQueueItem> get queueItems => List.unmodifiable(_items);
+
+  @override
+  bool get isQueueActive => active;
+
+  @override
+  MediaStream? get currentStream => _items[_queueState.currentIndex].stream;
+
+  /// 模拟播放器切到下一条。
+  void switchTo(int index) {
+    _queueState = _stateFor(index);
+    _statesController.add(_queueState);
+  }
+
+  @override
+  Future<void> replaceQueueItemStream(
+    int index,
+    MediaStream stream, {
+    String? itemId,
+    String? expectedStreamUrl,
+  }) async {
+    replacements.add((
+      index: index,
+      stream: stream,
+      itemId: itemId,
+      expectedStreamUrl: expectedStreamUrl,
+    ));
+    _items[index] = _items[index].copyWith(stream: stream);
+    _statesController.add(_queueState);
+  }
+
+  @override
+  Future<void> dispose() async {
+    await _statesController.close();
+    await super.dispose();
+  }
+
+  @override
+  Future<void> open(
+    MediaStream stream, {
+    String? videoId,
+    String? title,
+    String? creatorName,
+    String? thumbnailUrl,
+  }) async {
+    openedStreams.add(stream);
+  }
 }
 
 class _RecordingPlaybackController() extends MediaPlaybackController {
@@ -447,6 +914,9 @@ class _RecordingPlaybackController() extends MediaPlaybackController {
 
 class _RecordingVideoDetailRepository() implements VideoDetailRepository {
   (String, int?, int?, int?)? lastRequest;
+
+  /// 非空时解析会等它完成，用来模拟请求在途时发生的状态变化。
+  Completer<void>? gate;
 
   @override
   Future<Result<VideoDetail, Exception>> getVideoDetail(String id) async =>
@@ -468,6 +938,7 @@ class _RecordingVideoDetailRepository() implements VideoDetailRepository {
     int? pageIndex,
   }) async {
     lastRequest = (id, preferHeight, preferStreamId, pageIndex);
+    if (gate != null) await gate!.future;
     return Result.success(
       MediaStream(
         videoUrl: 'https://cdn.example/low.m4s',

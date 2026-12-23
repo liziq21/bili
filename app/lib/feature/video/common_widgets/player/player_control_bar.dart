@@ -28,6 +28,7 @@ class const _PlayerControlBar({
   required final MediaStream stream,
   required final bool fullscreen,
   final int? pageIndex,
+  final String? routeVideoId,
   required final VoidCallback? onToggleFullscreen,
   final VoidCallback? onMinimize,
   final VoidCallback? onExit,
@@ -54,6 +55,7 @@ class const _PlayerControlBar({
         controller: controller,
         stream: stream,
         pageIndex: pageIndex,
+        routeVideoId: routeVideoId,
       ),
       PlaybackSpeedChip(controller: controller),
       _DanmakuSettingsButton(),
@@ -88,6 +90,7 @@ class const _SecondaryControls({
   required final VoidCallback? onToggleFullscreen,
   final VoidCallback? onExit,
   final int? pageIndex,
+  final String? routeVideoId,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -100,6 +103,7 @@ class const _SecondaryControls({
           controller: controller,
           stream: stream,
           pageIndex: pageIndex,
+          routeVideoId: routeVideoId,
         ),
         PlaybackSpeedChip(controller: controller),
         _DanmakuSettingsButton(),
@@ -119,6 +123,7 @@ class const _SecondaryControlsRow({
   required final VoidCallback? onToggleFullscreen,
   final VoidCallback? onExit,
   final int? pageIndex,
+  final String? routeVideoId,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -131,6 +136,7 @@ class const _SecondaryControlsRow({
           onToggleFullscreen: onToggleFullscreen,
           onExit: onExit,
           pageIndex: pageIndex,
+          routeVideoId: routeVideoId,
         ),
       ),
     );
@@ -149,6 +155,7 @@ class const _CombinedControlsRow({
   final VoidCallback? onExit,
   final int unavailableCount = 0,
   final int? pageIndex,
+  final String? routeVideoId,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -169,6 +176,7 @@ class const _CombinedControlsRow({
             onToggleFullscreen: onToggleFullscreen,
             onExit: onExit,
             pageIndex: pageIndex,
+            routeVideoId: routeVideoId,
           ),
         ],
       ),
