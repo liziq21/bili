@@ -1313,6 +1313,7 @@ void main() {
       VideoDetailRepository repository = const _FailingVideoDetailRepository(),
       Size size = const Size(1440, 900),
       double textScale = 1,
+      int? pageIndex,
     }) async {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1.0;
@@ -1342,6 +1343,7 @@ void main() {
                             .copyWith(textScaler: TextScaler.linear(textScale)),
                         child: VideoScreen(
                           videoId: 'one',
+                          pageIndex: pageIndex,
                           queue: queue,
                           playbackController: controller,
                           surfaceBuilder: (_) => const SizedBox.expand(),
@@ -1463,6 +1465,34 @@ void main() {
       expect(find.text(l10n.playbackQueueCount(1)), findsOneWidget);
       expect(find.text(l10n.queueUnavailableItems(1)), findsOneWidget);
       expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    });
+
+    testWidgets('the queue starts the part the link asked for', (tester) async {
+      final controller = MediaPlaybackController(FakePlatformPlayer());
+      addTearDown(controller.dispose);
+      final repository = _PageRecordingRepository();
+
+      await pumpPage(
+        tester,
+        controller: controller,
+        queue: VideoQueueRequest(videoIds: const ['one', 'two']),
+        repository: repository,
+        pageIndex: 2,
+      );
+
+      // 起播项就是路由视频：画面必须与弹幕、章节同一个分 P。队列里其余条目
+      // 没有分 P 维度，仍取各自的默认分 P。
+      expect(
+        repository.streamCalls.where((call) => call.$1 == 'one'),
+        everyElement(('one', 2)),
+      );
+      expect(
+        repository.streamCalls.where((call) => call.$1 == 'two'),
+        everyElement(('two', null)),
+      );
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();

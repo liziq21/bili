@@ -194,7 +194,13 @@ class VideoScreenState() extends State<VideoScreen> {
     }
     final start = queue.startIndex.clamp(0, ids.length - 1).toInt();
     int? startPos;
-    final result = await repository.getMediaStream(ids[start]);
+    // 起播项就是路由视频（`queueRequestFor` 已校验），它带着链接指定的分 P：
+    // 画面必须与弹幕、章节是同一个分 P，否则会放第一分 P 的画面配别的弹幕。
+    // 队列其余条目没有分 P 维度，仍按各自的默认分 P 解析。
+    final result = await repository.getMediaStream(
+      ids[start],
+      pageIndex: widget.pageIndex,
+    );
     if (!mounted || generation != _queuePrefetchGeneration) return;
     if (result case Success(:final success)) {
       _resolvedQueueStreams[start] = success;

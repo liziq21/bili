@@ -177,7 +177,8 @@ MediaSourceDefinition(
   分 P 标识（B 站 cid）；null 表示默认取第一分 P，`pageIndex: 1` 也是第一分 P。
   序号越界时弹幕返回错误、章节降级为空，
   都不退回第一分 P 的数据；YouTube 没有分 P，带非空 `pageIndex` 的请求返回错误，
-  而不是忽略它。弹幕浮层与详情重试都原样带回路由的分 P。
+  而不是忽略它。弹幕浮层、详情重试与队列起播项的解流都原样带回路由的分 P，
+  队列其余条目仍取各自的默认分 P。
 
 应用侧入口 `context.openSourceLink(rawLink, currentSourceId: ...)`
 （`app/lib/routing/source_link_navigation.dart`）按以下顺序决策：
