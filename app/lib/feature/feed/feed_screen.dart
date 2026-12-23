@@ -171,6 +171,9 @@ class const FeedScreen({
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
                             color: colorScheme.primary,
+                            // 按钮位置换成进度圈后动作名称会丢，读屏只剩一个
+                            // 无名进度；补上与状态条一致的刷新动作名称。
+                            semanticsLabel: l10n.feedRefreshInProgress,
                           ),
                         ),
                       )
