@@ -232,6 +232,7 @@ TEST_MATRIX = {
         'app/test/feature/space/channel_playlists_cubit_test.dart',
         'app/test/feature/space/channel_videos_cubit_test.dart',
         'app/test/player/danmaku_lane_test.dart',
+        'app/test/player/danmaku_incremental_timeline_test.dart',
         'app/test/player/danmaku_painter_test.dart',
         'app/test/feature/video/media_stream_bloc_test.dart',
         'app/test/feature/video/video_info_formatters_test.dart',

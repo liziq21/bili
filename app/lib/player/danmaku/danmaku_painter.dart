@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:data/data.dart';
 import 'package:flutter/widgets.dart';
 
+import 'danmaku_live_feed.dart';
 import 'danmaku_settings.dart';
 
 /// 弹幕浮层颜色配置（从主题角色取值，不构造任意颜色）。
@@ -257,6 +258,85 @@ int? _claimLane(
   return null;
 }
 
+/// 轨道规划参数：可用轨道数与同轨间隔。
+typedef _LanePlan = ({int laneCount, double laneGap});
+
+/// 画面尺寸与设置对应的轨道规划参数。
+_LanePlan _lanePlan({required Size size, required DanmakuSettings settings}) {
+  final lineHeight = danmakuLineHeight(settings, size);
+  // 轨道数上限也随画面高度收缩：小窗保持 8 条轨道会占掉大半画面，而轨道
+  // 挤在更窄的行高里也读不清。密度档位在此基础上再缩放。
+  final laneCap = math.max(
+    1,
+    (_maxLanes * settings.density.laneScale * _viewportScale(size)).round(),
+  );
+  final laneCount = math.max(
+    1,
+    math.min(laneCap, (size.height / lineHeight).floor()),
+  );
+  return (laneCount: laneCount, laneGap: _laneGap * settings.density.gapScale);
+}
+
+/// 把 [comments] 按开始时刻做稳定排序；已经有序时原样返回。
+///
+/// 稳定排序保证开始时刻相同的弹幕保持输入顺序，有限轨道里被接纳的条目
+/// 不随后续乱序条目而改变。
+List<DanmakuComment> _orderedByStart(List<DanmakuComment> comments) {
+  if (_isSortedByStart(comments)) return comments;
+  final order = List<int>.generate(comments.length, (index) => index)
+    ..sort((a, b) {
+      final byStart = comments[a].startTime.compareTo(comments[b].startTime);
+      return byStart != 0 ? byStart : a.compareTo(b);
+    });
+  return [for (final index in order) comments[index]];
+}
+
+/// 把一条弹幕规划进 [lanes]，成功时返回条目并更新轨道占用。
+///
+/// [DanmakuTimeline.build] 与 [DanmakuIncrementalTimeline] 共用这份逻辑，
+/// 两者的轨道分配、清洗与宽度估算必须完全一致。返回 null 表示这条弹幕没有
+/// 可渲染文字，或所有轨道都被占满（后者不更新占用状态）。
+DanmakuTimelineEntry? _placeComment(
+  DanmakuComment comment,
+  List<_LaneOccupancy?> lanes, {
+  required _LanePlan plan,
+  required DanmakuSettings settings,
+  required Size size,
+}) {
+  final content = sanitizeDanmakuContent(comment.content);
+  // 清洗后没有可渲染文字的弹幕直接丢弃，不再占轨道。
+  if (content.isEmpty) return null;
+  final renderable = identical(content, comment.content)
+      ? comment
+      : DanmakuComment(
+          startTime: comment.startTime,
+          mode: comment.mode,
+          fontSize: comment.fontSize,
+          colorArgb: comment.colorArgb,
+          content: content,
+          rowId: comment.rowId,
+        );
+  final start = _startSeconds(renderable);
+  final width = _estimatedWidth(
+    renderable.content,
+    danmakuFontSize(renderable, settings, size),
+  );
+  final lane = _claimLane(
+    lanes,
+    plan.laneCount,
+    renderable,
+    start,
+    width,
+    duration: settings.regularDuration,
+    screenWidth: size.width,
+    laneGap: plan.laneGap,
+  );
+  if (lane == null) return null;
+
+  lanes[lane] = (start: start, width: width);
+  return (comment: renderable, lane: lane, start: start);
+}
+
 /// 预规划好的弹幕时间线。
 ///
 /// 轨道规划必须从第一条已开始的弹幕算起（见 [planDanmakuSlots]），所以它
@@ -276,69 +356,18 @@ final class const DanmakuTimeline(
       return DanmakuTimeline(const [], settings.regularDuration);
     }
 
-    final lineHeight = danmakuLineHeight(settings, size);
-    // 轨道数上限也随画面高度收缩：小窗保持 8 条轨道会占掉大半画面，而轨道
-    // 挤在更窄的行高里也读不清。密度档位在此基础上再缩放。
-    final laneCap = math.max(
-      1,
-      (_maxLanes * settings.density.laneScale * _viewportScale(size)).round(),
-    );
-    final laneCount = math.max(
-      1,
-      math.min(laneCap, (size.height / lineHeight).floor()),
-    );
-    final laneGap = _laneGap * settings.density.gapScale;
-
-    var ordered = comments;
-    if (!_isSortedByStart(comments)) {
-      // Stable sort: equal start times keep their source order so that the
-      // comments admitted to the limited lanes do not change when later,
-      // out-of-order entries are added to the list.
-      final order = List<int>.generate(comments.length, (index) => index)
-        ..sort((a, b) {
-          final byStart = comments[a].startTime.compareTo(
-            comments[b].startTime,
-          );
-          return byStart != 0 ? byStart : a.compareTo(b);
-        });
-      ordered = [for (final index in order) comments[index]];
-    }
-
-    final lanes = List<_LaneOccupancy?>.filled(laneCount, null);
+    final plan = _lanePlan(size: size, settings: settings);
+    final lanes = List<_LaneOccupancy?>.filled(plan.laneCount, null);
     final entries = <DanmakuTimelineEntry>[];
-    for (final comment in ordered) {
-      final content = sanitizeDanmakuContent(comment.content);
-      // 清洗后没有可渲染文字的弹幕直接丢弃，不再占轨道。
-      if (content.isEmpty) continue;
-      final renderable = identical(content, comment.content)
-          ? comment
-          : DanmakuComment(
-              startTime: comment.startTime,
-              mode: comment.mode,
-              fontSize: comment.fontSize,
-              colorArgb: comment.colorArgb,
-              content: content,
-              rowId: comment.rowId,
-            );
-      final start = _startSeconds(renderable);
-      final width = _estimatedWidth(
-        renderable.content,
-        danmakuFontSize(renderable, settings, size),
-      );
-      final lane = _claimLane(
+    for (final comment in _orderedByStart(comments)) {
+      final entry = _placeComment(
+        comment,
         lanes,
-        laneCount,
-        renderable,
-        start,
-        width,
-        duration: settings.regularDuration,
-        screenWidth: size.width,
-        laneGap: laneGap,
+        plan: plan,
+        settings: settings,
+        size: size,
       );
-      if (lane == null) continue;
-
-      lanes[lane] = (start: start, width: width);
-      entries.add((comment: renderable, lane: lane, start: start));
+      if (entry != null) entries.add(entry);
     }
     return DanmakuTimeline(
       List<DanmakuTimelineEntry>.unmodifiable(entries),
@@ -393,10 +422,148 @@ final class const DanmakuTimeline(
   }
 }
 
+/// 增量维护的弹幕时间线，供直播这类持续追加的场景使用。
+///
+/// [DanmakuTimeline.build] 每次都从第一条弹幕重扫并重新分配轨道，因此
+/// [DanmakuLayoutCache] 只能在弹幕列表实例不变时命中。直播每到达一条弹幕就换
+/// 一次列表实例，全量重建的代价随保留条数增长。本类型保留轨道占用状态与已排
+/// 条目：追加一条只需 O(laneCount)，裁剪只推进可视条目的起点而**不重排仍在
+/// 屏上的弹幕**。
+///
+/// 复用前提（不满足时由调用方回退全量 [DanmakuTimeline.build]）：输入按开始
+/// 时刻非降序到达。追加时刻早于此前任意一条会破坏轨道规划所依赖的顺序，此时
+/// [append] 返回 false 且不修改状态。
+final class DanmakuIncrementalTimeline({
+  required final Size size,
+  required final DanmakuSettings settings,
+}) {
+  /// 从完整序列构建，行为与 [DanmakuTimeline.build] 一致（含稳定排序）。
+  factory build({
+    required List<DanmakuComment> comments,
+    required Size size,
+    required DanmakuSettings settings,
+  }) {
+    final timeline = DanmakuIncrementalTimeline(size: size, settings: settings);
+    for (final comment in _orderedByStart(comments)) {
+      timeline.append(comment);
+    }
+    return timeline;
+  }
+
+  late final _LanePlan _plan = _lanePlan(size: size, settings: settings);
+  late final List<_LaneOccupancy?> _lanes = List<_LaneOccupancy?>.filled(
+    _plan.laneCount,
+    null,
+  );
+  final List<DanmakuTimelineEntry> _entries = [];
+
+  /// [_entries] 里下标小于 [_head] 的条目已被裁剪，只在物理回收前缀前用于定位。
+  int _head = 0;
+  double _lastStart = double.negativeInfinity;
+  int _appendCount = 0;
+
+  /// 成功进入时间线的追加次数（含之后被裁剪的条目），测试用。
+  @visibleForTesting
+  int get appendCount => _appendCount;
+
+  /// 仍保留在缓冲里（未被裁剪）的条目数，用于验证内存有界。
+  @visibleForTesting
+  int get retainedCount => _entries.length - _head;
+
+  /// 时间线里成功分到轨道的弹幕总数，含已被裁剪的条目。
+  @visibleForTesting
+  int get scheduledCount => _entries.length;
+
+  /// 追加一条弹幕。
+  ///
+  /// 返回 false 表示它破坏了「开始时刻非降序」前提，状态未改变，调用方应改用
+  /// 全量 [DanmakuTimeline.build]。没有可渲染文字或所有轨道占满的弹幕不会进入
+  /// 时间线，但这不构成前提失效。
+  bool append(DanmakuComment comment) {
+    final start = _startSeconds(comment);
+    if (start < _lastStart) return false;
+    _lastStart = start;
+    final entry = _placeComment(
+      comment,
+      _lanes,
+      plan: _plan,
+      settings: settings,
+      size: size,
+    );
+    if (entry != null) {
+      _entries.add(entry);
+      _appendCount++;
+    }
+    return true;
+  }
+
+  /// 丢弃开始时刻早于 [cutoffSeconds] 的条目。
+  ///
+  /// 只推进可视条目的起点并回收缓冲前缀；轨道占用状态保持不变，所以仍留在
+  /// 窗口内的弹幕不会因为移除前序条目而重新排轨、跳行。
+  void pruneBefore(double cutoffSeconds) {
+    var advanced = 0;
+    while (_head + advanced < _entries.length &&
+        _entries[_head + advanced].start < cutoffSeconds) {
+      advanced++;
+    }
+    if (advanced == 0) return;
+    _head += advanced;
+    // 摊还 O(1)：前缀至少占一半时才搬移，避免每次裁剪都移动整个缓冲。
+    if (_head * 2 >= _entries.length) {
+      _entries.removeRange(0, _head);
+      _head = 0;
+    }
+  }
+
+  /// 返回 [positionSeconds] 这一刻仍在滚动的弹幕，语义同
+  /// [DanmakuTimeline.slotsAt]。
+  List<DanmakuSlot> slotsAt(double positionSeconds) {
+    final first = _lowerBound(positionSeconds - settings.regularDuration);
+    final end = _upperBound(positionSeconds);
+    if (first >= end) return const [];
+    return [
+      for (var i = first; i < end; i++)
+        (comment: _entries[i].comment, lane: _entries[i].lane),
+    ];
+  }
+
+  int _lowerBound(double value) {
+    var low = _head;
+    var high = _entries.length;
+    while (low < high) {
+      final mid = (low + high) >> 1;
+      if (_entries[mid].start < value) {
+        low = mid + 1;
+      } else {
+        high = mid;
+      }
+    }
+    return low;
+  }
+
+  int _upperBound(double value) {
+    var low = _head;
+    var high = _entries.length;
+    while (low < high) {
+      final mid = (low + high) >> 1;
+      if (_entries[mid].start <= value) {
+        low = mid + 1;
+      } else {
+        high = mid;
+      }
+    }
+    return low;
+  }
+}
+
 /// 缓存 `(comments, size, settings)` 对应的轨道规划结果。
 ///
-/// [comments] 必须是稳定实例：弹幕内容变化时要换一个新列表，缓存才会失效；
-/// 原地修改同一个列表不会被发现。
+/// 普通弹幕列表（点播）走全量路径：[comments] 必须是稳定实例，内容变化时要换
+/// 一个新列表，缓存才会失效，原地修改同一个列表不会被发现。
+///
+/// 直播使用 [DanmakuLiveFeedSnapshot]，走 [slotsAt] 的增量路径：只处理上次以来
+/// 追加的弹幕，并按可视窗口裁剪已过期条目，配置变化或前提失效时才全量重建。
 final class DanmakuLayoutCache() {
   List<DanmakuComment>? _comments;
   Size? _size;
@@ -404,8 +571,22 @@ final class DanmakuLayoutCache() {
   DanmakuTimeline? _timeline;
   int _builds = 0;
 
+  DanmakuIncrementalTimeline? _live;
+  DanmakuLiveFeedSnapshot? _liveSnapshot;
+  Size? _liveSize;
+  DanmakuSettings? _liveSettings;
+  int _liveEpoch = 0;
+
+  /// 上次增量消费到的追加序号（绝对、单调递增）。
+  int _appliedUpTo = 0;
+
+  /// 全量重建次数。增量追加不计入，因此可用于断言「不随每条到达线性增长」。
   @visibleForTesting
   int get buildCount => _builds;
+
+  /// 增量路径成功追加的条目数，测试用来确认走的是增量而非全量重建。
+  @visibleForTesting
+  int get liveAppendCount => _live?.appendCount ?? 0;
 
   DanmakuTimeline timelineFor({
     required List<DanmakuComment> comments,
@@ -431,6 +612,84 @@ final class DanmakuLayoutCache() {
     _timeline = timeline;
     _builds++;
     return timeline;
+  }
+
+  /// 返回 [positionSeconds] 这一刻要绘制的弹幕。
+  ///
+  /// [comments] 为 [DanmakuLiveFeedSnapshot] 时走增量路径，其余列表走全量缓存。
+  List<DanmakuSlot> slotsAt({
+    required List<DanmakuComment> comments,
+    required Size size,
+    required DanmakuSettings settings,
+    required double positionSeconds,
+  }) {
+    if (comments is! DanmakuLiveFeedSnapshot) {
+      return timelineFor(
+        comments: comments,
+        size: size,
+        settings: settings,
+      ).slotsAt(positionSeconds);
+    }
+    if (size.isEmpty) return const [];
+
+    final timeline = _liveTimeline(comments, size: size, settings: settings);
+    // 窗口是 (position - duration, position]，严格早于下界的条目已经离屏，
+    // 裁剪它们不会影响仍在屏上的弹幕。
+    timeline.pruneBefore(positionSeconds - settings.regularDuration);
+    return timeline.slotsAt(positionSeconds);
+  }
+
+  DanmakuIncrementalTimeline _liveTimeline(
+    DanmakuLiveFeedSnapshot snapshot, {
+    required Size size,
+    required DanmakuSettings settings,
+  }) {
+    final cached = _live;
+    if (cached != null &&
+        identical(snapshot, _liveSnapshot) &&
+        size == _liveSize &&
+        settings == _liveSettings) {
+      return cached;
+    }
+
+    final live = cached;
+    if (live != null &&
+        size == _liveSize &&
+        settings == _liveSettings &&
+        snapshot.epoch == _liveEpoch) {
+      // 只消费上次以来追加的弹幕。已在本帧之前被裁剪掉的（绝对序号小于
+      // prunedThrough）无需补排：它们开始时刻早于裁剪点，已离屏，而且按
+      // _laneFreeAt 的几何在任何新弹幕到达时都已让出轨道，跳过不改变后续
+      // 弹幕的轨道分配。
+      final from = math.max(_appliedUpTo, snapshot.prunedThrough);
+      var appended = true;
+      for (var absolute = from; absolute < snapshot.totalAppended; absolute++) {
+        if (!live.append(snapshot.commentAt(absolute))) {
+          appended = false;
+          break;
+        }
+      }
+      if (appended) {
+        _appliedUpTo = snapshot.totalAppended;
+        _liveSnapshot = snapshot;
+        return live;
+      }
+      // 非单调输入：落到全量重建。
+    }
+
+    final rebuilt = DanmakuIncrementalTimeline.build(
+      comments: [for (final comment in snapshot.retainedComments) comment],
+      size: size,
+      settings: settings,
+    );
+    _live = rebuilt;
+    _liveSnapshot = snapshot;
+    _liveSize = size;
+    _liveSettings = settings;
+    _liveEpoch = snapshot.epoch;
+    _appliedUpTo = snapshot.totalAppended;
+    _builds++;
+    return rebuilt;
   }
 }
 
@@ -608,18 +867,20 @@ final class DanmakuPainter({
     final currentSeconds =
         position.inMicroseconds / Duration.microsecondsPerSecond;
     final lineHeight = danmakuLineHeight(settings, size);
-    final timeline =
-        cache?.layout.timelineFor(
-          comments: comments,
-          size: size,
-          settings: settings,
-        ) ??
-        DanmakuTimeline.build(
-          comments: comments,
-          size: size,
-          settings: settings,
-        );
-    for (final slot in timeline.slotsAt(currentSeconds)) {
+    final layoutCache = cache;
+    final slots = layoutCache != null
+        ? layoutCache.layout.slotsAt(
+            comments: comments,
+            size: size,
+            settings: settings,
+            positionSeconds: currentSeconds,
+          )
+        : DanmakuTimeline.build(
+            comments: comments,
+            size: size,
+            settings: settings,
+          ).slotsAt(currentSeconds);
+    for (final slot in slots) {
       _paintComment(
         canvas,
         size,
