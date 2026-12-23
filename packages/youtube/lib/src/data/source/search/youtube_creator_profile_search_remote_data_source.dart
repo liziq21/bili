@@ -36,6 +36,9 @@ final class YouTubeCreatorProfileSearchRemoteDataSource(
   }) async {
     try {
       final targetPage = pageKey ?? 1;
+      if (targetPage < 1) {
+        return Result.error(Exception('pageKey must be positive'));
+      }
       final sanitizedQuery = query.replaceAll(_controlChars, '').trim();
       if (sanitizedQuery.isEmpty) {
         return Result.success(
@@ -84,6 +87,17 @@ final class YouTubeCreatorProfileSearchRemoteDataSource(
       final continuation = targetPage > 1
           ? _continuationTokens[(query: sanitizedQuery, page: targetPage - 1)]
           : null;
+      if (targetPage > 1 && (continuation == null || continuation.isEmpty)) {
+        // 缺少本页的续页令牌：这条分页链已不可达（换了关键词、刷新替换，或
+        // 换了来源实例）。拿 null 请求会退回首屏，把第一页结果当成第 N 页。
+        return Result.success(
+          Page<CreatorProfile>(
+            number: targetPage,
+            totalPages: targetPage,
+            data: const [],
+          ),
+        );
+      }
 
       final response = await _youtubeService.searchChannels(
         sanitizedQuery,
