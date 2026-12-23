@@ -122,3 +122,6 @@ app/build
 
 # 发布时手动生成的变更日志，不提交仓库（见 AGENTS.md Release 段）
 /CHANGELOG.md
+
+# Agent memory stays on the machine that wrote it
+.openhands/
