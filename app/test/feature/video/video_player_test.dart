@@ -31,6 +31,8 @@ void main() {
     VideoQueueResult? queue,
     VoidCallback? onRetry,
     VideoDetailRepository? repository,
+    int? pageIndex,
+    String? routeVideoId,
   }) async {
     final player = BlocProvider<VideoBloc>.value(
       value: bloc,
@@ -38,6 +40,8 @@ void main() {
         controller: controller,
         queue: queue,
         onRetry: onRetry,
+        pageIndex: pageIndex,
+        routeVideoId: routeVideoId,
         // 真 Video 依赖原生 Texture，widget 测试里渲染会挂住 pump。
         surfaceBuilder: (_) => const SizedBox.expand(),
       ),
@@ -240,6 +244,48 @@ void main() {
       );
       expect(fake.openCalls.whereType<Playlist>().length, opensBefore + 1);
       expect(fake.openCalls.whereType<Playlist>().last.medias, hasLength(2));
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('an appended queue re-resolves the route part, not the first', (
+      tester,
+    ) async {
+      final fake = FakePlatformPlayer();
+      final controller = MediaPlaybackController(fake);
+      addTearDown(controller.dispose);
+      final repository = _RecordingQueueStreamRepository();
+      final bloc = VideoBloc(repository: _StaticStreamRepository());
+      addTearDown(bloc.close);
+
+      await pumpPlayer(
+        tester,
+        bloc: bloc,
+        controller: controller,
+        repository: repository,
+        pageIndex: 3,
+        routeVideoId: 'one',
+      );
+      bloc.add(const LoadMediaStream('one', pageIndex: 3));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 10));
+
+      // 相关视频卡片把另一条视频追加进队列：播放改由队列驱动。
+      await controller.addToQueue(
+        MediaStream(videoUrl: 'https://example.com/two.m4s'),
+        videoId: 'two',
+      );
+      controller.updateCurrentQueueItemMetadata(videoId: 'one');
+
+      fake.injectPlaybackError('HTTP error 403 Forbidden');
+      await tester.pump();
+      await tester.pump();
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump();
+
+      // 队列重解析当前条目时仍要取第 3 分 P：丢掉它会静默换成第一集。
+      expect(repository.streamCalls, [('one', 3)]);
       await tester.pumpWidget(const SizedBox.shrink());
     });
 
@@ -3407,6 +3453,7 @@ class _StaticStreamRepository() extends _NoStreamRepository {
 /// 记录解流请求的 id，并为每条返回带 `-refreshed` 的新地址。
 class _RecordingQueueStreamRepository() implements VideoDetailRepository {
   final streamIds = <String>[];
+  final streamCalls = <(String, int?)>[];
 
   @override
   Future<Result<VideoDetail, Exception>> getVideoDetail(String id) async =>
@@ -3420,6 +3467,7 @@ class _RecordingQueueStreamRepository() implements VideoDetailRepository {
     int? pageIndex,
   }) async {
     streamIds.add(id);
+    streamCalls.add((id, pageIndex));
     return Result.success(
       MediaStream(videoUrl: 'https://example.com/$id-refreshed.m4s'),
     );

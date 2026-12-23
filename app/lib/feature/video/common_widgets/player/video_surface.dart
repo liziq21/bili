@@ -25,6 +25,9 @@ class const _VideoSurface({
 
   /// 1 起算的分 P 序号；换画质重新解析地址时带上，避免跳回第一分 P。
   final int? pageIndex,
+
+  /// 路由打开的那条视频 id；分 P 只属于它。
+  final String? routeVideoId,
   final String? videoId,
   final String? title,
   final String? creatorName,
@@ -146,7 +149,10 @@ class _VideoSurfaceState() extends State<_VideoSurface> {
     } on Object {
       return;
     }
-    final result = await repository.getMediaStream(videoId);
+    final result = await repository.getMediaStream(
+      videoId,
+      pageIndex: _pageIndexForQueueItem(item),
+    );
     if (!mounted) return;
     if (result case Success(:final success)) {
       final controller = widget.controller;
@@ -242,6 +248,17 @@ class _VideoSurfaceState() extends State<_VideoSurface> {
     }
     unawaited(_restoreSavedRate());
     unawaited(_applyPreferredQuality());
+  }
+
+  /// 该队列条目的取流应带上哪个分 P。
+  ///
+  /// 路由的分 P 只属于路由视频自己：追加进来的队列条目是别的视频，套用它会
+  /// 打开用户没有要求的内容。队列条目也没有分 P 维度，别的视频一律取默认分 P。
+  int? _pageIndexForQueueItem(PlaybackQueueItem? item) {
+    final routeVideoId = widget.routeVideoId ?? widget.videoId;
+    return item == null || item.videoId == routeVideoId
+        ? widget.pageIndex
+        : null;
   }
 
   /// 当前播放的队列条目是否就是路由起播的那条（没有条目时视为是）。
@@ -388,8 +405,7 @@ class _VideoSurfaceState() extends State<_VideoSurface> {
       videoId,
       preferHeight: preferHeight,
       preferStreamId: preferStreamId,
-      // 队列条目按自己的视频解析；单条播放时保持路由指定的分 P。
-      pageIndex: queueItem == null ? widget.pageIndex : null,
+      pageIndex: _pageIndexForQueueItem(queueItem),
     );
     if (!mounted) return;
     switch (result) {

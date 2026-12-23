@@ -995,6 +995,7 @@ void main() {
       required MediaHistoryRepository repository,
       required MediaPlaybackController controller,
       VideoQueueRequest? queue,
+      int? pageIndex,
       VideoDetailRepository detailRepository = const _ReadyStreamRepository(),
     }) async {
       tester.view.physicalSize = const Size(800, 1200);
@@ -1019,6 +1020,7 @@ void main() {
                   locale: const Locale('zh'),
                   home: VideoScreen(
                     videoId: 'BV1repo',
+                    pageIndex: pageIndex,
                     queue: queue,
                     playbackController: controller,
                     surfaceBuilder: (_) => const SizedBox.expand(),
@@ -1198,6 +1200,36 @@ void main() {
           title: null,
         ),
       ]);
+    });
+
+    testWidgets('a part link never writes its position as the video resume', (
+      tester,
+    ) async {
+      final repository = _FakeMediaHistoryRepository();
+      final fake = FakePlatformPlayer();
+      final controller = MediaPlaybackController(fake);
+      addTearDown(controller.dispose);
+
+      await pumpPage(
+        tester,
+        repository: repository,
+        controller: controller,
+        pageIndex: 3,
+      );
+
+      fake.emitPosition(const Duration(seconds: 120));
+      await tester.pump();
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+
+      // 历史行没有分 P 维度：把第 3 P 的 120 秒写进去，下次不带 p 打开会从
+      // 那里续播第 1 P。只补写元数据，让视频仍出现在历史里。
+      expect(repository.saveProgressCalls, isEmpty);
+      expect(repository.upsertCalls.map((call) => call.videoId), ['BV1repo']);
     });
 
     testWidgets('saves queue playback under the item that is playing', (

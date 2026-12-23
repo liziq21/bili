@@ -130,6 +130,9 @@ class const VideoRouteData({
             );
           }
           return VideoScreen(
+            // 同一路径只换定位参数时 go_router 复用同一个 page（pageKey 只看
+            // 匹配路径），状态会留在上一集。key 让新的定位意图重建播放会话。
+            key: ValueKey('video:$id:$pageIndex:$startAtSeconds'),
             videoId: id,
             pageIndex: pageIndex,
             startAtSeconds: startAtSeconds,

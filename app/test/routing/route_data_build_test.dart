@@ -245,6 +245,50 @@ void main() {
           expect(screen.startAtSeconds, 90);
         },
       );
+
+      testWidgets('a new positioning intent on the same path starts over', (
+        tester,
+      ) async {
+        tester.view.physicalSize = const Size(800, 1200);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        final router = GoRouter(
+          initialLocation: '/video/BV1xx411c7mD?page-index=3',
+          routes: [$videoRouteData],
+        );
+        addTearDown(router.dispose);
+
+        await tester.pumpWidget(
+          Provider<MediaSourceCatalog>.value(
+            value: createDefaultMediaSourceCatalog(testSourceClients),
+            child: MaterialApp.router(
+              routerConfig: router,
+              localizationsDelegates: const [
+                ...AppLocalizations.localizationsDelegates,
+                ...GlobalMaterialLocalizations.delegates,
+              ],
+              supportedLocales: AppLocalizations.supportedLocales,
+              locale: const Locale('en'),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        final firstElement = tester.element(find.byType(VideoScreen));
+
+        // 同一路径只换定位参数：go_router 的 pageKey 只看匹配路径，页面会被
+        // 复用。播放会话必须跟着新的定位意图重建，否则还停在上一集。
+        router.go('/video/BV1xx411c7mD?page-index=7');
+        await tester.pump();
+
+        expect(tester.element(find.byType(VideoScreen)), isNot(firstElement));
+        final screen = tester.widget<VideoScreen>(find.byType(VideoScreen));
+        expect(screen.pageIndex, 7);
+      });
     });
 
     testWidgets(

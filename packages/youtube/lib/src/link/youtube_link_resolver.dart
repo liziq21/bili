@@ -87,7 +87,11 @@ final class const YoutubeLinkResolver() implements SourceLinkResolver {
   /// `t` 优先于 `start`；两者都缺失时 [startAtSeconds] 为 null（链接没有
   /// 指定位置）。[ok] 为 false 表示链接带了受支持的起播参数却无法解释，
   /// 调用方必须拒绝整个链接，而不是当作「没有位置」。
+  ///
+  /// 每个出现的受支持参数都要能解释：`?t=90&start=abc` 里那半个 `start` 不是
+  /// 「无关参数」，整条链接带着无法解释的定位意图，交浏览器更安全。
   static ({int? startAtSeconds, bool ok}) _startAtOf(Uri uri) {
+    int? startAtSeconds;
     for (final key in const [_timeQueryKey, _startQueryKey]) {
       final values = uri.queryParametersAll[key];
       if (values == null) continue;
@@ -95,9 +99,9 @@ final class const YoutubeLinkResolver() implements SourceLinkResolver {
       if (values.length != 1) return (startAtSeconds: null, ok: false);
       final seconds = _secondsOf(values.single);
       if (seconds == null) return (startAtSeconds: null, ok: false);
-      return (startAtSeconds: seconds, ok: true);
+      startAtSeconds ??= seconds;
     }
-    return (startAtSeconds: null, ok: true);
+    return (startAtSeconds: startAtSeconds, ok: true);
   }
 
   /// 纯秒数（`90`）或时长表达式（`1h2m3s`、`2m30s`）→ 非负整数秒。

@@ -391,6 +391,13 @@ class VideoScreenState() extends State<VideoScreen> {
     String videoId,
     int positionSeconds,
   ) async {
+    // 进度按视频记录（历史行没有分 P 维度）：把第 N 分 P 的位置写进去，下次
+    // 不带分 P 打开会从那里续播第 1 分 P。非默认分 P 只补写历史元数据，让
+    // 该视频仍出现在历史里，但不留下会套错位置的进度。
+    if (_isPartSpecificSession && videoId == widget.videoId) {
+      await _upsertHistoryMedia(videoId);
+      return;
+    }
     final video = _videoModel;
     final matches = video != null && video.id == videoId;
     try {
@@ -483,6 +490,15 @@ class VideoScreenState() extends State<VideoScreen> {
       _observedPositionSeconds = position;
       _lastRawPositionSeconds = position;
     }
+  }
+
+  /// 本次会话播的是否为非默认分 P。
+  ///
+  /// 第 1 分 P 就是默认内容，它的进度写进视频级历史是安全的；其余分 P 的进度
+  /// 一旦写进去，会被当成第 1 分 P 的续播位置。
+  bool get _isPartSpecificSession {
+    final pageIndex = widget.pageIndex;
+    return pageIndex != null && pageIndex != 1;
   }
 
   /// 起播位置（秒）。
@@ -827,6 +843,7 @@ class _VideoContentState() extends State<_VideoContent> {
       controller: widget.playbackController,
       fullscreen: _fullscreen,
       pageIndex: widget.pageIndex,
+      routeVideoId: widget.videoId,
       // 返回入口叠在画面矩形里，而不是按播放器方块定位：画面按高度收缩
       // 居中后，按方块定位的按钮会孤立在远端黑边中（#1144）。
       overlayLeading: widget.onBackClick == null

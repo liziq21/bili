@@ -134,6 +134,25 @@ void main() {
         );
       });
 
+      test('validates a lower-priority start even when t parses', () {
+        // 整条链接都带着无法解释的定位参数时，「t 优先」不是忽略它的理由：
+        // 猜一半的意图比交给浏览器更容易播错位置。
+        expect(
+          resolve('https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=90&start=abc'),
+          isNull,
+        );
+        expect(
+          resolve('https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=90&start='),
+          isNull,
+        );
+        expect(
+          resolve(
+            'https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=90&start=1&start=2',
+          ),
+          isNull,
+        );
+      });
+
       test('rejects an overflowing start position', () {
         expect(
           resolve('https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=999999999h'),
