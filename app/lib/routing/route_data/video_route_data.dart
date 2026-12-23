@@ -1,7 +1,12 @@
 part of '../router.dart';
 
 extension BuildContextVideo on BuildContext {
-  void navigateToVideo(String id, {String? source}) {
+  void navigateToVideo(
+    String id, {
+    String? source,
+    int? pageIndex,
+    int? startAtSeconds,
+  }) {
     if (source != null && read<MediaSourceCatalog>().find(source) == null) {
       ScaffoldMessenger.of(this).showSnackBar(
         SnackBar(
@@ -15,7 +20,12 @@ extension BuildContextVideo on BuildContext {
     // creating the selected source. The caller may be outside that scope (for
     // example the media-library branch), so checking a context repository here
     // would incorrectly reject valid historical items.
-    VideoRouteData(id: id, source: source).push(this);
+    VideoRouteData(
+      id: id,
+      source: source,
+      pageIndex: pageIndex,
+      startAtSeconds: startAtSeconds,
+    ).push(this);
   }
 
   /// 以队列方式打开本地播放列表：首屏是 [videoIds] 的第一条，队列里带上全部
@@ -56,6 +66,13 @@ class const VideoRouteData({
   final String? commentRootId,
   final String? commentSecondaryId,
   final String? dmProgress,
+
+  /// 1 起算的分 P 序号。来自外部链接（`?p=`）的定位意图：非空时打开该分 P，
+  /// 且不套用本地续播位置（那条进度可能属于别的分 P）。
+  final int? pageIndex,
+
+  /// 链接指定的起播秒数。非空时从该位置起播，优先于本地续播进度。
+  final int? startAtSeconds,
 
   /// 非空时以队列方式打开：[queueVideoIds] 是完整队列，[id] 必须等于其中
   /// [queueStartIndex] 位置上的条目。
@@ -114,6 +131,8 @@ class const VideoRouteData({
           }
           return VideoScreen(
             videoId: id,
+            pageIndex: pageIndex,
+            startAtSeconds: startAtSeconds,
             queue: queue,
             onBackClick: () => popOrGo(context, Routes.home),
             // 选择器属于媒体库 Feature：在这里组装，视频页只接收回调。

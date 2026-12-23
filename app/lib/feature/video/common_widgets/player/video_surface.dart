@@ -22,6 +22,9 @@ class const _VideoSurface({
   super.key,
   required final MediaPlaybackController controller,
   required final MediaStream stream,
+
+  /// 1 起算的分 P 序号；换画质重新解析地址时带上，避免跳回第一分 P。
+  final int? pageIndex,
   final String? videoId,
   final String? title,
   final String? creatorName,
@@ -385,6 +388,8 @@ class _VideoSurfaceState() extends State<_VideoSurface> {
       videoId,
       preferHeight: preferHeight,
       preferStreamId: preferStreamId,
+      // 队列条目按自己的视频解析；单条播放时保持路由指定的分 P。
+      pageIndex: queueItem == null ? widget.pageIndex : null,
     );
     if (!mounted) return;
     switch (result) {
@@ -556,6 +561,7 @@ class _VideoSurfaceState() extends State<_VideoSurface> {
                   controller: widget.controller,
                   stream: widget.stream,
                   fullscreen: true,
+                  pageIndex: widget.pageIndex,
                   onToggleFullscreen: widget.onToggleFullscreen,
                   onMinimize: widget.onMinimize,
                   onExit: widget.onExit,

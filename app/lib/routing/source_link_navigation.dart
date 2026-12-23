@@ -191,8 +191,13 @@ extension BuildContextSourceLinks on BuildContext {
 
   void _openInApp(SourceLinkTarget target, {required String sourceId}) {
     switch (target) {
-      case VideoLinkTarget(:final id):
-        navigateToVideo(id, source: sourceId);
+      case VideoLinkTarget(:final id, :final pageIndex, :final startAtSeconds):
+        navigateToVideo(
+          id,
+          source: sourceId,
+          pageIndex: pageIndex,
+          startAtSeconds: startAtSeconds,
+        );
       case CreatorLinkTarget(:final id):
         navigateToSpace(id, source: sourceId);
       case LiveRoomLinkTarget(:final id):

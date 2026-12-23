@@ -1,5 +1,6 @@
 // ignore_for_file: use_primary_constructors, unnecessary_type_name_in_constructor
 
+import 'package:app/feature/video/video_screen.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:app/providers/media_sources_provider.dart';
 import 'package:app/routing/router.dart';
@@ -176,6 +177,74 @@ void main() {
 
     test('Routes.videoWithId builds the expected video path', () {
       expect(Routes.videoWithId('abc'), '${Routes.video}/abc');
+    });
+
+    group('video link positioning', () {
+      test('a positioning intent is serialized into the route location', () {
+        final uri = Uri.parse(
+          VideoRouteData(
+            id: 'BV1xx411c7mD',
+            source: 'bilibili',
+            pageIndex: 3,
+            startAtSeconds: 90,
+          ).location,
+        );
+
+        expect(uri.path, '/video/BV1xx411c7mD');
+        expect(uri.queryParameters['page-index'], '3');
+        expect(uri.queryParameters['start-at-seconds'], '90');
+      });
+
+      test('a plain video location carries no positioning parameters', () {
+        final uri = Uri.parse(VideoRouteData(id: 'BV1xx411c7mD').location);
+
+        expect(uri.queryParameters.containsKey('page-index'), isFalse);
+        expect(uri.queryParameters.containsKey('start-at-seconds'), isFalse);
+      });
+
+      testWidgets(
+        'a positioning intent survives location parsing and reaches the screen',
+        (tester) async {
+          tester.view.physicalSize = const Size(800, 1200);
+          tester.view.devicePixelRatio = 1.0;
+          addTearDown(() {
+            tester.view.resetPhysicalSize();
+            tester.view.resetDevicePixelRatio();
+          });
+
+          final location = VideoRouteData(
+            id: 'BV1xx411c7mD',
+            source: 'bilibili',
+            pageIndex: 3,
+            startAtSeconds: 90,
+          ).location;
+          final router = GoRouter(
+            initialLocation: location,
+            routes: [$videoRouteData],
+          );
+          addTearDown(router.dispose);
+
+          await tester.pumpWidget(
+            Provider<MediaSourceCatalog>.value(
+              value: createDefaultMediaSourceCatalog(testSourceClients),
+              child: MaterialApp.router(
+                routerConfig: router,
+                localizationsDelegates: const [
+                  ...AppLocalizations.localizationsDelegates,
+                  ...GlobalMaterialLocalizations.delegates,
+                ],
+                supportedLocales: AppLocalizations.supportedLocales,
+                locale: const Locale('en'),
+              ),
+            ),
+          );
+          await tester.pump();
+
+          final screen = tester.widget<VideoScreen>(find.byType(VideoScreen));
+          expect(screen.pageIndex, 3);
+          expect(screen.startAtSeconds, 90);
+        },
+      );
     });
 
     testWidgets(

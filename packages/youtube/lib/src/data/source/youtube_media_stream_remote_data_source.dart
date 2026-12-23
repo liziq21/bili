@@ -23,8 +23,16 @@ final class YouTubeMediaStreamRemoteDataSource(
     String videoId, {
     int? preferHeight,
     int? preferStreamId,
+    int? pageIndex,
   }) async {
     try {
+      // YouTube 没有分 P：一条视频就是一个可播单元。忽略序号会静默播放
+      // 用户没有要求的内容，故明确拒绝（#1244）。
+      if (pageIndex != null) {
+        return Result.error(
+          Exception('YouTube videos have no parts to select'),
+        );
+      }
       final sanitizedVideoId = videoId.replaceAll(_controlChars, '').trim();
       if (sanitizedVideoId.isEmpty) {
         return Result.error(Exception('Video ID cannot be empty'));

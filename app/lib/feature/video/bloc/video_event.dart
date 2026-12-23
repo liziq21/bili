@@ -14,9 +14,13 @@ final class const LoadVideoDetail(final String id) extends VideoEvent {
 ///
 /// 与 [LoadVideoDetail] 分开，因为两者的失败后果不同：详情失败整页换错误
 /// 态，地址失败只是播放器区域显示错误，简介与评论仍可看。
-final class const LoadMediaStream(final String id) extends VideoEvent {
+///
+/// [pageIndex] 为 1 起算的分 P 序号，null 表示默认（第一）分 P；它只影响
+/// 「解析哪一集的地址」，由来源把序号映射成自己的播放标识。
+final class const LoadMediaStream(final String id, {final int? pageIndex})
+    extends VideoEvent {
   @override
-  List<Object?> get props => [id];
+  List<Object?> get props => [id, pageIndex];
 }
 
 /// 收藏/取消收藏当前视频。

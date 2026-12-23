@@ -486,6 +486,7 @@ class _QueueTestRepository({
     String id, {
     int? preferHeight,
     int? preferStreamId,
+    int? pageIndex,
   }) async {
     return streamResult;
   }

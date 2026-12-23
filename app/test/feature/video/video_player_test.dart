@@ -3399,6 +3399,7 @@ class _StaticStreamRepository() extends _NoStreamRepository {
     String id, {
     int? preferHeight,
     int? preferStreamId,
+    int? pageIndex,
   }) async =>
       Result.success(MediaStream(videoUrl: 'https://example.com/$id.m4s'));
 }
@@ -3416,6 +3417,7 @@ class _RecordingQueueStreamRepository() implements VideoDetailRepository {
     String id, {
     int? preferHeight,
     int? preferStreamId,
+    int? pageIndex,
   }) async {
     streamIds.add(id);
     return Result.success(
@@ -3434,6 +3436,7 @@ class _NoStreamRepository() implements VideoDetailRepository {
     String id, {
     int? preferHeight,
     int? preferStreamId,
+    int? pageIndex,
   }) async {
     return Completer<Result<MediaStream, Exception>>().future;
   }
@@ -3449,6 +3452,7 @@ class _HangingStreamRepository() implements VideoDetailRepository {
     String id, {
     int? preferHeight,
     int? preferStreamId,
+    int? pageIndex,
   }) async {
     return Completer<Result<MediaStream, Exception>>().future;
   }
@@ -3467,6 +3471,7 @@ class _FailingStreamRepository() implements VideoDetailRepository {
     String id, {
     int? preferHeight,
     int? preferStreamId,
+    int? pageIndex,
   }) async => Result.error(Exception('签名过期'));
 }
 
@@ -3492,6 +3497,7 @@ class _RateLimitedStreamRepository() extends _NoStreamRepository {
     String id, {
     int? preferHeight,
     int? preferStreamId,
+    int? pageIndex,
   }) async => Result.error(const _RateLimited());
 }
 
@@ -3506,6 +3512,7 @@ class _ReadyStreamRepository() implements VideoDetailRepository {
     String id, {
     int? preferHeight,
     int? preferStreamId,
+    int? pageIndex,
   }) async => Result.success(
     MediaStream(
       videoUrl: 'https://example.com/v.m4s',

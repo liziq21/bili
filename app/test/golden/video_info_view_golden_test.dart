@@ -28,6 +28,7 @@ class const _DetailRepository() implements VideoDetailRepository {
     String id, {
     int? preferHeight,
     int? preferStreamId,
+    int? pageIndex,
   }) async => Result.error(Exception('golden unused'));
 }
 
@@ -187,6 +188,7 @@ class const _NoCreatorRepository() implements VideoDetailRepository {
     String id, {
     int? preferHeight,
     int? preferStreamId,
+    int? pageIndex,
   }) async => Result.error(Exception('golden unused'));
 }
 

@@ -16,8 +16,33 @@ sealed class const SourceLinkTarget(
   List<Object?> get props => [id];
 }
 
-/// 站内视频。
-final class const VideoLinkTarget(super.id) extends SourceLinkTarget;
+/// 站内视频，可带定位意图。
+///
+/// 定位意图是源中立的：[pageIndex] 只表示「这条视频的第几个分 P」（1 起算），
+/// [startAtSeconds] 只表示「从第几秒起播」。平台自己的参数名（B 站 `p`、
+/// YouTube `t` / `start`）由各来源解析器翻译成这两项，不进入本模型。
+final class const VideoLinkTarget(
+  super.id, {
+
+  /// 分 P 序号，1 起算；null 表示链接没有指定分 P。
+  final int? pageIndex,
+
+  /// 起播位置的秒数；null 表示链接没有指定起播位置。
+  final int? startAtSeconds,
+}) extends SourceLinkTarget {
+  this
+    : assert(
+        pageIndex == null || pageIndex >= 1,
+        'a page index is 1-based and must be positive',
+      ),
+      assert(
+        startAtSeconds == null || startAtSeconds >= 0,
+        'a start position must not be negative',
+      );
+
+  @override
+  List<Object?> get props => [id, pageIndex, startAtSeconds];
+}
 
 /// 创作者 / 频道主页。
 final class const CreatorLinkTarget(super.id) extends SourceLinkTarget;

@@ -47,6 +47,75 @@ void main() {
     test('rejects an empty id', () {
       expect(() => VideoLinkTarget(''), throwsA(isA<AssertionError>()));
     });
+
+    group('VideoLinkTarget positioning', () {
+      test('defaults to no positioning intent', () {
+        const target = VideoLinkTarget('BV1xx411c7mD');
+
+        expect(target.pageIndex, isNull);
+        expect(target.startAtSeconds, isNull);
+      });
+
+      test('keeps the page index and start position it was given', () {
+        const target = VideoLinkTarget(
+          'BV1xx411c7mD',
+          pageIndex: 3,
+          startAtSeconds: 90,
+        );
+
+        expect(target.id, 'BV1xx411c7mD');
+        expect(target.pageIndex, 3);
+        expect(target.startAtSeconds, 90);
+      });
+
+      test('treats a start at zero as an explicit position', () {
+        const target = VideoLinkTarget('BV1xx411c7mD', startAtSeconds: 0);
+
+        expect(target.startAtSeconds, 0);
+        expect(target, isNot(const VideoLinkTarget('BV1xx411c7mD')));
+      });
+
+      test('compares positioning intent as part of equality', () {
+        expect(
+          const VideoLinkTarget('a', pageIndex: 2),
+          const VideoLinkTarget('a', pageIndex: 2),
+        );
+        expect(
+          const VideoLinkTarget('a', pageIndex: 2).hashCode,
+          const VideoLinkTarget('a', pageIndex: 2).hashCode,
+        );
+        expect(
+          const VideoLinkTarget('a', pageIndex: 2),
+          isNot(const VideoLinkTarget('a', pageIndex: 3)),
+        );
+        expect(
+          const VideoLinkTarget('a', startAtSeconds: 5),
+          isNot(const VideoLinkTarget('a', startAtSeconds: 6)),
+        );
+        expect(
+          const VideoLinkTarget('a', pageIndex: 2),
+          isNot(const VideoLinkTarget('a')),
+        );
+      });
+
+      test('rejects a page index below 1', () {
+        expect(
+          () => VideoLinkTarget('a', pageIndex: 0),
+          throwsA(isA<AssertionError>()),
+        );
+        expect(
+          () => VideoLinkTarget('a', pageIndex: -1),
+          throwsA(isA<AssertionError>()),
+        );
+      });
+
+      test('rejects a negative start position', () {
+        expect(
+          () => VideoLinkTarget('a', startAtSeconds: -1),
+          throwsA(isA<AssertionError>()),
+        );
+      });
+    });
   });
 
   group('SourceLinkResolver', () {
