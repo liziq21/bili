@@ -509,8 +509,13 @@ void main() {
         reason: 'the playing item id must be used, and a non-route item has no part index',
       );
       expect(controller.replacements, hasLength(1));
-      expect(controller.replacements.single.$1, 1);
-      expect(controller.replacements.single.$2.height, 720);
+      expect(controller.replacements.single.index, 1);
+      expect(controller.replacements.single.stream.height, 720);
+      expect(controller.replacements.single.itemId, 'item-2');
+      expect(
+        controller.replacements.single.expectedStreamUrl,
+        secondStream.videoUrl,
+      );
       expect(controller.queueItems, hasLength(2));
       expect(controller.queueItems.first.stream.videoUrl, routeStream.videoUrl);
       expect(
@@ -586,7 +591,12 @@ void main() {
 
       expect(repository.lastRequest, ('video', 720, 64, 2));
       expect(controller.replacements, hasLength(1));
-      expect(controller.replacements.single.$1, 0);
+      expect(controller.replacements.single.index, 0);
+      expect(controller.replacements.single.itemId, 'item-1');
+      expect(
+        controller.replacements.single.expectedStreamUrl,
+        routeStream.videoUrl,
+      );
       expect(controller.queueItems, hasLength(2));
       expect(controller.openedStreams, isEmpty);
     },
@@ -790,7 +800,12 @@ void main() {
     await tester.pump(const Duration(milliseconds: 10));
 
     expect(controller.replacements, hasLength(1));
-    expect(controller.replacements.single.$1, 0);
+    expect(controller.replacements.single.index, 0);
+    expect(controller.replacements.single.itemId, 'item-1');
+    expect(
+      controller.replacements.single.expectedStreamUrl,
+      routeStream.videoUrl,
+    );
     expect(
       controller.openedStreams,
       isEmpty,
@@ -817,7 +832,10 @@ class _QueueRecordingPlaybackController(
   );
   final StreamController<PlaybackState> _statesController =
       StreamController.broadcast();
-  final List<(int, MediaStream)> replacements = [];
+  final List<
+    ({int index, MediaStream stream, String? itemId, String? expectedStreamUrl})
+  >
+  replacements = [];
   final List<MediaStream> openedStreams = [];
 
   /// 模拟单条播放（[false]）与队列播放（[true]）。
@@ -851,7 +869,12 @@ class _QueueRecordingPlaybackController(
     String? itemId,
     String? expectedStreamUrl,
   }) async {
-    replacements.add((index, stream));
+    replacements.add((
+      index: index,
+      stream: stream,
+      itemId: itemId,
+      expectedStreamUrl: expectedStreamUrl,
+    ));
     _items[index] = _items[index].copyWith(stream: stream);
     _statesController.add(_queueState);
   }
