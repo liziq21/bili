@@ -183,7 +183,14 @@ class HomeBloc({
         }
         emit(
           _replaceVideoSection(
-            section.copyWith(status: FeedStatus.loading, clearError: true),
+            // 清空续页标志是刷新的语义：重置游标，失败时 footer 才能区分
+            // 「刷新失败（重取首屏）」与「续页失败（重试下一页）」。
+            section.copyWith(
+              status: FeedStatus.loading,
+              pageKey: 0,
+              hasMore: false,
+              clearError: true,
+            ),
           ),
         );
         await _fetchVideoPage(feed, emit, sourceId: source.id, pageKey: 1);

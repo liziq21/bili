@@ -945,6 +945,43 @@ void main() {
       },
     );
 
+    test(
+      'keeps the old items and marks the section retryable when refresh fails',
+      () async {
+        final feed = ControlledVideoFeed(id: 'recommend', title: '视频');
+        mediaSources = [
+          FakeMediaSource(id: 'bilibili', videoFeedDataSources: [feed]),
+        ];
+        final bloc = buildBloc();
+        addTearDown(bloc.close);
+
+        while (feed.requests.isEmpty) {
+          await pumpEventQueue();
+        }
+        feed.completeRequest(0, 'one', totalPages: 3);
+        await bloc.stream.firstWhere(
+          (state) => state.videoSections.first.items.isNotEmpty,
+        );
+
+        final refreshed = bloc.stream.firstWhere(
+          (state) => !state.isRefreshing,
+        );
+        bloc.add(FeedsRequested(refresh: true));
+        while (feed.requests.length < 2) {
+          await pumpEventQueue();
+        }
+        feed.failRequest(1);
+        await refreshed;
+
+        final section = bloc.state.videoSections.single;
+        expect(section.items.single.id, 'one');
+        expect(section.status, FeedStatus.failure);
+        // 刷新开始就清空续页标志，footer 据此给「重取首屏」而不是「加载更多」。
+        expect(section.pageKey, 0);
+        expect(section.hasMore, isFalse);
+      },
+    );
+
     test('keeps video and live feeds that share a feed id apart', () async {
       final videoFeed = ControlledVideoFeed(id: 'shared', title: '视频');
       final liveFeed = ControlledLiveFeed(id: 'shared', title: '直播');
@@ -1058,6 +1095,36 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(biliVideoFeed.fetchCount, greaterThan(fetchCountBeforeRefresh));
+    });
+
+    testWidgets('Offers a retry footer when pull-to-refresh fails', (
+      tester,
+    ) async {
+      final feed = ControlledVideoFeed(id: 'recommend', title: '推荐视频');
+      mediaSources = [
+        FakeMediaSource(id: 'bilibili', videoFeedDataSources: [feed]),
+      ];
+      final bloc = buildBloc();
+      addTearDown(bloc.close);
+
+      await tester.pumpWidget(buildScreen(bloc));
+      await tester.pump();
+      while (feed.requests.isEmpty) {
+        await tester.pump();
+      }
+      feed.completeRequest(0, 'one');
+      await tester.pumpAndSettle();
+
+      bloc.add(FeedsRequested(refresh: true));
+      while (feed.requests.length < 2) {
+        await tester.pump();
+      }
+      feed.failRequest(1);
+      await tester.pumpAndSettle();
+
+      // 旧内容还在，但不能沉默地把「刷新失败」显示成「没有更多了」。
+      expect(bloc.state.videoSections.single.items.single.id, 'one');
+      expect(find.text('加载失败，重试'), findsOneWidget);
     });
 
     testWidgets('Names rate limiting instead of a network error', (

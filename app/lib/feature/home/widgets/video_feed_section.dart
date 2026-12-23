@@ -45,7 +45,11 @@ class const VideoFeedSection({
             !section.isFailure &&
             !section.isEmpty)
           SliverToBoxAdapter(
-            child: _FeedFooter(section: section, onLoadMore: onLoadMore),
+            child: _FeedFooter(
+              section: section,
+              onRetry: onRetry,
+              onLoadMore: onLoadMore,
+            ),
           ),
       ],
     );
@@ -114,6 +118,7 @@ class const VideoFeedSection({
 /// 而这两条信息都只在列表末尾出现一次。
 class const _FeedFooter({
   required final FeedSectionState<VideoModel> section,
+  required final VoidCallback onRetry,
   required final VoidCallback onLoadMore,
 }) extends StatelessWidget {
   @override
@@ -136,6 +141,21 @@ class const _FeedFooter({
     }
 
     final l10n = AppLocalizations.of(context);
+
+    // 下拉刷新失败时旧列表还在，不能落到「没有更多了」或续页入口上：那会让
+    // 用户以为刷新成功了。
+    if (section.status == FeedStatus.failure && !section.hasMore) {
+      return Padding(
+        padding: EdgeInsets.symmetric(vertical: $styles.insets.md),
+        child: Center(
+          child: TextButton(
+            onPressed: onRetry,
+            child: Text(l10n?.refreshFailedRetry ?? 'Failed to reload. Retry'),
+          ),
+        ),
+      );
+    }
+
     final label = section.hasMore
         ? (l10n?.continueLoading ?? 'Load more')
         : (l10n?.noMoreItems ?? 'No more items');
