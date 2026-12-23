@@ -102,12 +102,9 @@ void main() {
               .id,
           'secondVideo',
         );
-        final exhaustedPage =
-            (exhausted as Success<Page<VideoModel>, Exception>).success;
-        expect(exhaustedPage.data, isEmpty);
-        // The third call has no token of its own: the chain ends there instead
-        // of asking for the first page again.
-        expect(exhaustedPage.totalPages, 3);
+        // The third call has no token of its own: it reports the broken chain
+        // instead of asking for the first page again.
+        expect(exhausted, isA<Error<Page<VideoModel>, Exception>>());
         expect(continuations, [null, 'PAGE_2']);
 
         await youtube.close();
@@ -137,13 +134,10 @@ void main() {
         const SearchQuery(query: 'flutter', pageKey: 2),
       );
 
-      // Another instance's token is not usable, so this page ends the chain
-      // rather than quietly querying the first page again.
+      // Another instance's token is not usable, so this page reports the
+      // missing token rather than quietly querying the first page again.
       expect(requests, 0);
-      expect(
-        (page as Success<Page<VideoModel>, Exception>).success.data,
-        isEmpty,
-      );
+      expect(page, isA<Error<Page<VideoModel>, Exception>>());
 
       await firstInstance.close();
       await secondInstance.close();
@@ -202,10 +196,7 @@ void main() {
         const SearchQuery(query: 'flutter', pageKey: 2),
       );
 
-      expect(
-        (refetched as Success<Page<VideoModel>, Exception>).success.data,
-        isEmpty,
-      );
+      expect(refetched, isA<Error<Page<VideoModel>, Exception>>());
       expect(continuations, [null, 'PAGE_2', null]);
 
       await youtube.close();
@@ -288,13 +279,10 @@ void main() {
       final page = await secondInstance.capabilities.search.creatorProfiles!
           .searchCreatorProfile('flutter', pageKey: 2);
 
-      // Another instance's token is not usable, so this page ends the chain
-      // rather than quietly querying the first page again.
+      // Another instance's token is not usable, so this page reports the
+      // missing token rather than quietly querying the first page again.
       expect(requests, 0);
-      expect(
-        (page as Success<Page<CreatorProfile>, Exception>).success.data,
-        isEmpty,
-      );
+      expect(page, isA<Error<Page<CreatorProfile>, Exception>>());
 
       await firstInstance.close();
       await secondInstance.close();

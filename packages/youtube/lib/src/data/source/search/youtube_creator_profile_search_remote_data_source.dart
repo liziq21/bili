@@ -89,12 +89,12 @@ final class YouTubeCreatorProfileSearchRemoteDataSource(
           : null;
       if (targetPage > 1 && (continuation == null || continuation.isEmpty)) {
         // 缺少本页的续页令牌：这条分页链已不可达（换了关键词、刷新替换，或
-        // 换了来源实例）。拿 null 请求会退回首屏，把第一页结果当成第 N 页。
-        return Result.success(
-          Page<CreatorProfile>(
-            number: targetPage,
-            totalPages: targetPage,
-            data: const [],
+        // 换了来源实例）。省略令牌请求会退回首屏，把第一页当成第 N 页。
+        // 按 #1267 决策 3 返回可诊断错误，由消费方重查首屏而不是静默结束。
+        return Result.error(
+          Exception(
+            'Missing continuation token for creator search page $targetPage '
+            '(query: "$sanitizedQuery")',
           ),
         );
       }
