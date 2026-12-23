@@ -66,7 +66,7 @@ search.aggregate → 缺 Repository 实现 → 缺 Provider → 缺 Bloc → 缺
 | 切到创作者 tab | 1 | 1 |
 | 切回视频 tab | 1 | 1（不重复请求，状态保留） |
 
-结论：现有多类别结果并没有「一次搜索打三份请求」的成本；用户只有切到某个 tab 时才为那个类别付一次请求。综合搜索若只是新增一个「全部」tab，请求量从「按需 1 次」变成「进页面就 1 次综合 + 其余 tab 仍各自 1 次」，是**增加**而不是减少。
+结论：现有多类别结果并没有「一次搜索打三份请求」的成本；用户只有切到某个 tab 时才为那个类别付一次请求。若综合搜索只是新增一个「全部」tab，并且按这类设计的常见做法把「全部」作为默认落点（这一点是设计假设，不是既有实现），请求量会从「按需 1 次」变成「进页面就 1 次综合 + 其余 tab 仍各自 1 次」——是**增加**而不是减少。若「全部」不是默认落点，综合搜索就不提供任何现有 tab 没有的能力，也就没有补齐消费链的理由。
 
 ### 4.2 同一个关键词下，综合端点没有返回其他类别
 
@@ -103,9 +103,11 @@ search.aggregate → 缺 Repository 实现 → 缺 Provider → 缺 Bloc → 缺
 
 `BiliAggregateSearchRemoteDataSource.filters` / `sortOptions` 都是空列表，而视频搜索声明了时长筛选（`VideoDurationFilter`）与排序（`PhotoOrVideoSearchSort`）。若综合 tab 复用现有筛选条，要么静默丢掉用户已保存的筛选，要么把视频专用条件套到创作者 / 直播上——两种都是把「来源查询参数」错当成「全局过滤」。
 
-### 4.6 App 侧 `AggregateSearchRepository` 是不可实现的死类型
+### 4.6 App 侧 `AggregateSearchRepository` 与能力签名不匹配
 
-`SearchContentsRepository<T>` 要求 `Future<Result<Page<T>, Exception>> search(SearchQuery)`；代入 `T = AggregateSearchPage` 后得到 `Result<Page<AggregateSearchPage>>`（页的页），而能力签名是 `Result<AggregateSearchPage>`。两者不能互相实现，全仓也确实没有任何实现。这个 typedef 只会误导后来者以为「只差一个 Provider」。
+`SearchContentsRepository<T>` 要求 `Future<Result<Page<T>, Exception>> search(SearchQuery)`；代入 `T = AggregateSearchPage` 后得到 `Result<Page<AggregateSearchPage>>`（页的页），而能力签名是 `Result<AggregateSearchPage>`。
+
+要满足这个 typedef，只能把单个 `AggregateSearchPage` 塞进一个 `Page<AggregateSearchPage>` 里：分页语义变成「页的页」，并且 `SearchResultBloc` 自己的分页模型（`pages` 列表 + 页码 `keys` + `totalPages`）会和模型自带的 `number` / `totalPages` 重复一遍。全仓没有任何实现，也没有 Provider；这个 typedef 只会误导后来者以为「只差一个 Provider」。
 
 ### 4.7 其余类别在 App 内没有展示与导航目标
 
@@ -130,7 +132,7 @@ search.aggregate → 缺 Repository 实现 → 缺 Provider → 缺 Bloc → 缺
 6. **打开结果时如何保留来源身份？**
    现有实现靠结果页的 `ServiceSourceProviders(effectiveSource)` 作用域 + 按类型回调；综合结果项若只带 `VideoModel` 与一个 `CreatorProfile`，无法为其他类别携带 `(sourceId, kind, originalId)`，跨来源串台风险由缺失的模型直接引入。
 7. **当前有哪个具体需求未被满足？综合方案是否更简单可靠？**
-   没有证据表明现有搜索流程缺少某个场景。综合端点在样本中更不完整、分页契约更含糊、类型契约不可实现、缺少展示与导航目标（§4.2–§4.7）。它不满足「更简单或更可靠」中的任何一条。
+   没有证据表明现有搜索流程缺少某个场景。综合端点在样本中更不完整、分页契约更含糊、类型契约与能力签名不匹配、缺少展示与导航目标（§4.2–§4.7）。它不满足「更简单或更可靠」中的任何一条。
 8. **各方案的兼容性、测试与维护影响？**
    见 §6。
 
@@ -172,7 +174,7 @@ search.aggregate → 缺 Repository 实现 → 缺 Provider → 缺 Bloc → 缺
 - **未知与不支持**：响应中 schema 外的模块（`tips`、`brand_ad`、`esports`、`activity`、`web_game`、`card` 等）显式忽略并记录；来源不支持的类别与新出现的类别都不得渲染成「无结果」。
 - **来源身份**：结果项必须携带 `(sourceId, kind, originalId)`，打开时分别复用现有视频 / 创作者 / 直播导航；不得把 Bilibili 结果送进其他来源作用域。
 - **不复用视频筛选/排序**：综合能力没有筛选/排序元数据，综合 tab 不显示筛选条，也不改写用户已保存的视频筛选偏好。
-- **契约先修**：data 层先给出按类别分组的模型（并决定 `AggregateSearchPage` 的去留），App 侧的类型别名必须与能力签名一致——当前 `AggregateSearchRepository` 不可实现，不得在其上直接加 Provider。
+- **契约先修**：data 层先给出按类别分组的模型（并决定 `AggregateSearchPage` 的去留），App 侧的类型别名必须与能力签名一致——当前 `AggregateSearchRepository` 只能包成「页的页」，不得在其上直接加 Provider。
 - **数据与测试**：以 fixture / fake 来源为准，不访问真实网络；覆盖分组、空态、部分失败、重试、未知类别、分页边界、跨来源身份与 semantics；新增文案同时进 `app_` 与 `app_zh`，并按需更新字体子集清单。
 - **性能表述**：只有重新采集 fixture 证明综合端点确实减少请求后，才可以在 PR 里主张请求量收益；不得用静态推断代替实测。
 
