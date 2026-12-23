@@ -7,7 +7,8 @@ class ServiceSourceChanged(final String sourceId) extends HomeEvent;
 /// 拉取当前数据源的全部 Feed 首页数据
 ///
 /// [retry] 是用户点区块里的重试：即使已经切走也只重试点击时的那个 Feed，
-/// 并允许重新拉它失败的首页。没有 [retry] 的事件只补从未加载过的区块。
+/// 并允许重新拉它失败的首页。既没有 [retry] 也没有 [refresh] 的事件只补从未
+/// 加载过的区块。
 class FeedsRequested({final bool refresh = false, final HomeFilter? retry})
     extends HomeEvent;
 
