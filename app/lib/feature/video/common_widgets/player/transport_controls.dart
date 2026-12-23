@@ -17,6 +17,11 @@ part of '../video_player.dart';
 class const _TransportControls({
   required final MediaPlaybackController controller,
   final int unavailableCount = 0,
+
+  /// 循环模式按钮是否留在本簇里。
+  ///
+  /// 紧凑控制行把它收进溢出菜单（#1216），主行只保留传输与队列入口。
+  final bool includeQueueMode = true,
 }) extends StatefulWidget {
   @override
   State<_TransportControls> createState() => _TransportControlsState();
@@ -109,17 +114,21 @@ class _TransportControlsState() extends State<_TransportControls> {
             },
             icon: Icon(AppIcons.skipNext),
           ),
-          Gap($styles.insets.xs),
-          IconButton(
-            tooltip: _queueModeTooltip(l10n, currentQueueMode),
-            iconSize: 20,
-            color: $styles.colors.onSurfaceVariant,
-            onPressed: () {
-              HapticFeedback.lightImpact();
-              widget.controller.setQueueMode(_nextQueueMode(currentQueueMode));
-            },
-            icon: Icon(_queueModeIcon(currentQueueMode)),
-          ),
+          if (widget.includeQueueMode) ...[
+            Gap($styles.insets.xs),
+            IconButton(
+              tooltip: _queueModeTooltip(l10n, currentQueueMode),
+              iconSize: 20,
+              color: $styles.colors.onSurfaceVariant,
+              onPressed: () {
+                HapticFeedback.lightImpact();
+                widget.controller.setQueueMode(
+                  _nextQueueMode(currentQueueMode),
+                );
+              },
+              icon: Icon(_queueModeIcon(currentQueueMode)),
+            ),
+          ],
         ],
         IconButton(
           tooltip: l10n?.playbackQueue ?? 'Playback queue',
@@ -147,37 +156,37 @@ class _TransportControlsState() extends State<_TransportControls> {
     if (state?.isPlaying ?? false) return AppIcons.pause;
     return AppIcons.play;
   }
+}
 
-  PlaybackQueueMode _nextQueueMode(PlaybackQueueMode current) {
-    switch (current) {
-      case PlaybackQueueMode.none:
-        return PlaybackQueueMode.single;
-      case PlaybackQueueMode.single:
-        return PlaybackQueueMode.loop;
-      case PlaybackQueueMode.loop:
-        return PlaybackQueueMode.none;
-    }
+PlaybackQueueMode _nextQueueMode(PlaybackQueueMode current) {
+  switch (current) {
+    case PlaybackQueueMode.none:
+      return PlaybackQueueMode.single;
+    case PlaybackQueueMode.single:
+      return PlaybackQueueMode.loop;
+    case PlaybackQueueMode.loop:
+      return PlaybackQueueMode.none;
   }
+}
 
-  String _queueModeTooltip(AppLocalizations? l10n, PlaybackQueueMode mode) {
-    switch (mode) {
-      case PlaybackQueueMode.none:
-        return l10n?.loopOff ?? 'Loop off';
-      case PlaybackQueueMode.single:
-        return l10n?.loopOne ?? 'Loop one';
-      case PlaybackQueueMode.loop:
-        return l10n?.loopQueue ?? 'Loop queue';
-    }
+String _queueModeTooltip(AppLocalizations? l10n, PlaybackQueueMode mode) {
+  switch (mode) {
+    case PlaybackQueueMode.none:
+      return l10n?.loopOff ?? 'Loop off';
+    case PlaybackQueueMode.single:
+      return l10n?.loopOne ?? 'Loop one';
+    case PlaybackQueueMode.loop:
+      return l10n?.loopQueue ?? 'Loop queue';
   }
+}
 
-  IconData _queueModeIcon(PlaybackQueueMode mode) {
-    switch (mode) {
-      case PlaybackQueueMode.none:
-        return AppIcons.repeatOff;
-      case PlaybackQueueMode.single:
-        return AppIcons.repeatOne;
-      case PlaybackQueueMode.loop:
-        return AppIcons.repeatQueue;
-    }
+IconData _queueModeIcon(PlaybackQueueMode mode) {
+  switch (mode) {
+    case PlaybackQueueMode.none:
+      return AppIcons.repeatOff;
+    case PlaybackQueueMode.single:
+      return AppIcons.repeatOne;
+    case PlaybackQueueMode.loop:
+      return AppIcons.repeatQueue;
   }
 }

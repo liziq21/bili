@@ -509,6 +509,12 @@ abstract class AppLocalizations {
   /// **'Sleep timer'**
   String get sleepTimerTitle;
 
+  /// Sleep timer entry in the player overflow menu: title plus the current timer state
+  ///
+  /// In en, this message translates to:
+  /// **'{title} · {label}'**
+  String sleepTimerMenuLabel(String label, String title);
+
   /// Sleep timer group heading for pausing as soon as the countdown ends
   ///
   /// In en, this message translates to:
@@ -1264,6 +1270,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Danmaku settings'**
   String get danmakuSettingsTitle;
+
+  /// Tooltip of the button that opens the player overflow menu.
+  ///
+  /// In en, this message translates to:
+  /// **'More actions'**
+  String get moreActions;
 
   /// Danmaku settings - switch that renders danmaku
   ///

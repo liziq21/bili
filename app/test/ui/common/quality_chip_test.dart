@@ -127,4 +127,115 @@ void main() {
 
     expect(selected, 1);
   });
+
+  testWidgets('a taller tap target leaves the pill size unchanged', (
+    tester,
+  ) async {
+    var opened = 0;
+
+    // given: 默认形态的命中盒等于药丸高度
+    await _pump(
+      tester,
+      QualityChip(
+        label: 'Select quality',
+        currentLabel: 'HD',
+        isBusy: false,
+        onOpen: () => opened++,
+      ),
+    );
+    final pillOnly = tester.getSize(find.byType(QualityChip));
+
+    // when: 请求 48dp 命中高度
+    await _pump(
+      tester,
+      QualityChip(
+        label: 'Select quality',
+        currentLabel: 'HD',
+        isBusy: false,
+        minTapTargetHeight: 48,
+        onOpen: () => opened++,
+      ),
+    );
+
+    // then: 命中盒撑到 48dp，可见药丸维持原尺寸
+    expect(tester.getSize(find.byType(QualityChip)).height, 48);
+    expect(tester.getSize(find.byType(Ink)), pillOnly);
+
+    await tester.tap(find.byType(QualityChip));
+    await tester.pump();
+    expect(opened, 1);
+  });
+  testWidgets('the tooltip carries the full quality label', (tester) async {
+    await _pump(
+      tester,
+      QualityChip(
+        label: 'Select quality',
+        currentLabel: '1080P 高码率',
+        isBusy: false,
+        onOpen: () {},
+      ),
+    );
+
+    expect(find.byTooltip('Select quality 1080P 高码率'), findsOneWidget);
+  });
+
+  testWidgets('a narrow box truncates the label instead of overflowing', (
+    tester,
+  ) async {
+    var opened = 0;
+    // given: 只剩 60dp 可用（紧凑行里长档位名遇到的情形）
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: const [
+          ...AppLocalizations.localizationsDelegates,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('en'),
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 60,
+              child: QualityChip(
+                label: 'Select quality',
+                currentLabel: '1080P 高码率',
+                isBusy: false,
+                minTapTargetHeight: 48,
+                onOpen: () => opened++,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    // then: 标签按单行省略号排版（`find.text` 与 `takeException` 都看不出
+    // 文本画到盒子外面，必须断言排版参数与实际宽度），点击照常打开选择器
+    final text = tester.widget<Text>(
+      find.descendant(
+        of: find.byType(QualityChip),
+        matching: find.byType(Text),
+      ),
+    );
+    expect(text.data, '1080P 高码率');
+    expect(text.maxLines, 1);
+    expect(text.overflow, TextOverflow.ellipsis);
+    expect(tester.takeException(), isNull);
+    expect(tester.getSize(find.byType(Ink)).width, lessThanOrEqualTo(60));
+    expect(
+      tester
+          .getSize(
+            find.descendant(
+              of: find.byType(QualityChip),
+              matching: find.byType(Text),
+            ),
+          )
+          .width,
+      lessThanOrEqualTo(40),
+    );
+
+    await tester.tap(find.byType(QualityChip));
+    await tester.pump();
+    expect(opened, 1);
+  });
 }

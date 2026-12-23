@@ -32,6 +32,9 @@ class const QualityPickerChip({
   ///
   /// [pageIndex] 只属于它：队列播到别的条目时不带分 P。
   final String? routeVideoId,
+
+  /// 命中盒的最小高度，透传给 [QualityChip]；紧凑控制行用它撑到 48dp。
+  final double? minTapTargetHeight,
 }) extends StatefulWidget {
   @override
   State<QualityPickerChip> createState() => _QualityPickerChipState();
@@ -114,6 +117,7 @@ class _QualityPickerChipState() extends State<QualityPickerChip> {
       label: qualityLabel,
       currentLabel: currentLabel,
       isBusy: _switching,
+      minTapTargetHeight: widget.minTapTargetHeight,
       onOpen: () => _showQualityPicker(context),
     );
   }

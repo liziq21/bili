@@ -43,15 +43,16 @@ class const _FullscreenButton({
 
 /// 画面浮层上的图标按钮：半透明圆角底 + 点击态。
 ///
-/// 视觉尺寸保持 30×30（18 图标 + 6 内边距），命中区扩到 44×44 以满足
-/// WCAG 2.5.5；两者分离，放大触控目标不会让半透明底遮住更多画面。
+/// 视觉尺寸保持 30×30（18 图标 + 6 内边距），命中区扩到 48×48 以满足
+/// WCAG 2.5.5 与 #1216 的 48dp 触控目标；两者分离，放大触控目标不会让
+/// 半透明底遮住更多画面。
 class const _OverlayIconButton({
   required final IconData icon,
   required final String tooltip,
   required final VoidCallback? onPressed,
 }) extends StatelessWidget {
   static const double _visualSize = 30;
-  static const double _tapTargetSize = 44;
+  static const double _tapTargetSize = 48;
 
   @override
   Widget build(BuildContext context) {
