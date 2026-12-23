@@ -108,6 +108,7 @@ void main() {
     SourceVideoNavCallback? onVideo,
     ValueChanged<FeedEntryEntity>? onOpenEntry,
     FeedCubit? target,
+    Locale? locale,
   }) async {
     final app = BlocProvider<FeedCubit>.value(
       value: target ?? cubit,
@@ -116,6 +117,7 @@ void main() {
         // Flutter 自身的 MaterialApp 不提供 fork 的 MaterialLocalizations。
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
+        locale: locale,
         home: FeedScreen(onVideo: onVideo, onOpenEntry: onOpenEntry),
       ),
     );
@@ -1213,6 +1215,33 @@ void main() {
     await tester.pump(const Duration(minutes: 10));
     expect(refresher.calls, 2);
   });
+
+  testWidgets(
+    'names the app bar refresh entry point after refreshing, not retrying',
+    (tester) async {
+      // Given a healthy feed whose only refresh entry point is the app bar.
+      final feedCubit = FeedCubit(
+        feedDao: db.feedDao,
+        subscriptionsDao: db.subscriptionsDao,
+        refresher: _NoopRefresher(),
+      );
+      extraCubits.add(feedCubit);
+
+      for (final locale in const [Locale('en'), Locale('zh')]) {
+        await pumpFeed(tester, target: feedCubit, locale: locale);
+        await settleUntil(tester, () => !feedCubit.state.isRefreshing);
+
+        final l10n = l10nOf(tester);
+
+        // Then the button reads as a refresh. Nothing on a healthy feed is in
+        // an error state, so the generic retry label must not appear at all:
+        // on desktop this button is the only refresh entry point.
+        expect(l10n.feedRefresh, isNot(l10n.retry));
+        expect(find.byTooltip(l10n.feedRefresh), findsOneWidget);
+        expect(find.byTooltip(l10n.retry), findsNothing);
+      }
+    },
+  );
 
   testWidgets('shows which source failed and retries only that source', (
     tester,

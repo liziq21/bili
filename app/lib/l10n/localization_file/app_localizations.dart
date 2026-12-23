@@ -2699,6 +2699,12 @@ abstract class AppLocalizations {
   /// **'Auto-expand keyboard'**
   String get autoExpandSearchKeyboard;
 
+  /// Feed app bar button - refreshes every subscribed source; the app bar is the only refresh entry point on desktop
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh'**
+  String get feedRefresh;
+
   /// Feed refresh status strip - a foreground refresh is running
   ///
   /// In en, this message translates to:

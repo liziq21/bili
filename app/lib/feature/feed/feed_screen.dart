@@ -175,7 +175,7 @@ class const FeedScreen({
                         ),
                       )
                     : IconButton(
-                        tooltip: l10n.retry,
+                        tooltip: l10n.feedRefresh,
                         onPressed: () => unawaited(_onRefresh(context)),
                         icon: const Icon(AppIcons.refresh),
                       ),
