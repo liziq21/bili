@@ -70,7 +70,7 @@ search.aggregate → 缺 Repository 实现 → 缺 Provider → 缺 Bloc → 缺
 
 ### 4.2 同一个关键词下，综合端点没有返回其他类别
 
-仓库内唯一的综合搜索 fixture 是 `packages/bilibili/bpi/testing/search_all.json`（`tool/capture/fetch_fixtures.dart` 以关键词 `Flutter` 采集）。解析结果：
+仓库内唯一的综合搜索 fixture 是 `packages/bilibili/bpi/testing/search_all.json`（`packages/bilibili/bpi/tool/capture/fetch_fixtures.dart:309-320` 以关键词 `Flutter` 采集）。解析结果：
 
 - `result` 共 12 个分组：`tips`、`brand_ad`、`esports`、`activity`、`web_game`、`card`、`media_bangumi`、`media_ft`、`bili_user`、`user`、`star`、`video`；
 - 只有 `video` 有数据（20 条），其余 11 组为 0 条；
@@ -95,6 +95,8 @@ search.aggregate → 缺 Repository 实现 → 缺 Provider → 缺 Bloc → 缺
 
 `AggregateSearchPage` 只有一个 `number` / `totalPages`（来自 `data.numPages`），没有按类别的页数，也没有 `pageinfo`。用一个全局页码表示「每类各自还有多少页」在语义上是错的：翻到第 13 页时创作者已经没有下一页，而视频还有。
 
+综合响应的 `pageinfo` 也不能代替按类别端点：同关键词下 `pageinfo.article.pages` = 14 而 `search_article.json` 的 `numPages` = 50，`pageinfo.live_user.pages` = 0 而 `search_live_user.json` 的 `numPages` = 2。拿它设终止条件会截断文章分页、把直播用户整类跳过。
+
 ### 4.4 data 层模型丢弃 5/7 类别
 
 `asModel()` 只产出视频列表与第一个创作者；article、liveRoom、liveUser、mediaBangumi、mediaFt 在 bpi 已解析，但离开来源包时被丢弃。`creatorProfileVideos` 字段在 App 内没有任何读取点。
@@ -107,7 +109,7 @@ search.aggregate → 缺 Repository 实现 → 缺 Provider → 缺 Bloc → 缺
 
 `SearchContentsRepository<T>` 要求 `Future<Result<Page<T>, Exception>> search(SearchQuery)`；代入 `T = AggregateSearchPage` 后得到 `Result<Page<AggregateSearchPage>>`（页的页），而能力签名是 `Result<AggregateSearchPage>`。
 
-要满足这个 typedef，只能把单个 `AggregateSearchPage` 塞进一个 `Page<AggregateSearchPage>` 里：分页语义变成「页的页」，并且 `SearchResultBloc` 自己的分页模型（`pages` 列表 + 页码 `keys` + `totalPages`）会和模型自带的 `number` / `totalPages` 重复一遍。全仓没有任何实现，也没有 Provider；这个 typedef 只会误导后来者以为「只差一个 Provider」。
+要满足这个 typedef，只能把单个 `AggregateSearchPage` 塞进一个 `Page<AggregateSearchPage>` 里：分页语义变成「页的页」，外层 `Page` 与内层 `AggregateSearchPage` 各自携带一份 `number` / `totalPages`；`SearchResultBloc` 则用 `PagingState` 的 `pages`、`keys`、`hasNextPage` 维护页码推进（`totalPages` 只在请求成功后用来算 `hasNextPage`，不存储），三处分页状态互相重复。全仓没有任何实现，也没有 Provider；这个 typedef 只会误导后来者以为「只差一个 Provider」。
 
 ### 4.7 其余类别在 App 内没有展示与导航目标
 
@@ -169,7 +171,7 @@ search.aggregate → 缺 Repository 实现 → 缺 Provider → 缺 Bloc → 缺
 
 这段不是实现计划，而是把本次评估的结论固化成约束，避免未来实现重复踩同一批坑：
 
-- **分组而非混排**：按类别分组展示，每组独立分页与终止条件，以来源 `pageinfo` 为准；不得用全局 `numPages` 代表每组页数。
+- **分组而非混排**：按类别分组展示，每组独立分页与终止条件；**哪一组的数据来自哪个端点，就以该端点的分页信息为准**。按类别端点取到的是该类别自己的 `numPages`（同关键词下 `search_article.json` = 50、`search_live_user.json` = 2），综合响应的 `pageinfo`（`article.pages` = 14、`live_user.pages` = 0）只描述综合响应自身，**不得**用它给按类别端点设终止条件，否则文章会在第 14 页提前停止、直播用户会被整类跳过。分页信息缺失或冲突时按「端点明确表示结束才停止，否则保留继续加载入口」处理，并用测试锁定该兜底；不得用全局 `numPages` 代表每组页数。
 - **失败隔离**：单组失败不得影响其他组；重试沿用 `RateLimitedFailure` + `RetryCooldownButton` 的按端点 `scope` 冷却，不新建第二套重试机制。
 - **未知与不支持**：响应中 schema 外的模块（`tips`、`brand_ad`、`esports`、`activity`、`web_game`、`card` 等）显式忽略并记录；来源不支持的类别与新出现的类别都不得渲染成「无结果」。
 - **来源身份**：结果项必须携带 `(sourceId, kind, originalId)`，打开时分别复用现有视频 / 创作者 / 直播导航；不得把 Bilibili 结果送进其他来源作用域。
