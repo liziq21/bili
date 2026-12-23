@@ -27,6 +27,11 @@ String rateLabel(double rate) => settings.playbackRateLabel(rate);
 /// 无 PreferencesDataSource 注入（widget 测试单独使用）时只套用不记忆。
 class const PlaybackSpeedChip({
   required final MediaPlaybackController controller,
+
+  /// 命中盒的最小高度；null 时命中盒等于药丸本身的高度。
+  ///
+  /// 与 [QualityChip] 一致：紧凑控制行把它撑到 48dp，视觉尺寸不变（#1216）。
+  final double? minTapTargetHeight,
   super.key,
 }) extends StatefulWidget {
   @override
@@ -69,6 +74,17 @@ class _PlaybackSpeedChipState() extends State<PlaybackSpeedChip> {
       _showSpeedPicker(context);
     }
 
+    const borderRadius = BorderRadius.all(Radius.circular(12));
+    final color = $styles.colors.scrim.withValues(alpha: 0.6);
+    final pill = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      child: Text(
+        currentText,
+        style: $styles.text.bodySmall.copyWith(color: $styles.colors.onScrim),
+      ),
+    );
+    final minHeight = widget.minTapTargetHeight;
+
     return Tooltip(
       message: speedLabel,
       child: Semantics(
@@ -76,24 +92,41 @@ class _PlaybackSpeedChipState() extends State<PlaybackSpeedChip> {
         label: '$speedLabel $currentText',
         onTap: openPicker,
         excludeSemantics: true,
-        child: Material(
-          color: $styles.colors.scrim.withValues(alpha: 0.6),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: InkWell(
-            onTap: openPicker,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              child: Text(
-                currentText,
-                style: $styles.text.bodySmall.copyWith(
-                  color: $styles.colors.onScrim,
+        child: minHeight == null
+            ? Material(
+                color: color,
+                shape: const RoundedRectangleBorder(borderRadius: borderRadius),
+                child: InkWell(onTap: openPicker, child: pill),
+              )
+            : Material(
+                type: MaterialType.transparency,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minWidth: minHeight,
+                    minHeight: minHeight,
+                  ),
+                  child: InkWell(
+                    onTap: openPicker,
+                    customBorder: const RoundedRectangleBorder(
+                      borderRadius: borderRadius,
+                    ),
+                    // 两个方向都按内容走：`Center` 会撑满可用空间，把药丸
+                    // 居中到整段剩余宽度里（紧凑行里药丸与倍速之间会空出
+                    // 50dp 以上），高度下限由外层 ConstrainedBox 保证。
+                    child: Align(
+                      widthFactor: 1,
+                      heightFactor: 1,
+                      child: Ink(
+                        decoration: BoxDecoration(
+                          color: color,
+                          borderRadius: borderRadius,
+                        ),
+                        child: pill,
+                      ),
+                    ),
+                  ),
                 ),
               ),
-            ),
-          ),
-        ),
       ),
     );
   }

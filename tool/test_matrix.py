@@ -150,6 +150,7 @@ TEST_MATRIX = {
         'app/test/feature/video/video_info_view_chapters_test.dart',
         'app/test/feature/video/video_info_view_queue_test.dart',
         'app/test/feature/video/video_player_placeholder_test.dart',
+        'app/test/feature/video/compact_controls_test.dart',
         'app/test/feature/video/video_player_test.dart',
         'app/test/feature/video/video_failure_panel_test.dart',
         'app/test/feature/video/video_screen_test.dart',

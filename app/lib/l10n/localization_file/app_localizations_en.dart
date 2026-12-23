@@ -237,6 +237,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sleepTimerTitle => 'Sleep timer';
 
   @override
+  String sleepTimerMenuLabel(String label, String title) {
+    return '$title · $label';
+  }
+
+  @override
   String get sleepTimerActionNowLabel => 'Pause now';
 
   @override
@@ -688,6 +693,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get danmakuSettingsTitle => 'Danmaku settings';
+
+  @override
+  String get moreActions => 'More actions';
 
   @override
   String get showDanmaku => 'Show danmaku';

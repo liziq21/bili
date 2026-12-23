@@ -223,6 +223,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sleepTimerTitle => '睡眠定时器';
 
   @override
+  String sleepTimerMenuLabel(String label, String title) {
+    return '$title：$label';
+  }
+
+  @override
   String get sleepTimerActionNowLabel => '到时暂停';
 
   @override
@@ -641,6 +646,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get danmakuSettingsTitle => '弹幕设置';
+
+  @override
+  String get moreActions => '更多操作';
 
   @override
   String get showDanmaku => '显示弹幕';
