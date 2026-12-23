@@ -1227,9 +1227,9 @@ void main() {
       );
 
       // 历史行没有分 P 维度：把第 3 P 的 120 秒写进去，下次不带 p 打开会从
-      // 那里续播第 1 P。只补写元数据，让视频仍出现在历史里。
+      // 那里续播第 1 P。只要刷新历史行（最近观看），不写进度。
       expect(repository.saveProgressCalls, isEmpty);
-      expect(repository.upsertCalls.map((call) => call.videoId), ['BV1repo']);
+      expect(repository.touchCalls.map((call) => call.videoId), ['BV1repo']);
     });
 
     testWidgets('saves queue playback under the item that is playing', (
@@ -1905,6 +1905,7 @@ final class _FakeMediaHistoryRepository({final int? savedProgress})
         ({String sourceId, String videoId, int progressSeconds, String? title})
       >[];
   final upsertCalls = <({String sourceId, String videoId, String? title})>[];
+  final touchCalls = <({String sourceId, String videoId, String? title})>[];
 
   @override
   Future<int?> findProgress({
@@ -1929,6 +1930,21 @@ final class _FakeMediaHistoryRepository({final int? savedProgress})
     DateTime? uploadDate,
   }) async {
     upsertCalls.add((sourceId: sourceId, videoId: videoId, title: title));
+  }
+
+  @override
+  Future<void> touchHistory({
+    required String sourceId,
+    required String videoId,
+    String type = Media.typeVideo,
+    String? title,
+    String? url,
+    String? thumbnailUrl,
+    String? creatorProfileName,
+    String? creatorProfileId,
+    DateTime? uploadDate,
+  }) async {
+    touchCalls.add((sourceId: sourceId, videoId: videoId, title: title));
   }
 
   @override

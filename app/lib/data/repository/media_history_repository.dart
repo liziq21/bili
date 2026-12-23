@@ -28,6 +28,22 @@ abstract interface class MediaHistoryRepository() {
     DateTime? uploadDate,
   });
 
+  /// 刷新历史行的「最近观看」时间与元数据，不改播放进度。
+  ///
+  /// 用于只观看、不记进度的场景：进度按视频记录，非默认分 P 的位置写进去会
+  /// 变成其他分 P 的续播点，但历史排序仍要反映这次观看。
+  Future<void> touchHistory({
+    required String sourceId,
+    required String videoId,
+    String type = Media.typeVideo,
+    String? title,
+    String? url,
+    String? thumbnailUrl,
+    String? creatorProfileName,
+    String? creatorProfileId,
+    DateTime? uploadDate,
+  });
+
   /// 保存某条视频的播放进度（秒）。
   ///
   /// 可同时带上详情元数据：历史行与进度在同一次 upsert 里完成，避免先
@@ -83,6 +99,32 @@ class LocalMediaHistoryRepository({required final MediaHistoryDao dao})
       creatorProfileId: creatorProfileId,
       uploadDate: uploadDate,
     );
+  }
+
+  @override
+  Future<void> touchHistory({
+    required String sourceId,
+    required String videoId,
+    String type = Media.typeVideo,
+    String? title,
+    String? url,
+    String? thumbnailUrl,
+    String? creatorProfileName,
+    String? creatorProfileId,
+    DateTime? uploadDate,
+  }) async {
+    final mediaId = await dao.getOrCreateMediaId(
+      sourceId,
+      videoId,
+      type,
+      title: title,
+      url: url,
+      thumbnailUrl: thumbnailUrl,
+      creatorProfileName: creatorProfileName,
+      creatorProfileId: creatorProfileId,
+      uploadDate: uploadDate,
+    );
+    await dao.touchHistory(mediaId);
   }
 
   @override

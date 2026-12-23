@@ -381,6 +381,28 @@ class VideoScreenState() extends State<VideoScreen> {
     } catch (_) {}
   }
 
+  /// 只把历史行标记为「刚刚看过」，不写进度。
+  Future<void> _touchHistoryMedia(
+    MediaHistoryRepository repository,
+    String sourceId,
+    String videoId,
+  ) async {
+    final video = _videoModel;
+    final matches = video != null && video.id == videoId;
+    try {
+      await repository.touchHistory(
+        sourceId: sourceId,
+        videoId: videoId,
+        title: matches ? video.title : null,
+        url: matches ? video.url : null,
+        thumbnailUrl: matches ? video.thumbnailUrl : null,
+        creatorProfileName: matches ? video.creatorProfileName : null,
+        creatorProfileId: matches ? video.creatorProfileId : null,
+        uploadDate: matches ? video.uploadDate : null,
+      );
+    } catch (_) {}
+  }
+
   /// 保存一条视频的进度，并顺带补写详情元数据。
   ///
   /// 历史行与进度在同一次 upsert 中落库：先 [upsertHistory] 再取一次 id
@@ -392,10 +414,10 @@ class VideoScreenState() extends State<VideoScreen> {
     int positionSeconds,
   ) async {
     // 进度按视频记录（历史行没有分 P 维度）：把第 N 分 P 的位置写进去，下次
-    // 不带分 P 打开会从那里续播第 1 分 P。非默认分 P 只补写历史元数据，让
-    // 该视频仍出现在历史里，但不留下会套错位置的进度。
+    // 不带分 P 打开会从那里续播第 1 分 P。非默认分 P 只刷新历史行（元数据 +
+    // 最近观看时间），不留下会套错位置的进度。
     if (_isPartSpecificSession && videoId == widget.videoId) {
-      await _upsertHistoryMedia(videoId);
+      await _touchHistoryMedia(repository, sourceId, videoId);
       return;
     }
     final video = _videoModel;
