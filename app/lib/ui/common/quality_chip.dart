@@ -78,7 +78,10 @@ class const QualityChip({
             : Material(
                 type: MaterialType.transparency,
                 child: ConstrainedBox(
-                  constraints: BoxConstraints(minHeight: minHeight),
+                  constraints: BoxConstraints(
+                    minWidth: minHeight,
+                    minHeight: minHeight,
+                  ),
                   child: InkWell(
                     onTap: openPicker,
                     customBorder: const RoundedRectangleBorder(

@@ -20,6 +20,9 @@ void main() {
   /// 折叠屏展开态左栏的实际宽度：760dp 视口减去右栏与分隔线。
   const foldablePaneWidth = 454.0;
 
+  /// 递增的播放器 key 序号，让同一个测试里的多次 pump 拿到独立状态。
+  var pumpCount = 0;
+
   Future<({MediaPlaybackController controller, FakePlatformPlayer fake})>
   pumpControls(
     WidgetTester tester, {
@@ -66,6 +69,10 @@ void main() {
               child: BlocProvider<VideoBloc>.value(
                 value: bloc,
                 child: VideoPlayer(
+                  // 每次调用都换 key：同一测试里连续 pumpControls 时，
+                  // 无 key 的 `VideoPlayer` 会复用上一个 element，其
+                  // `_playback` 仍绑在旧 controller 上（heydeer finding）。
+                  key: ValueKey(pumpCount++),
                   controller: controller,
                   onToggleFullscreen: onToggleFullscreen,
                   surfaceBuilder: (_) =>
@@ -81,14 +88,26 @@ void main() {
     fake.emitVideoParams(const VideoParams(dw: 1920, dh: 1080));
     await tester.pump();
     if (queue) {
+      // 队列成为在播项后，控制栏显示的是队列条目的流；档位名要写在它上面，
+      // 否则画质 chip 会退回加载态的 `Auto`。
       await controller.openQueueItems([
         PlaybackQueueItem(
-          stream: MediaStream(videoUrl: 'https://example.com/1.m4s'),
+          stream: MediaStream(
+            videoUrl: 'https://example.com/1.m4s',
+            height: 1080,
+            bitrate: 3000000,
+            qualityLabel: qualityLabel,
+          ),
           videoId: 'one',
           title: 'First video',
         ),
         PlaybackQueueItem(
-          stream: MediaStream(videoUrl: 'https://example.com/2.m4s'),
+          stream: MediaStream(
+            videoUrl: 'https://example.com/2.m4s',
+            height: 1080,
+            bitrate: 3000000,
+            qualityLabel: qualityLabel,
+          ),
           videoId: 'two',
           title: 'Second video',
         ),
@@ -158,12 +177,14 @@ void main() {
         expect(size.width, greaterThanOrEqualTo(48), reason: tooltip);
         expect(size.height, greaterThanOrEqualTo(48), reason: tooltip);
       }
-      // 两个 chip 在紧凑行里同样撑到 48dp 命中高度，视觉药丸保持原尺寸。
+      // 两个 chip 在紧凑行里同样撑到 48×48dp 命中盒（`1x` 这类短标签
+      // 的文字宽度不足 28dp，只限高会让触控区域横向缩水）。
       for (final finder in [
         find.byType(QualityChip),
         find.byType(PlaybackSpeedChip),
       ]) {
         final size = tester.getSize(finder);
+        expect(size.width, greaterThanOrEqualTo(48), reason: '$finder');
         expect(size.height, greaterThanOrEqualTo(48), reason: '$finder');
       }
       // 浮层按钮的命中盒是它的语义节点（视觉 30×30、命中 48×48）。
@@ -183,8 +204,6 @@ void main() {
         // 直播侧 '1080P60 HDR'）。紧凑行必须容得下它们，否则右端的全屏与
         // 「更多操作」——紧凑模式下循环/定时/弹幕的唯一入口——会被裁掉。
         //
-        // 预热一次：本测试文件里第一个 pumpWidget 会停在加载态（chip 显示
-        // `Auto`），断言档位标签的用例必须跳过这一帧。
         // 预热一次：本文件里第一次 pumpWidget 时 bloc 的首次加载还没落地，
         // chip 显示加载态的 `Auto`（宽度与真实档位标签不同），跳过这一帧。
         await pumpControls(tester);
@@ -221,6 +240,14 @@ void main() {
                 label,
                 reason: reason,
               );
+              // 完整队列控制组（上一集/下一集）与长档位名同时在场：
+              // 这才是源侧真实组合。
+              expect(
+                find.byTooltip('Previous'),
+                findsOneWidget,
+                reason: reason,
+              );
+              expect(find.byTooltip('Next'), findsOneWidget, reason: reason);
               expect(tester.takeException(), isNull, reason: reason);
 
               // 紧凑行的右端必须留在画面内：全屏与「更多操作」可以看不到，
@@ -249,8 +276,6 @@ void main() {
       // `widthFactor`，药丸会在整段剩余宽度里居中，和倍速之间留出一条空洞。
       await pumpControls(tester, paneWidth: 540, qualityLabel: '1080P');
 
-      // ignore: avoid_print
-      print('GAP probe');
       final chipPill = tester.getRect(
         find.descendant(
           of: find.byType(QualityChip),

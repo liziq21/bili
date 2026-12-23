@@ -6,6 +6,7 @@ import 'package:app/domain/sleep_timer_action.dart';
 import 'package:app/domain/sleep_timer_notifier.dart';
 import 'package:app/feature/video/common_widgets/sleep_timer_chip.dart';
 import 'package:app/feature/video/common_widgets/sleep_timer_controller.dart';
+import 'package:app/feature/video/common_widgets/sleep_timer_picker.dart';
 import 'package:app/feature/video/common_widgets/sleep_timer_scope.dart';
 import 'package:app/player/media_playback_controller.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
@@ -228,6 +229,40 @@ void main() {
     tester.view.physicalSize = const Size(1000, 2400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
+  }
+
+  /// 菜单项形态：芯片随菜单展开/关闭反复重建，共享控制器只由作用域提供。
+  Future<void> pumpMenuChip(
+    WidgetTester tester, {
+    required SleepTimerController sleep,
+  }) async {
+    await controller.openQueue([MediaStream(videoUrl: 'https://e.com/v.m4s')]);
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: const [
+          ...AppLocalizations.localizationsDelegates,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        locale: const Locale('en'),
+        home: Scaffold(
+          body: SleepTimerScope(
+            controller: sleep,
+            defaultAction: SleepTimerAction.pauseNow,
+            onTimerStarted: (_) {},
+            child: MenuAnchor(
+              builder: (context, menu, _) => TextButton(
+                onPressed: () => menu.isOpen ? menu.close() : menu.open(),
+                child: const Text('menu'),
+              ),
+              menuChildren: [
+                SleepTimerChip(controller: controller, asMenuItem: true),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   group('SleepTimerChip', () {
@@ -1207,6 +1242,46 @@ void main() {
       await tester.pump(const Duration(seconds: 541));
 
       expect(notifier.endingSoonCalls, 1);
+    });
+  });
+  group('SleepTimerChip as a menu item', () {
+    testWidgets('a rebuilt menu item keeps the running action selected', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      useTallViewport(tester);
+      final sleep = SleepTimerController(controller);
+      addTearDown(sleep.dispose);
+      // given: 共享计时已经以「播完当前视频」跑着，偏好默认值是「立即暂停」
+      sleep.start(30, action: SleepTimerAction.afterCurrent);
+
+      // when: 第一次展开菜单并打开选择器
+      await pumpMenuChip(tester, sleep: sleep);
+      await tester.tap(find.text('menu'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(MenuItemButton));
+      await tester.pumpAndSettle();
+
+      // then: 勾的是正在跑的行为，而不是偏好默认值
+      Tristate selected(String label) => tester
+          .getSemantics(find.text(label))
+          .getSemanticsData()
+          .flagsCollection
+          .isSelected;
+      expect(selected('After current video'), Tristate.isTrue);
+      expect(selected('Pause now'), Tristate.isFalse);
+
+      // 关闭选择器，菜单项随菜单卸载后重建，再来一次结果不变
+      Navigator.of(tester.element(find.byType(SleepTimerPicker))).pop();
+      await tester.pumpAndSettle();
+      await pumpMenuChip(tester, sleep: sleep);
+      await tester.tap(find.text('menu'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(MenuItemButton));
+      await tester.pumpAndSettle();
+
+      expect(selected('After current video'), Tristate.isTrue);
+      semantics.dispose();
     });
   });
 }

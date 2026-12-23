@@ -72,7 +72,7 @@ class _SleepTimerChipState() extends State<SleepTimerChip> {
     }
     _scope = scope;
     if (scope != null) {
-      if (!_userSelected) _pendingAction = scope.defaultAction;
+      if (!_userSelected) _pendingAction = _initialAction(scope.defaultAction);
       return;
     }
     // 没有作用域时（单独使用本按钮）自行恢复默认档位，只做一次。
@@ -97,6 +97,14 @@ class _SleepTimerChipState() extends State<SleepTimerChip> {
     );
   }
 
+  /// 计时在跑时沿用它自己的到点行为。菜单项形态每次展开都会重建本州（菜单
+  /// 关闭即卸载），只看偏好默认值会勾错行为，改时长时还会把原行为改掉。
+  SleepTimerAction _initialAction(SleepTimerAction fallback) {
+    final timer = _timer;
+    if (timer != null && timer.isActive) return timer.action;
+    return fallback;
+  }
+
   void _handleTimerChanged() {
     if (mounted) setState(() {});
   }
@@ -110,7 +118,9 @@ class _SleepTimerChipState() extends State<SleepTimerChip> {
     if (preferences == null) return;
     final loaded = await settings.PlayerSettings.load(preferences);
     if (!mounted) return;
-    if (!_userSelected) _pendingAction = loaded.sleepTimerDefaultAction;
+    if (!_userSelected) {
+      _pendingAction = _initialAction(loaded.sleepTimerDefaultAction);
+    }
     if (_userSelected ||
         !settings.isValidSleepTimerMinutes(loaded.sleepTimerDefaultMinutes)) {
       return;
