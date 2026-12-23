@@ -295,7 +295,7 @@ void main() {
           tester.getSemantics(
             find.widgetWithIcon(IconButton, AppIcons.refresh),
           ),
-          containsSemantics(
+          isSemantics(
             tooltip: l10n.feedRefreshRetrySource('youtube'),
             isButton: true,
             hasTapAction: true,
