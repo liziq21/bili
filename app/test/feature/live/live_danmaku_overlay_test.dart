@@ -451,4 +451,33 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     });
   });
+
+  testWidgets('appends live danmaku incrementally instead of rebuilding', (
+    tester,
+  ) async {
+    await withClock(tester.binding.clock, () async {
+      await tester.pumpWidget(appFor(7));
+      await tester.pumpAndSettle();
+
+      const arrivals = 100;
+      for (var i = 0; i < arrivals; i++) {
+        repository.controllerFor(7).add(_comment('live $i'));
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+      final painter = _painterOf(tester);
+      final layout = painter.cache!.layout;
+      // Before the fix every arrival replaced the list instance and forced a
+      // full timeline rebuild (buildCount grew with arrivals). The incremental
+      // path rebuilds once for the first frame, then appends.
+      expect(layout.buildCount, lessThanOrEqualTo(2));
+      expect(layout.buildCount, lessThan(arrivals));
+      // More than the first rebuild's entry proves incremental appends kept
+      // happening, and the latest arrival reaching the painter proves later
+      // comments are not dropped.
+      expect(layout.liveAppendCount, greaterThan(1));
+      expect(painter.comments.last.content, 'live 99');
+
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  });
 }

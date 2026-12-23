@@ -10,6 +10,7 @@ import '../../../data/repository/danmaku_repository.dart';
 import '../../../datastore/preferences_data_source.dart';
 import '../../../main.dart';
 import '../../player/media_playback_controller.dart';
+import '../../player/danmaku/danmaku_live_feed.dart';
 import '../../player/danmaku/danmaku_painter.dart';
 import '../../player/danmaku/danmaku_settings.dart';
 
@@ -59,13 +60,19 @@ class LiveDanmakuOverlayState()
   /// 画面上是否还有弹幕。
   ///
   /// `DanmakuTimeline.slotsAt` 只返回开始时刻落在
-  /// `(position - regularDuration, position]` 的弹幕；列表按开始时刻升序，
-  /// 最后一条就是最晚离场的，它一旦过期，整屏就空了。
-  bool get _hasVisibleComment =>
-      _comments.isNotEmpty &&
-      _comments.last.startTime + _scrollDuration > _elapsed;
+  /// `(position - regularDuration, position]` 的弹幕；缓冲按追加顺序存储，
+  /// 且 [_nextStartTime] 保证开始时刻非降序，因此最后一条即开始时刻最晚、
+  /// 最晚离场的一条，它一旦过期，整屏就空了。
+  bool get _hasVisibleComment {
+    final last = _feed.last;
+    return last != null && last.startTime + _scrollDuration > _elapsed;
+  }
 
-  List<DanmakuComment> _comments = const [];
+  /// 直播弹幕的有界缓冲；每到达一条就追加，按保留窗口裁剪。
+  final DanmakuLiveFeed _feed = DanmakuLiveFeed();
+
+  /// 交给绘制层的不可变快照，只在缓冲变化时重建。
+  DanmakuLiveFeedSnapshot _snapshot = DanmakuLiveFeedSnapshot.empty;
   final DanmakuRenderCache _renderCache = DanmakuRenderCache();
   DanmakuSettings _settings = const DanmakuSettings();
   StreamSubscription<DanmakuComment>? _danmakuSubscription;
@@ -124,7 +131,7 @@ class LiveDanmakuOverlayState()
     // 回到前台不会自动触发重建；不重建的话，后台期间过期的弹幕会冻结在
     // 最后一帧，直到下一条弹幕到达才消失。页面仍被盖住时由下一次可见的
     // build 裁剪，不必为隐藏路由排帧。
-    if (active && _visible && _comments.isNotEmpty) setState(_pruneExpired);
+    if (active && _visible && !_feed.isEmpty) setState(_pruneExpired);
     _syncTicker();
   }
 
@@ -194,8 +201,8 @@ class LiveDanmakuOverlayState()
         rowId: comment.rowId,
       );
       void applyComment() {
+        _feed.append(stamped);
         _pruneExpired();
-        _comments = List.unmodifiable([..._comments, stamped]);
       }
 
       // 页面被盖住或应用在后台时没有一帧是可见的，累积弹幕但不排帧；
@@ -211,25 +218,23 @@ class LiveDanmakuOverlayState()
 
   /// 新弹幕的开始时刻。
   ///
-  /// 系统时钟回拨会让到达时刻早于上一条，列表就不再按开始时刻升序，
-  /// [_pruneExpired] 与 [_hasVisibleComment] 都依赖这个顺序；夹到上一条之后。
+  /// 系统时钟回拨会让到达时刻早于上一条，缓冲就不再按开始时刻升序，
+  /// 增量时间线与 [_hasVisibleComment] 都依赖这个顺序；夹到上一条之后。
   Duration _nextStartTime() {
     final arrival = _elapsed;
-    if (_comments.isEmpty || arrival > _comments.last.startTime) return arrival;
-    return _comments.last.startTime;
+    final last = _feed.last;
+    if (last == null || arrival > last.startTime) return arrival;
+    return last.startTime;
   }
 
   /// 丢弃已经滚出保留窗口的弹幕。
   ///
-  /// 只在收到新弹幕与设置变化时调用。定时器**不**做逐条裁剪：换掉列表实例会
-  /// 让 `DanmakuLayoutCache` 从第一条弹幕重新排轨，仍在滚动中的弹幕少了前序
-  /// 弹幕的轨道占用就会跳行。
+  /// 只在收到新弹幕与设置变化时调用。定时器**不**做逐条裁剪。裁剪只推进
+  /// 缓冲的已裁剪起点，并刷新交给绘制层的快照；增量时间线据此移除已离屏
+  /// 条目，但保留轨道占用状态，仍在滚动中的弹幕不会重新排轨跳行。
   void _pruneExpired() {
-    if (_comments.isEmpty) return;
-    final cutoff = _cutoff;
-    _comments = List.unmodifiable(
-      _comments.where((comment) => comment.startTime >= cutoff),
-    );
+    _feed.pruneBefore(_cutoff);
+    _snapshot = _feed.snapshot();
   }
 
   /// 定时器只在「弹幕开启、页面可见、应用在前台且画面上还有弹幕」时存在。
@@ -248,17 +253,23 @@ class LiveDanmakuOverlayState()
     _ticker ??= Timer.periodic(_tickInterval, (_) => _tick());
   }
 
-  /// 有弹幕可见时只重绘，不动列表；一条都不剩时整体清空并停表。
+  /// 有弹幕可见时只重绘，不动缓冲；一条都不剩时整体清空并停表。
   ///
   /// 清空发生在所有弹幕都已离屏之后，因此不会让任何可见弹幕重新排轨。
   void _tick() {
     if (!mounted) return;
     if (!_hasVisibleComment) {
-      setState(() => _comments = const []);
+      setState(_clearComments);
       _stopTicker();
       return;
     }
     setState(() {});
+  }
+
+  /// 清空缓冲并开启新的快照代数，增量时间线随之全量重置。
+  void _clearComments() {
+    _feed.clear();
+    _snapshot = _feed.snapshot();
   }
 
   /// 20 Hz 重绘定时器是否在跑。
@@ -280,7 +291,7 @@ class LiveDanmakuOverlayState()
     _danmakuSubscription = null;
     _stopTicker();
     _streamStart = clock.now();
-    _comments = const [];
+    _clearComments();
     _subscribeDanmaku();
   }
 
@@ -316,7 +327,7 @@ class LiveDanmakuOverlayState()
         child: ClipRect(
           child: CustomPaint(
             painter: DanmakuPainter(
-              comments: _comments,
+              comments: _snapshot,
               position: position,
               settings: _settings,
               colors: colors,
