@@ -142,12 +142,16 @@ class HomeBloc({
       ),
     );
 
+    // 订阅增量可能很慢，期间用户还能切 tab；先锁定这次刷新要重置的那个 Feed，
+    // 否则切换后会去刷新另一个 tab。
+    final refreshTarget = event.refresh ? state.activeFilter : null;
+
     // 启动与下拉刷新都走这里：先拉远端订阅增量落库，再读首页 Feed。
     // 失败不影响首页：Feed 加载是增强，不能让它挡住推荐流。
     await _loadSubscriptions(source.id);
     if (emit.isDone) return;
 
-    await _loadActiveFeed(emit, refresh: event.refresh);
+    await _loadActiveFeed(emit, refresh: event.refresh, target: refreshTarget);
     if (emit.isDone) return;
 
     if (state.isRefreshing) emit(state.copyWith(isRefreshing: false));
@@ -160,8 +164,9 @@ class HomeBloc({
   Future<void> _loadActiveFeed(
     Emitter<HomeState> emit, {
     required bool refresh,
+    HomeFilter? target,
   }) async {
-    final filter = state.activeFilter;
+    final filter = target ?? state.activeFilter;
     if (filter == null) return;
     final source = _source;
 
@@ -227,7 +232,15 @@ class HomeBloc({
     final section = state.videoSections
         .where((section) => section.id == event.feedId)
         .firstOrNull;
-    if (section == null || !section.hasMore || section.isLoadingMore) return;
+    // 首屏加载或刷新进行中时不能续页：那会把请求世代推进一格，让马上返回的
+    // 首屏响应变成过期数据，列表停在刷新前的旧条目上。
+    if (section == null ||
+        section.status == FeedStatus.loading ||
+        section.status == FeedStatus.initial ||
+        !section.hasMore ||
+        section.isLoadingMore) {
+      return;
+    }
 
     final feed = source.capabilities.feeds.videos
         .where((feed) => feed.id == event.feedId)

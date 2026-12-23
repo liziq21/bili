@@ -5,6 +5,8 @@ import 'package:app/datastore/preferences_data_source.dart';
 import 'package:app/feature/home/bloc/home_bloc.dart';
 import 'package:app/feature/home/home_config.dart';
 import 'package:app/feature/home/home_screen.dart';
+import 'package:app/data/repository/feed_repository.dart';
+import 'package:app/domain/feed_load_manager.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:app/providers/media_sources_provider.dart';
 import 'package:data/data.dart' hide Page;
@@ -138,6 +140,19 @@ class FakeLiveFeed({
       ),
     );
   }
+}
+
+final class _GatedFeedLoadManager() implements FeedLoadManager {
+  final gates = <Completer<FeedLoadResult>>[];
+
+  @override
+  Future<FeedLoadResult> load({required String sourceId}) {
+    final gate = Completer<FeedLoadResult>();
+    gates.add(gate);
+    return gate.future;
+  }
+
+  void completeNext() => gates.last.complete(const FeedLoadResult());
 }
 
 class ControlledVideoFeed({
@@ -836,6 +851,99 @@ void main() {
 
       expect(bloc.state.videoSections.single.items.single.id, 'retried');
     });
+
+    test('does not start the next page while a refresh is loading', () async {
+      final feed = ControlledVideoFeed(id: 'recommend', title: '视频');
+      mediaSources = [
+        FakeMediaSource(id: 'bilibili', videoFeedDataSources: [feed]),
+      ];
+      final bloc = buildBloc();
+      addTearDown(bloc.close);
+
+      while (feed.requests.isEmpty) {
+        await pumpEventQueue();
+      }
+      feed.completeRequest(0, 'first', totalPages: 5);
+      await bloc.stream.firstWhere(
+        (state) => state.videoSections.first.hasMore,
+      );
+
+      final refreshed = bloc.stream.firstWhere((state) => !state.isRefreshing);
+      bloc.add(FeedsRequested(refresh: true));
+      while (feed.requests.length < 2) {
+        await pumpEventQueue();
+      }
+
+      bloc.add(FeedNextPageRequested('recommend'));
+      await pumpEventQueue();
+
+      // 刷新还没回来时点「继续加载」会把世代推进一格，让首屏响应作废。
+      expect(feed.requests, hasLength(2));
+
+      feed.completeRequest(1, 'refreshed');
+      await refreshed;
+
+      expect(bloc.state.videoSections.single.items.map((item) => item.id), [
+        'refreshed',
+      ]);
+    });
+
+    test(
+      'refreshes the tab the pull started on when switching tabs mid-refresh',
+      () async {
+        final first = ControlledVideoFeed(id: 'first', title: '推荐');
+        final second = ControlledVideoFeed(id: 'second', title: '热门');
+        mediaSources = [
+          FakeMediaSource(
+            id: 'bilibili',
+            videoFeedDataSources: [first, second],
+          ),
+        ];
+        final manager = _GatedFeedLoadManager();
+        final bloc = HomeBloc(
+          userDataRepository: mockUserDataRepository,
+          preferences: preferences,
+          source: mediaSources.first,
+          feedLoadManager: manager,
+        );
+        addTearDown(bloc.close);
+
+        while (manager.gates.isEmpty) {
+          await pumpEventQueue();
+        }
+        manager.completeNext();
+        while (first.requests.isEmpty) {
+          await pumpEventQueue();
+        }
+        first.completeRequest(0, 'one');
+        await bloc.stream.firstWhere(
+          (state) => state.videoSections.first.items.isNotEmpty,
+        );
+
+        bloc.add(FeedsRequested(refresh: true));
+        while (manager.gates.length < 2) {
+          await pumpEventQueue();
+        }
+        // 订阅增量还没落地时切到另一个 tab。
+        bloc.add(FilterSelected(HomeState.videoFilterId('second')));
+        while (second.requests.isEmpty) {
+          await pumpEventQueue();
+        }
+
+        manager.completeNext();
+        while (first.requests.length < 2) {
+          await pumpEventQueue();
+        }
+        first.completeRequest(1, 'refreshed');
+        await bloc.stream.firstWhere(
+          (state) => state.videoSections.first.items.single.id == 'refreshed',
+        );
+
+        expect(first.requests, hasLength(2));
+        expect(second.requests, hasLength(1));
+        expect(bloc.state.videoSections.first.items.single.id, 'refreshed');
+      },
+    );
 
     test('keeps video and live feeds that share a feed id apart', () async {
       final videoFeed = ControlledVideoFeed(id: 'shared', title: '视频');

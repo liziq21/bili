@@ -30,6 +30,9 @@ final class const FeedSectionState<T>({
       items.isEmpty &&
       (status == FeedStatus.loading || status == FeedStatus.initial);
 
+  /// 刷新中：旧内容还在展示，此刻不能续页。
+  bool get isReloading => status == FeedStatus.loading && items.isNotEmpty;
+
   /// 正在追加下一页
   bool get isLoadingMore => status == FeedStatus.loadingMore;
 

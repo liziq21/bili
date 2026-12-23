@@ -40,7 +40,10 @@ class const VideoFeedSection({
         ),
         // 只有真的列出了条目才谈得上「还有没有下一页」：骨架屏、失败与空列表
         // 之下挂一条「没有更多了」是在陈述一个并不存在的加载结果。
-        if (!section.isInitialLoading && !section.isFailure && !section.isEmpty)
+        if (!section.isInitialLoading &&
+            !section.isReloading &&
+            !section.isFailure &&
+            !section.isEmpty)
           SliverToBoxAdapter(
             child: _FeedFooter(section: section, onLoadMore: onLoadMore),
           ),
