@@ -95,7 +95,17 @@ abstract class const SearchSuggestRemoteDataSource() extends RemoteDataSource {
 /// （见 `docs/product-boundary.md` §3），因此这里不提供对应的写方法。
 abstract class const VideoDetailRemoteDataSource() extends RemoteDataSource {
   /// 获取指定 ID 视频的详细信息
-  Future<Result<VideoDetail, Exception>> getVideoDetail(String id);
+  ///
+  /// [pageIndex] 为 1 起算的分 P 序号，null 表示默认（第一）分 P。它只决定
+  /// 分 P 专属的附属数据（如 B 站的章节）取哪一集，主详情与分 P 无关。
+  ///
+  /// 序号超出实际分 P 数量时不得静默退回第一分 P 的附属数据。源没有分 P
+  /// 概念时返回错误而不是忽略它——调用方明确要求了某一集，忽略等于把别的
+  /// 内容当成它（与 [MediaStreamRemoteDataSource.getMediaStream] 一致）。
+  Future<Result<VideoDetail, Exception>> getVideoDetail(
+    String id, {
+    int? pageIndex,
+  });
 }
 
 /// 媒体流可选能力接口
@@ -169,7 +179,15 @@ abstract class const VideoCommentRepliesRemoteDataSource()
 /// Timed danmaku capability.
 abstract class const DanmakuRemoteDataSource() extends RemoteDataSource {
   /// Gets comments for the source-specific video identifier.
-  Future<Result<List<DanmakuComment>, Exception>> getDanmaku(String videoId);
+  ///
+  /// [pageIndex] 为 1 起算的分 P 序号，null 表示默认（第一）分 P；非默认
+  /// 分 P 的弹幕属于另一段内容，不能拿第一分 P 的顶上。序号超出实际分 P
+  /// 数量时返回错误，不得静默退回第一分 P；源没有分 P 概念时也返回错误，
+  /// 而不是忽略它。
+  Future<Result<List<DanmakuComment>, Exception>> getDanmaku(
+    String videoId, {
+    int? pageIndex,
+  });
 }
 
 /// 直播弹幕流式能力接口。

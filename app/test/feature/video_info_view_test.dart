@@ -744,7 +744,11 @@ void main() {
     // full-page "视频加载失败" replacement. The page was already showing the
     // video, so that message was both wrong and destructive. These cases pin
     // the split: `actionFailure` prompts, it does not replace the page.
-    Widget mountWith(VideoBloc bloc, {Locale locale = const Locale('zh')}) {
+    Widget mountWith(
+      VideoBloc bloc, {
+      Locale locale = const Locale('zh'),
+      int? pageIndex,
+    }) {
       return MaterialApp(
         localizationsDelegates: const [
           ...AppLocalizations.localizationsDelegates,
@@ -755,7 +759,7 @@ void main() {
         home: Scaffold(
           body: BlocProvider<VideoBloc>.value(
             value: bloc,
-            child: const VideoInfoView(),
+            child: VideoInfoView(pageIndex: pageIndex),
           ),
         ),
       );
@@ -938,13 +942,15 @@ void main() {
       },
     );
 
-    testWidgets('load error retry reloads the same video', (tester) async {
+    testWidgets('load error retry reloads the same video and part', (
+      tester,
+    ) async {
       final bloc = MockVideoBloc(
         const VideoState(error: 'boom', videoId: 'BV1retry'),
       );
       addTearDown(bloc.close);
 
-      await tester.pumpWidget(mountWith(bloc));
+      await tester.pumpWidget(mountWith(bloc, pageIndex: 3));
       await tester.pumpAndSettle();
 
       // The copy says "try again", so a retry control must exist.
@@ -954,7 +960,9 @@ void main() {
       await tester.tap(retry);
       await tester.pump();
 
-      expect(bloc.dispatched, [const LoadVideoDetail('BV1retry')]);
+      expect(bloc.dispatched, [
+        const LoadVideoDetail('BV1retry', pageIndex: 3),
+      ]);
     });
   });
 
@@ -1986,6 +1994,7 @@ class const _DanmakuSource() extends DanmakuRemoteDataSource {
 
   @override
   Future<Result<List<DanmakuComment>, Exception>> getDanmaku(
-    String videoId,
-  ) async => const Result.success(<DanmakuComment>[]);
+    String videoId, {
+    int? pageIndex,
+  }) async => const Result.success(<DanmakuComment>[]);
 }

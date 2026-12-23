@@ -36,10 +36,18 @@ class VideoBloc({
   }
 
   final _log = Logger('VideoBloc');
+
+  /// 最近一次派发的详情/播放请求。同一视频换分 P 也是两次不同的请求，只认
+  /// 最后一次：旧请求晚到会覆盖新分 P 的章节与播放地址（#1291）。
+  (String, int?)? _detailRequest;
+  (String, int?)? _streamRequest;
+
   Future<void> _onLoadVideoDetail(
     LoadVideoDetail event,
     Emitter<VideoState> emit,
   ) async {
+    final request = (event.id, event.pageIndex);
+    _detailRequest = request;
     // 换视频时先清掉上一条的详情与播放地址：新请求回来之前，页头否则会继续
     // 显示上一个视频的标题、播放量与版权。同一 id 的重试保留已加载内容。
     // 用 `videoId` 而不是 `videoDetail` 判断：详情失败时 videoDetail 为 null，
@@ -60,10 +68,10 @@ class VideoBloc({
     );
     _log.info('Loading video detail for id: ${event.id}');
 
-    final result = await _loadDetail(event.id);
-    // 只让最新一次请求写状态：重试与切换视频会重叠，旧请求晚到会覆盖新
-    // 结果，界面上就出现上一个视频的详情或错误。
-    if (emit.isDone || state.videoId != event.id) return;
+    final result = await _loadDetail(event.id, pageIndex: event.pageIndex);
+    // 只让最新一次请求写状态：重试、切换视频与换分 P 会重叠，旧请求晚到会
+    // 覆盖新结果，界面上就出现上一个视频（或上一个分 P）的详情或错误。
+    if (emit.isDone || _detailRequest != request) return;
 
     switch (result) {
       case Success(:final success):
@@ -83,7 +91,7 @@ class VideoBloc({
             isSubscribed: isSubscribed,
           );
         }
-        if (emit.isDone || state.videoId != event.id) return;
+        if (emit.isDone || _detailRequest != request) return;
         emit(
           state.copyWith(
             isLoading: false,
@@ -105,9 +113,14 @@ class VideoBloc({
   }
 
   /// 把挂起的请求转成超时错误，让界面回到可重试的错误态。
-  Future<Result<VideoDetail, Exception>> _loadDetail(String id) async {
+  Future<Result<VideoDetail, Exception>> _loadDetail(
+    String id, {
+    int? pageIndex,
+  }) async {
     try {
-      return await _repository.getVideoDetail(id).timeout(detailTimeout);
+      return await _repository
+          .getVideoDetail(id, pageIndex: pageIndex)
+          .timeout(detailTimeout);
     } on TimeoutException {
       _log.warning('Timed out loading video detail for id: $id');
       return Result.error(
@@ -120,6 +133,8 @@ class VideoBloc({
     LoadMediaStream event,
     Emitter<VideoState> emit,
   ) async {
+    final request = (event.id, event.pageIndex);
+    _streamRequest = request;
     emit(state.copyWith(streamError: null, streamFailure: null));
     _log.info('Loading media stream for id: ${event.id}');
 
@@ -127,6 +142,7 @@ class VideoBloc({
       event.id,
       pageIndex: event.pageIndex,
     );
+    if (emit.isDone || _streamRequest != request) return;
     switch (result) {
       case Success(:final success):
         emit(state.copyWith(mediaStream: success, streamFailure: null));

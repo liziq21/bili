@@ -56,6 +56,8 @@ class MockNetworkVideoDataSource({
 
   final playerInfoCalls = <(String, int)>[];
 
+  final danmakuCids = <int>[];
+
   @override
   Future<VideoDetailData> getVideoDetail({required String bvid}) async {
     final failure = detailError;
@@ -136,6 +138,7 @@ class MockNetworkVideoDataSource({
 
   @override
   Future<NetworkBiliDanmakuDocument> getDanmaku({required int cid}) async {
+    danmakuCids.add(cid);
     final document = danmakuDocument;
     if (document == null) throw UnimplementedError();
     return document;
@@ -195,6 +198,25 @@ void main() {
           'data': {'replies': <dynamic>[]},
         },
       );
+
+  /// 用录制 fixture 的其余字段拼一份 [count] 个分 P 的详情，cid 为 1001 起。
+  Map<String, dynamic> dataWithParts(int count) {
+    final detailJson = loadJson('video_detail.json') as Map<String, dynamic>;
+    final data = Map<String, dynamic>.from(
+      detailJson['data'] as Map<String, dynamic>,
+    );
+    data['pages'] = [
+      for (var page = 1; page <= count; page++)
+        {
+          'cid': 1000 + page,
+          'page': page,
+          'from': 'vupload',
+          'part': 'P$page',
+          'duration': 60,
+        },
+    ];
+    return data;
+  }
 
   group('BiliVideoDetailRemoteDataSource & BiliVideoCommentRemoteDataSource', () {
     late MockNetworkVideoDataSource mockNetwork;
@@ -388,6 +410,61 @@ void main() {
             (detailJson['data'] as Map<String, dynamic>)['pages'][0]['cid']
                 as int;
         expect(mockNetwork.playerInfoCalls, [('BV1GJ411x7vy', firstCid)]);
+      },
+    );
+
+    test(
+      'getVideoDetail resolves chapters with the requested part cid',
+      () async {
+        final network = MockNetworkVideoDataSource(
+          videoDetailJson: {'data': dataWithParts(3)},
+          videoRelationJson:
+              loadJson('video_relation.json') as Map<String, dynamic>,
+          relatedVideosJson:
+              (loadJson('related_videos.json') as Map<String, dynamic>)['data']
+                  as List<dynamic>,
+          replyListJson: {
+            'data': {'replies': <dynamic>[]},
+          },
+          replyReplyListJson: {
+            'data': {'replies': <dynamic>[]},
+          },
+        );
+
+        final result = await BiliVideoDetailRemoteDataSource(network: network)
+            .getVideoDetail('BV1GJ411x7vy', pageIndex: 2);
+
+        expect(result.isSuccess(), isTrue);
+        expect(network.playerInfoCalls, [('BV1GJ411x7vy', 1002)]);
+      },
+    );
+
+    test(
+      'getVideoDetail does not fall back to the first part chapters',
+      () async {
+        final network = MockNetworkVideoDataSource(
+          videoDetailJson: {'data': dataWithParts(2)},
+          videoRelationJson:
+              loadJson('video_relation.json') as Map<String, dynamic>,
+          relatedVideosJson:
+              (loadJson('related_videos.json') as Map<String, dynamic>)['data']
+                  as List<dynamic>,
+          replyListJson: {
+            'data': {'replies': <dynamic>[]},
+          },
+          replyReplyListJson: {
+            'data': {'replies': <dynamic>[]},
+          },
+        );
+
+        for (final pageIndex in [0, 3, -1]) {
+          final result = await BiliVideoDetailRemoteDataSource(network: network)
+              .getVideoDetail('BV1GJ411x7vy', pageIndex: pageIndex);
+
+          expect(result.isSuccess(), isTrue, reason: '$pageIndex');
+          expect((result as dynamic).success.chapters, isEmpty);
+        }
+        expect(network.playerInfoCalls, isEmpty);
       },
     );
 
@@ -724,6 +801,71 @@ void main() {
       expect(comments.single.colorArgb, 0xFFFFFFFF);
       expect(comments.single.content, '顶部弹幕');
     });
+
+    test('getDanmaku loads the cid of the requested part', () async {
+      final network = MockNetworkVideoDataSource(
+        videoDetailJson: {'data': dataWithParts(3)},
+        videoRelationJson:
+            loadJson('video_relation.json') as Map<String, dynamic>,
+        relatedVideosJson:
+            (loadJson('related_videos.json') as Map<String, dynamic>)['data']
+                as List<dynamic>,
+        replyListJson: {
+          'data': {'replies': <dynamic>[]},
+        },
+        replyReplyListJson: {
+          'data': {'replies': <dynamic>[]},
+        },
+        danmakuDocument: mockNetwork.danmakuDocument,
+      );
+      final source = BiliDanmakuRemoteDataSource(network: network);
+
+      final result = await source.getDanmaku('BV1GJ411x7vy', pageIndex: 3);
+
+      expect(result.isSuccess(), isTrue);
+      expect(network.danmakuCids, [1003]);
+    });
+
+    test(
+      'getDanmaku rejects an out-of-range part without falling back',
+      () async {
+        final network = MockNetworkVideoDataSource(
+          videoDetailJson: {'data': dataWithParts(2)},
+          videoRelationJson:
+              loadJson('video_relation.json') as Map<String, dynamic>,
+          relatedVideosJson:
+              (loadJson('related_videos.json') as Map<String, dynamic>)['data']
+                  as List<dynamic>,
+          replyListJson: {
+            'data': {'replies': <dynamic>[]},
+          },
+          replyReplyListJson: {
+            'data': {'replies': <dynamic>[]},
+          },
+          danmakuDocument: mockNetwork.danmakuDocument,
+        );
+        final source = BiliDanmakuRemoteDataSource(network: network);
+
+        for (final pageIndex in [0, 3, -1]) {
+          final result = await source.getDanmaku(
+            'BV1GJ411x7vy',
+            pageIndex: pageIndex,
+          );
+
+          expect(result.isError(), isTrue, reason: '$pageIndex');
+        }
+        expect(network.danmakuCids, isEmpty);
+      },
+    );
+
+    test(
+      'getDanmaku falls back to the first part only when no part is asked',
+      () async {
+        await danmakuDataSource.getDanmaku('BV1GJ411x7vy');
+
+        expect(mockNetwork.danmakuCids, [137646676]);
+      },
+    );
 
     test('getDanmaku sanitizes control characters in comment content and filters out empty items', () async {
       final customNetwork = MockNetworkVideoDataSource(

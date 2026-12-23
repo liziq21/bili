@@ -10,7 +10,13 @@ import 'package:model/model.dart';
 /// 本地收藏/书签由 `LocalLibraryRepository` 承担，与平台收藏不是同一件事。
 abstract interface class VideoDetailRepository() {
   /// 获取指定 ID 视频的详细信息
-  Future<Result<VideoDetail, Exception>> getVideoDetail(String id);
+  ///
+  /// [pageIndex] 为 1 起算的分 P 序号，null 表示默认（第一）分 P。它只决定
+  /// 分 P 专属的附属数据（章节）取哪一集；序号到源内标识的映射由来源完成。
+  Future<Result<VideoDetail, Exception>> getVideoDetail(
+    String id, {
+    int? pageIndex,
+  });
 
   /// 解析指定视频的可播放地址
   ///
@@ -37,9 +43,12 @@ class AppVideoDetailRepository([
   final MediaStreamRemoteDataSource? _mediaStreamDataSource,
 ]) implements VideoDetailRepository {
   @override
-  Future<Result<VideoDetail, Exception>> getVideoDetail(String id) async {
+  Future<Result<VideoDetail, Exception>> getVideoDetail(
+    String id, {
+    int? pageIndex,
+  }) async {
     if (_remoteDataSource != null) {
-      return _remoteDataSource.getVideoDetail(id);
+      return _remoteDataSource.getVideoDetail(id, pageIndex: pageIndex);
     }
     return Result.error(
       Exception('Current source does not support video details'),

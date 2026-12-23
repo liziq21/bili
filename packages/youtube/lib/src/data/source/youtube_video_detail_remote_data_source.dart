@@ -17,8 +17,18 @@ final class const YouTubeVideoDetailRemoteDataSource(
   static final RegExp _controlChars = RegExp(r'[\x00-\x1F\x7F]');
 
   @override
-  Future<Result<VideoDetail, Exception>> getVideoDetail(String id) async {
+  Future<Result<VideoDetail, Exception>> getVideoDetail(
+    String id, {
+    int? pageIndex,
+  }) async {
     try {
+      // YouTube 没有分 P：一条视频就是一个可播单元。忽略序号会静默返回
+      // 用户没有要求的内容，故与取流一致明确拒绝（#1291）。
+      if (pageIndex != null) {
+        return Result.error(
+          Exception('YouTube videos have no parts to select'),
+        );
+      }
       final videoId = id.replaceAll(_controlChars, '').trim();
       if (videoId.isEmpty) {
         return Result.error(Exception('Video ID cannot be empty'));

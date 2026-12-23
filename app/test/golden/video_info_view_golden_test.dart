@@ -21,8 +21,10 @@ import 'golden_font.dart';
 /// [VideoInfoView] 里只是两个 Center，没有布局风险，留给 widget 测试。
 class const _DetailRepository() implements VideoDetailRepository {
   @override
-  Future<Result<VideoDetail, Exception>> getVideoDetail(String id) async =>
-      Result.success(_detail);
+  Future<Result<VideoDetail, Exception>> getVideoDetail(
+    String id, {
+    int? pageIndex,
+  }) async => Result.success(_detail);
   @override
   Future<Result<MediaStream, Exception>> getMediaStream(
     String id, {
@@ -162,27 +164,30 @@ class const _DanmakuSource() extends DanmakuRemoteDataSource {
 
   @override
   Future<Result<List<DanmakuComment>, Exception>> getDanmaku(
-    String videoId,
-  ) async => const Result.success(<DanmakuComment>[]);
+    String videoId, {
+    int? pageIndex,
+  }) async => const Result.success(<DanmakuComment>[]);
 }
 
 class const _NoCreatorRepository() implements VideoDetailRepository {
   @override
-  Future<Result<VideoDetail, Exception>> getVideoDetail(String id) async =>
-      Result.success(
-        VideoDetail(
-          video: VideoModel(
-            id: 'BV1noCreator',
-            title: '没有 UP 主信息的视频',
-            url: 'https://www.bilibili.com/video/BV1noCreator',
-          ),
-          // 计数显式给 0，让「无 creator」场景继续覆盖操作栏计数文字；
-          // 未知计数（null）隐藏计数的情况由 video_info_view_test 单独覆盖。
-          likeCount: 0,
-          favoriteCount: 0,
-          shareCount: 0,
-        ),
-      );
+  Future<Result<VideoDetail, Exception>> getVideoDetail(
+    String id, {
+    int? pageIndex,
+  }) async => Result.success(
+    VideoDetail(
+      video: VideoModel(
+        id: 'BV1noCreator',
+        title: '没有 UP 主信息的视频',
+        url: 'https://www.bilibili.com/video/BV1noCreator',
+      ),
+      // 计数显式给 0，让「无 creator」场景继续覆盖操作栏计数文字；
+      // 未知计数（null）隐藏计数的情况由 video_info_view_test 单独覆盖。
+      likeCount: 0,
+      favoriteCount: 0,
+      shareCount: 0,
+    ),
+  );
   @override
   Future<Result<MediaStream, Exception>> getMediaStream(
     String id, {

@@ -58,6 +58,25 @@ void main() {
       await youtube.close();
     });
 
+    test('rejects a part index instead of ignoring it', () async {
+      var requests = 0;
+      final youtube = YouTube(
+        httpClient: MockClient((_) async {
+          requests++;
+          return _jsonResponse(_fixture('watch_next.json'));
+        }),
+      );
+
+      final result = await youtube.capabilities.video.detail!.getVideoDetail(
+        'dQw4w9WgXcQ',
+        pageIndex: 2,
+      );
+
+      expect(result, isA<Error<VideoDetail, Exception>>());
+      expect(requests, 0);
+      await youtube.close();
+    });
+
     test('returns an error when the endpoint rejects the request', () async {
       final youtube = YouTube(
         httpClient: MockClient(

@@ -194,7 +194,13 @@ class VideoScreenState() extends State<VideoScreen> {
     }
     final start = queue.startIndex.clamp(0, ids.length - 1).toInt();
     int? startPos;
-    final result = await repository.getMediaStream(ids[start]);
+    // 起播项就是路由视频（`queueRequestFor` 已校验），它带着链接指定的分 P：
+    // 画面必须与弹幕、章节是同一个分 P，否则会放第一分 P 的画面配别的弹幕。
+    // 队列其余条目没有分 P 维度，仍按各自的默认分 P 解析。
+    final result = await repository.getMediaStream(
+      ids[start],
+      pageIndex: widget.pageIndex,
+    );
     if (!mounted || generation != _queuePrefetchGeneration) return;
     if (result case Success(:final success)) {
       _resolvedQueueStreams[start] = success;
@@ -792,11 +798,15 @@ class _VideoContentState() extends State<_VideoContent> {
   @override
   void didUpdateWidget(covariant _VideoContent oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.videoId == widget.videoId) return;
+    if (oldWidget.videoId == widget.videoId &&
+        oldWidget.pageIndex == widget.pageIndex) {
+      return;
+    }
     // bloc 由上层 provider 持有，换视频时不会重建；不重新派发，详情与播放
-    // 地址仍指向上一个视频，重试也会打在上一个 id 上。
+    // 地址仍指向上一个视频，重试也会打在上一个 id 上。同一 id 换分 P 时
+    // 章节同样属于另一集，必须一起重取（#1291）。
     context.read<VideoBloc>()
-      ..add(LoadVideoDetail(widget.videoId))
+      ..add(LoadVideoDetail(widget.videoId, pageIndex: widget.pageIndex))
       ..add(LoadMediaStream(widget.videoId, pageIndex: widget.pageIndex));
   }
 
@@ -959,6 +969,7 @@ class _VideoContentState() extends State<_VideoContent> {
                       playerPane,
                       Expanded(
                         child: VideoInfoView(
+                          pageIndex: widget.pageIndex,
                           onAddToPlaylist: widget.onAddToPlaylist,
                         ),
                       ),
@@ -1083,7 +1094,10 @@ class _VideoContentState() extends State<_VideoContent> {
           Expanded(
             child: TabBarView(
               children: [
-                VideoInfoView(onAddToPlaylist: widget.onAddToPlaylist),
+                VideoInfoView(
+                  pageIndex: widget.pageIndex,
+                  onAddToPlaylist: widget.onAddToPlaylist,
+                ),
                 VideoCommentsView(),
                 PlaybackQueueSheet(
                   controller: widget.playbackController,

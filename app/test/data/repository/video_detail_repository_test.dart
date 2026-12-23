@@ -10,8 +10,10 @@ class _FailingVideoDetailRemoteDataSource()
   String get sourceId => 'failing';
 
   @override
-  Future<Result<VideoDetail, Exception>> getVideoDetail(String id) async =>
-      Result.error(Exception('boom'));
+  Future<Result<VideoDetail, Exception>> getVideoDetail(
+    String id, {
+    int? pageIndex,
+  }) async => Result.error(Exception('boom'));
 }
 
 /// `AppVideoDetailRepository` is the fallback used when the surrounding tree

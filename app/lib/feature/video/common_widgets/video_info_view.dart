@@ -22,6 +22,9 @@ export 'info/queue_add_controller.dart';
 class const VideoInfoView({
   super.key,
 
+  /// 1 起算的分 P 序号；重试详情时原样带回，章节才不会再落到第一分 P。
+  final int? pageIndex,
+
   /// 由路由层组装的「加入本地播放列表」入口，透传给操作按钮行。
   final AddVideoToPlaylistCallback? onAddToPlaylist,
 }) extends StatelessWidget {
@@ -79,7 +82,7 @@ class const VideoInfoView({
                 : () {
                     HapticFeedback.lightImpact();
                     context.read<VideoBloc>().add(
-                      LoadVideoDetail(status.videoId),
+                      LoadVideoDetail(status.videoId, pageIndex: pageIndex),
                     );
                   },
           );

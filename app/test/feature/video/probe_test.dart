@@ -16,8 +16,10 @@ void main() {
 
 class _Repo() implements VideoDetailRepository {
   @override
-  Future<Result<VideoDetail, Exception>> getVideoDetail(String id) async =>
-      Result.error(Exception('x'));
+  Future<Result<VideoDetail, Exception>> getVideoDetail(
+    String id, {
+    int? pageIndex,
+  }) async => Result.error(Exception('x'));
   @override
   Future<Result<MediaStream, Exception>> getMediaStream(
     String id, {

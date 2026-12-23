@@ -2,6 +2,7 @@ import 'package:bpi/bpi.dart';
 import 'package:data/data.dart';
 import 'package:model/model.dart';
 
+import 'bili_page_selection.dart';
 import 'bili_remote_data_source.dart';
 
 /// B站弹幕数据源。
@@ -12,17 +13,34 @@ final class BiliDanmakuRemoteDataSource({
 
   @override
   Future<Result<List<DanmakuComment>, Exception>> getDanmaku(
-    String videoId,
-  ) async {
+    String videoId, {
+    int? pageIndex,
+  }) async {
     try {
       final sanitizedVideoId = videoId.replaceAll(_controlChars, '').trim();
       if (sanitizedVideoId.isEmpty) {
         return Result.error(Exception('Video ID cannot be empty'));
       }
+      if (pageIndex != null && pageIndex < 1) {
+        return Result.error(Exception('分 P 序号必须从 1 开始'));
+      }
 
       final detail = await network.getVideoDetail(bvid: sanitizedVideoId);
-      final cid = detail.pages?.firstOrNull?.cid;
-      if (cid == null || cid <= 0) {
+      final pages = detail.pages;
+      if (pages == null || pages.isEmpty) {
+        return Result.error(Exception('视频没有可用分P，无法加载弹幕'));
+      }
+      // 非默认分 P 的弹幕属于另一段内容，越界时报错而不是拿第一分 P 顶上。
+      final page = biliPageAt(pages, pageIndex);
+      if (page == null) {
+        return Result.error(
+          Exception(
+            '视频 $sanitizedVideoId 没有第 $pageIndex 个分P，共 ${pages.length} 个',
+          ),
+        );
+      }
+      final cid = page.cid;
+      if (cid <= 0) {
         return Result.error(Exception('视频没有可用分P，无法加载弹幕'));
       }
 

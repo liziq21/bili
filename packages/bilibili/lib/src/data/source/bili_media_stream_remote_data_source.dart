@@ -3,6 +3,7 @@ import 'package:data/data.dart';
 import 'package:model/model.dart';
 
 import '../../bili_utils.dart';
+import 'bili_page_selection.dart';
 import 'bili_remote_data_source.dart';
 import 'bili_result.dart';
 
@@ -42,16 +43,15 @@ final class BiliMediaStreamRemoteDataSource({
       }
       // 链接指定的分 P 越界时报错，不回落到第一 P：
       // 静默换一集会播放用户没有要求的内容（#1244）。
-      if (pageIndex != null && pageIndex > pages.length) {
+      final page = biliPageAt(pages, pageIndex);
+      if (page == null) {
         return Result.error(
           Exception(
             '视频 $sanitizedVideoId 没有第 $pageIndex 个分P，共 ${pages.length} 个',
           ),
         );
       }
-      final cid = pageIndex == null
-          ? pages.first.cid
-          : pages[pageIndex - 1].cid;
+      final cid = page.cid;
 
       final playUrl = await network.getPlayUrl(
         bvid: sanitizedVideoId,
