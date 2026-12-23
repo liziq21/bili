@@ -107,10 +107,11 @@ class _PlaybackSpeedChipState() extends State<PlaybackSpeedChip> {
                     customBorder: const RoundedRectangleBorder(
                       borderRadius: borderRadius,
                     ),
-                    // 高度按内容走（`heightFactor: 1`），下限由外层
-                    // ConstrainedBox 保证；`Center` 会撑满最大高度，
-                    // 在大字号下反而把命中盒拉到整个可用高度。
+                    // 两个方向都按内容走：`Center` 会撑满可用空间，把药丸
+                    // 居中到整段剩余宽度里（紧凑行里药丸与倍速之间会空出
+                    // 50dp 以上），高度下限由外层 ConstrainedBox 保证。
                     child: Align(
+                      widthFactor: 1,
                       heightFactor: 1,
                       child: Ink(
                         decoration: BoxDecoration(

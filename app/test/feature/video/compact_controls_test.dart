@@ -207,7 +207,20 @@ void main() {
                 qualityLabel: label,
               );
 
-              expect(find.text(label), findsOneWidget, reason: reason);
+              // 断言的是 chip 自己渲染的档位名，而不是页面上任意一处同名文本
+              // （队列里的 fixture 用的是没有 qualityLabel 的 stream）。
+              expect(
+                tester
+                    .widget<Text>(
+                      find.descendant(
+                        of: find.byType(QualityChip),
+                        matching: find.byType(Text),
+                      ),
+                    )
+                    .data,
+                label,
+                reason: reason,
+              );
               expect(tester.takeException(), isNull, reason: reason);
 
               // 紧凑行的右端必须留在画面内：全屏与「更多操作」可以看不到，
@@ -228,6 +241,25 @@ void main() {
         }
       },
     );
+
+    testWidgets('the quality pill hugs the rest of the right group', (
+      tester,
+    ) async {
+      // `Flexible` 让画质 chip 拿到剩余宽度；chip 内的 `Align` 若不给
+      // `widthFactor`，药丸会在整段剩余宽度里居中，和倍速之间留出一条空洞。
+      await pumpControls(tester, paneWidth: 540, qualityLabel: '1080P');
+
+      // ignore: avoid_print
+      print('GAP probe');
+      final chipPill = tester.getRect(
+        find.descendant(
+          of: find.byType(QualityChip),
+          matching: find.byType(Ink),
+        ),
+      );
+      final speed = tester.getRect(find.byType(PlaybackSpeedChip));
+      expect(speed.left - chipPill.right, lessThan(24));
+    });
 
     testWidgets('the overflow menu holds loop mode, sleep timer and danmaku', (
       tester,
