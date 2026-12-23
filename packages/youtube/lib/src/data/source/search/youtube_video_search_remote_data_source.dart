@@ -109,10 +109,9 @@ final class YouTubeVideoSearchRemoteDataSource(
       if (targetPage > 1 && (continuation == null || continuation.isEmpty)) {
         // 缺少本页的续页令牌：这条分页链已不可达（换了排序/筛选、刷新替换，
         // 或换了来源实例）。省略令牌请求会退回首屏，把第一页当成第 N 页。
-        // 按 #1267 决策 3 返回可诊断错误，由消费方重查首屏而不是静默结束。
         return Result.error(
-          Exception(
-            'Missing continuation token for search page $targetPage '
+          SearchPageChainBrokenFailure(
+            'YouTube video search page $targetPage has no continuation token '
             '(query: "$query", params: "$params")',
           ),
         );

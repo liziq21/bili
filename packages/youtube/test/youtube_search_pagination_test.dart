@@ -104,7 +104,10 @@ void main() {
         );
         // The third call has no token of its own: it reports the broken chain
         // instead of asking for the first page again.
-        expect(exhausted, isA<Error<Page<VideoModel>, Exception>>());
+        expect(
+          (exhausted as Error<Page<VideoModel>, Exception>).error,
+          isA<SearchPageChainBrokenFailure>(),
+        );
         expect(continuations, [null, 'PAGE_2']);
 
         await youtube.close();
@@ -137,7 +140,10 @@ void main() {
       // Another instance's token is not usable, so this page reports the
       // missing token rather than quietly querying the first page again.
       expect(requests, 0);
-      expect(page, isA<Error<Page<VideoModel>, Exception>>());
+      expect(
+        (page as Error<Page<VideoModel>, Exception>).error,
+        isA<SearchPageChainBrokenFailure>(),
+      );
 
       await firstInstance.close();
       await secondInstance.close();
@@ -196,7 +202,10 @@ void main() {
         const SearchQuery(query: 'flutter', pageKey: 2),
       );
 
-      expect(refetched, isA<Error<Page<VideoModel>, Exception>>());
+      expect(
+        (refetched as Error<Page<VideoModel>, Exception>).error,
+        isA<SearchPageChainBrokenFailure>(),
+      );
       expect(continuations, [null, 'PAGE_2', null]);
 
       await youtube.close();
@@ -282,7 +291,10 @@ void main() {
       // Another instance's token is not usable, so this page reports the
       // missing token rather than quietly querying the first page again.
       expect(requests, 0);
-      expect(page, isA<Error<Page<CreatorProfile>, Exception>>());
+      expect(
+        (page as Error<Page<CreatorProfile>, Exception>).error,
+        isA<SearchPageChainBrokenFailure>(),
+      );
 
       await firstInstance.close();
       await secondInstance.close();

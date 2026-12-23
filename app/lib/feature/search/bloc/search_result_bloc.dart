@@ -169,6 +169,20 @@ class SearchResultBloc<T>({
         );
       case Error(:final error):
         _log.warning('Search failed (page: ${searchQuery.pageKey})', error);
+        if (error is SearchPageChainBrokenFailure) {
+          // 续页令牌已不可达：同一页重试永远不会成功，所以不给重试入口，
+          // 直接结束这条链。重查首屏（下拉刷新或改条件）会重建分页链。
+          emit(
+            state.copyWith(
+              pagingState: state.pagingState.copyWith(
+                error: null,
+                hasNextPage: false,
+                isLoading: false,
+              ),
+            ),
+          );
+          return;
+        }
         emit(
           state.copyWith(
             // pendingRefresh 保持不变：刷新失败后重试仍要重跑第 1 页。

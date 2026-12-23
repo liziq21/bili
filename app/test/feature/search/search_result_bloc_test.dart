@@ -381,6 +381,29 @@ void main() {
     expect(bloc.state.pagingState.pages, hasLength(1));
   });
 
+  test('ends the chain when a next page has no continuation token', () async {
+    // 续页令牌不可达是永久状态：同一页重试永远不会成功，所以不能留下错误
+    // 视图和重试入口，只能结束这条链；重查首屏会重建分页链。
+    final repository = _ChainBrokenOnNextPageRepository();
+    final bloc = SearchResultBloc<VideoModel>(
+      searchContentsRepository: repository,
+      query: 'flutter',
+    );
+    addTearDown(bloc.close);
+
+    bloc.add(const FetchNextPage());
+    await _settle();
+    expect(bloc.state.pagingState.hasNextPage, isTrue);
+
+    bloc.add(const FetchNextPage());
+    await _settle();
+
+    expect(repository.queries.last.pageKey, 2);
+    expect(bloc.state.pagingState.error, isNull);
+    expect(bloc.state.pagingState.hasNextPage, isFalse);
+    expect(bloc.state.pagingState.pages.single, hasLength(2));
+  });
+
   test('deduplicates creators that repeat on a later page', () async {
     // YouTube channel search can return the same channel twice; without
     // dedupe the grid shows identical cards (#867).
@@ -507,6 +530,37 @@ class _PagedCreatorRepository()
 }
 
 class const _RateLimitedSearchFailure() implements RateLimitedFailure;
+
+class _ChainBrokenOnNextPageRepository()
+    implements SearchContentsRepository<VideoModel> {
+  final List<SearchQuery> queries = [];
+
+  @override
+  List<FilterGroup> get filters => const [VideoDurationFilter()];
+
+  @override
+  List<SortOption> get sortOptions => PhotoOrVideoSearchSort.values;
+
+  @override
+  Future<PagedResult<VideoModel>> search(SearchQuery searchQuery) async {
+    queries.add(searchQuery);
+    if (searchQuery.pageKey > 1) {
+      return Result.error(
+        const SearchPageChainBrokenFailure('page 2 has no token'),
+      );
+    }
+    return Result.success(
+      Page<VideoModel>(
+        data: const [
+          VideoModel(id: 'a', title: 'a', url: 'https://a'),
+          VideoModel(id: 'b', title: 'b', url: 'https://b'),
+        ],
+        number: 1,
+        totalPages: 2,
+      ),
+    );
+  }
+}
 
 class _FailThenSucceedSearchContentsRepository()
     implements SearchContentsRepository<VideoModel> {
