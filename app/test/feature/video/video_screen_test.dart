@@ -1485,14 +1485,10 @@ void main() {
 
       // 起播项就是路由视频：画面必须与弹幕、章节同一个分 P。队列里其余条目
       // 没有分 P 维度，仍取各自的默认分 P。
-      expect(
-        repository.streamCalls.where((call) => call.$1 == 'one'),
-        everyElement(('one', 2)),
-      );
-      expect(
-        repository.streamCalls.where((call) => call.$1 == 'two'),
-        everyElement(('two', null)),
-      );
+      expect(repository.streamCalls, contains(('one', 2)));
+      expect(repository.streamCalls, contains(('two', null)));
+      // 起播项若退回默认分 P，这里会多出 ('one', null)：画面与弹幕就会错配。
+      expect(repository.streamCalls, isNot(contains(('one', null))));
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
