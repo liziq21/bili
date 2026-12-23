@@ -100,14 +100,18 @@ class _PlaybackSpeedChipState() extends State<PlaybackSpeedChip> {
               )
             : Material(
                 type: MaterialType.transparency,
-                child: SizedBox(
-                  height: minHeight,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: minHeight),
                   child: InkWell(
                     onTap: openPicker,
                     customBorder: const RoundedRectangleBorder(
                       borderRadius: borderRadius,
                     ),
-                    child: Center(
+                    // 高度按内容走（`heightFactor: 1`），下限由外层
+                    // ConstrainedBox 保证；`Center` 会撑满最大高度，
+                    // 在大字号下反而把命中盒拉到整个可用高度。
+                    child: Align(
+                      heightFactor: 1,
                       child: Ink(
                         decoration: BoxDecoration(
                           color: color,

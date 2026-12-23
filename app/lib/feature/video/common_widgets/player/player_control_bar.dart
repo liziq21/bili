@@ -231,35 +231,45 @@ class const _CompactControlsRow({
   Widget build(BuildContext context) {
     return _ControlsSurface(
       dense: true,
+      // 左传输簇固定宽度，右组占剩余空间并靠右：档位标签来自源侧
+      // accept_description（`1080P 高码率` 比 `1080P` 宽 70dp 以上），不能
+      // 由它把全屏与「更多操作」挤出画面，空间不够时让标签自己截断。
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        spacing: $styles.insets.xxs / 2,
         children: [
           _TransportControls(
             controller: controller,
             unavailableCount: unavailableCount,
             includeQueueMode: false,
           ),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            spacing: $styles.insets.xxs / 2,
-            children: [
-              QualityPickerChip(
-                controller: controller,
-                stream: stream,
-                pageIndex: pageIndex,
-                routeVideoId: routeVideoId,
-                minTapTargetHeight: _compactTapTarget,
+          Expanded(
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: $styles.insets.xxs / 2,
+                children: [
+                  Flexible(
+                    child: QualityPickerChip(
+                      controller: controller,
+                      stream: stream,
+                      pageIndex: pageIndex,
+                      routeVideoId: routeVideoId,
+                      minTapTargetHeight: _compactTapTarget,
+                    ),
+                  ),
+                  PlaybackSpeedChip(
+                    controller: controller,
+                    minTapTargetHeight: _compactTapTarget,
+                  ),
+                  _FullscreenButton(
+                    fullscreen: false,
+                    onPressed: onToggleFullscreen,
+                  ),
+                  _ControlOverflowMenu(controller: controller, onExit: onExit),
+                ],
               ),
-              PlaybackSpeedChip(
-                controller: controller,
-                minTapTargetHeight: _compactTapTarget,
-              ),
-              _FullscreenButton(
-                fullscreen: false,
-                onPressed: onToggleFullscreen,
-              ),
-              _ControlOverflowMenu(controller: controller, onExit: onExit),
-            ],
+            ),
           ),
         ],
       ),

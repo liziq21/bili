@@ -29,6 +29,7 @@ void main() {
     Locale locale = const Locale('en'),
     bool queue = true,
     VoidCallback? onToggleFullscreen,
+    String? qualityLabel,
   }) async {
     tester.view.physicalSize = Size(viewportWidth, 900);
     tester.view.devicePixelRatio = 1;
@@ -36,7 +37,9 @@ void main() {
 
     final fake = FakePlatformPlayer();
     final controller = MediaPlaybackController(fake);
-    final bloc = VideoBloc(repository: _ReadyStreamRepository());
+    final bloc = VideoBloc(
+      repository: _ReadyStreamRepository(qualityLabel: qualityLabel),
+    );
     addTearDown(controller.dispose);
     addTearDown(bloc.close);
 
@@ -171,6 +174,60 @@ void main() {
       }
       semantics.dispose();
     });
+
+    testWidgets(
+      'a production-length quality label does not overflow the compact row',
+      (tester) async {
+        // 源侧 accept_description 的真实取值比 fixture 的 '1080P' 长得多
+        // （bili_media_stream_test.dart 实测 '高清 1080P' / '1080P 高码率'，
+        // 直播侧 '1080P60 HDR'）。紧凑行必须容得下它们，否则右端的全屏与
+        // 「更多操作」——紧凑模式下循环/定时/弹幕的唯一入口——会被裁掉。
+        //
+        // 预热一次：本测试文件里第一个 pumpWidget 会停在加载态（chip 显示
+        // `Auto`），断言档位标签的用例必须跳过这一帧。
+        // 预热一次：本文件里第一次 pumpWidget 时 bloc 的首次加载还没落地，
+        // chip 显示加载态的 `Auto`（宽度与真实档位标签不同），跳过这一帧。
+        await pumpControls(tester);
+        // 只用 golden 字体子集里已有的字（`超` 等新字会触发字体契约门禁）。
+        const labels = [
+          '1080P 高码率',
+          '高清 1080P',
+          '1080P60 HDR',
+          '1080P 高码率 HDR',
+        ];
+        const widths = [452.0, 454.0, 480.0, 540.0, 620.0];
+        for (final label in labels) {
+          for (final width in widths) {
+            for (final scale in [1.0, 2.0]) {
+              final reason = '$label @ ${width}dp x$scale';
+              await pumpControls(
+                tester,
+                paneWidth: width,
+                textScale: scale,
+                qualityLabel: label,
+              );
+
+              expect(find.text(label), findsOneWidget, reason: reason);
+              expect(tester.takeException(), isNull, reason: reason);
+
+              // 紧凑行的右端必须留在画面内：全屏与「更多操作」可以看不到，
+              // 但不能画到画面外面去。
+              final pane = tester.getRect(find.byType(VideoPlayer));
+              for (final tooltip in ['Fullscreen', 'More actions']) {
+                final finder = find.byTooltip(tooltip);
+                if (finder.evaluate().isEmpty) continue;
+                final rect = tester.getRect(finder);
+                expect(
+                  rect.right,
+                  lessThanOrEqualTo(pane.right - 8 + 0.5),
+                  reason: '$reason $tooltip',
+                );
+              }
+            }
+          }
+        }
+      },
+    );
 
     testWidgets('the overflow menu holds loop mode, sleep timer and danmaku', (
       tester,
@@ -365,7 +422,8 @@ void main() {
   });
 }
 
-class _ReadyStreamRepository() implements VideoDetailRepository {
+class _ReadyStreamRepository({final String? qualityLabel})
+    implements VideoDetailRepository {
   @override
   Future<Result<VideoDetail, Exception>> getVideoDetail(String id) async =>
       Result.error(Exception('unused'));
@@ -381,6 +439,7 @@ class _ReadyStreamRepository() implements VideoDetailRepository {
       videoUrl: 'https://example.com/v.m4s',
       height: 1080,
       bitrate: 3000000,
+      qualityLabel: qualityLabel,
       alternatives: [
         MediaQualityOption(height: 1080, label: '1080P', bitrate: 3000000),
         MediaQualityOption(height: 720, label: '720P', bitrate: 1500000),

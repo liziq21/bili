@@ -1096,12 +1096,14 @@ void main() {
 
       final progress = progressRect(tester);
       final transport = transportRowRect(tester);
-      final secondary = rowRect(tester, 'Fullscreen');
+      final playPause = tester.getRect(playPauseButton());
+      final fullscreen = tester.getRect(find.byTooltip('Fullscreen'));
 
       expect(progress.bottom, lessThanOrEqualTo(transport.top));
-      // 同一行：同一个行容器，顶部与高度都相同。
-      expect(secondary.top, transport.top);
-      expect(secondary.height, transport.height);
+      // 同一行：比较两个实际控件，而不是各自的容器——合并行里两者的容器
+      // 是同一个 `_ControlsSurface`，比容器等于自比较，永远成立。
+      expect(fullscreen.center.dy, closeTo(playPause.center.dy, 0.5));
+      expect(fullscreen.height, playPause.height);
     });
 
     testWidgets(
@@ -1139,13 +1141,13 @@ void main() {
       // 紧凑行更矮也更窄，放得下就不必退回两行、把画面再压小（#1216）。
       await pumpViewport(tester, const Size(1280, 420));
 
-      final transport = transportRowRect(tester);
-      final secondary = rowRect(tester, 'Fullscreen');
+      final playPause = tester.getRect(playPauseButton());
+      final fullscreen = tester.getRect(find.byTooltip('Fullscreen'));
 
       expect(find.byTooltip('More actions'), findsOneWidget);
-      // 同一行：同一个行容器，顶部与高度都相同。
-      expect(secondary.top, transport.top);
-      expect(secondary.height, transport.height);
+      // 同一行：比较实际控件矩形（两处的容器是同一个 `_ControlsSurface`）。
+      expect(fullscreen.center.dy, closeTo(playPause.center.dy, 0.5));
+      expect(fullscreen.height, playPause.height);
       expect(tester.takeException(), isNull);
     });
 

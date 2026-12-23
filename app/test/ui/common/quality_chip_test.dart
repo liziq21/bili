@@ -159,7 +159,7 @@ void main() {
 
     // then: 命中盒撑到 48dp，可见药丸维持原尺寸
     expect(tester.getSize(find.byType(QualityChip)).height, 48);
-    expect(tester.getSize(find.byType(Ink)).height, pillOnly.height);
+    expect(tester.getSize(find.byType(Ink)), pillOnly);
 
     await tester.tap(find.byType(QualityChip));
     await tester.pump();
