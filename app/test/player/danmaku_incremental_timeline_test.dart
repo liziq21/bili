@@ -271,6 +271,24 @@ void main() {
         throwsRangeError,
       );
     });
+
+    test('last is the latest-starting retained comment', () {
+      // Given 追加、裁剪后仍有保留条目的缓冲。
+      final feed = DanmakuLiveFeed();
+      for (var i = 0; i < 5; i++) {
+        feed.append(_comment('c $i', startSeconds: i.toDouble()));
+      }
+      feed.pruneBefore(const Duration(seconds: 2));
+
+      // Then 最后一条的开始时刻等于保留条目的最大值，浮层据此判断是否清屏。
+      final maxStart = feed
+          .snapshot()
+          .retainedComments
+          .map((comment) => comment.startTime)
+          .reduce((a, b) => a > b ? a : b);
+      expect(feed.last!.startTime, maxStart);
+      expect(feed.last!.content, 'c 4');
+    });
   });
 
   group('DanmakuLayoutCache live path', () {

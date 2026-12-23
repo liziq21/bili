@@ -33,6 +33,7 @@ final class DanmakuLiveFeed() {
   ///
   /// 只推进已裁剪的绝对序号，必要时回收前缀，不移动仍在保留区间的条目。
   bool pruneBefore(Duration cutoff) {
+    assert(_prunedThrough >= _base, 'prunedThrough must not fall behind base');
     var advanced = 0;
     while (_prunedThrough + advanced < _totalAppended &&
         _store[_prunedThrough + advanced - _base].startTime < cutoff) {
