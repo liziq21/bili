@@ -1227,7 +1227,13 @@ void main() {
       );
       extraCubits.add(feedCubit);
 
-      for (final locale in const [Locale('en'), Locale('zh')]) {
+      // The wording itself is the contract here, so it is spelled out rather
+      // than read back from the same ARB the widget reads: a wrong translation
+      // of feedRefresh must fail this test.
+      for (final (locale, label) in const [
+        (Locale('en'), 'Refresh'),
+        (Locale('zh'), '刷新'),
+      ]) {
         await pumpFeed(tester, target: feedCubit, locale: locale);
         await settleUntil(tester, () => !feedCubit.state.isRefreshing);
 
@@ -1236,8 +1242,9 @@ void main() {
         // Then the button reads as a refresh. Nothing on a healthy feed is in
         // an error state, so the generic retry label must not appear at all:
         // on desktop this button is the only refresh entry point.
-        expect(l10n.feedRefresh, isNot(l10n.retry));
-        expect(find.byTooltip(l10n.feedRefresh), findsOneWidget);
+        expect(l10n.feedRefresh, label);
+        expect(l10n.retry, isNot(label));
+        expect(find.byTooltip(label), findsOneWidget);
         expect(find.byTooltip(l10n.retry), findsNothing);
       }
     },
