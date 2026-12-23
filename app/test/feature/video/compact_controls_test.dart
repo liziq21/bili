@@ -457,8 +457,10 @@ void main() {
 class _ReadyStreamRepository({final String? qualityLabel})
     implements VideoDetailRepository {
   @override
-  Future<Result<VideoDetail, Exception>> getVideoDetail(String id) async =>
-      Result.error(Exception('unused'));
+  Future<Result<VideoDetail, Exception>> getVideoDetail(
+    String id, {
+    int? pageIndex,
+  }) async => Result.error(Exception('unused'));
 
   @override
   Future<Result<MediaStream, Exception>> getMediaStream(
