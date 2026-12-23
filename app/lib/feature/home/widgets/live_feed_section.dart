@@ -4,7 +4,9 @@ import 'package:data/data.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../main.dart';
+import '../../../l10n/localization_file/app_localizations.dart';
 import '../../../ui/common/horizontal_wheel_scroll.dart';
+import '../../../ui/common/rate_limit_retry.dart';
 import '../../../ui/common/sliver_width_builder.dart';
 import '../../../ui/common/utils/layout_breakpoints.dart';
 import '../../../ui/live_room_card.dart';
@@ -44,7 +46,20 @@ class const LiveFeedSection({
       );
     }
     final columns = gridColumns;
-    if (columns != null) return _buildGrid(context, columns);
+    final content = columns != null
+        ? _buildGrid(context, columns)
+        : _buildRow(context);
+    // 刷新保留旧房间后失败态不再是 isFailure，没有这条提示用户会以为刷新成功。
+    if (section.status != FeedStatus.failure) return content;
+    return SliverMainAxisGroup(
+      slivers: [
+        content,
+        SliverToBoxAdapter(child: _refreshRetryFooter(context)),
+      ],
+    );
+  }
+
+  Widget _buildRow(BuildContext context) {
     return SliverWidthBuilder(
       builder: (context, width) {
         final horizontalPadding = $styles.insets.sm;
@@ -83,6 +98,22 @@ class const LiveFeedSection({
           ),
         );
       },
+    );
+  }
+
+  Widget _refreshRetryFooter(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return Padding(
+      padding: EdgeInsets.symmetric(vertical: $styles.insets.md),
+      child: Center(
+        child: RetryCooldownInlineButton(
+          rateLimited: isRateLimited(section.error),
+          failure: section.error,
+          onRetry: onRetry,
+          label: l10n?.refreshFailedRetry ?? 'Failed to reload. Retry',
+          scope: 'home.live.${section.id}',
+        ),
+      ),
     );
   }
 

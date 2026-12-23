@@ -148,9 +148,8 @@ class const _FeedFooter({
       return Padding(
         padding: EdgeInsets.symmetric(vertical: $styles.insets.md),
         child: Center(
-          child: TextButton(
-            onPressed: onRetry,
-            child: Text(l10n?.refreshFailedRetry ?? 'Failed to reload. Retry'),
+          child: _refreshRetry(
+            l10n?.refreshFailedRetry ?? 'Failed to reload. Retry',
           ),
         ),
       );
@@ -192,6 +191,20 @@ class const _FeedFooter({
       rateLimited: true,
       failure: section.error,
       onRetry: onLoadMore,
+      label: label,
+      scope: 'home.video.${section.id}',
+    );
+  }
+
+  /// 刷新失败后的重试入口，与首屏/续页共用同一份限流冷却。
+  Widget _refreshRetry(String label) {
+    if (!isRateLimited(section.error)) {
+      return TextButton(onPressed: onRetry, child: Text(label));
+    }
+    return RetryCooldownInlineButton(
+      rateLimited: true,
+      failure: section.error,
+      onRetry: onRetry,
       label: label,
       scope: 'home.video.${section.id}',
     );

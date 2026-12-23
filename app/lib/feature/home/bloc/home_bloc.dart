@@ -145,25 +145,62 @@ class HomeBloc({
     // 订阅增量可能很慢，期间用户还能切 tab；先锁定这次刷新要重置的那个 Feed，
     // 否则切换后会去刷新另一个 tab。
     final refreshTarget = event.refresh ? state.activeFilter : null;
+    if (refreshTarget != null) _resetRefreshTarget(refreshTarget, emit);
 
     // 启动与下拉刷新都走这里：先拉远端订阅增量落库，再读首页 Feed。
     // 失败不影响首页：Feed 加载是增强，不能让它挡住推荐流。
     await _loadSubscriptions(source.id);
     if (emit.isDone) return;
 
-    await _loadActiveFeed(emit, refresh: event.refresh, target: refreshTarget);
+    await _loadActiveFeed(
+      emit,
+      refresh: event.refresh,
+      retryFailure: true,
+      target: refreshTarget,
+    );
     if (emit.isDone) return;
 
     if (state.isRefreshing) emit(state.copyWith(isRefreshing: false));
   }
 
+  /// 刷新在等订阅增量之前就重置目标区块：作废在途请求、清空续页标志，
+  /// 否则等待窗口里回来的旧续页仍会追加到即将被替换的列表上。
+  void _resetRefreshTarget(HomeFilter filter, Emitter<HomeState> emit) {
+    _generationOf(filter.kind, filter.rawId).begin();
+    switch (filter.kind) {
+      case HomeFilterKind.videoFeed:
+        final section = state.videoSections
+            .where((section) => section.id == filter.rawId)
+            .firstOrNull;
+        if (section == null) return;
+        emit(_replaceVideoSection(_resetForRefresh(section)));
+      case HomeFilterKind.liveFeed:
+        final section = state.liveSections
+            .where((section) => section.id == filter.rawId)
+            .firstOrNull;
+        if (section == null) return;
+        emit(_replaceLiveSection(_resetForRefresh(section)));
+    }
+  }
+
+  FeedSectionState<T> _resetForRefresh<T>(FeedSectionState<T> section) =>
+      section.copyWith(
+        status: FeedStatus.loading,
+        pageKey: 0,
+        hasMore: false,
+        clearError: true,
+      );
+
   /// 加载当前选中 Feed 的第一页。
   ///
   /// [refresh] 为真时无论区块状态都重新取首屏（下拉刷新只重置目标流）；
   /// 否则只补还没加载过或上次失败的区块，切换 tab 不会重复请求。
+  /// [retryFailure] 为真表示用户主动重试，失败的区块要重新拉；自动切换 tab
+  /// 或改配置只补从未加载过的区块，免得绕过限流冷却重发被拒的请求。
   Future<void> _loadActiveFeed(
     Emitter<HomeState> emit, {
     required bool refresh,
+    bool retryFailure = false,
     HomeFilter? target,
   }) async {
     final filter = target ?? state.activeFilter;
@@ -178,7 +215,9 @@ class HomeBloc({
         final section = state.videoSections
             .where((section) => section.id == filter.rawId)
             .firstOrNull;
-        if (feed == null || section == null || !_shouldLoad(section, refresh)) {
+        if (feed == null ||
+            section == null ||
+            !_shouldLoad(section, refresh, retryFailure)) {
           return;
         }
         emit(
@@ -201,23 +240,37 @@ class HomeBloc({
         final section = state.liveSections
             .where((section) => section.id == filter.rawId)
             .firstOrNull;
-        if (feed == null || section == null || !_shouldLoad(section, refresh)) {
+        if (feed == null ||
+            section == null ||
+            !_shouldLoad(section, refresh, retryFailure)) {
           return;
         }
         emit(
           _replaceLiveSection(
-            section.copyWith(status: FeedStatus.loading, clearError: true),
+            section.copyWith(
+              status: FeedStatus.loading,
+              pageKey: 0,
+              hasMore: false,
+              clearError: true,
+            ),
           ),
         );
         await _fetchLivePage(feed, emit, sourceId: source.id, pageKey: 1);
     }
   }
 
-  bool _shouldLoad<T>(FeedSectionState<T> section, bool refresh) {
+  bool _shouldLoad<T>(
+    FeedSectionState<T> section,
+    bool refresh,
+    bool retryFailure,
+  ) {
     // 刷新总是重新取首屏：它会开启新世代，把在途的首屏或续页请求作废。
     if (refresh) return true;
-    return section.status == FeedStatus.initial ||
-        section.status == FeedStatus.failure;
+    if (section.status == FeedStatus.initial) return true;
+    if (!retryFailure || section.status != FeedStatus.failure) return false;
+    // 续页失败要保留列表与游标，让 footer 重试下一页；只有首屏失败或刷新
+    // 失败才重新取第一页。
+    return section.items.isEmpty || !section.hasMore;
   }
 
   Future<void> _loadSubscriptions(String sourceId) async {
