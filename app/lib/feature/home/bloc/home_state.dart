@@ -65,6 +65,33 @@ class HomeState({
 
   static String liveFilterId(String feedId) => 'live:$feedId';
 
+  /// 区块的重试目标
+  ///
+  /// 区块可能因为配置隐藏而不在 [filters] 里，直接按区块自身构造，保证用户
+  /// 点的重试仍然指向它，而不是当前选中的 tab。
+  HomeFilter retryFilterFor(HomeFilterKind kind, String feedId) => HomeFilter(
+    id: switch (kind) {
+      HomeFilterKind.videoFeed => videoFilterId(feedId),
+      HomeFilterKind.liveFeed => liveFilterId(feedId),
+    },
+    rawId: feedId,
+    label: switch (kind) {
+      HomeFilterKind.videoFeed =>
+        videoSections
+                .where((section) => section.id == feedId)
+                .firstOrNull
+                ?.title ??
+            feedId,
+      HomeFilterKind.liveFeed =>
+        liveSections
+                .where((section) => section.id == feedId)
+                .firstOrNull
+                ?.title ??
+            feedId,
+    },
+    kind: kind,
+  );
+
   List<HomeFilter> _computeFilters() {
     final sourceConfig = homeConfig.sources[sourceId];
     if (sourceConfig == null) return _defaultFilters;

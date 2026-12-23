@@ -40,9 +40,16 @@ class const VideoFeedSection({
         ),
         // 只有真的列出了条目才谈得上「还有没有下一页」：骨架屏、失败与空列表
         // 之下挂一条「没有更多了」是在陈述一个并不存在的加载结果。
-        if (!section.isInitialLoading && !section.isFailure && !section.isEmpty)
+        if (!section.isInitialLoading &&
+            !section.isReloading &&
+            !section.isFailure &&
+            !section.isEmpty)
           SliverToBoxAdapter(
-            child: _FeedFooter(section: section, onLoadMore: onLoadMore),
+            child: _FeedFooter(
+              section: section,
+              onRetry: onRetry,
+              onLoadMore: onLoadMore,
+            ),
           ),
       ],
     );
@@ -111,6 +118,7 @@ class const VideoFeedSection({
 /// 而这两条信息都只在列表末尾出现一次。
 class const _FeedFooter({
   required final FeedSectionState<VideoModel> section,
+  required final VoidCallback onRetry,
   required final VoidCallback onLoadMore,
 }) extends StatelessWidget {
   @override
@@ -133,6 +141,20 @@ class const _FeedFooter({
     }
 
     final l10n = AppLocalizations.of(context);
+
+    // 下拉刷新失败时旧列表还在，不能落到「没有更多了」或续页入口上：那会让
+    // 用户以为刷新成功了。
+    if (section.status == FeedStatus.failure && !section.hasMore) {
+      return Padding(
+        padding: EdgeInsets.symmetric(vertical: $styles.insets.md),
+        child: Center(
+          child: _refreshRetry(
+            l10n?.refreshFailedRetry ?? 'Failed to reload. Retry',
+          ),
+        ),
+      );
+    }
+
     final label = section.hasMore
         ? (l10n?.continueLoading ?? 'Load more')
         : (l10n?.noMoreItems ?? 'No more items');
@@ -169,6 +191,20 @@ class const _FeedFooter({
       rateLimited: true,
       failure: section.error,
       onRetry: onLoadMore,
+      label: label,
+      scope: 'home.video.${section.id}',
+    );
+  }
+
+  /// 刷新失败后的重试入口，与首屏/续页共用同一份限流冷却。
+  Widget _refreshRetry(String label) {
+    if (!isRateLimited(section.error)) {
+      return TextButton(onPressed: onRetry, child: Text(label));
+    }
+    return RetryCooldownInlineButton(
+      rateLimited: true,
+      failure: section.error,
+      onRetry: onRetry,
       label: label,
       scope: 'home.video.${section.id}',
     );

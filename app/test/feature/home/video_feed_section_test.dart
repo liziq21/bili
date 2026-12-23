@@ -122,6 +122,8 @@ void main() {
       WidgetTester tester, {
       required Object? error,
       required VoidCallback onLoadMore,
+      bool hasMore = true,
+      VoidCallback? onRetry,
     }) async {
       await tester.pumpWidget(
         MaterialApp(
@@ -142,12 +144,12 @@ void main() {
                         ? FeedStatus.success
                         : FeedStatus.failure,
                     items: [video(), video()],
-                    hasMore: true,
+                    hasMore: hasMore,
                     error: error,
                   ),
                   homeConfig: HomeConfig({}),
                   onVideoTap: (_) {},
-                  onRetry: () {},
+                  onRetry: onRetry ?? () {},
                   onLoadMore: onLoadMore,
                 ),
               ],
@@ -188,6 +190,51 @@ void main() {
       await tester.pump();
 
       expect(loaded, 0);
+    });
+
+    testWidgets(
+      'holds the refresh retry behind the cooldown after a rate limit',
+      (tester) async {
+        resetAllRateLimitCooldowns();
+        addTearDown(resetAllRateLimitCooldowns);
+        var retried = 0;
+        await pumpFooter(
+          tester,
+          error: const _RateLimited(),
+          hasMore: false,
+          onLoadMore: () {},
+          onRetry: () => retried++,
+        );
+
+        final l10n = AppLocalizationsZh();
+        final countdown = find.text(
+          l10n.retryInSeconds(rateLimitRetryBaseCooldown.inSeconds),
+        );
+        expect(countdown, findsOneWidget);
+
+        await tester.tap(countdown);
+        await tester.pump();
+
+        expect(retried, 0);
+      },
+    );
+
+    testWidgets('retries the first page after a refresh failure', (
+      tester,
+    ) async {
+      var retried = 0;
+      await pumpFooter(
+        tester,
+        error: Exception('boom'),
+        hasMore: false,
+        onLoadMore: () {},
+        onRetry: () => retried++,
+      );
+
+      await tester.tap(find.text(AppLocalizationsZh().refreshFailedRetry));
+      await tester.pump();
+
+      expect(retried, 1);
     });
   });
 

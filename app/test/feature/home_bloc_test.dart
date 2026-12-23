@@ -5,6 +5,8 @@ import 'package:app/datastore/preferences_data_source.dart';
 import 'package:app/feature/home/bloc/home_bloc.dart';
 import 'package:app/feature/home/home_config.dart';
 import 'package:app/feature/home/home_screen.dart';
+import 'package:app/data/repository/feed_repository.dart';
+import 'package:app/domain/feed_load_manager.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:app/providers/media_sources_provider.dart';
 import 'package:data/data.dart' hide Page;
@@ -140,6 +142,19 @@ class FakeLiveFeed({
   }
 }
 
+final class _GatedFeedLoadManager() implements FeedLoadManager {
+  final gates = <Completer<FeedLoadResult>>[];
+
+  @override
+  Future<FeedLoadResult> load({required String sourceId}) {
+    final gate = Completer<FeedLoadResult>();
+    gates.add(gate);
+    return gate.future;
+  }
+
+  void completeNext() => gates.last.complete(const FeedLoadResult());
+}
+
 class ControlledVideoFeed({
   @override required final String id,
   @override required final String title,
@@ -159,12 +174,17 @@ class ControlledVideoFeed({
     return request.future;
   }
 
-  void completeRequest(int index, String itemId) {
+  void completeRequest(
+    int index,
+    String itemId, {
+    int number = 1,
+    int totalPages = 1,
+  }) {
     requests[index].complete(
       Result.success(
         data.Page<VideoModel>(
-          number: 1,
-          totalPages: 1,
+          number: number,
+          totalPages: totalPages,
           data: [
             VideoModel(
               id: itemId,
@@ -175,6 +195,14 @@ class ControlledVideoFeed({
         ),
       ),
     );
+  }
+
+  void failRequest(int index) {
+    requests[index].complete(Result.error(Exception('boom')));
+  }
+
+  void failRateLimited(int index) {
+    requests[index].complete(Result.error(const FakeRateLimited()));
   }
 }
 
@@ -214,6 +242,10 @@ class ControlledLiveFeed({
         ),
       ),
     );
+  }
+
+  void failRequest(int index) {
+    requests[index].complete(Result.error(Exception('boom')));
   }
 }
 
@@ -344,7 +376,7 @@ void main() {
   });
 
   group('HomeBloc Tests', () {
-    test('Loads feeds of the active source on start', () async {
+    test('Loads only the feed of the selected tab on start', () async {
       final bloc = buildBloc();
       addTearDown(bloc.close);
 
@@ -356,9 +388,99 @@ void main() {
         ),
         completes,
       );
+      await pumpEventQueue();
+
       expect(bloc.state.videoSections.first.items, hasLength(1));
-      expect(bloc.state.liveSections.first.items, hasLength(1));
       expect(bloc.state.videoSections.first.hasMore, isTrue);
+      // 首页一次只展示一个 Feed：未选中的直播 tab 不发起请求（#1266）。
+      expect(bloc.state.liveSections.first.status, FeedStatus.initial);
+      expect(bloc.state.liveSections.first.items, isEmpty);
+    });
+
+    test(
+      'Loads a tab when selected and keeps it loaded on the way back',
+      () async {
+        final first = ControlledVideoFeed(id: 'first', title: '推荐');
+        final second = ControlledVideoFeed(id: 'second', title: '热门');
+        mediaSources = [
+          FakeMediaSource(
+            id: 'bilibili',
+            videoFeedDataSources: [first, second],
+          ),
+        ];
+        final bloc = buildBloc();
+        addTearDown(bloc.close);
+
+        while (first.requests.isEmpty) {
+          await pumpEventQueue();
+        }
+        first.completeRequest(0, 'one');
+        await pumpEventQueue();
+        expect(second.requests, isEmpty);
+
+        bloc.add(FilterSelected(HomeState.videoFilterId('second')));
+        while (second.requests.isEmpty) {
+          await pumpEventQueue();
+        }
+        second.completeRequest(0, 'two');
+        await bloc.stream.firstWhere(
+          (state) => state.videoSections.last.items.isNotEmpty,
+        );
+
+        bloc.add(FilterSelected(HomeState.videoFilterId('first')));
+        await pumpEventQueue();
+
+        expect(bloc.state.activeFilter?.rawId, 'first');
+        expect(bloc.state.visibleVideoSections.single.items.single.id, 'one');
+        // 切回已加载的 tab 不再发请求，也不丢已加载的数据。
+        expect(first.requests, hasLength(1));
+        expect(second.requests, hasLength(1));
+
+        bloc.add(FilterSelected(HomeState.videoFilterId('second')));
+        await pumpEventQueue();
+
+        expect(bloc.state.visibleVideoSections.single.items.single.id, 'two');
+        expect(second.requests, hasLength(1));
+      },
+    );
+
+    test('Refresh refetches only the selected feed', () async {
+      final first = ControlledVideoFeed(id: 'first', title: '推荐');
+      final second = ControlledVideoFeed(id: 'second', title: '热门');
+      mediaSources = [
+        FakeMediaSource(id: 'bilibili', videoFeedDataSources: [first, second]),
+      ];
+      final bloc = buildBloc();
+      addTearDown(bloc.close);
+
+      while (first.requests.isEmpty) {
+        await pumpEventQueue();
+      }
+      first.completeRequest(0, 'one');
+      await pumpEventQueue();
+
+      bloc.add(FilterSelected(HomeState.videoFilterId('second')));
+      while (second.requests.isEmpty) {
+        await pumpEventQueue();
+      }
+      second.completeRequest(0, 'two');
+      await pumpEventQueue();
+
+      final refreshed = bloc.stream.firstWhere((state) => !state.isRefreshing);
+      bloc.add(FeedsRequested(refresh: true));
+      while (second.requests.length < 2) {
+        await pumpEventQueue();
+      }
+      second.completeRequest(1, 'two-refreshed');
+      await refreshed;
+
+      expect(second.requests, hasLength(2));
+      expect(first.requests, hasLength(1));
+      expect(
+        bloc.state.visibleVideoSections.single.items.single.id,
+        'two-refreshed',
+      );
+      expect(bloc.state.videoSections.first.items.single.id, 'one');
     });
 
     test('Loads the persisted home grid configuration on start', () async {
@@ -642,7 +764,459 @@ void main() {
       await expectation;
     });
 
-    test('Discards stale overlapping video and live feed requests', () async {
+    test('Discards a stale first page after a refresh', () async {
+      final videoFeed = ControlledVideoFeed(id: 'recommend', title: '视频');
+      mediaSources = [
+        FakeMediaSource(id: 'bilibili', videoFeedDataSources: [videoFeed]),
+      ];
+      final bloc = buildBloc();
+      addTearDown(bloc.close);
+
+      while (videoFeed.requests.isEmpty) {
+        await pumpEventQueue();
+      }
+      bloc.add(FeedsRequested(refresh: true));
+      while (videoFeed.requests.length < 2) {
+        await pumpEventQueue();
+      }
+
+      final refreshComplete = bloc.stream.firstWhere(
+        (state) =>
+            !state.isRefreshing &&
+            state.videoSections.firstOrNull?.isEmpty == false,
+      );
+      videoFeed.completeRequest(1, 'new-video');
+      await refreshComplete;
+
+      videoFeed.completeRequest(0, 'old-video');
+      await pumpEventQueue();
+
+      expect(bloc.state.videoSections.single.items.single.id, 'new-video');
+    });
+
+    test('Refresh discards the next page that was still in flight', () async {
+      final feed = ControlledVideoFeed(id: 'recommend', title: '视频');
+      mediaSources = [
+        FakeMediaSource(id: 'bilibili', videoFeedDataSources: [feed]),
+      ];
+      final bloc = buildBloc();
+      addTearDown(bloc.close);
+
+      while (feed.requests.isEmpty) {
+        await pumpEventQueue();
+      }
+      feed.completeRequest(0, 'first', totalPages: 2);
+      await bloc.stream.firstWhere(
+        (state) => state.videoSections.first.hasMore,
+      );
+
+      bloc.add(FeedNextPageRequested('recommend'));
+      while (feed.requests.length < 2) {
+        await pumpEventQueue();
+      }
+
+      final refreshed = bloc.stream.firstWhere((state) => !state.isRefreshing);
+      bloc.add(FeedsRequested(refresh: true));
+      while (feed.requests.length < 3) {
+        await pumpEventQueue();
+      }
+      feed.completeRequest(2, 'refreshed');
+      await refreshed;
+
+      feed.completeRequest(1, 'stale-page-two', number: 2);
+      await pumpEventQueue();
+
+      // 刷新开启了新世代：旧续页即使晚到也不能追加到新首屏后面。
+      expect(bloc.state.videoSections.single.items.map((item) => item.id), [
+        'refreshed',
+      ]);
+    });
+
+    test('Retrying a failed first page reloads the feed', () async {
+      final feed = ControlledVideoFeed(id: 'recommend', title: '视频');
+      mediaSources = [
+        FakeMediaSource(id: 'bilibili', videoFeedDataSources: [feed]),
+      ];
+      final bloc = buildBloc();
+      addTearDown(bloc.close);
+
+      while (feed.requests.isEmpty) {
+        await pumpEventQueue();
+      }
+      feed.failRequest(0);
+      await bloc.stream.firstWhere(
+        (state) => state.videoSections.first.isFailure,
+      );
+
+      bloc.add(
+        FeedsRequested(
+          retry: bloc.state.retryFilterFor(
+            HomeFilterKind.videoFeed,
+            'recommend',
+          ),
+        ),
+      );
+      while (feed.requests.length < 2) {
+        await pumpEventQueue();
+      }
+      feed.completeRequest(1, 'retried');
+      await bloc.stream.firstWhere(
+        (state) => state.videoSections.first.status == FeedStatus.success,
+      );
+
+      expect(bloc.state.videoSections.single.items.single.id, 'retried');
+    });
+
+    test(
+      'retries the feed the user tapped even after switching away',
+      () async {
+        final first = ControlledVideoFeed(id: 'first', title: '推荐');
+        final second = ControlledVideoFeed(id: 'second', title: '热门');
+        mediaSources = [
+          FakeMediaSource(
+            id: 'bilibili',
+            videoFeedDataSources: [first, second],
+          ),
+        ];
+        final bloc = buildBloc();
+        addTearDown(bloc.close);
+
+        while (first.requests.isEmpty) {
+          await pumpEventQueue();
+        }
+        first.failRequest(0);
+        await bloc.stream.firstWhere(
+          (state) => state.videoSections.first.status == FeedStatus.failure,
+        );
+        final retry = bloc.state.retryFilterFor(
+          HomeFilterKind.videoFeed,
+          'first',
+        );
+
+        bloc.add(FilterSelected(HomeState.videoFilterId('second')));
+        while (second.requests.isEmpty) {
+          await pumpEventQueue();
+        }
+        bloc.add(FeedsRequested(retry: retry));
+        while (first.requests.length < 2) {
+          await pumpEventQueue();
+        }
+        first.completeRequest(1, 'retried');
+        await bloc.stream.firstWhere(
+          (state) =>
+              state.videoSections
+                  .firstWhere((section) => section.id == 'first')
+                  .status ==
+              FeedStatus.success,
+        );
+
+        // 重试跟着点击时的区块走，不能因为切走就落到当前选中的 tab 上。
+        expect(second.requests, hasLength(1));
+        expect(
+          bloc.state.videoSections
+              .firstWhere((section) => section.id == 'first')
+              .items
+              .single
+              .id,
+          'retried',
+        );
+      },
+    );
+
+    test('startup load does not retry a tab that failed meanwhile', () async {
+      final first = ControlledVideoFeed(id: 'first', title: '推荐');
+      final second = ControlledVideoFeed(id: 'second', title: '热门');
+      mediaSources = [
+        FakeMediaSource(id: 'bilibili', videoFeedDataSources: [first, second]),
+      ];
+      final manager = _GatedFeedLoadManager();
+      final bloc = HomeBloc(
+        userDataRepository: mockUserDataRepository,
+        preferences: preferences,
+        source: mediaSources.first,
+        feedLoadManager: manager,
+      );
+      addTearDown(bloc.close);
+
+      while (manager.gates.isEmpty) {
+        await pumpEventQueue();
+      }
+      // 订阅增量还卡着，用户切到另一个 tab 且首屏被限流。
+      bloc.add(FilterSelected(HomeState.videoFilterId('second')));
+      while (second.requests.isEmpty) {
+        await pumpEventQueue();
+      }
+      second.failRateLimited(0);
+      await bloc.stream.firstWhere(
+        (state) => state.videoSections.last.status == FeedStatus.failure,
+      );
+
+      manager.completeNext();
+      await pumpEventQueue();
+
+      // 启动事件恢复后只补从未加载过的区块，不能绕过冷却重发被拒的请求。
+      expect(second.requests, hasLength(1));
+      expect(bloc.state.videoSections.last.error, isA<RateLimitedFailure>());
+    });
+
+    test('does not start the next page while a refresh is loading', () async {
+      final feed = ControlledVideoFeed(id: 'recommend', title: '视频');
+      mediaSources = [
+        FakeMediaSource(id: 'bilibili', videoFeedDataSources: [feed]),
+      ];
+      final bloc = buildBloc();
+      addTearDown(bloc.close);
+
+      while (feed.requests.isEmpty) {
+        await pumpEventQueue();
+      }
+      feed.completeRequest(0, 'first', totalPages: 5);
+      await bloc.stream.firstWhere(
+        (state) => state.videoSections.first.hasMore,
+      );
+
+      final refreshed = bloc.stream.firstWhere((state) => !state.isRefreshing);
+      bloc.add(FeedsRequested(refresh: true));
+      while (feed.requests.length < 2) {
+        await pumpEventQueue();
+      }
+
+      bloc.add(FeedNextPageRequested('recommend'));
+      await pumpEventQueue();
+
+      // 刷新还没回来时点「继续加载」会把世代推进一格，让首屏响应作废。
+      expect(feed.requests, hasLength(2));
+
+      feed.completeRequest(1, 'refreshed');
+      await refreshed;
+
+      expect(bloc.state.videoSections.single.items.map((item) => item.id), [
+        'refreshed',
+      ]);
+    });
+
+    test(
+      'refreshes the tab the pull started on when switching tabs mid-refresh',
+      () async {
+        final first = ControlledVideoFeed(id: 'first', title: '推荐');
+        final second = ControlledVideoFeed(id: 'second', title: '热门');
+        mediaSources = [
+          FakeMediaSource(
+            id: 'bilibili',
+            videoFeedDataSources: [first, second],
+          ),
+        ];
+        final manager = _GatedFeedLoadManager();
+        final bloc = HomeBloc(
+          userDataRepository: mockUserDataRepository,
+          preferences: preferences,
+          source: mediaSources.first,
+          feedLoadManager: manager,
+        );
+        addTearDown(bloc.close);
+
+        while (manager.gates.isEmpty) {
+          await pumpEventQueue();
+        }
+        manager.completeNext();
+        while (first.requests.isEmpty) {
+          await pumpEventQueue();
+        }
+        first.completeRequest(0, 'one');
+        await bloc.stream.firstWhere(
+          (state) => state.videoSections.first.items.isNotEmpty,
+        );
+
+        bloc.add(FeedsRequested(refresh: true));
+        while (manager.gates.length < 2) {
+          await pumpEventQueue();
+        }
+        // 订阅增量还没落地时切到另一个 tab。
+        bloc.add(FilterSelected(HomeState.videoFilterId('second')));
+        while (second.requests.isEmpty) {
+          await pumpEventQueue();
+        }
+
+        manager.completeNext();
+        while (first.requests.length < 2) {
+          await pumpEventQueue();
+        }
+        first.completeRequest(1, 'refreshed');
+        await bloc.stream.firstWhere(
+          (state) => state.videoSections.first.items.single.id == 'refreshed',
+        );
+
+        expect(first.requests, hasLength(2));
+        expect(second.requests, hasLength(1));
+        expect(bloc.state.videoSections.first.items.single.id, 'refreshed');
+      },
+    );
+
+    test(
+      'keeps the old items and marks the section retryable when refresh fails',
+      () async {
+        final feed = ControlledVideoFeed(id: 'recommend', title: '视频');
+        mediaSources = [
+          FakeMediaSource(id: 'bilibili', videoFeedDataSources: [feed]),
+        ];
+        final bloc = buildBloc();
+        addTearDown(bloc.close);
+
+        while (feed.requests.isEmpty) {
+          await pumpEventQueue();
+        }
+        feed.completeRequest(0, 'one', totalPages: 3);
+        await bloc.stream.firstWhere(
+          (state) => state.videoSections.first.items.isNotEmpty,
+        );
+
+        final refreshed = bloc.stream.firstWhere(
+          (state) => !state.isRefreshing,
+        );
+        bloc.add(FeedsRequested(refresh: true));
+        while (feed.requests.length < 2) {
+          await pumpEventQueue();
+        }
+        feed.failRequest(1);
+        await refreshed;
+
+        final section = bloc.state.videoSections.single;
+        expect(section.items.single.id, 'one');
+        expect(section.status, FeedStatus.failure);
+        // 刷新开始就清空续页标志，footer 据此给「重取首屏」而不是「加载更多」。
+        expect(section.pageKey, 0);
+        expect(section.hasMore, isFalse);
+      },
+    );
+
+    test(
+      'drops a next page that lands while the refresh waits for subscriptions',
+      () async {
+        final feed = ControlledVideoFeed(id: 'recommend', title: '视频');
+        mediaSources = [
+          FakeMediaSource(id: 'bilibili', videoFeedDataSources: [feed]),
+        ];
+        final manager = _GatedFeedLoadManager();
+        final bloc = HomeBloc(
+          userDataRepository: mockUserDataRepository,
+          preferences: preferences,
+          source: mediaSources.first,
+          feedLoadManager: manager,
+        );
+        addTearDown(bloc.close);
+
+        while (manager.gates.isEmpty) {
+          await pumpEventQueue();
+        }
+        manager.completeNext();
+        while (feed.requests.isEmpty) {
+          await pumpEventQueue();
+        }
+        feed.completeRequest(0, 'one', totalPages: 3);
+        await bloc.stream.firstWhere(
+          (state) => state.videoSections.first.hasMore,
+        );
+
+        bloc.add(FeedNextPageRequested('recommend'));
+        while (feed.requests.length < 2) {
+          await pumpEventQueue();
+        }
+        bloc.add(FeedsRequested(refresh: true));
+        // 等刷新已经重置目标：这之前回来的续页属于上一个会话。
+        await bloc.stream.firstWhere(
+          (state) => state.videoSections.first.status == FeedStatus.loading,
+        );
+        feed.completeRequest(1, 'stale');
+        await pumpEventQueue();
+
+        expect(bloc.state.videoSections.single.items.map((item) => item.id), [
+          'one',
+        ]);
+
+        while (manager.gates.length < 2) {
+          await pumpEventQueue();
+        }
+        manager.completeNext();
+        while (feed.requests.length < 3) {
+          await pumpEventQueue();
+        }
+        feed.completeRequest(2, 'refreshed');
+        await bloc.stream.firstWhere(
+          (state) => state.videoSections.single.items.single.id == 'refreshed',
+        );
+      },
+    );
+
+    test('keeps a tab whose next page failed intact on the way back', () async {
+      final first = ControlledVideoFeed(id: 'first', title: '推荐');
+      final second = ControlledVideoFeed(id: 'second', title: '热门');
+      mediaSources = [
+        FakeMediaSource(id: 'bilibili', videoFeedDataSources: [first, second]),
+      ];
+      final bloc = buildBloc();
+      addTearDown(bloc.close);
+
+      while (first.requests.isEmpty) {
+        await pumpEventQueue();
+      }
+      first.completeRequest(0, 'one', totalPages: 3);
+      await bloc.stream.firstWhere(
+        (state) => state.videoSections.first.hasMore,
+      );
+
+      bloc.add(FeedNextPageRequested('first'));
+      while (first.requests.length < 2) {
+        await pumpEventQueue();
+      }
+      first.failRequest(1);
+      await bloc.stream.firstWhere(
+        (state) => state.videoSections.first.status == FeedStatus.failure,
+      );
+
+      bloc.add(FilterSelected(HomeState.videoFilterId('second')));
+      while (second.requests.isEmpty) {
+        await pumpEventQueue();
+      }
+      bloc.add(FilterSelected(HomeState.videoFilterId('first')));
+      await pumpEventQueue();
+
+      final section = bloc.state.videoSections.first;
+      expect(first.requests, hasLength(2));
+      expect(section.items.single.id, 'one');
+      expect(section.pageKey, 1);
+      expect(section.hasMore, isTrue);
+    });
+
+    test('does not auto-retry a rate-limited tab on the way back', () async {
+      final first = ControlledVideoFeed(id: 'first', title: '推荐');
+      final second = ControlledVideoFeed(id: 'second', title: '热门');
+      mediaSources = [
+        FakeMediaSource(id: 'bilibili', videoFeedDataSources: [first, second]),
+      ];
+      final bloc = buildBloc();
+      addTearDown(bloc.close);
+
+      while (first.requests.isEmpty) {
+        await pumpEventQueue();
+      }
+      first.failRateLimited(0);
+      await bloc.stream.firstWhere(
+        (state) => state.videoSections.first.status == FeedStatus.failure,
+      );
+
+      bloc.add(FilterSelected(HomeState.videoFilterId('second')));
+      while (second.requests.isEmpty) {
+        await pumpEventQueue();
+      }
+      bloc.add(FilterSelected(HomeState.videoFilterId('first')));
+      await pumpEventQueue();
+
+      // 切回来不能绕过冷却重发被拒的请求，失败态与错误对象都要保留。
+      expect(first.requests, hasLength(1));
+      expect(bloc.state.videoSections.first.error, isA<RateLimitedFailure>());
+    });
+
+    test('keeps video and live feeds that share a feed id apart', () async {
       final videoFeed = ControlledVideoFeed(id: 'shared', title: '视频');
       final liveFeed = ControlledLiveFeed(id: 'shared', title: '直播');
       mediaSources = [
@@ -655,30 +1229,23 @@ void main() {
       final bloc = buildBloc();
       addTearDown(bloc.close);
 
-      while (videoFeed.requests.isEmpty || liveFeed.requests.isEmpty) {
+      while (videoFeed.requests.isEmpty) {
         await pumpEventQueue();
       }
-      bloc.add(FeedsRequested(refresh: true));
-      while (videoFeed.requests.length < 2 || liveFeed.requests.length < 2) {
+      // 直播 tab 与视频 tab 用同一个 feedId：请求世代必须按 kind 分开，
+      // 否则后发的直播请求会把在途的视频响应当成过期数据丢掉。
+      bloc.add(FilterSelected(HomeState.liveFilterId('shared')));
+      while (liveFeed.requests.isEmpty) {
         await pumpEventQueue();
       }
 
-      final refreshComplete = bloc.stream.firstWhere(
-        (state) =>
-            !state.isRefreshing &&
-            state.videoSections.firstOrNull?.isEmpty == false &&
-            state.liveSections.firstOrNull?.isEmpty == false,
-      );
-      videoFeed.completeRequest(1, 'new-video');
-      liveFeed.completeRequest(1, 2);
-      await refreshComplete;
-
-      videoFeed.completeRequest(0, 'old-video');
-      liveFeed.completeRequest(0, 1);
+      liveFeed.completeRequest(0, 2);
+      await pumpEventQueue();
+      videoFeed.completeRequest(0, 'video');
       await pumpEventQueue();
 
-      expect(bloc.state.videoSections.single.items.single.id, 'new-video');
       expect(bloc.state.liveSections.single.items.single.id, 2);
+      expect(bloc.state.videoSections.single.items.single.id, 'video');
     });
   });
 
@@ -762,6 +1329,68 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(biliVideoFeed.fetchCount, greaterThan(fetchCountBeforeRefresh));
+    });
+
+    testWidgets('Offers a retry footer when pull-to-refresh fails', (
+      tester,
+    ) async {
+      final feed = ControlledVideoFeed(id: 'recommend', title: '推荐视频');
+      mediaSources = [
+        FakeMediaSource(id: 'bilibili', videoFeedDataSources: [feed]),
+      ];
+      final bloc = buildBloc();
+      addTearDown(bloc.close);
+
+      await tester.pumpWidget(buildScreen(bloc));
+      await tester.pump();
+      while (feed.requests.isEmpty) {
+        await tester.pump();
+      }
+      feed.completeRequest(0, 'one');
+      await tester.pumpAndSettle();
+
+      bloc.add(FeedsRequested(refresh: true));
+      while (feed.requests.length < 2) {
+        await tester.pump();
+      }
+      feed.failRequest(1);
+      await tester.pumpAndSettle();
+
+      // 旧内容还在，但不能沉默地把「刷新失败」显示成「没有更多了」。
+      expect(bloc.state.videoSections.single.items.single.id, 'one');
+      expect(find.text('加载失败，重试'), findsOneWidget);
+    });
+
+    testWidgets('Offers a retry footer when a live refresh fails', (
+      tester,
+    ) async {
+      final live = ControlledLiveFeed(id: 'live', title: '直播');
+      mediaSources = [
+        FakeMediaSource(id: 'bilibili', liveRoomFeedDataSources: [live]),
+      ];
+      final bloc = buildBloc();
+      addTearDown(bloc.close);
+
+      await tester.pumpWidget(buildScreen(bloc));
+      await tester.pump();
+      bloc.add(FilterSelected(HomeState.liveFilterId('live')));
+      await tester.pump();
+      while (live.requests.isEmpty) {
+        await tester.pump();
+      }
+      live.completeRequest(0, 1);
+      await tester.pumpAndSettle();
+
+      bloc.add(FeedsRequested(refresh: true));
+      while (live.requests.length < 2) {
+        await tester.pump();
+      }
+      live.failRequest(1);
+      await tester.pumpAndSettle();
+
+      // 旧房间还在，失败必须可见，否则用户会以为刷新成功。
+      expect(bloc.state.liveSections.single.items.single.id, 1);
+      expect(find.text('加载失败，重试'), findsOneWidget);
     });
 
     testWidgets('Names rate limiting instead of a network error', (

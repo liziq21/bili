@@ -144,6 +144,14 @@ App Repository 与 Feature 依赖 `packages/data` 的 **capability interface**�
 - 新增来源、修改本地化边界、改变稳定标识或 fallback 顺序，属于架构变更：必须引用 [ADR-0001](adr/0001-source-module-localization.md)，必要时新增或更新 ADR。
 - 普通功能 PR 不应顺手做大规模架构迁移；发现额外问题时记录为独立 Issue，不擅自扩大当前 PR。
 
+## 10. 分页消费会话
+
+- 当前已接入共享契约的列表消费（首页 Feed、搜索结果）拥有自己的分页游标与请求世代；其他列表（如频道视频）迁移时也必须遵守该规则，不得跨页面、跨 tab 或跨来源共享可变分页链。
+- 来源的 `Page.totalPages` 是「已知可达页上界」，不是保证存在的总页数；消费方用 `hasNextSourcePage` 判断是否还有下一页，不把它当作精确总数展示，也不以「没有下一页」为由重新请求首屏。
+- 刷新首屏必须开启新的请求世代（`RequestGeneration`）；旧世代返回的结果无论成功还是失败都要丢弃，不能写进新条件的状态。
+- 会话身份必须包含来源与类型：同一个 `feedId` 在视频流与直播流之间是两条独立会话，不得只按 id 共享状态。
+- 共享实现位于 `app/lib/domain/paged_request.dart`，当前由首页（`HomeBloc`）与搜索（`SearchResultBloc`）两个消费者共用；来源专属的游标与续页令牌仍留在来源包内，不进入共享组件。
+
 ## 附录 A：术语
 
 - **来源包（source package）**：`packages/bilibili`、`packages/youtube` 等提供具体平台能力的 Flutter 包。

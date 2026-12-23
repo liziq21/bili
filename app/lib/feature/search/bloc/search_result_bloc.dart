@@ -7,6 +7,7 @@ import 'package:logging/logging.dart';
 import 'package:model/model.dart';
 
 import '../../../data/repository/search_contents_repository.dart';
+import '../../../domain/paged_request.dart';
 
 part 'search_result_event.dart';
 part 'search_result_state.dart';
@@ -54,6 +55,9 @@ class SearchResultBloc<T>({
   /// 同一时刻只有一个驱动循环，所有请求都由它串行发出。
   bool _pumping = false;
 
+  /// 请求世代：新条件到达就作废在途请求，旧响应不得写进新条件的状态。
+  final RequestGeneration _generation = RequestGeneration();
+
   Future<void> _onApplySearchOptions(
     ApplySearchOptions event,
     Emitter<SearchResultState<T>> emit,
@@ -68,6 +72,8 @@ class SearchResultBloc<T>({
     _desiredFilters = filters;
     _desiredSort = event.sortOption;
     _refreshRequested = true;
+    // 在途请求手里的结果属于旧条件，回来时不能再写状态。
+    _generation.begin();
     // 立刻反映选择：刷新请求可能要等当前请求结束，状态不应停留在旧值。
     // 保留已加载的结果，刷新失败时不要把整页内容换成错误态。
     emit(
@@ -127,6 +133,7 @@ class SearchResultBloc<T>({
   Future<void> _runSearch(Emitter<SearchResultState<T>> emit) async {
     final pendingRefresh = state.pendingRefresh;
     final searchQuery = state.searchQuery;
+    final generation = _generation.begin();
 
     emit(
       state.updatePagingStete(
@@ -135,6 +142,7 @@ class SearchResultBloc<T>({
     );
 
     final result = await searchContentsRepository.search(searchQuery);
+    if (emit.isDone || !_generation.isCurrent(generation)) return;
 
     switch (result) {
       case Success(:final success):
@@ -150,7 +158,10 @@ class SearchResultBloc<T>({
               keys: pendingRefresh
                   ? [searchQuery.pageKey]
                   : [...state.pagingState.keys, searchQuery.pageKey],
-              hasNextPage: searchQuery.pageKey < success.totalPages,
+              hasNextPage: hasNextSourcePage(
+                pageKey: searchQuery.pageKey,
+                totalPages: success.totalPages,
+              ),
               isLoading: false,
               error: null,
             ),
