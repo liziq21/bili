@@ -18,23 +18,26 @@ lifecycle, classification, and verification.
 ## Workflow
 
 1. Inspect target production code and callers to identify the behavior contract.
-2. Invoke the test runner with the narrowest target file/directory and an explicit finite `timeout_seconds`; do not default to an unscoped repository-wide run. If the runner does not support a timeout parameter, enforce a command-level timeout.
-3. Search adjacent tests and existing test support before writing setup, fake/mock, fixture,
+2. Search adjacent tests and existing test support before writing setup, fake/mock, fixture,
    pump wrapper, or assertions.
-4. Choose the narrowest test type that proves the behavior. Do not add tests merely to increase
+3. Choose the narrowest test type that proves the behavior. Do not add tests merely to increase
    test count or duplicate an existing assertion.
-5. Keep important inputs and expected outcomes visible at the call site. Extract shared support
+4. Keep important inputs and expected outcomes visible at the call site. Extract shared support
    only when multiple real consumers share stable semantics.
-6. Keep tests independently controllable; never share mutable test instances.
-7. Run the narrowest relevant test first, then the affected package suite from that package's
-   directory. Run applicable static analysis, formatting, and matrix checks through the
-   repository's available shell/CI workflow; this Skill's declared tools do not themselves
-   provide those checks, so delegate them to the host agent when unavailable.
+5. Keep tests independently controllable; never share mutable test instances.
+6. Invoke the test runner with the narrowest target file/directory and an explicit finite
+   `timeout_seconds`; do not default to an unscoped repository-wide run. If the runner does not
+   support a timeout parameter, enforce a command-level timeout. Then run the affected package
+   suite from that package's directory.
+7. Run applicable static analysis, formatting, and matrix checks through the repository's
+   available shell/CI workflow; this Skill's declared tools do not themselves provide those
+   checks, so delegate them to the host agent when unavailable.
 8. Review the diff for duplicated Arrange blocks, copied fixture payloads, redundant assertions,
    over-generalized helpers, and lifecycle leaks.
 9. When any `*_test.dart` file is added, moved, or removed under `app/test` or
-   `packages/**/test`, update and validate the generated test matrix using the script described
-   in the canonical guide. Never edit generated matrix output by hand.
+   `packages/**/test`, first update the `TEST_MATRIX` path mapping in `tool/test_matrix.py`
+   according to the test's actual behavior, then run `python3 tool/test_matrix.py --report`
+   and `python3 tool/test_matrix.py --check`. Never edit generated matrix output by hand.
 
 ## Project-specific notes
 
