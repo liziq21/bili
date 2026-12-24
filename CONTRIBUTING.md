@@ -80,11 +80,11 @@ dart run tool/test_local.dart --require-flutter
 
 ### 对应关系
 
-1. **一个实施 Issue 只允许一个交付 PR。** 只有 PR 合并且满足 Issue 全部验收标准后，才能关闭该 Issue。
+1. **一个实施 Issue 只允许一个交付 PR。** 只有 PR 合并且满足 Issue 全部验收标准后，才能关闭该 Issue；需要合并后验证的交付按「关闭时机」使用 `Refs #N`，验证通过后附理由手动关闭。
 2. **多阶段工作先拆 Issue。** 若任务需要多个独立交付阶段，必须在创建 PR 前拆成多个可执行 Issue；每个 Issue 有独立范围、验收标准和一个交付 PR，并用 Parent / Depends on / Blocks 记录关系。
 3. **审计/决策、Epic/Parent 与实施分离。** 审计文档、代码实现、后续测试补充若可独立交付，分别建 Issue，不把多个阶段塞进同一个可关闭 Issue。
-4. **一个 PR 原则上只承接一个实施 Issue。** 背景、父 Issue 或依赖 Issue 用普通 `Refs #N` 说明，不作为自动关闭目标。
-5. **关闭关键词只用于完整交付。** 只有 PR 完整满足所关联实施 Issue 的全部验收标准时，才使用 `Closes #N` / `Fixes #N` / `Resolves #N`；部分交付、依赖或背景关联只使用 `Refs #N`。
+4. **一个 PR 原则上只承接一个实施 Issue。** 确需同时承接多个时，必须在 PR 描述中逐个列出每个 Issue 的验收映射，并在合并前由维护者确认；背景、父 Issue 或依赖 Issue 用普通 `Refs #N` 说明，不作为自动关闭目标。
+5. **关闭关键词只用于完整交付。** 只有 PR 完整满足所关联实施 Issue 的全部验收标准时，才使用 `Closes #N` / `Fixes #N` / `Resolves #N`；这些关键词仅在 PR 目标为仓库默认分支并合并后生效；部分交付、依赖或背景关联只使用 `Refs #N`。
 6. **禁止在 PR 正文中用否定句、问句或代码块写自动关闭关键词。** 例如 `Closes #N? 不关闭`：GitHub 仍可能按关键词关闭 Issue。需要说明保持打开时，只写「关联 #N（保持打开）」。
 7. **合并后发现剩余工作：先拆新 Issue。** 这说明原 Issue/PR 边界设计错误：把剩余工作拆成新 Issue，更新原 Issue 的范围与交付记录；不得继续为同一 Issue 创建第二个交付 PR。
 8. **历史多 PR Issue 作为 legacy exception。** 已在 Issue 中记录的历史分阶段交付不再新增关联 PR；必要时把剩余工作转移到新 Issue。
