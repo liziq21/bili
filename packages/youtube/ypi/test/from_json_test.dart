@@ -1,26 +1,26 @@
-import 'dart:convert';
-import 'dart:io';
-
 import 'package:test/test.dart';
 import 'package:ypi/ypi.dart';
 
+import 'support/fixtures.dart';
+
 void main() {
-  Map<String, dynamic> loadFixtureMap(String name) {
-    final file = File('testing/$name');
-    expect(file.existsSync(), isTrue, reason: 'Fixture $name should exist');
-    return jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
-  }
+  test('missing YPI fixture reports a StateError', () {
+    expect(
+      () => loadYpiFixture('__missing_fixture__.json'),
+      throwsA(isA<StateError>()),
+    );
+  });
 
   test('parses the real home feed fixture', () {
     final response = NetworkYouTubeBrowseResponse.fromJson(
-      loadFixtureMap('home_feed.json'),
+      loadYpiFixture('home_feed.json'),
     );
     expect(response.responseContext, isNotNull);
   });
 
   test('parses the real video search fixture into typed renderers', () {
     final response = NetworkYouTubeVideoSearchResponse.fromJson(
-      loadFixtureMap('search_video.json'),
+      loadYpiFixture('search_video.json'),
     );
     final sections = response
         .contents!
@@ -35,7 +35,7 @@ void main() {
 
   test('parses the real channel search fixture into typed renderers', () {
     final response = NetworkYouTubeChannelSearchResponse.fromJson(
-      loadFixtureMap('search_channel.json'),
+      loadYpiFixture('search_channel.json'),
     );
     final sections = response
         .contents!
@@ -63,7 +63,7 @@ void main() {
 
   test('parses the real playlist search fixture into typed lockups', () {
     final response = NetworkYouTubePlaylistSearchResponse.fromJson(
-      loadFixtureMap('search_playlist.json'),
+      loadYpiFixture('search_playlist.json'),
     );
     final sections = response
         .contents!
@@ -116,7 +116,7 @@ void main() {
 
   test('parses the real channel browse fixture into lockup items', () {
     final response = NetworkYouTubeBrowseResponse.fromJson(
-      loadFixtureMap('browse.json'),
+      loadYpiFixture('browse.json'),
     );
 
     // The channel ID is not in the header renderer YouTube now returns; it
@@ -165,7 +165,7 @@ void main() {
     // grid came from, wrapped in `appendContinuationItemsAction`. Reading only
     // sections there kept the token and dropped every entry.
     final response = NetworkYouTubeBrowseResponse.fromJson(
-      loadFixtureMap('browse_continuation.json'),
+      loadYpiFixture('browse_continuation.json'),
     );
 
     expect(response.items, hasLength(30));
@@ -321,7 +321,7 @@ void main() {
 
   test('parses the real watch next fixture into typed video details', () {
     final response = NetworkYouTubeWatchNextResponse.fromJson(
-      loadFixtureMap('watch_next.json'),
+      loadYpiFixture('watch_next.json'),
     );
     expect(response.videoId, 'dQw4w9WgXcQ');
     expect(response.title, contains('Rick Astley'));
@@ -337,7 +337,7 @@ void main() {
     // videos inside `attributedDescription`. The parsed description must match
     // the requested video, not those cards.
     final response = NetworkYouTubeWatchNextResponse.fromJson(
-      loadFixtureMap('watch_next_foreign_cards.json'),
+      loadYpiFixture('watch_next_foreign_cards.json'),
       requestedVideoId: 'jNQXAC9IVRw',
     );
     expect(response.videoId, 'jNQXAC9IVRw');
@@ -1013,7 +1013,7 @@ void main() {
 
   test('parses the real player fixture with directly playable formats', () {
     final response = NetworkYouTubePlayerResponse.fromJson(
-      loadFixtureMap('player.json'),
+      loadYpiFixture('player.json'),
     );
 
     expect(response.playabilityStatus?.status, equals('OK'));
@@ -1039,11 +1039,9 @@ void main() {
   });
 
   test('parses the real suggest fixture into a typed suggestion DTO', () {
-    final file = File('testing/search_suggest.json');
-    expect(file.existsSync(), isTrue);
     final response = NetworkYouTubeSearchSuggestions.fromResponse(
       query: 'flutter',
-      responseBody: file.readAsStringSync(),
+      responseBody: loadYpiFixtureText('search_suggest.json'),
     );
     expect(response.query, 'flutter');
     expect(response.suggestions, isNotEmpty);
@@ -1071,7 +1069,7 @@ window.google.ac.h(["test", [
 
   test('parses the real comments fixture into typed comment threads', () {
     final response = NetworkYouTubeCommentsResponse.fromJson(
-      loadFixtureMap('comments.json'),
+      loadYpiFixture('comments.json'),
     );
     expect(response.headerCountText, isNotNull);
     expect(response.headerCountText, isNotEmpty);

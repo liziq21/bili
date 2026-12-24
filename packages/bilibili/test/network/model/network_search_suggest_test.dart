@@ -1,32 +1,19 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:bpi/bpi.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-void main() {
-  File findFile(String key) {
-    final candidatePaths = [
-      'packages/bilibili/bpi/testing/$key.json',
-      'bpi/testing/$key.json',
-      'testing/$key.json',
-    ];
-    for (final path in candidatePaths) {
-      final file = File(path);
-      if (file.existsSync()) return file;
-    }
-    return File(candidatePaths.first);
-  }
+import '../../support/fixtures.dart';
 
+void main() {
   Map<String, dynamic> loadFake(String key) {
-    final file = findFile(key);
+    final file = resolveBpiFixtureFile('$key.json');
     expect(
       file.existsSync(),
       isTrue,
       reason: 'Search suggest fake file should exist at ${file.path}',
     );
-    final content = file.readAsStringSync();
-    return jsonDecode(content) as Map<String, dynamic>;
+    return jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
   }
 
   group('NetworkSearchSuggest model tests', () {

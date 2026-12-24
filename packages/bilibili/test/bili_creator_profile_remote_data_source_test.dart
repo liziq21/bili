@@ -1,11 +1,10 @@
-import 'dart:convert';
-import 'dart:io';
-
 import 'package:bilibili/bilibili.dart';
 import 'package:bpi/bpi.dart';
 import 'package:data/data.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:model/model.dart';
+
+import 'support/fixtures.dart';
 
 final class FakeNetworkUserDataSource({
   required final NetworkBiliUserCardData card,
@@ -55,14 +54,9 @@ final class FakeNetworkUserDataSource({
 }
 
 void main() {
-  NetworkBiliUserCardData loadUserCard() {
-    final file = File('bpi/testing/user_card.json');
-    expect(file.existsSync(), isTrue);
-    final json = jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
-    return NetworkBiliUserCardData.fromJson(
-      json['data'] as Map<String, dynamic>,
-    );
-  }
+  NetworkBiliUserCardData loadUserCard() => NetworkBiliUserCardData.fromJson(
+    loadBpiFixture('user_card.json')['data'] as Map<String, dynamic>,
+  );
 
   test('maps the user card to a creator profile', () async {
     final network = FakeNetworkUserDataSource(card: loadUserCard());

@@ -1,6 +1,3 @@
-import 'dart:convert';
-import 'dart:io';
-
 import 'package:bilibili/bilibili.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -8,6 +5,8 @@ import 'package:bpi/bpi.dart';
 import 'package:data/data.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:model/model.dart';
+
+import 'support/fixtures.dart';
 
 final class _FakeNetworkUserDataSource({
   final NetworkBiliUserVideosData? response,
@@ -65,11 +64,7 @@ final class _FakeNetworkUserDataSource({
 }
 
 void main() {
-  Map<String, dynamic> loadFixture() {
-    final file = File('bpi/testing/space_videos.json');
-    expect(file.existsSync(), isTrue);
-    return jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
-  }
+  Map<String, dynamic> loadFixture() => loadBpiFixture('space_videos.json');
 
   test('maps the real user video fixture to a paged video result', () async {
     final response = NetworkBiliUserVideosData.fromJson(

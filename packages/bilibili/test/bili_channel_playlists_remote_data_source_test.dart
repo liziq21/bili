@@ -1,10 +1,9 @@
-import 'dart:convert';
-import 'dart:io';
-
 import 'package:bilibili/bilibili.dart';
 import 'package:bpi/bpi.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:model/model.dart';
+
+import 'support/fixtures.dart';
 
 final class _FakeNetworkPlaylistDataSource({
   final NetworkBiliPlaylistListData? response,
@@ -31,14 +30,10 @@ final class _FakeNetworkPlaylistDataSource({
 }
 
 void main() {
-  NetworkBiliPlaylistListData loadFixture() {
-    final file = File('bpi/testing/playlist_list.json');
-    expect(file.existsSync(), isTrue);
-    final json = jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
-    return NetworkBiliPlaylistListData.fromJson(
-      json['data'] as Map<String, dynamic>,
-    );
-  }
+  NetworkBiliPlaylistListData loadFixture() =>
+      NetworkBiliPlaylistListData.fromJson(
+        loadBpiFixture('playlist_list.json')['data'] as Map<String, dynamic>,
+      );
 
   Map<String, dynamic> season(int id) => {
     'meta': {'season_id': id, 'name': 'Season $id', 'total': 3},

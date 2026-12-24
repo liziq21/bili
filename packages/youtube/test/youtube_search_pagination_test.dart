@@ -2,17 +2,12 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:data/data.dart';
-import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:model/model.dart';
 import 'package:test/test.dart';
 import 'package:youtube/youtube.dart';
 
-http.Response _jsonResponse(Object body) => http.Response(
-  jsonEncode(body),
-  200,
-  headers: {'content-type': 'application/json; charset=utf-8'},
-);
+import 'support/test_helpers.dart';
 
 /// A search response carrying at most one video and one next-page token.
 ///
@@ -67,11 +62,13 @@ void main() {
             final body = jsonDecode(request.body) as Map<String, dynamic>;
             continuations.add(body['continuation'] as String?);
             return switch (continuations.length) {
-              1 => _jsonResponse(
+              1 => jsonResponseFromObject(
                 _searchResponse(nextToken: 'PAGE_2', videoId: 'firstVideo'),
               ),
-              2 => _jsonResponse(_searchResponse(videoId: 'secondVideo')),
-              _ => _jsonResponse(_searchResponse()),
+              2 => jsonResponseFromObject(
+                _searchResponse(videoId: 'secondVideo'),
+              ),
+              _ => jsonResponseFromObject(_searchResponse()),
             };
           }),
         );
@@ -118,7 +115,7 @@ void main() {
     test('does not reuse another source instance\'s token', () async {
       final firstInstance = YouTube(
         httpClient: MockClient(
-          (_) async => _jsonResponse(
+          (_) async => jsonResponseFromObject(
             _searchResponse(nextToken: 'FIRST_INSTANCE_PAGE_2'),
           ),
         ),
@@ -131,7 +128,7 @@ void main() {
       final secondInstance = YouTube(
         httpClient: MockClient((_) async {
           requests++;
-          return _jsonResponse(_searchResponse());
+          return jsonResponseFromObject(_searchResponse());
         }),
       );
       final page = await secondInstance.capabilities.search.videos!.searchVideo(
@@ -157,9 +154,13 @@ void main() {
           final body = jsonDecode(request.body) as Map<String, dynamic>;
           continuations.add(body['continuation'] as String?);
           return switch (continuations.length) {
-            1 => _jsonResponse(_searchResponse(nextToken: 'RELEVANCE_PAGE_2')),
-            2 => _jsonResponse(_searchResponse(nextToken: 'VIEW_COUNT_PAGE_2')),
-            _ => _jsonResponse(_searchResponse()),
+            1 => jsonResponseFromObject(
+              _searchResponse(nextToken: 'RELEVANCE_PAGE_2'),
+            ),
+            2 => jsonResponseFromObject(
+              _searchResponse(nextToken: 'VIEW_COUNT_PAGE_2'),
+            ),
+            _ => jsonResponseFromObject(_searchResponse()),
           };
         }),
       );
@@ -186,9 +187,9 @@ void main() {
           final body = jsonDecode(request.body) as Map<String, dynamic>;
           continuations.add(body['continuation'] as String?);
           return switch (continuations.length) {
-            1 => _jsonResponse(_searchResponse(nextToken: 'PAGE_2')),
-            2 => _jsonResponse(_searchResponse(nextToken: 'PAGE_3')),
-            _ => _jsonResponse(_searchResponse()),
+            1 => jsonResponseFromObject(_searchResponse(nextToken: 'PAGE_2')),
+            2 => jsonResponseFromObject(_searchResponse(nextToken: 'PAGE_3')),
+            _ => jsonResponseFromObject(_searchResponse()),
           };
         }),
       );
@@ -222,16 +223,18 @@ void main() {
           final continuation = body['continuation'] as String?;
           continuations.add(continuation);
           if (continuation != null) {
-            return _jsonResponse(_searchResponse(videoId: 'secondVideo'));
+            return jsonResponseFromObject(
+              _searchResponse(videoId: 'secondVideo'),
+            );
           }
           pageOneCalls++;
           if (pageOneCalls == 1) {
             await releaseStale.future;
-            return _jsonResponse(
+            return jsonResponseFromObject(
               _searchResponse(nextToken: 'STALE_2', videoId: 'firstVideo'),
             );
           }
-          return _jsonResponse(
+          return jsonResponseFromObject(
             _searchResponse(nextToken: 'FRESH_2', videoId: 'firstVideo'),
           );
         }),
@@ -261,7 +264,7 @@ void main() {
       final youtube = YouTube(
         httpClient: MockClient((_) async {
           requests++;
-          return _jsonResponse(_searchResponse(nextToken: 'UNUSED'));
+          return jsonResponseFromObject(_searchResponse(nextToken: 'UNUSED'));
         }),
       );
 
@@ -286,8 +289,8 @@ void main() {
             final body = jsonDecode(request.body) as Map<String, dynamic>;
             continuations.add(body['continuation'] as String?);
             return switch (continuations.length) {
-              1 => _jsonResponse(_searchResponse(nextToken: 'PAGE_2')),
-              _ => _jsonResponse(_searchResponse()),
+              1 => jsonResponseFromObject(_searchResponse(nextToken: 'PAGE_2')),
+              _ => jsonResponseFromObject(_searchResponse()),
             };
           }),
         );
@@ -315,7 +318,7 @@ void main() {
     test('does not reuse another source instance\'s token', () async {
       final firstInstance = YouTube(
         httpClient: MockClient(
-          (_) async => _jsonResponse(
+          (_) async => jsonResponseFromObject(
             _searchResponse(nextToken: 'FIRST_INSTANCE_PAGE_2'),
           ),
         ),
@@ -327,7 +330,7 @@ void main() {
       final secondInstance = YouTube(
         httpClient: MockClient((_) async {
           requests++;
-          return _jsonResponse(_searchResponse());
+          return jsonResponseFromObject(_searchResponse());
         }),
       );
       final page = await secondInstance.capabilities.search.creatorProfiles!
@@ -350,7 +353,7 @@ void main() {
       final youtube = YouTube(
         httpClient: MockClient((_) async {
           requests++;
-          return _jsonResponse(_searchResponse(nextToken: 'UNUSED'));
+          return jsonResponseFromObject(_searchResponse(nextToken: 'UNUSED'));
         }),
       );
 

@@ -1,6 +1,3 @@
-import 'dart:convert';
-import 'dart:io';
-
 import 'package:bilibili/bilibili.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -8,6 +5,8 @@ import 'package:bpi/bpi.dart';
 import 'package:data/data.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:model/model.dart';
+
+import 'support/fixtures.dart';
 
 final class _FakeNetworkUserDataSource({
   final NetworkBiliPlaylistContentData? response,
@@ -65,14 +64,10 @@ final class _FakeNetworkUserDataSource({
 }
 
 void main() {
-  NetworkBiliPlaylistContentData loadFixture() {
-    final file = File('bpi/testing/playlist_content.json');
-    expect(file.existsSync(), isTrue);
-    final json = jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
-    return NetworkBiliPlaylistContentData.fromJson(
-      json['data'] as Map<String, dynamic>,
-    );
-  }
+  NetworkBiliPlaylistContentData loadFixture() =>
+      NetworkBiliPlaylistContentData.fromJson(
+        loadBpiFixture('playlist_content.json')['data'] as Map<String, dynamic>,
+      );
 
   group('BiliPlaylistContentRemoteDataSource', () {
     test(

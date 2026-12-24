@@ -7,24 +7,10 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:model/model.dart';
 import 'package:test/test.dart';
+
 import 'package:youtube/youtube.dart';
 
-String _fixture(String name) {
-  for (final candidate in [
-    File('ypi/testing/$name'),
-    File('packages/youtube/ypi/testing/$name'),
-  ]) {
-    if (candidate.existsSync()) return candidate.readAsStringSync();
-  }
-  fail('Fixture $name not found');
-}
-
-http.Response _jsonResponse(String body, {int statusCode = 200}) =>
-    http.Response(
-      body,
-      statusCode,
-      headers: {'content-type': 'application/json; charset=utf-8'},
-    );
+import 'support/test_helpers.dart';
 
 /// Watch Next 响应，只为评论区段落带一个续页令牌。
 String _watchNextWithCommentsToken(String token) => jsonEncode({
@@ -85,7 +71,7 @@ String _commentsPageWithToken(String? nextToken) => jsonEncode({
 
 /// 与 fixture 同形，但去掉所有续页令牌，模拟「首屏没有下一页」。
 String _withoutContinuation(String fixtureName) {
-  final decoded = jsonDecode(_fixture(fixtureName));
+  final decoded = jsonDecode(loadYpiFixture(fixtureName));
   void strip(Object? node) {
     if (node is Map<String, dynamic>) {
       node
@@ -114,12 +100,54 @@ String? _continuationOf(http.Request request) =>
         as String?;
 
 void main() {
+  test('jsonResponse builds the expected JSON HTTP response', () {
+    final response = jsonResponse('{}');
+
+    expect(response.statusCode, 200);
+    expect(response.body, '{}');
+    expect(response.headers['content-type'], 'application/json; charset=utf-8');
+  });
+
+  test(
+    'YPI fixture loader supports package and workspace working directories',
+    () async {
+      final originalDirectory = Directory.current.path;
+      final temporaryDirectory = await Directory.systemTemp.createTemp();
+
+      try {
+        Directory.current = temporaryDirectory.path;
+        await Directory('ypi/testing').create(recursive: true);
+        File('ypi/testing/fixture.json')
+            .writeAsStringSync('{"source":"package"}');
+        expect(loadYpiFixture('fixture.json'), '{"source":"package"}');
+
+        Directory('ypi').deleteSync(recursive: true);
+        await Directory('packages/youtube/ypi/testing').create(recursive: true);
+        File('packages/youtube/ypi/testing/fixture.json')
+            .writeAsStringSync('{"source":"workspace"}');
+        expect(loadYpiFixture('fixture.json'), '{"source":"workspace"}');
+
+        expect(
+          () => loadYpiFixture('__missing_fixture__.json'),
+          throwsA(isA<StateError>()),
+        );
+        expect(
+          jsonResponseFromObject({'source': 'test'}).body,
+          '{"source":"test"}',
+        );
+      } finally {
+        Directory.current = originalDirectory;
+        await temporaryDirectory.delete(recursive: true);
+      }
+    },
+  );
+
   group('YouTubeVideoDetailRemoteDataSource', () {
     test('maps watch next into a VideoDetail', () async {
       final youtube = YouTube(
         httpClient: MockClient((request) async {
           expect(request.url.path, '/youtubei/v1/next');
-          return _jsonResponse(_fixture('watch_next.json'));
+          return jsonResponse(loadYpiFixture('watch_next.json'));
         }),
       );
 
@@ -151,7 +179,7 @@ void main() {
       final youtube = YouTube(
         httpClient: MockClient((_) async {
           requests++;
-          return _jsonResponse(_fixture('watch_next.json'));
+          return jsonResponse(loadYpiFixture('watch_next.json'));
         }),
       );
 
@@ -168,7 +196,7 @@ void main() {
     test('returns an error when the endpoint rejects the request', () async {
       final youtube = YouTube(
         httpClient: MockClient(
-          (_) async => _jsonResponse('unavailable', statusCode: 503),
+          (_) async => jsonResponse('unavailable', statusCode: 503),
         ),
       );
 
@@ -188,7 +216,7 @@ void main() {
           expect(request.url.path, '/youtubei/v1/browse');
           final body = jsonDecode(request.body) as Map<String, dynamic>;
           expect(body['browseId'], 'UCuAXFkgsw1L7xaCfnd5JJOw');
-          return _jsonResponse(_fixture('browse.json'));
+          return jsonResponse(loadYpiFixture('browse.json'));
         }),
       );
 
@@ -223,7 +251,7 @@ void main() {
             expect(request.url.path, '/youtubei/v1/search');
             final body = jsonDecode(request.body) as Map<String, dynamic>;
             expect(body['query'], 'Flutter Club');
-            return _jsonResponse(_fixture('search_channel.json'));
+            return jsonResponse(loadYpiFixture('search_channel.json'));
           }),
         );
 
@@ -261,10 +289,10 @@ void main() {
           final body = jsonDecode(request.body) as Map<String, dynamic>;
           if (body.containsKey('videoId')) {
             expect(body['videoId'], 'dQw4w9WgXcQ');
-            return _jsonResponse(_fixture('watch_next.json'));
+            return jsonResponse(loadYpiFixture('watch_next.json'));
           }
           expect(body['continuation'], isNotEmpty);
-          return _jsonResponse(_fixture('comments.json'));
+          return jsonResponse(loadYpiFixture('comments.json'));
         }),
       );
 
@@ -288,7 +316,7 @@ void main() {
     test('returns an empty first page when comments are disabled', () async {
       final youtube = YouTube(
         httpClient: MockClient(
-          (_) async => _jsonResponse('''
+          (_) async => jsonResponse('''
 {
   "contents": {
     "twoColumnWatchNextResults": {
@@ -324,7 +352,7 @@ void main() {
     test('returns an error when the endpoint rejects the request', () async {
       final youtube = YouTube(
         httpClient: MockClient(
-          (_) async => _jsonResponse('unavailable', statusCode: 503),
+          (_) async => jsonResponse('unavailable', statusCode: 503),
         ),
       );
 
@@ -342,9 +370,9 @@ void main() {
           final continuation = _continuationOf(request);
           requests.add(continuation);
           if (continuation == null) {
-            return _jsonResponse(_watchNextWithCommentsToken('COMMENTS_1'));
+            return jsonResponse(_watchNextWithCommentsToken('COMMENTS_1'));
           }
-          return _jsonResponse(_commentsPageWithToken('COMMENTS_2'));
+          return jsonResponse(_commentsPageWithToken('COMMENTS_2'));
         }),
       );
 
@@ -370,7 +398,7 @@ void main() {
       final youtube = YouTube(
         httpClient: MockClient((request) async {
           requests.add(request);
-          return _jsonResponse(_watchNextWithCommentsToken('COMMENTS_1'));
+          return jsonResponse(_watchNextWithCommentsToken('COMMENTS_1'));
         }),
       );
 
@@ -395,7 +423,7 @@ void main() {
     test('another video cannot supply the token', () async {
       final youtube = YouTube(
         httpClient: MockClient((request) async {
-          return _jsonResponse(
+          return jsonResponse(
             _continuationOf(request) == null
                 ? _watchNextWithCommentsToken('COMMENTS_1')
                 : _commentsPageWithToken('COMMENTS_2'),
@@ -434,7 +462,7 @@ void main() {
           watchNextCalls++;
           // 第一次首屏挂起到刷新之后才返回；两次都没有评论 continuation。
           if (watchNextCalls == 1) await releaseFirstPage.future;
-          return _jsonResponse(_withoutContinuation('watch_next.json'));
+          return jsonResponse(_withoutContinuation('watch_next.json'));
         }),
       );
 
@@ -467,7 +495,7 @@ void main() {
         httpClient: MockClient((request) async {
           final continuation = _continuationOf(request);
           if (continuation == null) {
-            return _jsonResponse(_watchNextWithCommentsToken('COMMENTS_1'));
+            return jsonResponse(_watchNextWithCommentsToken('COMMENTS_1'));
           }
           // 首屏拿到的令牌是 COMMENTS_1，它请求回来的才是第 2 页专用的
           // COMMENTS_2；挂起的正是第 1 次 COMMENTS_2 请求。
@@ -475,10 +503,10 @@ void main() {
             secondPageFetches++;
             if (secondPageFetches == 1) {
               await releaseSecondPage.future;
-              return _jsonResponse(_commentsPageWithToken('STALE_3'));
+              return jsonResponse(_commentsPageWithToken('STALE_3'));
             }
           }
-          return _jsonResponse(_commentsPageWithToken('COMMENTS_2'));
+          return jsonResponse(_commentsPageWithToken('COMMENTS_2'));
         }),
       );
 
@@ -509,7 +537,7 @@ void main() {
           final body = jsonDecode(request.body) as Map<String, dynamic>;
           final continuation = body['continuation'] as String?;
           requests.add(continuation);
-          return _jsonResponse(
+          return jsonResponse(
             continuation == null
                 ? _watchNextWithCommentsToken('COMMENTS_1')
                 : _commentsPageWithToken('COMMENTS_2'),
@@ -537,7 +565,7 @@ void main() {
 
     test('another source instance cannot supply the token', () async {
       MockClient chainClient() => MockClient((request) async {
-        return _jsonResponse(
+        return jsonResponse(
           _continuationOf(request) == null
               ? _watchNextWithCommentsToken('COMMENTS_1')
               : _commentsPageWithToken('COMMENTS_2'),
@@ -581,9 +609,9 @@ void main() {
           final continuation = _continuationOf(request);
           requests.add(continuation);
           if (continuation == null) {
-            return _jsonResponse(_watchNextWithCommentsToken('COMMENTS_1'));
+            return jsonResponse(_watchNextWithCommentsToken('COMMENTS_1'));
           }
-          return _jsonResponse(_commentsPageWithToken('COMMENTS_2'));
+          return jsonResponse(_commentsPageWithToken('COMMENTS_2'));
         }),
       );
 
@@ -619,13 +647,13 @@ void main() {
               watchNextCalls++;
               if (watchNextCalls == 1) {
                 await releaseFirst.future;
-                return _jsonResponse(_watchNextWithCommentsToken('STALE'));
+                return jsonResponse(_watchNextWithCommentsToken('STALE'));
               }
-              return _jsonResponse(_watchNextWithCommentsToken('FRESH'));
+              return jsonResponse(_watchNextWithCommentsToken('FRESH'));
             }
             return continuation == 'STALE'
-                ? _jsonResponse(_commentsPageWithToken('STALE_2'))
-                : _jsonResponse(_commentsPageWithToken('COMMENTS_2'));
+                ? jsonResponse(_commentsPageWithToken('STALE_2'))
+                : jsonResponse(_commentsPageWithToken('COMMENTS_2'));
           }),
         );
 
@@ -656,7 +684,7 @@ void main() {
       final youtube = YouTube(
         httpClient: MockClient((request) async {
           expect(request.url.path, '/youtubei/v1/player');
-          return _jsonResponse(_fixture('player.json'));
+          return jsonResponse(loadYpiFixture('player.json'));
         }),
       );
 
@@ -685,7 +713,7 @@ void main() {
     test('honours the preferred height and stream id', () async {
       final youtube = YouTube(
         httpClient: MockClient(
-          (_) async => _jsonResponse(_fixture('player.json')),
+          (_) async => jsonResponse(loadYpiFixture('player.json')),
         ),
       );
 
@@ -709,7 +737,7 @@ void main() {
     test('returns an error when the player request fails', () async {
       final youtube = YouTube(
         httpClient: MockClient(
-          (_) async => _jsonResponse('unavailable', statusCode: 503),
+          (_) async => jsonResponse('unavailable', statusCode: 503),
         ),
       );
 
@@ -726,7 +754,7 @@ void main() {
       final youtube = YouTube(
         httpClient: MockClient((_) async {
           requested = true;
-          return _jsonResponse(_fixture('player.json'));
+          return jsonResponse(loadYpiFixture('player.json'));
         }),
       );
 
@@ -749,7 +777,7 @@ void main() {
           final body = jsonDecode(request.body) as Map<String, dynamic>;
           expect(body['browseId'], 'UCuAXFkgsw1L7xaCfnd5JJOw');
           expect(body['params'], isNotEmpty);
-          return _jsonResponse(_fixture('browse.json'));
+          return jsonResponse(loadYpiFixture('browse.json'));
         }),
       );
 
@@ -772,7 +800,7 @@ void main() {
     test('returns an error when the channel request fails', () async {
       final youtube = YouTube(
         httpClient: MockClient(
-          (_) async => _jsonResponse('unavailable', statusCode: 503),
+          (_) async => jsonResponse('unavailable', statusCode: 503),
         ),
       );
 
@@ -790,8 +818,8 @@ void main() {
         httpClient: MockClient((request) async {
           final body = jsonDecode(request.body) as Map<String, dynamic>;
           bodies.add(body);
-          return _jsonResponse(
-            _fixture(
+          return jsonResponse(
+            loadYpiFixture(
               body['continuation'] == null
                   ? 'browse.json'
                   : 'browse_continuation.json',
@@ -828,7 +856,7 @@ void main() {
     test('a first page without a token just ends the list', () async {
       final youtube = YouTube(
         httpClient: MockClient(
-          (_) async => _jsonResponse(_withoutContinuation('browse.json')),
+          (_) async => jsonResponse(_withoutContinuation('browse.json')),
         ),
       );
 
@@ -848,7 +876,7 @@ void main() {
       final youtube = YouTube(
         httpClient: MockClient((request) async {
           requests.add(request);
-          return _jsonResponse(_fixture('browse.json'));
+          return jsonResponse(loadYpiFixture('browse.json'));
         }),
       );
 
@@ -875,7 +903,7 @@ void main() {
     test('another channel cannot supply the token', () async {
       final youtube = YouTube(
         httpClient: MockClient(
-          (_) async => _jsonResponse(_fixture('browse.json')),
+          (_) async => jsonResponse(loadYpiFixture('browse.json')),
         ),
       );
 
@@ -899,10 +927,10 @@ void main() {
           final continuation = _continuationOf(request);
           if (continuation != null) {
             await releasePageTwo.future;
-            return _jsonResponse(_fixture('browse_continuation.json'));
+            return jsonResponse(loadYpiFixture('browse_continuation.json'));
           }
           pageOneCalls++;
-          return _jsonResponse(_fixture('browse.json'));
+          return jsonResponse(loadYpiFixture('browse.json'));
         }),
       );
 
@@ -938,8 +966,8 @@ void main() {
           final body = jsonDecode(request.body) as Map<String, dynamic>;
           final continuation = body['continuation'] as String?;
           requests.add(continuation);
-          return _jsonResponse(
-            _fixture(
+          return jsonResponse(
+            loadYpiFixture(
               continuation == null ? 'browse.json' : 'browse_continuation.json',
             ),
           );
@@ -979,7 +1007,7 @@ void main() {
           expect(request.url.path, '/youtubei/v1/browse');
           final body = jsonDecode(request.body) as Map<String, dynamic>;
           expect(body['browseId'], 'VLPL4cUxeGkcC9jLYyp2Aoh6hcWuxFDX6PBJ');
-          return _jsonResponse(_fixture('browse_playlist.json'));
+          return jsonResponse(loadYpiFixture('browse_playlist.json'));
         }),
       );
 
@@ -1005,7 +1033,7 @@ void main() {
     test('returns an error when the playlist request fails', () async {
       final youtube = YouTube(
         httpClient: MockClient(
-          (_) async => _jsonResponse('unavailable', statusCode: 503),
+          (_) async => jsonResponse('unavailable', statusCode: 503),
         ),
       );
 
@@ -1024,7 +1052,7 @@ void main() {
         httpClient: MockClient((request) async {
           final body = jsonDecode(request.body) as Map<String, dynamic>;
           bodies.add(body);
-          return _jsonResponse(_fixture('browse_playlist.json'));
+          return jsonResponse(loadYpiFixture('browse_playlist.json'));
         }),
       );
 
@@ -1057,7 +1085,7 @@ void main() {
       final youtube = YouTube(
         httpClient: MockClient(
           (_) async =>
-              _jsonResponse(_withoutContinuation('browse_playlist.json')),
+              jsonResponse(_withoutContinuation('browse_playlist.json')),
         ),
       );
 
@@ -1079,7 +1107,7 @@ void main() {
       final youtube = YouTube(
         httpClient: MockClient((request) async {
           requests.add(request);
-          return _jsonResponse(_fixture('browse_playlist.json'));
+          return jsonResponse(loadYpiFixture('browse_playlist.json'));
         }),
       );
 
@@ -1110,8 +1138,8 @@ void main() {
         httpClient: MockClient((request) async {
           final continuation = _continuationOf(request);
           requests.add(continuation);
-          return _jsonResponse(
-            _fixture(
+          return jsonResponse(
+            loadYpiFixture(
               continuation == null
                   ? 'browse_playlist.json'
                   : 'browse_continuation.json',
@@ -1155,9 +1183,9 @@ void main() {
         httpClient: MockClient((request) async {
           if (_continuationOf(request) != null) {
             await releasePageTwo.future;
-            return _jsonResponse(_fixture('browse_continuation.json'));
+            return jsonResponse(loadYpiFixture('browse_continuation.json'));
           }
-          return _jsonResponse(_fixture('browse_playlist.json'));
+          return jsonResponse(loadYpiFixture('browse_playlist.json'));
         }),
       );
 
@@ -1191,7 +1219,7 @@ void main() {
     test('another playlist cannot supply the token', () async {
       final youtube = YouTube(
         httpClient: MockClient(
-          (_) async => _jsonResponse(_fixture('browse_playlist.json')),
+          (_) async => jsonResponse(loadYpiFixture('browse_playlist.json')),
         ),
       );
 

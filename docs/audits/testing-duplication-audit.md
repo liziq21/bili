@@ -237,6 +237,8 @@ packages/<package>/test/
 - endpoint 的请求形状、fixture 解析和错误路径断言保持可见。
 - 新增 helper 不得访问真实网络，不得改变 fixture 采集工具。
 
+四个 Package 的当前消费者清单、fixture helper 抽取决策及明确保留项见[API Package 测试支持层审计](api-package-test-support-audit.md)。其中 BPI 已有 loader 继续复用；Bilibili / YouTube wrapper 的两个包内 helper 候选已在 PR #1315 实施。注意：Package 测试矩阵只在 push main 时运行，合并前需独立验证受影响 Package 的完整测试与 analyze。
+
 验收：各包测试独立运行；不引入跨 Package 测试依赖。
 
 ### 阶段 E：生产代码重复审计（独立工作流）

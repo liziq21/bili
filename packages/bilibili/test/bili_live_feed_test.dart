@@ -1,11 +1,10 @@
-import 'dart:convert';
-import 'dart:io';
-
 import 'package:bilibili/bilibili.dart';
 import 'package:bpi/bpi.dart';
 import 'package:data/data.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:model/model.dart';
+
+import 'support/fixtures.dart';
 
 final class const FakeNetworkLiveDataSource({
   required final NetworkLiveRecommendedRooms response,
@@ -51,12 +50,10 @@ final class const FakeNetworkLiveDataSource({
 }
 
 void main() {
-  NetworkLiveRecommendedRooms loadRecommendedRooms() {
-    final file = File('bpi/testing/live_recommended_rooms.json');
-    expect(file.existsSync(), isTrue);
-    final json = jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
-    return NetworkLiveRecommendedRooms.fromJson(json);
-  }
+  NetworkLiveRecommendedRooms loadRecommendedRooms() =>
+      NetworkLiveRecommendedRooms.fromJson(
+        loadBpiFixture('live_recommended_rooms.json'),
+      );
 
   test('maps recommended rooms to live models without searching', () async {
     final source = BiliRecommendLiveRoomFeedRemoteDataSource(
