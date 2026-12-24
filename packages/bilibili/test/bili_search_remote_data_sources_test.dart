@@ -129,7 +129,21 @@ void main() {
 
       // 请求参数是 B 站搜索 API 的对外契约：枚举值名就是 wire 值，改名会静默改变
       // 请求。这里钉住字面量，改名必须同时改这里并确认 API 仍接受。
-      test('sends every sort option as its documented order value', () async {
+      Future<void> expectParameters(
+        SearchQuery query,
+        Map<Symbol, Object?> expected,
+      ) async {
+        await dataSource.searchVideo(query);
+        for (final MapEntry(key: name, value: value) in expected.entries) {
+          expect(
+            mockNetwork.lastNamedArguments?[name],
+            value,
+            reason: '$query must send $name=$value',
+          );
+        }
+      }
+
+      test('maps every exposed sort to its documented order value', () async {
         const expectedOrders = {
           PhotoOrVideoSearchSort.totalrank: 'totalrank',
           PhotoOrVideoSearchSort.click: 'click',
@@ -146,18 +160,14 @@ void main() {
 
         for (final MapEntry(key: sort, value: order)
             in expectedOrders.entries) {
-          await dataSource.searchVideo(
+          await expectParameters(
             SearchQuery(query: 'flutter', sortOption: sort),
-          );
-          expect(
-            mockNetwork.lastNamedArguments?[#order],
-            order,
-            reason: '${sort.name} must be sent as order=$order',
+            {#order: order},
           );
         }
       });
 
-      test('sends every duration option as its numeric value', () async {
+      test('maps every exposed duration to its numeric value', () async {
         const expectedDurations = {
           VideoDurationFilterOption.allDuration: null,
           VideoDurationFilterOption.below10Minutes: '1',
@@ -173,18 +183,14 @@ void main() {
 
         for (final MapEntry(key: option, value: duration)
             in expectedDurations.entries) {
-          await dataSource.searchVideo(
+          await expectParameters(
             SearchQuery(
               query: 'flutter',
               filters: [
                 const VideoDurationFilter().copyWith(selection: option),
               ],
             ),
-          );
-          expect(
-            mockNetwork.lastNamedArguments?[#duration],
-            duration,
-            reason: '${option.name} must be sent as duration=$duration',
+            {#duration: duration},
           );
         }
       });
