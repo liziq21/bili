@@ -430,10 +430,7 @@ void main() {
     'a failed next page keeps the loaded pages and retries the same page',
     () async {
       final repository = _FailSecondPageThenSucceedRepository();
-      final bloc = SearchResultBloc<VideoModel>(
-        searchContentsRepository: repository,
-        query: 'flutter',
-      );
+      final bloc = _bloc(repository);
       addTearDown(bloc.close);
 
       bloc.add(const FetchNextPage());
@@ -464,10 +461,7 @@ void main() {
 
   test('an explicit refresh rebuilds the chain after it broke', () async {
     final repository = _ChainBrokenThenRebuiltRepository();
-    final bloc = SearchResultBloc<VideoModel>(
-      searchContentsRepository: repository,
-      query: 'flutter',
-    );
+    final bloc = _bloc(repository);
     addTearDown(bloc.close);
 
     bloc.add(const FetchNextPage());
@@ -501,10 +495,7 @@ void main() {
 
   test('a response that lands after close writes no state', () async {
     final repository = _DelayedSearchContentsRepository();
-    final bloc = SearchResultBloc<VideoModel>(
-      searchContentsRepository: repository,
-      query: 'flutter',
-    );
+    final bloc = _bloc(repository);
     final states = <SearchResultState<VideoModel>>[];
     final subscription = bloc.stream.listen(states.add);
     addTearDown(subscription.cancel);
@@ -514,17 +505,7 @@ void main() {
     expect(repository.completers, hasLength(1));
 
     await bloc.close();
-    repository.completers.single.complete(
-      Result.success(
-        Page<VideoModel>(
-          data: const [
-            VideoModel(id: 'late', title: 'late', url: 'https://late'),
-          ],
-          number: 1,
-          totalPages: 1,
-        ),
-      ),
-    );
+    repository.completers.single.complete(Result.success(_videoPage(['late'])));
     await _settle();
 
     expect(
@@ -536,22 +517,11 @@ void main() {
 
   test('successive filter changes each start from page one', () async {
     final repository = _DelayedSearchContentsRepository();
-    final bloc = SearchResultBloc<VideoModel>(
-      searchContentsRepository: repository,
-      query: 'flutter',
-    );
+    final bloc = _bloc(repository);
     addTearDown(bloc.close);
 
     Future<void> completeWith(String id) async {
-      repository.completers.last.complete(
-        Result.success(
-          Page<VideoModel>(
-            data: [VideoModel(id: id, title: id, url: 'https://$id')],
-            number: 1,
-            totalPages: 1,
-          ),
-        ),
-      );
+      repository.completers.last.complete(Result.success(_videoPage([id])));
       await _settle();
     }
 
@@ -745,55 +715,54 @@ class _FailThenSucceedSearchContentsRepository()
   }
 }
 
-class _FailSecondPageThenSucceedRepository()
+/// Shared filters/sort metadata and request log for the fakes below; each
+/// subclass only decides what a request returns.
+abstract class _VideoSearchRepositoryBase()
     implements SearchContentsRepository<VideoModel> {
   final List<SearchQuery> queries = [];
-  int _pageTwoCalls = 0;
 
   @override
   List<FilterGroup> get filters => const [VideoDurationFilter()];
 
   @override
   List<SortOption> get sortOptions => PhotoOrVideoSearchSort.values;
+}
+
+VideoModel _video(String id) =>
+    VideoModel(id: id, title: id, url: 'https://$id');
+
+Page<VideoModel> _videoPage(
+  List<String> ids, {
+  int number = 1,
+  int totalPages = 1,
+}) => Page<VideoModel>(
+  data: [for (final id in ids) _video(id)],
+  number: number,
+  totalPages: totalPages,
+);
+
+SearchResultBloc<VideoModel> _bloc(
+  SearchContentsRepository<VideoModel> repository,
+) => SearchResultBloc(searchContentsRepository: repository, query: 'flutter');
+
+class _FailSecondPageThenSucceedRepository()
+    extends _VideoSearchRepositoryBase {
+  int _pageTwoCalls = 0;
 
   @override
   Future<PagedResult<VideoModel>> search(SearchQuery searchQuery) async {
     queries.add(searchQuery);
     if (searchQuery.pageKey == 1) {
-      return Result.success(
-        Page<VideoModel>(
-          data: const [
-            VideoModel(id: 'a', title: 'a', url: 'https://a'),
-            VideoModel(id: 'b', title: 'b', url: 'https://b'),
-          ],
-          number: 1,
-          totalPages: 3,
-        ),
-      );
+      return Result.success(_videoPage(['a', 'b'], totalPages: 3));
     }
     _pageTwoCalls++;
     if (_pageTwoCalls == 1) return Result.error(Exception('network'));
-    return Result.success(
-      Page<VideoModel>(
-        data: const [VideoModel(id: 'c', title: 'c', url: 'https://c')],
-        number: 2,
-        totalPages: 3,
-      ),
-    );
+    return Result.success(_videoPage(['c'], number: 2, totalPages: 3));
   }
 }
 
 /// 第 1 页成功，第 2 页缺令牌；改用另一个排序重查后，新链的第 2 页可用。
-class _ChainBrokenThenRebuiltRepository()
-    implements SearchContentsRepository<VideoModel> {
-  final List<SearchQuery> queries = [];
-
-  @override
-  List<FilterGroup> get filters => const [VideoDurationFilter()];
-
-  @override
-  List<SortOption> get sortOptions => PhotoOrVideoSearchSort.values;
-
+class _ChainBrokenThenRebuiltRepository() extends _VideoSearchRepositoryBase {
   @override
   Future<PagedResult<VideoModel>> search(SearchQuery searchQuery) async {
     queries.add(searchQuery);
@@ -801,18 +770,7 @@ class _ChainBrokenThenRebuiltRepository()
         searchQuery.sortOption?.value == PhotoOrVideoSearchSort.pubdate.value;
     if (searchQuery.pageKey == 1) {
       return Result.success(
-        Page<VideoModel>(
-          data: [
-            if (rebuilt)
-              const VideoModel(id: 'fresh', title: 'fresh', url: 'https://f')
-            else ...const [
-              VideoModel(id: 'a', title: 'a', url: 'https://a'),
-              VideoModel(id: 'b', title: 'b', url: 'https://b'),
-            ],
-          ],
-          number: 1,
-          totalPages: 2,
-        ),
+        _videoPage(rebuilt ? ['fresh'] : ['a', 'b'], totalPages: 2),
       );
     }
     if (!rebuilt) {
@@ -823,12 +781,6 @@ class _ChainBrokenThenRebuiltRepository()
         ),
       );
     }
-    return Result.success(
-      Page<VideoModel>(
-        data: const [VideoModel(id: 'c', title: 'c', url: 'https://c')],
-        number: 2,
-        totalPages: 2,
-      ),
-    );
+    return Result.success(_videoPage(['c'], number: 2, totalPages: 2));
   }
 }
