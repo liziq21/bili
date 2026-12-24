@@ -274,11 +274,12 @@ packages/<package>/test/
 
 ## 10. 主要依据
 
-- `AGENTS.md`：仓库规范事实源和测试工作前置阅读要求。
+- `AGENTS.md`：仓库项目地图与规则索引；具体规范以其列出的 owner 文档为准。
 - `app/AGENTS.md`：App 测试分类、Widget/数据库测试约定。
 - `packages/AGENTS.md`：Package 测试边界、命令和 API fixture 规范。
 - `app/test/TEST_MATRIX.md`：当前测试分类清单。
-- `.agents/skills/testing/SKILL.md`：测试 skill（其中 pumpApp 路径需校准）。
+- `docs/audits/app-test-support-audit.md`：App 测试 helper 消费者、Widget 宿主与生命周期的专项审计。
+- `.agents/skills/testing/SKILL.md`：测试 Agent 的入口指引；具体测试规则以 `docs/testing-guidelines.md` 为准。Skill 不枚举各 Package 的 helper 路径，也不应据此推断存在统一的 `packages/*/test/support/` 目录约定。
 - `.agents/skills/bloc/references/testing.md`：Bloc 测试与 Fake/Mock 使用边界。
 - `docs/architecture-principles.md`：生产代码模块边界与 capability-first 原则。
 - `app/docs/source-injection.md`：数据源组合根、测试 fake 与客户端注入约定。
