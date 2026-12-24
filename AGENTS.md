@@ -298,4 +298,4 @@ dart format --set-exit-if-changed <本次改动触及的 Dart 文件，逐个列
 
 测试质量、重复代码治理、fixture/fake 复用、Widget harness、生命周期、分类与验证要求统一见 [`docs/testing-guidelines.md`](docs/testing-guidelines.md)。新增或修改测试前必须阅读；`.agents/skills/testing/SKILL.md` 是工作流入口，不另行定义规则。
 
-Golden 基线、字体与运行器环境等事实仍以本文件对应章节及 CI workflow 为准。
+Golden 基线与字体事实仍以本文件对应章节及 CI workflow 为准；Flutter 测试运行器环境与故障排查见 [`docs/testing-guidelines.md`](docs/testing-guidelines.md) 第 10 节及 CI workflow。
