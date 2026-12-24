@@ -4,6 +4,8 @@
 
 入口：[根 AGENTS](../AGENTS.md) · [测试 Skill](../.agents/skills/testing/SKILL.md) · [测试分类矩阵](../app/test/TEST_MATRIX.md) · [分类脚本](../tool/test_matrix.py) · [贡献指南](../CONTRIBUTING.md) · [CI 测试工作流](../.github/workflows/ci-test.yml)。
 
+官方基础资料（测试 API 与术语以当前锁定 SDK/依赖版本为准）：[Flutter 测试总览](https://docs.flutter.dev/testing/overview) · [Flutter Widget 测试入门](https://docs.flutter.dev/cookbook/testing/widget/introduction) · [Flutter 集成测试](https://docs.flutter.dev/testing/integration-tests) · [Dart 测试指南](https://dart.dev/tools/testing) · [Dart `test` 命令](https://dart.dev/tools/dart-test)。
+
 ## 1. 目标与新增测试准入
 
 测试表达独立、可理解、可维护的行为契约。新增前必须确认：目标行为/缺陷是什么；最小有效测试边界是什么；仓库是否已有覆盖同一契约的测试、fixture、fake、builder 或 harness；新用例提供什么独立证据；行为回归时它是否会失败。
@@ -100,7 +102,7 @@ API 子包 endpoint 的 fixture、请求形状、解析和失败路径见 [packa
 - 文件以 `_test.dart` 结尾；按仓库现有目录组织，不机械要求 test 与 lib 一一镜像。
 - App 测试分类由 `app/test/TEST_MATRIX.md` 和 `tool/test_matrix.py` 管理。新增/移动/删除 App 测试文件后运行 `python3 tool/test_matrix.py --report`，再运行 `python3 tool/test_matrix.py --check`；不得手改生成矩阵或在其他文档写死数量。
 - 包级测试目录和 CI 范围以 `packages/AGENTS.md`、`CONTRIBUTING.md`、workflow 为准。
-- Golden 使用 `TestTag.golden`；基线只能由 `rerecord-goldens.yml` 生成，不可手改 PNG。
+- App Golden 测试使用 Alchemist `goldenTest()`，分类以测试矩阵为准；基线只能由 `rerecord-goldens.yml` 生成，不可手改 PNG。
 - 执行 Dart/Flutter 命令前按根 AGENTS 核对 `.fvmrc`、`dart --version`、`flutter --version`。
 - 先跑最窄测试，再跑受影响 package 完整测试及适用的严格静态分析、格式、矩阵检查。格式化只针对本次修改的 Dart 文件。
 - PR 前本地执行受影响包测试；packages 的完整矩阵可能只在 push main 执行，不得误报 PR CI 已覆盖。
