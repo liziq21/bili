@@ -102,6 +102,8 @@ graph TD
 
 ## 7. 截图测试为什么不用原生 golden
 
+本节解释实现背景；规范性基线规则见 [development guide 的 Golden screenshot policy](development-guide.md#golden-screenshots)。
+
 **官方原文**（[matchesGoldenFile 的 Including Fonts 一节](https://api.flutter.dev/flutter/flutter_test/matchesGoldenFile.html)）：
 
 > Custom fonts may render differently across different platforms, or between different versions of Flutter. For example, a golden file generated on Windows with fonts will likely differ from the one produced by another operating system. Even on the same platform, if the generated golden is tested with a different Flutter version, the test may fail and require an updated image.

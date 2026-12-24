@@ -1,6 +1,6 @@
 # App Layer Guidelines
 
-本文件约束 `app/` Flutter 应用层。仓库通用语言、Dart 语法、生成文件、静态分析、测试及提交规则以根目录 [`AGENTS.md`](../AGENTS.md) 为准。
+本文件约束 `app/` Flutter 应用层。仓库通用规则入口见根目录 [`AGENTS.md` 索引](../AGENTS.md)；语言、Dart 语法、生成文件、静态分析与格式见 [development guide](../docs/development-guide.md)，测试见 [testing guidelines](../docs/testing-guidelines.md)，贡献与 PR 流程见 [`CONTRIBUTING.md`](../CONTRIBUTING.md)。
 
 应用源码的模块职责和依赖方向以 [`lib/AGENTS.md`](lib/AGENTS.md) 为准；本文件只保留应用层特有的事实与约定。
 
