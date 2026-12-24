@@ -20,8 +20,8 @@
 
 | Package | 测试文件数 | MockClient 使用文件数 | 客户端关闭 | Fake/Builder 定义 | fixture / response 支持现状 |
 |---|---:|---:|---|---|---|
-| packages/bilibili/bpi | 43 | 27 | 25 个文件 `addTearDown(network.close)`（80 处）；`addTearDown(client.close)` 3 处、`addTearDown(client.dispose)` 1 处；2 个 WebSocket/port 测试直接 `close()` | 3 个 Fake：`FakeChain`、`_FakeChannel`、`_FakeSink`；0 Builder | 已有 test/support/fixtures.dart；24 个测试文件使用 |
-| packages/youtube/ypi | 5 | 2 | 2 个文件 `addTearDown(service.close)`（24 处）；测试内直接 `service.close()` 30 处 | 0 Fake；0 Builder | 两个测试文件使用相同 fixture loader；本次新增包内 helper |
+| packages/bilibili/bpi | 43 | 27 | 23 个文件 `addTearDown(network.close)`（80 处）；`addTearDown(client.close)` 3 处、`addTearDown(client.dispose)` 1 处；2 个 WebSocket/port 测试直接 `close()` | 3 个 Fake：`FakeChain`、`_FakeChannel`、`_FakeSink`；0 Builder | 已有 test/support/fixtures.dart；24 个测试文件使用 |
+| packages/youtube/ypi | 5 | 2 | 2 个文件 `addTearDown(service.close)`（24 处）；测试内直接 `service.close()` 22 处（另有 `networkService`/`jsonService`/`innerTubeService`/`httpService` 各 2 处） | 0 Fake；0 Builder | 两个测试文件使用相同 fixture loader；本次新增包内 helper |
 | packages/bilibili | 21 | 7 | 7 个文件 `addTearDown(*.close)`；直接 `controller.close()` 1 处 | 9 处 Fake 定义（7 个不重复类名，均实现 `Network*DataSource` 或 `LiveDanmakuWsClient`）；0 Builder | 13 个文件读取 BPI fixture；本次统一包内 helper |
 | packages/youtube | 5 | 4 | 2 个文件 `addTearDown(*.close)`；直接 `youtube.close()` 等 64 处 | 0 Fake；0 Builder | 2 个文件使用 YPI wrapper fixture loader；3 个文件使用 JSON response builder |
 
