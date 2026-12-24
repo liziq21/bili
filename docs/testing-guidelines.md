@@ -20,7 +20,7 @@
 
 1. 复用现有 helper、fake、fixture、builder、pump harness 和公共测试配置。
 2. 同一文件内重复优先抽局部函数/builder。
-3. 多个测试文件共享同一稳定契约时，才抽取到该测试层已有的 `test/helpers/`、`test/fixtures/` 或对应包的测试支持目录。
+3. 多个测试文件共享同一稳定契约时，才抽取到该测试层已有的测试支持目录；先检查目标 package 的现有结构，不要假定存在 `test/helpers/` 或 `test/fixtures/`。App 现有支持位于 `app/test/helpers/`；API 响应 fixture 依各 API 子包约定存放于 `packages/*/bpi/testing/` 或 `packages/*/ypi/testing/`，其他包沿用自身已登记的位置。
 4. 跨 package 默认保留各包本地适配层；只有输入、行为和维护责任真正一致时才建立跨包共享支持。
 
 允许保留适度重复：数据形状相同但业务语义不同；抽象需要大量参数/回调/分支；helper 会隐藏关键输入；只有一个消费者；隔离要求私有 fake/mock；独立 fixture 代表不同外部契约。目标是降低维护成本和语义漂移，不是追求零重复或最少行数。
@@ -69,7 +69,7 @@
 - 测试及 CI 禁止真实网络；用固定 fixture、fake client 或 MockClient。
 - 不依赖真实时间、随机数、机器路径或外部服务；必要时注入 clock、seed、临时目录。
 - 正确关闭 StreamSubscription、Bloc/Cubit、Controller、数据库及其他 disposable。
-- 大型/跨用例/原始响应数据放 fixture；小型局部数据可内联。fixture 需有明确场景与非敏感来源信息。
+- 大型/跨用例/原始响应数据放入对应 package 已有的 fixture/testing 目录；小型局部数据可内联。不得为了遵循示例而新建平行的 `test/fixtures/` 目录。API 子包 fixture 位置与登记要求见 [packages/AGENTS.md](../packages/AGENTS.md)。fixture 需有明确场景与非敏感来源信息。
 - builder 只构造稳定业务对象，不复制生产解析逻辑或隐藏复杂默认值。
 - 参数化只用于同一行为契约；不同语义/预期拆成独立测试。
 
@@ -77,13 +77,13 @@ API 子包 endpoint 的 fixture、请求形状、解析和失败路径见 [packa
 
 ## 6. Flutter / Widget 测试
 
-- 使用仓库当前 pump helper 与 `material_ui` fork；先搜索真实实现，禁止每个文件复制 MaterialApp、主题、路由、本地化和 provider 外壳。
-- 共享 helper 只封装稳定通用外壳；测试特有依赖通过明确参数/局部 wrapper 注入，不建立万能环境 helper。
+- 当前仓库没有统一的 `MaterialApp` pump helper；现有 Widget 测试通常在各测试文件内使用 `material_ui` fork 的 `MaterialApp`，并按需注册 `GlobalMaterialLocalizations.delegates`。新增测试沿用目标测试附近已验证的写法，不得引用不存在的 helper，也不得为满足去重而批量重构现有测试。
+- 只有多个真实消费者确实共享同一稳定外壳时，才另行提出并实现公共 helper；测试特有依赖通过明确参数/局部 wrapper 注入，不建立万能环境 helper。
 - 优先 `find.byType` / `find.text`；仅在语义不唯一时用 Key。
 - 断言行为、文案、Semantics、导航、回调；padding、颜色、字号等视觉属性由 Golden 验证。
 - 交互后按需 `pump()`；避免无条件 `pumpAndSettle()`，持续动画可能使其无法结束。
 - 验证缩略图真实加载时用 `network_image_mock` / `mockNetworkImagesFor`；只测文字/语义无需图片 mock。
-- 使用 `material_ui` 的 MaterialApp 和项目要求的 `GlobalMaterialLocalizations.delegates`，不用 Flutter 自带 MaterialApp。
+- 使用 `material_ui` 的 `MaterialApp` 和项目要求的 `GlobalMaterialLocalizations.delegates`，不用 Flutter 自带 MaterialApp；具体配置按目标测试现有实践选择。
 - 访问全局主题/样式时，改变全局状态并断言渲染输出。
 - Drift `NativeDatabase.memory()` 仍有真实异步 I/O；按现有实践等待 I/O 后再 pump，假时钟不会推进数据库 Future。
 - 删除/清空 Widget 后 context 可能失效；需要 ScaffoldMessenger 时在第一个 await 前获取。
@@ -100,9 +100,11 @@ API 子包 endpoint 的 fixture、请求形状、解析和失败路径见 [packa
 ## 8. 组织、分类与执行
 
 - 文件以 `_test.dart` 结尾；按仓库现有目录组织，不机械要求 test 与 lib 一一镜像。
-- App 测试分类由 `app/test/TEST_MATRIX.md` 和 `tool/test_matrix.py` 管理。新增/移动/删除 App 测试文件后运行 `python3 tool/test_matrix.py --report`，再运行 `python3 tool/test_matrix.py --check`；不得手改生成矩阵或在其他文档写死数量。
+- App 与 package 测试分类由 `app/test/TEST_MATRIX.md` 和 `tool/test_matrix.py` 管理。新增/移动/删除 `app/test` 或 `packages/**/test` 下的 `*_test.dart` 文件后运行 `python3 tool/test_matrix.py --report`，再运行 `python3 tool/test_matrix.py --check`；不得手改生成矩阵或在其他文档写死数量。
 - 包级测试目录和 CI 范围以 `packages/AGENTS.md`、`CONTRIBUTING.md`、workflow 为准。
 - App Golden 测试使用 Alchemist `goldenTest()`，分类以测试矩阵为准；基线只能由 `rerecord-goldens.yml` 生成，不可手改 PNG。
+- `app/test/flutter_test_config.dart` 已统一安装假 `path_provider`，并为每个测试文件配置独立临时根目录；除非测试明确覆盖该配置行为，不要在单个测试文件重复安装或重设。
+- 本地测试通过不等价于 CI 通过。Flutter 测试 runner 与 CI 的栅格化环境可能不同，Golden 的最终基线/结果以 CI 环境为准；本地结果只能作为额外反馈。
 - 执行 Dart/Flutter 命令前按根 AGENTS 核对 `.fvmrc`、`dart --version`、`flutter --version`。
 - 先跑最窄测试，再跑受影响 package 完整测试及适用的严格静态分析、格式、矩阵检查。格式化只针对本次修改的 Dart 文件。
 - PR 前本地执行受影响包测试；packages 的完整矩阵可能只在 push main 执行，不得误报 PR CI 已覆盖。
