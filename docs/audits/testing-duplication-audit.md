@@ -29,9 +29,9 @@
 | 全仓 | 269 |
 | `app/` | 191 |
 | `packages/bilibili/bpi/` | 42 |
-| `packages/bilibili/test/`（不含嵌套的 `bpi/`） | 21 |
+| `packages/bilibili/test/`（不含同级 Package `packages/bilibili/bpi/`；包含其自身 `link/`、`network/` 等子目录） | 21 |
 | `packages/youtube/ypi/` | 5 |
-| `packages/youtube/test/`（不含嵌套的 `ypi/`） | 5 |
+| `packages/youtube/test/`（不含同级 Package `packages/youtube/ypi/`；包含其自身 `link/` 等子目录） | 5 |
 | `packages/data/` | 5 |
 
 App 的 `app/test/TEST_MATRIX.md` 记录了 269 个全仓测试文件的分类总数（该矩阵由脚本生成）：
