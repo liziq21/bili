@@ -14,7 +14,7 @@
 本次建议的决策：
 
 1. 保留测试按 Feature、数据层和 Package 分区的组织方式；不建立跨 workspace 的测试工具 Package。
-2. 以 `app/test/helpers/` 作为 App 测试支持层的唯一入口，但按职责拆分文件，不建立无边界的 `test_utils.dart`。
+2. App 通用测试支持代码以 `app/test/helpers/` 为入口；Feature 专属但跨文件复用的 helper（如播放器 Fake）可留在对应 Feature 目录，不建立无边界的 `test_utils.dart`。
 3. Fixture、Builder、Fake、Harness、Matcher 分别管理；抽取准入统一按 §5 执行：默认要求至少两个真实消费者，单一消费者仅在存在明确且有记录的高复杂度或跨文件一致性风险时例外，且重复语义必须一致。
 4. API Package 的 fixture、协议请求构造和平台 DTO 测试仍归属各自 Package；不跨 Bilibili 与 YouTube 合并平台差异。
 5. 不把相似测试场景强行改造成数据驱动测试，也不抽取只减少少量行数的薄包装。
@@ -29,9 +29,9 @@
 | 全仓 | 269 |
 | `app/` | 191 |
 | `packages/bilibili/bpi/` | 42 |
-| `packages/bilibili/` | 21 |
+| `packages/bilibili/test/`（不含嵌套的 `bpi/`） | 21 |
 | `packages/youtube/ypi/` | 5 |
-| `packages/youtube/` | 5 |
+| `packages/youtube/test/`（不含嵌套的 `ypi/`） | 5 |
 | `packages/data/` | 5 |
 
 App 的 `app/test/TEST_MATRIX.md` 记录了 269 个全仓测试文件的分类总数（该矩阵由脚本生成）：
@@ -58,6 +58,7 @@ App 的 `app/test/TEST_MATRIX.md` 记录了 269 个全仓测试文件的分类�
 | `app/test/helpers/preferences_fakes.dart` | 内存偏好 Fake、读写记录、失败与延迟控制 | 保留；避免各测试重写状态机 |
 | `app/test/helpers/source_clients.dart` | 禁止测试误触真实网络的 SourceClients | 保留；属于安全边界工具 |
 | `app/test/helpers/source_localization.dart` | 为 Widget 测试注册来源文案 resolver | 保留；属于应用组合环境 |
+| `app/test/helpers/clipboard.dart` | 拦截并记录剪贴板写入，支持延迟/失败注入 | 保留；已有多个测试消费者，属于可复用的行为测试工具 |
 | `app/test/feature/video/fake_platform_player.dart` | 可控制的 PlatformPlayer 替身，记录播放器命令 | 保留；目前跨播放器测试复用，暂不为目录对称而移动 |
 
 这些 helper 并不意味着应该继续把所有 Fake 都集中到单文件。应以职责和消费者关系决定归属，避免形成单个巨大 helpers 文件。
@@ -139,6 +140,7 @@ app/test/
     preferences_fakes.dart
     source_clients.dart
     source_localization.dart
+    clipboard.dart
     # 后续只有真实消费者出现时才新增：
     # app_harness.dart
     # database_factory.dart
@@ -156,7 +158,7 @@ packages/<package>/test/
 
 规则：
 
-- App 测试支持代码只能由 App 测试引用，不进入 `app/lib`，不发布为生产 API。
+- `app/test/helpers/` 只承载 App 通用测试支持代码；Feature 专属 helper 可留在 `app/test/feature/<feature>/`，即使被该 Feature 的多个测试文件复用。所有测试 helper 均不得进入 `app/lib` 或成为生产 API。
 - Package 测试 helper 留在所属 Package 的 `test/` 或其 `testing/` 目录，不被其他 Package 依赖。
 - `packages/data` 是生产中立契约包，不是跨包测试工具包；不得把测试 Fake/Fixture 放进其 `lib/`。
 - `bpi`、`ypi` 维持纯 Dart 和各自平台测试边界；不得引入 Flutter 测试依赖或跨平台 DTO 抽象。
