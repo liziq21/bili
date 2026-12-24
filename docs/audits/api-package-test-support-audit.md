@@ -62,7 +62,7 @@
 
 **候选与决策**
 - 可在 `packages/bilibili/test/support/fixtures.dart` 提供一个 package-local 的 `loadBpiJsonFixture(name)`，统一直接读取 `bpi/testing/<name>` 并返回 JSON Map；上列 7 个直接消费者可以保留各自的 DTO 转换和业务断言。
-- 三个消费者（两个 network model 测试与 `bili_url_normalization_test.dart`）可复用同一文件定位/JSON loader，保留当前候选路径顺序（`packages/bilibili/bpi/testing`、`bpi/testing`、`testing`）；不能静默把缺失文件变成空 Map。
+- 三个消费者（两个 network model 测试与 `bili_url_normalization_test.dart`）可复用同一文件定位器，保留当前候选路径顺序（`packages/bilibili/bpi/testing`、`bpi/testing`、`testing`）。抽取范围只到返回首个存在文件或首个候选路径的 `File`；调用方必须保留各自缺失文件语义：两个 network model 测试继续用 `expect(file.existsSync(), isTrue, reason: ...)`，URL normalization 测试继续抛出带 fixture 名称的 `StateError`。不要把三者统一成同一种失败类型，也不要静默返回空 Map。
 - 不把这些 helper 移入 `bpi/lib` 或 `packages/data`，不建立跨 Package 测试工具依赖。
 - 各测试中的 `FakeNetwork*` 实现按接口与可观察行为分别记录请求、注入错误或控制参数；没有证据证明其行为完全相同，不抽取统一 Fake 基类。
 
@@ -86,7 +86,7 @@
 | BPI XML fixture loader | 保留局部 | 独立 XML 解析语义，只有一个文件消费者 |
 | YPI JSON fixture loader | 候选抽取 | 两个消费者的读取、存在性检查和 decode 语义一致 |
 | Bilibili wrapper 的 BPI JSON loader | 候选抽取 | 多个消费者相同的路径和 JSON 读取步骤，DTO 转换留在调用点 |
-| Bilibili wrapper 的搜索模型 fixture resolver | 可局部复用 | 三个消费者路径候选和加载语义一致；其余 resolver 需逐个核对路径顺序 |
+| Bilibili wrapper 的搜索模型 fixture resolver | 可局部复用 | 三个消费者的路径候选与成功定位语义一致；缺失文件的失败断言/异常类型不同，必须留在调用点 |
 | YouTube wrapper 的 YPI 文本 fixture loader | 候选抽取 | 两个消费者的候选路径顺序、返回类型和失败语义一致 |
 | MockClient / service lifecycle | 不抽取 | client 所有权、初始化依赖、streaming、认证和 endpoint 契约不同 |
 | Fake Network DataSource 基类 | 不抽取 | 接口方法、记录字段、失败/并发语义各异，统一基类会膨胀为可配置框架 |
