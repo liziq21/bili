@@ -76,7 +76,7 @@ dart run tool/test_local.dart --require-flutter
 
 ## Issue 与交付 PR
 
-本节是「一个实施 Issue 对应一个交付 PR」的唯一权威说明。`AGENTS.md`、`.agents/audits/issue-to-pr-agent-prompt.md` 与派单模板只链接到这里，不重复规则。
+本节是「一个实施 Issue 对应一个交付 PR」的唯一权威说明。`AGENTS.md`、`.agents/audits/issue-to-pr-agent-prompt.md` 与派单模板保持简短摘要并链接到这里，不复制完整规则与示例。
 
 ### 对应关系
 
