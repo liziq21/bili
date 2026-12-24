@@ -102,11 +102,13 @@ void main() {
               .id,
           'secondVideo',
         );
+        // The third call has no token of its own: it reports the broken chain
+        // instead of asking for the first page again.
         expect(
-          (exhausted as Success<Page<VideoModel>, Exception>).success.data,
-          isEmpty,
+          (exhausted as Error<Page<VideoModel>, Exception>).error,
+          isA<SearchPageChainBrokenFailure>(),
         );
-        expect(continuations, [null, 'PAGE_2', null]);
+        expect(continuations, [null, 'PAGE_2']);
 
         await youtube.close();
       },
@@ -124,18 +126,24 @@ void main() {
         const SearchQuery(query: 'flutter'),
       );
 
-      Map<String, dynamic>? secondRequest;
+      var requests = 0;
       final secondInstance = YouTube(
-        httpClient: MockClient((request) async {
-          secondRequest = jsonDecode(request.body) as Map<String, dynamic>;
+        httpClient: MockClient((_) async {
+          requests++;
           return _jsonResponse(_searchResponse());
         }),
       );
-      await secondInstance.capabilities.search.videos!.searchVideo(
+      final page = await secondInstance.capabilities.search.videos!.searchVideo(
         const SearchQuery(query: 'flutter', pageKey: 2),
       );
 
-      expect(secondRequest?['continuation'], isNull);
+      // Another instance's token is not usable, so this page reports the
+      // missing token rather than quietly querying the first page again.
+      expect(requests, 0);
+      expect(
+        (page as Error<Page<VideoModel>, Exception>).error,
+        isA<SearchPageChainBrokenFailure>(),
+      );
 
       await firstInstance.close();
       await secondInstance.close();
@@ -190,9 +198,34 @@ void main() {
       // Refreshing page one starts a new chain with no next page, so the tokens
       // the previous chain left for page two and later must not be reachable.
       await source.searchVideo(const SearchQuery(query: 'flutter'));
-      await source.searchVideo(const SearchQuery(query: 'flutter', pageKey: 2));
+      final refetched = await source.searchVideo(
+        const SearchQuery(query: 'flutter', pageKey: 2),
+      );
 
-      expect(continuations, [null, 'PAGE_2', null, null]);
+      expect(
+        (refetched as Error<Page<VideoModel>, Exception>).error,
+        isA<SearchPageChainBrokenFailure>(),
+      );
+      expect(continuations, [null, 'PAGE_2', null]);
+
+      await youtube.close();
+    });
+
+    test('rejects a non-positive page key', () async {
+      var requests = 0;
+      final youtube = YouTube(
+        httpClient: MockClient((_) async {
+          requests++;
+          return _jsonResponse(_searchResponse(nextToken: 'UNUSED'));
+        }),
+      );
+
+      final result = await youtube.capabilities.search.videos!.searchVideo(
+        const SearchQuery(query: 'flutter', pageKey: 0),
+      );
+
+      expect(result, isA<Error<Page<VideoModel>, Exception>>());
+      expect(requests, 0);
 
       await youtube.close();
     });
@@ -245,20 +278,44 @@ void main() {
       await firstInstance.capabilities.search.creatorProfiles!
           .searchCreatorProfile('flutter');
 
-      Map<String, dynamic>? secondRequest;
+      var requests = 0;
       final secondInstance = YouTube(
-        httpClient: MockClient((request) async {
-          secondRequest = jsonDecode(request.body) as Map<String, dynamic>;
+        httpClient: MockClient((_) async {
+          requests++;
           return _jsonResponse(_searchResponse());
         }),
       );
-      await secondInstance.capabilities.search.creatorProfiles!
+      final page = await secondInstance.capabilities.search.creatorProfiles!
           .searchCreatorProfile('flutter', pageKey: 2);
 
-      expect(secondRequest?['continuation'], isNull);
+      // Another instance's token is not usable, so this page reports the
+      // missing token rather than quietly querying the first page again.
+      expect(requests, 0);
+      expect(
+        (page as Error<Page<CreatorProfile>, Exception>).error,
+        isA<SearchPageChainBrokenFailure>(),
+      );
 
       await firstInstance.close();
       await secondInstance.close();
+    });
+
+    test('rejects a non-positive page key', () async {
+      var requests = 0;
+      final youtube = YouTube(
+        httpClient: MockClient((_) async {
+          requests++;
+          return _jsonResponse(_searchResponse(nextToken: 'UNUSED'));
+        }),
+      );
+
+      final result = await youtube.capabilities.search.creatorProfiles!
+          .searchCreatorProfile('flutter', pageKey: 0);
+
+      expect(result, isA<Error<Page<CreatorProfile>, Exception>>());
+      expect(requests, 0);
+
+      await youtube.close();
     });
   });
 }
