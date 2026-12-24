@@ -1,11 +1,6 @@
 import 'dart:async';
 
-import 'package:app/data/model/recent_search_query.dart';
-import 'package:app/data/repository/recent_search_query/recent_search_query_repository.dart';
 import 'package:app/data/repository/search_suggest_repository.dart';
-import 'package:app/datastore/preferences_data_source.dart';
-import 'package:app/datastore/preferences_key_set.dart';
-import 'package:app/domain/get_recent_search_queries_use_case.dart';
 import 'package:app/feature/search/app_search_anchor.dart';
 import 'package:app/feature/search/bloc/search_bloc.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -18,40 +13,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:model/model.dart';
 import 'package:app/design/design.dart';
 
-class FakePreferencesDataSource() implements PreferencesDataSource {
-  @override
-  Future<Result<T, Exception>> get<T>(PreferencesKey<T> key) async =>
-      Result.success(key.defaultValue);
-
-  @override
-  Future<Result<void, Exception>> set<T>(
-    PreferencesKey<T> prefKey,
-    T? value,
-  ) async => Result.success(null);
-
-  @override
-  Stream<UserData> get data => const Stream.empty();
-
-  @override
-  void dispose() {}
-
-  @override
-  Stream<T> streamOf<T>(PreferencesKey<T> key) => const Stream.empty();
-
-  @override
-  Stream<T> streamOfSet<T>(PreferencesKeySet<T> keySet) => const Stream.empty();
-}
-
-class FakeSuggestRepository(final List<String> suggests)
-    implements SearchSuggestRepository {
-  final List<String> receivedQueries = [];
-
-  @override
-  Future<Result<List<String>, Exception>> getSuggests(String query) async {
-    receivedQueries.add(query);
-    return Result.success(suggests);
-  }
-}
+import 'search/search_anchor_test_support.dart';
 
 class GatedSuggestRepository() implements SearchSuggestRepository {
   final Completer<Result<List<String>, Exception>> completer = Completer();
@@ -73,41 +35,6 @@ class RecordingSuggestRepository() implements SearchSuggestRepository {
     requests[query] = completer;
     return completer.future;
   }
-}
-
-class const FakeRecentSearchQueryRepository()
-    implements RecentSearchQueryRepository {
-  @override
-  Stream<List<RecentSearchQuery>> getRecentSearchQueries(int limit) =>
-      const Stream.empty();
-
-  @override
-  Future<void> insertOrReplaceRecentSearch(String searchQuery) async {}
-
-  @override
-  Future<void> clearRecentSearchQueries() async {}
-
-  @override
-  Future<void> deleteOldSearchQueries(int retentionDays) async {}
-
-  @override
-  Future<void> deleteRecentSearchQuery(String query) async {}
-}
-
-/// [SearchBloc] 必须在 `testWidgets` 函数体内构造，不能放在 `setUp` 里。
-/// bloc 构造时 `SearchQueryChanged` 的 `debounce(300ms)` 定时器就绑定在构造
-/// 所在的 zone 上；`setUp` 跑在 fake-async zone 之外，于是定时器落在真实时钟
-/// 上，`tester.pump` 推不动它，bloc 永远不 emit。
-SearchBloc buildBloc(SearchSuggestRepository suggest) {
-  final recent = FakeRecentSearchQueryRepository();
-  return SearchBloc(
-    searchSuggestRepository: suggest,
-    recentSearchQueryRepository: recent,
-    getRentSearchQueriesUseCase: GetRecentSearchQueriesUseCase(
-      recentSearchQueryRepository: recent,
-    ),
-    preferences: FakePreferencesDataSource(),
-  );
 }
 
 /// 打开浮层后浮层是一条挂在 Navigator overlay 上的路由，位于 [SearchBloc]
@@ -144,21 +71,12 @@ Widget buildAnchor({
   );
 }
 
-/// 推进过 `SearchBloc` 的 300ms debounce。`pumpAndSettle` 只在有排帧时继续
-/// 循环，debounce 触发后的 async 链尚未排帧就会被断言抢跑，所以必须显式
-/// pump 一次空帧再推进时间。
-Future<void> pumpPastDebounce(WidgetTester tester) async {
-  await tester.pump();
-  await tester.pump(const Duration(milliseconds: 400));
-  await tester.pumpAndSettle();
-}
-
 void main() {
   testWidgets('icon builder opens a view that shows suggestions', (
     tester,
   ) async {
     final suggest = FakeSuggestRepository(const ['Flutter 教程', 'Flutter 测试']);
-    final bloc = buildBloc(suggest);
+    final bloc = buildSearchAnchorBloc(suggest);
     addTearDown(bloc.close);
 
     await tester.pumpWidget(buildAnchor(bloc: bloc, onSearch: (_) {}));
@@ -173,7 +91,7 @@ void main() {
 
     // 浮层必须能拿到 SearchBloc 并把输入送到 suggest repository
     await tester.enterText(find.byType(TextField), 'Flutter');
-    await pumpPastDebounce(tester);
+    await pumpPastSearchDebounce(tester);
 
     expect(suggest.receivedQueries, contains('Flutter'));
     expect(find.text('Flutter 教程'), findsOneWidget);
@@ -183,7 +101,7 @@ void main() {
     tester,
   ) async {
     final suggest = GatedSuggestRepository();
-    final bloc = buildBloc(suggest);
+    final bloc = buildSearchAnchorBloc(suggest);
     addTearDown(bloc.close);
     final submitted = <String>[];
     final navigated = <String>[];
@@ -200,7 +118,7 @@ void main() {
     await tester.tap(find.byIcon(Icons.search));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'Flutter');
-    await pumpPastDebounce(tester);
+    await pumpPastSearchDebounce(tester);
 
     expect(suggest.receivedQueries, ['Flutter']);
     expect(bloc.pendingSuggests, isNotNull);
@@ -222,7 +140,7 @@ void main() {
     // 用户点了浮层里的空白处：焦点离开输入框，输入连接随之关闭。此时底栏再
     // 点一次「搜索」，旧实现只调 TextInput.show——没有输入连接可 show，键盘
     // 弹不出来，输入框也没有焦点。现在直接把焦点交回浮层里的输入框。
-    final bloc = buildBloc(FakeSuggestRepository(const []));
+    final bloc = buildSearchAnchorBloc(FakeSuggestRepository(const []));
     addTearDown(bloc.close);
     void Function()? focusInput;
 
@@ -260,7 +178,7 @@ void main() {
 
   testWidgets('a blank query is not submitted', (tester) async {
     final suggest = FakeSuggestRepository(const ['Flutter 教程']);
-    final bloc = buildBloc(suggest);
+    final bloc = buildSearchAnchorBloc(suggest);
     addTearDown(bloc.close);
     final submitted = <String>[];
     final navigated = <String>[];
@@ -291,7 +209,7 @@ void main() {
 
   testWidgets('a padded query is submitted trimmed', (tester) async {
     final suggest = FakeSuggestRepository(const ['nasa launch']);
-    final bloc = buildBloc(suggest);
+    final bloc = buildSearchAnchorBloc(suggest);
     addTearDown(bloc.close);
     final submitted = <String>[];
     final navigated = <String>[];
@@ -321,7 +239,7 @@ void main() {
     tester,
   ) async {
     final suggest = FakeSuggestRepository(const ['Flutter 教程']);
-    final bloc = buildBloc(suggest);
+    final bloc = buildSearchAnchorBloc(suggest);
     addTearDown(bloc.close);
     final submitted = <String>[];
     final navigated = <String>[];
@@ -356,7 +274,7 @@ void main() {
     tester,
   ) async {
     final suggest = RecordingSuggestRepository();
-    final bloc = buildBloc(suggest);
+    final bloc = buildSearchAnchorBloc(suggest);
     addTearDown(bloc.close);
 
     bloc.requestSuggests('a');
@@ -385,7 +303,7 @@ void main() {
     tester,
   ) async {
     final suggest = RecordingSuggestRepository();
-    final bloc = buildBloc(suggest);
+    final bloc = buildSearchAnchorBloc(suggest);
     addTearDown(bloc.close);
 
     // 输入 'abc' 后 debounce 未到期就提交了另一个词：排队的事件必须作废，
@@ -406,7 +324,7 @@ void main() {
 
   testWidgets('submitting a suggestion reports it to onSearch', (tester) async {
     final suggest = FakeSuggestRepository(const ['Flutter 教程', 'Flutter 测试']);
-    final bloc = buildBloc(suggest);
+    final bloc = buildSearchAnchorBloc(suggest);
     addTearDown(bloc.close);
     final submitted = <String>[];
 
@@ -416,7 +334,7 @@ void main() {
     await tester.tap(find.byIcon(Icons.search));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'Flutter');
-    await pumpPastDebounce(tester);
+    await pumpPastSearchDebounce(tester);
 
     await tester.tap(find.text('Flutter 教程'));
     await tester.pumpAndSettle();
@@ -428,7 +346,7 @@ void main() {
     'trailing fill button has tooltip and fills text into search controller',
     (tester) async {
       final suggest = FakeSuggestRepository(const ['Flutter 教程']);
-      final bloc = buildBloc(suggest);
+      final bloc = buildSearchAnchorBloc(suggest);
       addTearDown(bloc.close);
 
       await tester.pumpWidget(buildAnchor(bloc: bloc, onSearch: (_) {}));
@@ -437,7 +355,7 @@ void main() {
       await tester.tap(find.byIcon(Icons.search));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'Flu');
-      await pumpPastDebounce(tester);
+      await pumpPastSearchDebounce(tester);
 
       // Verify trailing fill button has tooltip
       final fillButtonFinder = find.widgetWithIcon(
@@ -461,7 +379,7 @@ void main() {
 
   testWidgets('input is truncated to maxQueryLength', (tester) async {
     final suggest = FakeSuggestRepository(const ['Flutter 教程']);
-    final bloc = buildBloc(suggest);
+    final bloc = buildSearchAnchorBloc(suggest);
     addTearDown(bloc.close);
 
     await tester.pumpWidget(buildAnchor(bloc: bloc, onSearch: (_) {}));
@@ -482,7 +400,7 @@ void main() {
     tester,
   ) async {
     final suggest = FakeSuggestRepository(const ['Flutter 教程']);
-    final bloc = buildBloc(suggest);
+    final bloc = buildSearchAnchorBloc(suggest);
     addTearDown(bloc.close);
 
     await tester.pumpWidget(buildAnchor(bloc: bloc, onSearch: (_) {}));
@@ -505,7 +423,7 @@ void main() {
 
   testWidgets('icon is keyboard focusable', (tester) async {
     final suggest = FakeSuggestRepository(const ['Flutter 教程']);
-    final bloc = buildBloc(suggest);
+    final bloc = buildSearchAnchorBloc(suggest);
     addTearDown(bloc.close);
 
     await tester.pumpWidget(buildAnchor(bloc: bloc, onSearch: (_) {}));
@@ -542,13 +460,13 @@ void main() {
     // 光有焦点不够：必须真的能用键盘激活。断言浮层打开，而不是只断言
     // 「焦点落在某个控件上」——后者在别的控件拿到焦点时也会通过。
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await pumpPastDebounce(tester);
+    await pumpPastSearchDebounce(tester);
     expect(find.byType(TextField), findsWidgets, reason: '回车应打开搜索浮层');
   });
 
   testWidgets('bar mode search field is keyboard focusable', (tester) async {
     final suggest = FakeSuggestRepository(const []);
-    final bloc = buildBloc(suggest);
+    final bloc = buildSearchAnchorBloc(suggest);
     addTearDown(bloc.close);
     final submitted = <String>[];
 
@@ -582,7 +500,7 @@ void main() {
 
     await tester.enterText(find.byType(TextField), 'keyboard query');
     await tester.testTextInput.receiveAction(TextInputAction.search);
-    await pumpPastDebounce(tester);
+    await pumpPastSearchDebounce(tester);
 
     expect(submitted, contains('keyboard query'));
   });
@@ -626,7 +544,7 @@ void main() {
 
   testWidgets('bar mode view also truncates to maxQueryLength', (tester) async {
     final suggest = FakeSuggestRepository(const ['Flutter 教程']);
-    final bloc = buildBloc(suggest);
+    final bloc = buildSearchAnchorBloc(suggest);
     addTearDown(bloc.close);
 
     await tester.pumpWidget(
@@ -642,7 +560,7 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.enterText(find.byType(TextField).last, 'b' * 250);
-    await pumpPastDebounce(tester);
+    await pumpPastSearchDebounce(tester);
 
     // SearchAnchor.bar 没有 viewOnChanged（material_ui 1.4.0 的 API 缺口），
     // 限制由 suggestionsBuilder 兜底。

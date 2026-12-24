@@ -1,7 +1,8 @@
 # ADR-0003: 用户可配置的数据源与产品功能
 
-- **状态**：Accepted（决策已确定；实现由关联工单负责）
-- **日期**：2026-12-20
+- **状态**：Accepted（2026-12-25 修订；本次修订统一 #1199 / #1200 的产品功能目录与 Feed 持久化身份）
+- **原始日期**：2026-12-20
+- **最近修订**：2026-12-25
 - **决策范围**：来源启用状态、来源产品功能开关、Feed 实例开关、有效能力边界、持久化与运行时更新
 - **相关决策**：[ADR-0002](0002-source-architecture.md)（来源能力契约、注册与生命周期）
 - **相关实现**：#1067（数据源底座重整；本 ADR 的实现应建立在稳定的来源能力模型之上）
@@ -10,7 +11,7 @@
 
 当前来源通过 `SourceCapabilities` 声明技术能力，App 的 `ServiceSourceProviders` 根据能力创建 Repository。Feature 仍有直接读取原始 `MediaSource.capabilities` 的路径；`CrossSourceFeedLoader` 还会直接从 `MediaSourceCatalog` 创建来源并读取频道能力。
 
-技术能力并不等于用户理解的产品功能。例如视频观看同时依赖视频详情和媒体流；评论回复依赖评论入口；视频弹幕和直播弹幕虽共享 App Repository，却是不同体验；Feed 能力则由多个有独立 ID 且可能持有分页状态的实例组成。
+技术能力并不等于用户理解的产品功能。例如视频详情可在没有播放流的来源上独立提供，播放流只是启动播放的可选子能力；评论回复依赖评论入口；视频弹幕和直播弹幕虽共享 App Repository，却是不同体验；Feed 能力则由多个有独立 ID 且可能持有分页状态的实例组成。
 
 现有 `HomeConfig`、`ChannelTabVisibility` 主要管理界面展示，不代表禁止远端请求。因此不能将其复用为来源功能启用配置。
 
@@ -84,34 +85,36 @@ Product Feature Definitions  Persisted User Configuration
 | `creator_profile` | `search.creatorProfile` | 创作者资料页；不依赖创作者搜索 |
 | `live_room_search` | `search.liveRooms` | 直播间搜索 |
 | `search_suggest` | `search.suggest` | 搜索联想 |
-| `video_watching` | `video.detail` + `video.stream` | 视频详情、播放地址及基于详情 Repository 的观看操作 |
+| `video_view` | `video.detail` | 视频详情；`video.stream` 是播放操作的可选子能力，不决定详情功能是否可用 |
 | `video_comments` | `video.comments` | 一级评论 |
-| `video_comment_replies` | `video.comments` + `video.replies` | 回复；依赖评论功能开启 |
+| `comment_replies` | `video.comments` + `video.replies` | 回复；依赖评论功能开启 |
 | `video_danmaku` | `video.danmaku` | 视频弹幕 |
-| `live_watching` | `live.detail` | 直播间详情与直播流地址 |
+| `live_view` | `live.detail` | 直播间详情与观看入口；按实际能力决定可用的观看操作 |
 | `live_danmaku` | `live.danmaku` | 直播实时弹幕；与视频弹幕独立 |
-| `channel_videos` | `channel.videos` | 创作者投稿视频 |
-| `channel_articles` | `channel.articles` | 创作者专栏文章 |
+| `channel_videos` | `channel.videos` | 创作者投稿视频页面 |
+| `channel_articles` | `channel.articles` | 创作者专栏页面 |
 | `channel_playlists` | `channel.playlists` | 创作者合集列表 |
 | `playlist_content` | `playlist.content` | 远端合集内容 |
+| `subscription_videos` | `channel.videos` | 后台订阅视频动态刷新；与频道投稿页面独立控制 |
+| `subscription_articles` | `channel.articles` | 后台订阅文章动态刷新；与频道专栏页面独立控制 |
 
 约束：
 
-1. 功能只有在来源实际声明了全部必需 capability 且用户启用时才有效。
+1. 功能只有在来源实际声明了全部必需 capability 且用户启用时才有效。`video_view` 只要求 `video.detail`；若来源没有 `video.stream`，仍可提供详情，播放入口则不可用。
 2. 用户配置不能让来源获得其未实现的能力。
-3. `video_comment_replies` 是 `video_comments` 的子功能；关闭评论时回复自动无效。保留其单独偏好值，以便重新启用评论后恢复。
-4. `video_watching` 是一个组合功能；不提供“详情关闭但流地址仍开放”的独立开关。点赞/收藏等现有操作属于 VideoDetail 能力的既有接口面，不另建独立设置。
+3. `comment_replies` 是 `video_comments` 的子功能；关闭评论时回复自动无效。保留其单独偏好值，以便重新启用评论后恢复。
+4. `video_view` 是详情产品功能；`video.stream` 是该功能下播放操作的可选技术子能力，不另设独立的用户产品开关。来源没有 stream 时仍可浏览详情，但不能启动播放。点赞/收藏等现有操作属于 VideoDetail 能力的既有接口面，不另建独立设置。
 5. `creator_profile` 与 `creator_search` 独立；按 ID 打开创作者页不要求用户启用创作者搜索。
-6. 频道视频和频道文章分别控制；订阅动态可按来源能力部分提供，不能因关闭其中一项而关闭另一项。
+6. 频道视频和频道文章页面分别控制；`subscription_videos` / `subscription_articles` 是独立的后台订阅刷新功能，不能因关闭频道页面功能而自动关闭，也不能把订阅刷新开关当成频道页面可见性。
 7. 暂不提供“综合搜索”设置项。虽然 `search.aggregate` 已在 Bilibili 声明，但当前 App 未建立对应 Repository/Feature 消费链。保留底层能力声明，不将其视为已交付产品功能；后续若补齐消费链，再通过 ADR/功能目录变更加入。
 8. 不为当前不存在独立用户价值的技术能力创建开关。新增 capability 必须先定义用户可理解的产品语义及消费者，再决定是否加入目录。
 
 ### 3.4 Feed 按具体实例 ID 控制
 
-Feed 不是单个布尔能力。每个 Feed 实例独立开关，稳定 ID 由来源包定义并在来源内唯一。
+Feed 不是单个布尔能力。每个 Feed 实例独立开关；`feedId` 由来源包定义，并在同一来源的同一 `feedKind` 内稳定、机器可读。同一来源的 `videos` 与 `liveRooms` 可以复用相同 `feedId`，因此完整配置/运行时身份必须包含 kind。此三元组用于区分 Feed 实例和持久化开关，不改变当前来源本地化契约：静态、可本地化的 `feedId` 仍须在同一 `sourceId` 下全局唯一，因为现有 `FeedTitleResolver` / 来源 Adapter 按 `(sourceId, feedId)` 解析标题；若两个 kind 使用相同 ID，来源不得为该歧义 ID 提供静态标题映射，调用方回退到 Feed 自身标题。
 
 - 配置键采用 `feeds.videos.<feedId>` 和 `feeds.liveRooms.<feedId>` 语义。
-- Feed 实例必须保留原始稳定对象和分页状态；过滤结果只改变可用实例集合，不复制或重建 Feed 实例。
+- Feed 实例必须保留原始稳定对象和分页状态；过滤结果只改变可用实例集合，不复制或重建 Feed 实例。Feed 的稳定身份由 `(sourceId, feedKind, feedId)` 组成，其中 `feedKind` 为 `videos` 或 `liveRooms`。当前 `SourceCapabilities.feeds` 已按这两类分别存放，且 `app/test/feature/home_bloc_test.dart` 明确覆盖了两类 Feed 使用相同 `feedId` 的情况，因此 `sourceId + feedId` 不足以唯一标识 Feed。
 - 未知/已移除 Feed ID 的历史配置保留但忽略，不触发请求。
 - 新增 Feed ID 在旧配置中不存在时默认启用。
 - 关闭某个 Feed 只停止该 Feed 的远端请求，不影响同来源其他 Feed。
@@ -130,18 +133,20 @@ Feed 不是单个布尔能力。每个 Feed 实例独立开关，稳定 ID 由�
     "bilibili": {
       "enabled": true,
       "features": {
-        "video_watching": true,
+        "video_view": true,
         "video_comments": true,
-        "video_comment_replies": true,
+        "comment_replies": true,
         "video_danmaku": true,
-        "feeds": {
-          "videos": {
-            "popular": true,
-            "ranking": true
-          },
-          "liveRooms": {
-            "recommend": true
-          }
+        "subscription_videos": true,
+        "subscription_articles": true
+      },
+      "feeds": {
+        "videos": {
+          "popular": true,
+          "ranking": true
+        },
+        "liveRooms": {
+          "live": true
         }
       }
     }
@@ -153,7 +158,7 @@ Feed 不是单个布尔能力。每个 Feed 实例独立开关，稳定 ID 由�
 
 - 来源或功能键缺失：默认启用。
 - 配置损坏、类型不符或版本无法识别：安全回退默认配置，不阻塞启动；不得把损坏配置解释成全部禁用。
-- 未知 sourceId / featureId / feedId：保留可往返的配置数据（若解析模型支持），但不创建运行时能力、不触发请求。
+- 未知 sourceId / featureId / feedKind / feedId：保留可往返的配置数据（若解析模型支持），但不创建运行时能力、不触发请求。
 - 不支持的能力对应的偏好可保留；来源升级后重新支持时恢复用户选择。
 - 写入必须通过现有偏好抽象完成，不在 Feature 中直接访问 SharedPreferences。
 

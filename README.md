@@ -25,21 +25,21 @@ bili 的目标是成为一个无需登录、以本地订阅为中心的多来源
 
 ## 初始化与运行
 
-按 [SDK 规则](AGENTS.md#sdk-版本) 确认 Dart 与 Flutter 后，从仓库根执行：
+按 [SDK 规则](docs/development-guide.md#sdk-versions) 确认 Dart 与 Flutter 后，从仓库根执行：
 
 ```bash
 flutter pub get
 (cd app && flutter run)
 ```
 
-Android 签名要求及仅用于验证的构建方式见 [Release](AGENTS.md#发布)，不能把 CI 的验证 APK 当成可发布产物。
+Android 签名要求及仅用于验证的构建方式见 [Release](docs/release.md)，不能把 CI 的验证 APK 当成可发布产物。
 
 ## 代码生成与检查
 
 - 修改 Drift、路由或其他生成器的输入后，按 [应用生成命令](app/AGENTS.md#工具命令) 重新生成；修改 ARB 后，在对应 Flutter 包执行 `flutter gen-l10n`。
 - [贡献指南](CONTRIBUTING.md#提交前) 集中维护格式、分析与逐包测试流程，不要用仓库根的一次 `flutter test` 代替逐包测试。
 - 基线只由 [rerecord-goldens.yml](.github/workflows/rerecord-goldens.yml) 录制；处置流程见 [runbook](docs/runbook.md)。
-- App 版本以 `app/pubspec.yaml` 为准，发布标记和签名政策见 [Release](AGENTS.md#发布)。
+- App 版本以 `app/pubspec.yaml` 为准，发布标记和签名政策见 [Release](docs/release.md)。
 
 ## 架构背景
 

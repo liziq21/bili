@@ -133,7 +133,7 @@ bili 的 `AppDatabase` 由 `RepositoryProvider<AppDatabase>` 提供（见 `app/l
 
 ### 6.1 状态建模
 
-状态是 `@immutable` 的类，用 `EquatableMixin` 做结构相等，`props` 列全所有参与相等判断的字段（根 `AGENTS.md` 有硬性规定）。
+状态是 `@immutable` 的类，用 `EquatableMixin` 做结构相等，`props` 列全所有参与相等判断的字段（见 [development guide 的 Immutability and Value Equality 规则](development-guide.md#immutability-and-value-equality)）。
 
 事件是 `part` 文件，与 Bloc 同目录：
 

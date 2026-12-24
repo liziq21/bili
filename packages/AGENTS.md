@@ -1,6 +1,6 @@
 # Packages Guidelines
 
-本文件约束 `packages/` 下的 workspace packages。仓库通用语言、Dart 语法、生成文件、静态分析、测试和提交规则以根目录 [`AGENTS.md`](../AGENTS.md) 为准。
+本文件约束 `packages/` 下的 workspace packages。仓库通用规则入口见根目录 [`AGENTS.md` 索引](../AGENTS.md)；语言、Dart 语法、生成文件、静态分析与格式见 [development guide](../docs/development-guide.md)，测试见 [testing guidelines](../docs/testing-guidelines.md)，贡献与 PR 流程见 [`CONTRIBUTING.md`](../CONTRIBUTING.md)。
 
 目录只有在包含自己的 `pubspec.yaml` 时才是 workspace package；`packages/components/` 当前是预留目录，不是 workspace package。
 

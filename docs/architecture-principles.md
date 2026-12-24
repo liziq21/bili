@@ -199,7 +199,7 @@ App Repository ──✕──► 按 sourceId 或平台名称 switch 决定能�
 - `FeedTitleResolver` 接口位于 `app/lib/feature/home/feed_title_resolver.dart`；组合根实现 `MediaSourceFeedTitleResolver` 位于 `app/lib/providers/feed_title_provider.dart`，通过 `SourceLocalizationRegistry` 按 `sourceId` 分发到来源包 `feedTitle(feedId)`，并按当前 Locale → 来源备用 Locale → 调用方数据层标题的顺序回退。`feedId` 是稳定机器标识，来源包只映射已知静态 Feed；API 返回的动态标题不进入静态映射。
 - 来源专属文案盘点和迁移清单见 [`source-localization-migration.md`](source-localization-migration.md)
   （#996）；#997–#999 的实现应以该清单记录的当前代码事实为输入，不在盘点之外提前做大规模 API 变更。
-- 运行时默认语言为中文，由 `app/lib/app.dart` 的 `supportedLocales` 首位决定；该行为由根 `AGENTS.md` 的「文案与本地化」段拥有。
+- 运行时默认语言为中文，由 `app/lib/app.dart` 的 `supportedLocales` 首位决定；该行为属于本文件 §4 的本地化边界；Locale 回退与来源文案解析细节以 [ADR-0001](adr/0001-source-module-localization.md) 为准。
 
 ## 附录 D：新增来源检查清单
 

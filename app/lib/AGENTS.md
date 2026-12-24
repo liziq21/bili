@@ -3,7 +3,8 @@
 本文件定义 `app/lib/` 内部的模块职责和依赖方向。它补充根目录与 `app/AGENTS.md`，不重复 SDK、格式化、测试命令、设计 Token、数据库迁移和数据源生命周期的完整规则。
 
 修改前按任务阅读：
-- [根目录规范](../../AGENTS.md)
+- [根目录规则索引](../../AGENTS.md)
+- [仓库开发规则](../../docs/development-guide.md)
 - [App 层规范](../AGENTS.md)
 - [数据源注入契约](../docs/source-injection.md)
 - [架构原则](../../docs/architecture-principles.md)（涉及来源包、依赖方向、文案所有权、稳定标识或本地化时）

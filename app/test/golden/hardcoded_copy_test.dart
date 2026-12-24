@@ -20,7 +20,7 @@ import 'package:flutter_test/flutter_test.dart';
 ///    `flutter gen-l10n` 落在这里，是文案的**存放处**而非硬编码处。排除整
 ///    个目录而不是逐条 ignore，规则才不会退化成例外清单。
 ///  * 只扫字符串字面量与插值片段，不扫注释。注释与文档不受限，这条规则与
-///    `AGENTS.md` 的 Language Flexibility 段一致。
+///    `docs/development-guide.md` 的 Language 段一致。
 ///
 /// 迁移完成后新增中文文案只需改 ARB：这里扫不到 `app/lib` 的手写代码，字体
 /// 子集那边的新字由 `generate_subset_characters.py` 从生成产物自动收进。
