@@ -1,7 +1,8 @@
 # ADR-0003: 用户可配置的数据源与产品功能
 
-- **状态**：Accepted（决策已确定；实现由关联工单负责）
-- **日期**：2026-12-20
+- **状态**：Accepted（2026-12-25 修订；本次修订统一 #1199 / #1200 的产品功能目录与 Feed 持久化身份）
+- **原始日期**：2026-12-20
+- **最近修订**：2026-12-25
 - **决策范围**：来源启用状态、来源产品功能开关、Feed 实例开关、有效能力边界、持久化与运行时更新
 - **相关决策**：[ADR-0002](0002-source-architecture.md)（来源能力契约、注册与生命周期）
 - **相关实现**：#1067（数据源底座重整；本 ADR 的实现应建立在稳定的来源能力模型之上）
@@ -84,25 +85,27 @@ Product Feature Definitions  Persisted User Configuration
 | `creator_profile` | `search.creatorProfile` | 创作者资料页；不依赖创作者搜索 |
 | `live_room_search` | `search.liveRooms` | 直播间搜索 |
 | `search_suggest` | `search.suggest` | 搜索联想 |
-| `video_watching` | `video.detail` + `video.stream` | 视频详情、播放地址及基于详情 Repository 的观看操作 |
+| `video_view` | `video.detail` | 视频详情；`video.stream` 是播放操作的可选子能力，不决定详情功能是否可用 |
 | `video_comments` | `video.comments` | 一级评论 |
-| `video_comment_replies` | `video.comments` + `video.replies` | 回复；依赖评论功能开启 |
+| `comment_replies` | `video.comments` + `video.replies` | 回复；依赖评论功能开启 |
 | `video_danmaku` | `video.danmaku` | 视频弹幕 |
-| `live_watching` | `live.detail` | 直播间详情与直播流地址 |
+| `live_view` | `live.detail` | 直播间详情与观看入口；按实际能力决定可用的观看操作 |
 | `live_danmaku` | `live.danmaku` | 直播实时弹幕；与视频弹幕独立 |
-| `channel_videos` | `channel.videos` | 创作者投稿视频 |
-| `channel_articles` | `channel.articles` | 创作者专栏文章 |
+| `channel_videos` | `channel.videos` | 创作者投稿视频页面 |
+| `channel_articles` | `channel.articles` | 创作者专栏页面 |
 | `channel_playlists` | `channel.playlists` | 创作者合集列表 |
 | `playlist_content` | `playlist.content` | 远端合集内容 |
+| `subscription_videos` | `channel.videos` | 后台订阅视频动态刷新；与频道投稿页面独立控制 |
+| `subscription_articles` | `channel.articles` | 后台订阅文章动态刷新；与频道专栏页面独立控制 |
 
 约束：
 
-1. 功能只有在来源实际声明了全部必需 capability 且用户启用时才有效。
+1. 功能只有在来源实际声明了全部必需 capability 且用户启用时才有效。`video_view` 只要求 `video.detail`；若来源没有 `video.stream`，仍可提供详情，播放入口则不可用。
 2. 用户配置不能让来源获得其未实现的能力。
-3. `video_comment_replies` 是 `video_comments` 的子功能；关闭评论时回复自动无效。保留其单独偏好值，以便重新启用评论后恢复。
-4. `video_watching` 是一个组合功能；不提供“详情关闭但流地址仍开放”的独立开关。点赞/收藏等现有操作属于 VideoDetail 能力的既有接口面，不另建独立设置。
+3. `comment_replies` 是 `video_comments` 的子功能；关闭评论时回复自动无效。保留其单独偏好值，以便重新启用评论后恢复。
+4. `video_view` 是一个组合功能；不提供“详情关闭但流地址仍开放”的独立开关。点赞/收藏等现有操作属于 VideoDetail 能力的既有接口面，不另建独立设置。
 5. `creator_profile` 与 `creator_search` 独立；按 ID 打开创作者页不要求用户启用创作者搜索。
-6. 频道视频和频道文章分别控制；订阅动态可按来源能力部分提供，不能因关闭其中一项而关闭另一项。
+6. 频道视频和频道文章页面分别控制；`subscription_videos` / `subscription_articles` 是独立的后台订阅刷新功能，不能因关闭频道页面功能而自动关闭，也不能把订阅刷新开关当成频道页面可见性。
 7. 暂不提供“综合搜索”设置项。虽然 `search.aggregate` 已在 Bilibili 声明，但当前 App 未建立对应 Repository/Feature 消费链。保留底层能力声明，不将其视为已交付产品功能；后续若补齐消费链，再通过 ADR/功能目录变更加入。
 8. 不为当前不存在独立用户价值的技术能力创建开关。新增 capability 必须先定义用户可理解的产品语义及消费者，再决定是否加入目录。
 
@@ -111,7 +114,7 @@ Product Feature Definitions  Persisted User Configuration
 Feed 不是单个布尔能力。每个 Feed 实例独立开关，稳定 ID 由来源包定义并在来源内唯一。
 
 - 配置键采用 `feeds.videos.<feedId>` 和 `feeds.liveRooms.<feedId>` 语义。
-- Feed 实例必须保留原始稳定对象和分页状态；过滤结果只改变可用实例集合，不复制或重建 Feed 实例。
+- Feed 实例必须保留原始稳定对象和分页状态；过滤结果只改变可用实例集合，不复制或重建 Feed 实例。Feed 的稳定身份由 `(sourceId, feedKind, feedId)` 组成，其中 `feedKind` 为 `videos` 或 `liveRooms`。当前 `SourceCapabilities.feeds` 已按这两类分别存放，且 `app/test/feature/home_bloc_test.dart` 明确覆盖了两类 Feed 使用相同 `feedId` 的情况，因此 `sourceId + feedId` 不足以唯一标识 Feed。
 - 未知/已移除 Feed ID 的历史配置保留但忽略，不触发请求。
 - 新增 Feed ID 在旧配置中不存在时默认启用。
 - 关闭某个 Feed 只停止该 Feed 的远端请求，不影响同来源其他 Feed。
@@ -130,18 +133,20 @@ Feed 不是单个布尔能力。每个 Feed 实例独立开关，稳定 ID 由�
     "bilibili": {
       "enabled": true,
       "features": {
-        "video_watching": true,
+        "video_view": true,
         "video_comments": true,
-        "video_comment_replies": true,
+        "comment_replies": true,
         "video_danmaku": true,
-        "feeds": {
-          "videos": {
-            "popular": true,
-            "ranking": true
-          },
-          "liveRooms": {
-            "recommend": true
-          }
+        "subscription_videos": true,
+        "subscription_articles": true
+      },
+      "feeds": {
+        "videos": {
+          "popular": true,
+          "ranking": true
+        },
+        "liveRooms": {
+          "popular": true
         }
       }
     }
