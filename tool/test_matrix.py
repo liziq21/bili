@@ -286,6 +286,7 @@ TEST_MATRIX = {
         'packages/bilibili/bpi/test/risk_control_interceptor_test.dart',
         'packages/bilibili/bpi/test/search_risk_control_test.dart',
         'packages/bilibili/bpi/test/series_archives_test.dart',
+        'packages/bilibili/bpi/test/support/fixtures_test.dart',
         'packages/bilibili/bpi/test/token_manager_test.dart',
         'packages/bilibili/bpi/test/user_articles_test.dart',
         'packages/bilibili/bpi/test/user_card_test.dart',

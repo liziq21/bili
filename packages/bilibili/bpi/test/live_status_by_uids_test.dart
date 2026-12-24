@@ -1,20 +1,17 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:bpi/bpi.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:test/test.dart';
 
-void main() {
-  Map<String, dynamic> loadFixture() {
-    final file = File('testing/live_status_by_uids.json');
-    expect(file.existsSync(), isTrue);
-    return jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
-  }
+import 'support/fixtures.dart';
 
+void main() {
   test('parses the captured live status response', () {
-    final response = NetworkLiveStatusByUids.fromJson(loadFixture());
+    final response = NetworkLiveStatusByUids.fromJson(
+      loadJsonFixture('live_status_by_uids.json'),
+    );
 
     expect(response.code, 0);
     expect(response.statuses, hasLength(2));
@@ -33,7 +30,9 @@ void main() {
   test(
     'keeps an empty room tags value empty instead of borrowing tag_name',
     () {
-      final response = NetworkLiveStatusByUids.fromJson(loadFixture());
+      final response = NetworkLiveStatusByUids.fromJson(
+        loadJsonFixture('live_status_by_uids.json'),
+      );
 
       final status = response.statuses[8739477];
       expect(status?.tags, isNull);
@@ -61,7 +60,7 @@ void main() {
       final client = MockClient((request) async {
         requests.add(request);
         return http.Response(
-          jsonEncode(loadFixture()),
+          jsonEncode(loadJsonFixture('live_status_by_uids.json')),
           200,
           headers: {'content-type': 'application/json'},
         );

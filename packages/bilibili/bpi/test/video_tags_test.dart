@@ -1,20 +1,17 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:bpi/bpi.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:test/test.dart';
 
-void main() {
-  Map<String, dynamic> loadFixture() {
-    final file = File('testing/video_tags.json');
-    expect(file.existsSync(), isTrue);
-    return jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
-  }
+import 'support/fixtures.dart';
 
+void main() {
   test('parses the captured video tags response', () {
-    final response = NetworkBiliVideoTags.fromJson(loadFixture());
+    final response = NetworkBiliVideoTags.fromJson(
+      loadJsonFixture('video_tags.json'),
+    );
 
     expect(response.code, 0);
     expect(response.tags, hasLength(1));
@@ -45,7 +42,7 @@ void main() {
       final client = MockClient((request) async {
         requests.add(request);
         return http.Response(
-          jsonEncode(loadFixture()),
+          jsonEncode(loadJsonFixture('video_tags.json')),
           200,
           headers: {'content-type': 'application/json'},
         );

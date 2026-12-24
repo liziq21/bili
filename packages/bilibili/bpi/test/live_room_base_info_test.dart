@@ -1,20 +1,17 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:bpi/bpi.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:test/test.dart';
 
-void main() {
-  Map<String, dynamic> loadFixture() {
-    final file = File('testing/live_room_base_info.json');
-    expect(file.existsSync(), isTrue);
-    return jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
-  }
+import 'support/fixtures.dart';
 
+void main() {
   test('parses the captured live room base info response', () {
-    final response = NetworkLiveRoomBaseInfo.fromJson(loadFixture());
+    final response = NetworkLiveRoomBaseInfo.fromJson(
+      loadJsonFixture('live_room_base_info.json'),
+    );
 
     expect(response.code, 0);
     expect(response.rooms, hasLength(2));
@@ -49,7 +46,7 @@ void main() {
       final client = MockClient((request) async {
         requests.add(request);
         return http.Response(
-          jsonEncode(loadFixture()),
+          jsonEncode(loadJsonFixture('live_room_base_info.json')),
           200,
           headers: {'content-type': 'application/json'},
         );

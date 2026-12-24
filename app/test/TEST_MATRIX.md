@@ -6,13 +6,13 @@
 
 | 分类 | 文件数 |
 |------|--------|
-| unit | 139 |
+| unit | 140 |
 | widget | 101 |
 | golden | 8 |
 | contract | 20 |
 | integration | 2 |
 | performance | 0 |
-| **合计** | **270** |
+| **合计** | **271** |
 
 ## 分类定义
 
@@ -24,7 +24,7 @@
 - **integration**：跨层组合（app 启动接线、全壳冒烟）
 - **performance**：帧率/耗时基准（当前无文件）
 
-## unit（139）
+## unit（140）
 
 - `app/test/data/local_library_repository_test.dart`
 - `app/test/player/danmaku_settings_test.dart`
@@ -120,6 +120,7 @@
 - `packages/bilibili/bpi/test/risk_control_interceptor_test.dart`
 - `packages/bilibili/bpi/test/search_risk_control_test.dart`
 - `packages/bilibili/bpi/test/series_archives_test.dart`
+- `packages/bilibili/bpi/test/support/fixtures_test.dart`
 - `packages/bilibili/bpi/test/token_manager_test.dart`
 - `packages/bilibili/bpi/test/user_articles_test.dart`
 - `packages/bilibili/bpi/test/user_card_test.dart`

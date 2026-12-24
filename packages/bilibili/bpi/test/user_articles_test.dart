@@ -6,15 +6,11 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:test/test.dart';
 
-void main() {
-  Map<String, dynamic> loadFixture() {
-    final file = File('testing/user_articles.json');
-    expect(file.existsSync(), isTrue);
-    return jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
-  }
+import 'support/fixtures.dart';
 
+void main() {
   test('parses real user_articles.json fixture correctly', () {
-    final json = loadFixture();
+    final json = loadJsonFixture('user_articles.json');
     expect(json['code'], equals(0));
     final data = json['data'] as Map<String, dynamic>;
     final articlesData = NetworkBiliUserArticlesData.fromJson(data);
@@ -94,7 +90,7 @@ void main() {
         final client = MockClient((request) async {
           requests.add(request);
           return http.Response(
-            jsonEncode(loadFixture()),
+            jsonEncode(loadJsonFixture('user_articles.json')),
             200,
             headers: {'content-type': 'application/json'},
           );

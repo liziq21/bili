@@ -1,21 +1,16 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:bpi/bpi.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:test/test.dart';
 
-void main() {
-  Map<String, dynamic> loadFixture() {
-    final file = File('testing/playlist_list.json');
-    expect(file.existsSync(), isTrue);
-    return jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
-  }
+import 'support/fixtures.dart';
 
+void main() {
   group('playlist_list fixture', () {
     test('parses the live seasons_series_list response', () {
-      final json = loadFixture();
+      final json = loadJsonFixture('playlist_list.json');
       expect(json['code'], equals(0));
 
       final data = NetworkBiliPlaylistListData.fromJson(
@@ -49,7 +44,7 @@ void main() {
           );
         }
         return http.Response(
-          jsonEncode(loadFixture()),
+          jsonEncode(loadJsonFixture('playlist_list.json')),
           200,
           headers: {'content-type': 'application/json'},
         );
