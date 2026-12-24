@@ -13,8 +13,8 @@
 
 | Package | `*_test.dart` 数量 | Package 内 `testing/` fixture 文件 | 已有测试支持文件 |
 |---|---:|---:|---|
-| `bilibili/bpi` | 43 | 44 | `test/support/fixtures.dart` |
-| `youtube/ypi` | 5 | 19 | 无 |
+| `bilibili/bpi` | 43 | 43 | `test/support/fixtures.dart` |
+| `youtube/ypi` | 5 | 18 | 无 |
 | `bilibili` | 21 | 使用 `bpi/testing/` | 无 |
 | `youtube` | 5 | 使用 `ypi/testing/` | 无 |
 
@@ -36,7 +36,7 @@
 ### 2.2 `packages/youtube/ypi`
 
 **现状**
-- 5 个测试文件、19 个 Package fixture，没有共享测试支持文件。
+- 5 个测试文件、18 个 JSON fixture，没有共享测试支持文件。
 - `from_json_test.dart` 定义 `loadFixtureMap(name)`；`youtube_extra_endpoints_test.dart` 定义 `_loadFixture(name)`。两者都从 `testing/<name>` 读取文件、检查存在性并 decode 为 `Map<String, dynamic>`，语义一致。
 - 其余测试主要验证 service 配置、端点参数和错误处理，不存在可据此建立通用 service/mock 基类的共同语义。
 
@@ -58,11 +58,11 @@
   - `bili_channel_playlists_remote_data_source_test.dart`
   - `bili_playlist_content_remote_data_source_test.dart`
 - `network/model/network_search_result_test.dart` 与 `network/model/network_search_suggest_test.dart` 的 `findFile` 候选路径列表（`packages/bilibili/bpi/testing`、`bpi/testing`、`testing`）、文件存在性检查和 JSON decode 逻辑一致。
-- `bili_url_normalization_test.dart`、`bili_video_data_sources_test.dart`、`bili_media_stream_test.dart`、`bili_live_room_stream_test.dart` 也有 fixture 路径/读取逻辑，但候选路径、文件类型或加载用途并不完全相同，不能只因函数名相似就合并。
+- `bili_url_normalization_test.dart` 的 `loadFake` 与上述两个 network model 测试使用相同的三个候选路径、文件存在性检查和 JSON Map decode；因此它是第三个可复用同一 resolver/loader 的消费者。只抽取 fixture 定位与读取，URL normalization 的输入矩阵和行为断言必须留在本测试文件。`bili_video_data_sources_test.dart`、`bili_media_stream_test.dart`、`bili_live_room_stream_test.dart` 也有 fixture 路径/读取逻辑，但候选路径、文件类型或加载用途并不完全相同，不能只因函数名相似就合并。
 
 **候选与决策**
 - 可在 `packages/bilibili/test/support/fixtures.dart` 提供一个 package-local 的 `loadBpiJsonFixture(name)`，统一直接读取 `bpi/testing/<name>` 并返回 JSON Map；上列 7 个直接消费者可以保留各自的 DTO 转换和业务断言。
-- 两个 network model 测试可复用同一文件定位/JSON loader，但必须确认它的候选路径顺序兼容 package cwd 与 workspace root；不能静默把缺失文件变成空 Map。
+- 三个消费者（两个 network model 测试与 `bili_url_normalization_test.dart`）可复用同一文件定位/JSON loader，保留当前候选路径顺序（`packages/bilibili/bpi/testing`、`bpi/testing`、`testing`）；不能静默把缺失文件变成空 Map。
 - 不把这些 helper 移入 `bpi/lib` 或 `packages/data`，不建立跨 Package 测试工具依赖。
 - 各测试中的 `FakeNetwork*` 实现按接口与可观察行为分别记录请求、注入错误或控制参数；没有证据证明其行为完全相同，不抽取统一 Fake 基类。
 
