@@ -72,6 +72,15 @@ final class YouTubeVideoCommentRemoteDataSource(
       }
 
       if (token == null || token.isEmpty) {
+        if ((_chainEpochs[sanitizedVideoId] ?? 0) != requestEpoch) {
+          // 首屏响应在途期间已被新的首屏请求取代：结论同样已作废。
+          return Result.error(
+            PaginationChainBrokenFailure(
+              resource: 'youtube.video-comments',
+              page: page,
+            ),
+          );
+        }
         // 首屏没有评论 continuation：评论区关闭或没有评论，保持既有业务语义。
         return Result.success(
           Page<VideoComment>(number: page, totalPages: page, data: const []),

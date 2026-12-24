@@ -426,6 +426,40 @@ void main() {
       await youtube.close();
     });
 
+    test('a stale first page without comments is a broken chain', () async {
+      final releaseFirstPage = Completer<void>();
+      var watchNextCalls = 0;
+      final youtube = YouTube(
+        httpClient: MockClient((_) async {
+          watchNextCalls++;
+          // 第一次首屏挂起到刷新之后才返回；两次都没有评论 continuation。
+          if (watchNextCalls == 1) await releaseFirstPage.future;
+          return _jsonResponse(_withoutContinuation('watch_next.json'));
+        }),
+      );
+
+      final comments = youtube.capabilities.video.comments!;
+      final stale = comments.getVideoComments('video-1');
+      final refreshed = await comments.getVideoComments('video-1');
+      releaseFirstPage.complete();
+
+      final refreshedPage =
+          (refreshed as Success<Page<VideoComment>, Exception>).success;
+      expect(refreshedPage.data, isEmpty);
+      expect(
+        _errorOf(await stale),
+        isA<PaginationChainBrokenFailure>()
+            .having(
+              (error) => error.resource,
+              'resource',
+              'youtube.video-comments',
+            )
+            .having((error) => error.page, 'page', 1),
+      );
+
+      await youtube.close();
+    });
+
     test('a page in flight during a refresh is a broken chain', () async {
       final releaseSecondPage = Completer<void>();
       var secondPageFetches = 0;
