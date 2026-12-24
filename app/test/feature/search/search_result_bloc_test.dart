@@ -425,6 +425,162 @@ void main() {
         .toList();
     expect(ids, ['a', 'b', 'c']);
   });
+
+  test(
+    'a failed next page keeps the loaded pages and retries the same page',
+    () async {
+      final repository = _FailSecondPageThenSucceedRepository();
+      final bloc = SearchResultBloc<VideoModel>(
+        searchContentsRepository: repository,
+        query: 'flutter',
+      );
+      addTearDown(bloc.close);
+
+      bloc.add(const FetchNextPage());
+      await _settle();
+      expect(bloc.state.pagingState.pages, hasLength(1));
+
+      bloc.add(const FetchNextPage());
+      await _settle();
+
+      // 续页网络失败：已加载的第一页保留，错误可重试，链没有结束。
+      expect(bloc.state.pagingState.error, isNotNull);
+      expect(bloc.state.pagingState.pages, hasLength(1));
+      expect(bloc.state.pagingState.hasNextPage, isTrue);
+
+      bloc.add(const FetchNextPage());
+      await _settle();
+
+      expect(repository.queries.last.pageKey, 2);
+      expect(bloc.state.pagingState.error, isNull);
+      expect(bloc.state.pagingState.pages, hasLength(2));
+      expect(
+        bloc.state.pagingState.pages.last.single.id,
+        'c',
+        reason: 'the retry must fetch page 2, not repeat page 1',
+      );
+    },
+  );
+
+  test('an explicit refresh rebuilds the chain after it broke', () async {
+    final repository = _ChainBrokenThenRebuiltRepository();
+    final bloc = SearchResultBloc<VideoModel>(
+      searchContentsRepository: repository,
+      query: 'flutter',
+    );
+    addTearDown(bloc.close);
+
+    bloc.add(const FetchNextPage());
+    await _settle();
+    bloc.add(const FetchNextPage());
+    await _settle();
+
+    expect(bloc.state.pagingState.hasNextPage, isFalse);
+    expect(bloc.state.pagingState.pages, hasLength(1));
+
+    bloc.add(
+      ApplySearchOptions(
+        filters: const [VideoDurationFilter()],
+        sortOption: PhotoOrVideoSearchSort.pubdate,
+      ),
+    );
+    await _settle();
+
+    // 重查首屏建立新链：第 1 页替换旧结果，翻页能力恢复。
+    expect(repository.queries.last.pageKey, 1);
+    expect(bloc.state.pagingState.pages.single.single.id, 'fresh');
+    expect(bloc.state.pagingState.hasNextPage, isTrue);
+
+    bloc.add(const FetchNextPage());
+    await _settle();
+
+    expect(repository.queries.last.pageKey, 2);
+    expect(bloc.state.pagingState.pages, hasLength(2));
+    expect(bloc.state.pagingState.pages.last.single.id, 'c');
+  });
+
+  test('a response that lands after close writes no state', () async {
+    final repository = _DelayedSearchContentsRepository();
+    final bloc = SearchResultBloc<VideoModel>(
+      searchContentsRepository: repository,
+      query: 'flutter',
+    );
+    final states = <SearchResultState<VideoModel>>[];
+    final subscription = bloc.stream.listen(states.add);
+    addTearDown(subscription.cancel);
+
+    bloc.add(const FetchNextPage());
+    await _settle();
+    expect(repository.completers, hasLength(1));
+
+    await bloc.close();
+    repository.completers.single.complete(
+      Result.success(
+        Page<VideoModel>(
+          data: const [
+            VideoModel(id: 'late', title: 'late', url: 'https://late'),
+          ],
+          number: 1,
+          totalPages: 1,
+        ),
+      ),
+    );
+    await _settle();
+
+    expect(
+      states.every((state) => state.pagingState.pages.isEmpty),
+      isTrue,
+      reason: 'a closed bloc must not publish a page from an in-flight request',
+    );
+  });
+
+  test('successive filter changes each start from page one', () async {
+    final repository = _DelayedSearchContentsRepository();
+    final bloc = SearchResultBloc<VideoModel>(
+      searchContentsRepository: repository,
+      query: 'flutter',
+    );
+    addTearDown(bloc.close);
+
+    Future<void> completeWith(String id) async {
+      repository.completers.last.complete(
+        Result.success(
+          Page<VideoModel>(
+            data: [VideoModel(id: id, title: id, url: 'https://$id')],
+            number: 1,
+            totalPages: 1,
+          ),
+        ),
+      );
+      await _settle();
+    }
+
+    bloc.add(const FetchNextPage());
+    await _settle();
+    await completeWith('a');
+
+    for (final sort in [
+      PhotoOrVideoSearchSort.pubdate,
+      PhotoOrVideoSearchSort.scores,
+    ]) {
+      bloc.add(
+        ApplySearchOptions(
+          filters: const [VideoDurationFilter()],
+          sortOption: sort,
+        ),
+      );
+      await _settle();
+      await completeWith(sort.value);
+    }
+
+    // 每次条件变化都从第 1 页重查，最后展示的是最后一次选择的结果。
+    expect(repository.queries.map((query) => query.pageKey), [1, 1, 1]);
+    expect(
+      bloc.state.pagingState.pages.single.single.id,
+      PhotoOrVideoSearchSort.scores.value,
+    );
+    expect(bloc.state.currentSort, PhotoOrVideoSearchSort.scores);
+  });
 }
 
 Future<void> _settle() async {
@@ -584,6 +740,94 @@ class _FailThenSucceedSearchContentsRepository()
         data: const [VideoModel(id: 'ok', title: 'ok', url: 'https://ok')],
         number: 1,
         totalPages: 1,
+      ),
+    );
+  }
+}
+
+class _FailSecondPageThenSucceedRepository()
+    implements SearchContentsRepository<VideoModel> {
+  final List<SearchQuery> queries = [];
+  int _pageTwoCalls = 0;
+
+  @override
+  List<FilterGroup> get filters => const [VideoDurationFilter()];
+
+  @override
+  List<SortOption> get sortOptions => PhotoOrVideoSearchSort.values;
+
+  @override
+  Future<PagedResult<VideoModel>> search(SearchQuery searchQuery) async {
+    queries.add(searchQuery);
+    if (searchQuery.pageKey == 1) {
+      return Result.success(
+        Page<VideoModel>(
+          data: const [
+            VideoModel(id: 'a', title: 'a', url: 'https://a'),
+            VideoModel(id: 'b', title: 'b', url: 'https://b'),
+          ],
+          number: 1,
+          totalPages: 3,
+        ),
+      );
+    }
+    _pageTwoCalls++;
+    if (_pageTwoCalls == 1) return Result.error(Exception('network'));
+    return Result.success(
+      Page<VideoModel>(
+        data: const [VideoModel(id: 'c', title: 'c', url: 'https://c')],
+        number: 2,
+        totalPages: 3,
+      ),
+    );
+  }
+}
+
+/// 第 1 页成功，第 2 页缺令牌；改用另一个排序重查后，新链的第 2 页可用。
+class _ChainBrokenThenRebuiltRepository()
+    implements SearchContentsRepository<VideoModel> {
+  final List<SearchQuery> queries = [];
+
+  @override
+  List<FilterGroup> get filters => const [VideoDurationFilter()];
+
+  @override
+  List<SortOption> get sortOptions => PhotoOrVideoSearchSort.values;
+
+  @override
+  Future<PagedResult<VideoModel>> search(SearchQuery searchQuery) async {
+    queries.add(searchQuery);
+    final rebuilt =
+        searchQuery.sortOption?.value == PhotoOrVideoSearchSort.pubdate.value;
+    if (searchQuery.pageKey == 1) {
+      return Result.success(
+        Page<VideoModel>(
+          data: [
+            if (rebuilt)
+              const VideoModel(id: 'fresh', title: 'fresh', url: 'https://f')
+            else ...const [
+              VideoModel(id: 'a', title: 'a', url: 'https://a'),
+              VideoModel(id: 'b', title: 'b', url: 'https://b'),
+            ],
+          ],
+          number: 1,
+          totalPages: 2,
+        ),
+      );
+    }
+    if (!rebuilt) {
+      return Result.error(
+        const PaginationChainBrokenFailure(
+          resource: 'youtube.video-search',
+          page: 2,
+        ),
+      );
+    }
+    return Result.success(
+      Page<VideoModel>(
+        data: const [VideoModel(id: 'c', title: 'c', url: 'https://c')],
+        number: 2,
+        totalPages: 2,
       ),
     );
   }
