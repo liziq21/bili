@@ -494,12 +494,31 @@ void main() {
       await _fetchNext(bloc);
       expect(repository.queries, hasLength(1));
 
+      // 在途时排队一次刷新：它必须等当前请求结束才可能发出，正好卡在关闭窗口里。
+      bloc.add(
+        ApplySearchOptions(
+          filters: [
+            VideoDurationFilter().copyWith(
+              selection: VideoDurationFilterOption.tenTo30Minutes,
+            ),
+          ],
+          sortOption: bloc.state.currentSort,
+        ),
+      );
+      await _settle();
+      expect(
+        repository.queries,
+        hasLength(1),
+        reason: 'the queued refresh must wait for the in-flight request',
+      );
+
       await bloc.close();
-      repository.completers.single.complete(
+      repository.completers.first.complete(
         Result.success(_videoPage(['late'])),
       );
       await _settle();
 
+      // 关闭后既不能再发请求，也不能发布结果。
       expect(repository.queries, hasLength(1));
       expect(bloc.state.pagingState.pages, isEmpty);
     },
@@ -772,8 +791,8 @@ Future<void> _completeLast(
   await _settle();
 }
 
-/// Matches the paging-relevant part of a state; [SearchResultState] carries a
-/// `PagingState` without value equality, so exact state matching cannot work.
+/// Matches only the paging-relevant fields of a state, so each expectation
+/// stays readable instead of restating the query and the option lists.
 Matcher _state({
   required int pages,
   bool loading = false,
