@@ -1,6 +1,6 @@
 # 性能基线采集
 
-本页规定如何在 **profile 模式**下采集可复现的帧时间基线，用于验证性能改动。开发政策见根 [`AGENTS.md`](../AGENTS.md)；事故恢复见 [`runbook.md`](runbook.md)。本文不授予推送、合并或 bypass 权限。
+本页规定如何在 **profile 模式**下采集可复现的帧时间基线，用于验证性能改动。通用开发规则入口见根 [`AGENTS.md` 索引](../AGENTS.md)，SDK、Dart 与格式规则见 [`development-guide.md`](development-guide.md)；事故恢复见 [`runbook.md`](runbook.md)。本文不授予推送、合并或 bypass 权限。
 
 > 只适用于有真实渲染目标的环境（带显示或可用的桌面 / 移动设备）。**定时巡检的 agent 容器不具备该能力**，见文末[环境限制](#环境限制)。
 

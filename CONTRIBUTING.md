@@ -1,24 +1,24 @@
 # Contributing to bili
 
-本页负责贡献流程；代码规则按 [`AGENTS.md`](AGENTS.md#规范文档) 的索引查阅，不在此复制。
+本页负责贡献流程；代码规则按 [`AGENTS.md`](AGENTS.md) 的索引查阅，不在此复制。
 
 ## 开发环境
 
-- 本地精确 SDK 以 [`.fvmrc`](.fvmrc) 为准；包的最低约束与 CI 矩阵输入以根 [`pubspec.yaml`](pubspec.yaml) 为准。二者的维护规则见 [SDK 版本](AGENTS.md#sdk-版本)。
+- 本地精确 SDK 以 [`.fvmrc`](.fvmrc) 为准；包的最低约束与 CI 矩阵输入以根 [`pubspec.yaml`](pubspec.yaml) 为准。二者的维护规则见 [SDK 版本](docs/development-guide.md#sdk-versions)。
 - 执行开发命令前分别确认 `dart --version` 和 `flutter --version`；不匹配时切换到仓库 pin（使用 FVM 时也要检查 `fvm dart --version` / `fvm flutter --version`）。
 - 确认 SDK 后，在仓库根执行 `flutter pub get`。workspace 共用依赖解析；`pubspec.lock` 按 [`.gitignore`](.gitignore) 不提交。
 
 ## 提交前
 
 1. 涉及生成代码时，先修改源文件，再运行对应生成器。命令见 [`app/AGENTS.md`](app/AGENTS.md#工具命令)；已有受版本控制的生成产物随源文件一起提交。
-2. 按根 [Formatting](AGENTS.md#格式) 规则检查本次触及的 Dart 文件，逐个列出文件名，不格式化目录。
+2. 按 [development guide](docs/development-guide.md#formatting) 规则检查本次触及的 Dart 文件，逐个列出文件名，不格式化目录。
 3. 从根目录运行 workspace 分析，不能只分析 `app/lib/` 而漏掉测试与包：
 
    ```bash
    flutter analyze --fatal-infos --fatal-warnings
    ```
 
-   这是唯一允许的静态分析档，CI 的 `Run analyze` 步骤对 push 与 PR 一律执行同一命令，info 与 warning 都会让检查失败，见 [`ci-test.yml`](.github/workflows/ci-test.yml)。规则见根 [`AGENTS.md`](AGENTS.md#静态分析)。不把未运行的检查记为通过。
+   这是唯一允许的静态分析档，CI 的 `Run analyze` 步骤对 push 与 PR 一律执行同一命令，info 与 warning 都会让检查失败，见 [`ci-test.yml`](.github/workflows/ci-test.yml)。规则见 [development guide](docs/development-guide.md#static-analysis)。不把未运行的检查记为通过。
 
 4. 测试从包目录运行。以下命令都从**仓库根目录**开始，括号保证连续复制执行不会改变后续命令的工作目录：
 
@@ -70,12 +70,12 @@ dart run tool/test_local.dart --require-flutter
 
    以上都由 [`ci.yml`](.github/workflows/ci.yml) 作为唯一入口调用，落在同一个 check suite 内。
 
-   哪些检查必需、适用哪些分支、谁能 bypass，必须查看 GitHub 当前 ruleset 和 PR Checks；仅看 workflow 或本文不能证明权限。升级 SDK 的同步要求见根 [Release](AGENTS.md#发布) 与 [SDK 版本](AGENTS.md#sdk-版本)。
+   哪些检查必需、适用哪些分支、谁能 bypass，必须查看 GitHub 当前 ruleset 和 PR Checks；仅看 workflow 或本文不能证明权限。升级 SDK 的同步要求见 [release guide](docs/release.md) 与 [SDK versions](docs/development-guide.md#sdk-versions)。
 
 4. 逐条处理评审意见。CodeRabbit 暂停或旧 CHANGES_REQUESTED 未解除时按 [runbook](docs/runbook.md#pr-卡在-stale-的-changes_requested) 处理。被 `ignore_usernames` 排除的作者不保证收到自动 review；若缺少 required 状态，交由维护者核对配置，不能伪造状态。
 
 ## 截图基线
 
-基线政策以根 [Screenshot Tests](AGENTS.md#截图测试) 为准。不要本地重录或手工提交 PNG；CI 生成的基线 PR 经审查后可以合入版本控制。
+基线政策以 [Golden screenshot policy](docs/development-guide.md#golden-screenshots) 为准。不要本地重录或手工提交 PNG；CI 生成的基线 PR 经审查后可以合入版本控制。
 
 新增/变更 golden 时，基线 PR 合入前 CI 可能暂时变红。按 [重录流程](docs/runbook.md#重录截图基线) 对拥有改动的分支运行 `rerecord-goldens.yml`，审查来源与图像差异，不能用放宽容差或删测试消除失败。
