@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:app/data/repository/search_contents_repository.dart';
 import 'package:app/feature/search/bloc/search_result_bloc.dart';
 import 'package:bilibili/bilibili.dart';
+import 'package:bloc_test/bloc_test.dart';
 import 'package:data/data.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:model/model.dart';
@@ -426,27 +427,24 @@ void main() {
     expect(ids, ['a', 'b', 'c']);
   });
 
-  test(
+  blocTest<SearchResultBloc<VideoModel>, SearchResultState<VideoModel>>(
     'a failed next page keeps the loaded pages and retries the same page',
-    () async {
-      final repository = _FailSecondPageThenSucceedRepository();
-      final bloc = _startBloc(repository);
-
+    build: () => _bloc(_FailSecondPageThenSucceedRepository()),
+    act: (bloc) async {
       await _fetchNext(bloc);
-      expect(bloc.state.pagingState.pages, hasLength(1));
-
       await _fetchNext(bloc);
-
+      await _fetchNext(bloc);
+    },
+    expect: () => [
+      _state(pages: 0, loading: true),
+      _state(pages: 1, hasNextPage: true),
+      _state(pages: 1, loading: true),
       // 续页网络失败：已加载的第一页保留，错误可重试，链没有结束。
-      expect(bloc.state.pagingState.error, isNotNull);
-      expect(bloc.state.pagingState.pages, hasLength(1));
-      expect(bloc.state.pagingState.hasNextPage, isTrue);
-
-      await _fetchNext(bloc);
-
-      expect(repository.queries.last.pageKey, 2);
-      expect(bloc.state.pagingState.error, isNull);
-      expect(bloc.state.pagingState.pages, hasLength(2));
+      _state(pages: 1, failed: true, hasNextPage: true),
+      _state(pages: 1, loading: true),
+      _state(pages: 2, hasNextPage: true),
+    ],
+    verify: (bloc) {
       expect(
         bloc.state.pagingState.pages.last.single.id,
         'c',
@@ -455,80 +453,109 @@ void main() {
     },
   );
 
-  test('an explicit refresh rebuilds the chain after it broke', () async {
-    final repository = _ChainBrokenThenRebuiltRepository();
-    final bloc = _startBloc(repository);
+  blocTest<SearchResultBloc<VideoModel>, SearchResultState<VideoModel>>(
+    'an explicit refresh rebuilds the chain after it broke',
+    build: () => _bloc(_ChainBrokenThenRebuiltRepository()),
+    act: (bloc) async {
+      await _fetchNext(bloc);
+      await _fetchNext(bloc);
+      await _applyOptions(
+        bloc,
+        filters: const [VideoDurationFilter()],
+        sortOption: PhotoOrVideoSearchSort.pubdate,
+      );
+      await _fetchNext(bloc);
+    },
+    expect: () => [
+      _state(pages: 0, loading: true),
+      _state(pages: 1, hasNextPage: true),
+      _state(pages: 1, loading: true),
+      // 缺续页令牌是永久状态：不留错误，也不留翻页入口。
+      _state(pages: 1, hasNextPage: false),
+      _state(pages: 1, loading: true),
+      // 重查首屏建立新链：第 1 页替换旧结果，翻页能力恢复。
+      _state(pages: 1, hasNextPage: true),
+      _state(pages: 1, loading: true),
+      _state(pages: 2, hasNextPage: false),
+    ],
+    verify: (bloc) {
+      expect(bloc.state.pagingState.pages.last.single.id, 'c');
+    },
+  );
 
-    await _fetchNext(bloc);
-    await _fetchNext(bloc);
+  test(
+    'a response that lands after close issues no follow-up request',
+    () async {
+      // 生命周期用例：`bloc.close()` 会取消在途 emitter，所以「关闭后不发布状态」
+      // 由 bloc 保证；这里断言的是本仓库自己的责任——关闭后不再补发请求。
+      final repository = _DelayedSearchContentsRepository();
+      final bloc = _bloc(repository);
 
-    expect(bloc.state.pagingState.hasNextPage, isFalse);
-    expect(bloc.state.pagingState.pages, hasLength(1));
+      await _fetchNext(bloc);
+      expect(repository.queries, hasLength(1));
 
-    await _applySort(bloc, PhotoOrVideoSearchSort.pubdate);
-
-    // 重查首屏建立新链：第 1 页替换旧结果，翻页能力恢复。
-    expect(repository.queries.last.pageKey, 1);
-    expect(bloc.state.pagingState.pages.single.single.id, 'fresh');
-    expect(bloc.state.pagingState.hasNextPage, isTrue);
-
-    await _fetchNext(bloc);
-
-    expect(repository.queries.last.pageKey, 2);
-    expect(bloc.state.pagingState.pages, hasLength(2));
-    expect(bloc.state.pagingState.pages.last.single.id, 'c');
-  });
-
-  test('a response that lands after close writes no state', () async {
-    final repository = _DelayedSearchContentsRepository();
-    final bloc = _bloc(repository);
-    final states = <SearchResultState<VideoModel>>[];
-    final subscription = bloc.stream.listen(states.add);
-    addTearDown(subscription.cancel);
-
-    bloc.add(const FetchNextPage());
-    await _settle();
-    expect(repository.completers, hasLength(1));
-
-    await bloc.close();
-    repository.completers.single.complete(Result.success(_videoPage(['late'])));
-    await _settle();
-
-    expect(
-      states.every((state) => state.pagingState.pages.isEmpty),
-      isTrue,
-      reason: 'a closed bloc must not publish a page from an in-flight request',
-    );
-  });
-
-  test('successive filter changes each start from page one', () async {
-    final repository = _DelayedSearchContentsRepository();
-    final bloc = _startBloc(repository);
-
-    Future<void> completeWith(String id) async {
-      repository.completers.last.complete(Result.success(_videoPage([id])));
+      await bloc.close();
+      repository.completers.single.complete(
+        Result.success(_videoPage(['late'])),
+      );
       await _settle();
-    }
 
-    await _fetchNext(bloc);
-    await completeWith('a');
+      expect(repository.queries, hasLength(1));
+      expect(bloc.state.pagingState.pages, isEmpty);
+    },
+  );
 
-    for (final sort in [
-      PhotoOrVideoSearchSort.pubdate,
-      PhotoOrVideoSearchSort.scores,
-    ]) {
-      await _applySort(bloc, sort);
-      await completeWith(sort.value);
-    }
-
-    // 每次条件变化都从第 1 页重查，最后展示的是最后一次选择的结果。
-    expect(repository.queries.map((query) => query.pageKey), [1, 1, 1]);
-    expect(
-      bloc.state.pagingState.pages.single.single.id,
-      PhotoOrVideoSearchSort.scores.value,
-    );
-    expect(bloc.state.currentSort, PhotoOrVideoSearchSort.scores);
-  });
+  final delayedRepository = _DelayedSearchContentsRepository();
+  blocTest<SearchResultBloc<VideoModel>, SearchResultState<VideoModel>>(
+    'successive filter changes each start from page one',
+    build: () => _bloc(delayedRepository),
+    act: (bloc) async {
+      // 排序保持不变，只改筛选：刷新必须由筛选差异驱动，否则这里只会查一次。
+      final sort = bloc.state.currentSort;
+      await _fetchNext(bloc);
+      await _completeLast(delayedRepository, 'a');
+      await _applyOptions(
+        bloc,
+        filters: [
+          VideoDurationFilter().copyWith(
+            selection: VideoDurationFilterOption.tenTo30Minutes,
+          ),
+        ],
+        sortOption: sort,
+      );
+      await _completeLast(delayedRepository, 'b');
+      await _applyOptions(
+        bloc,
+        filters: [
+          VideoDurationFilter().copyWith(
+            selection: VideoDurationFilterOption.above60Minutes,
+          ),
+        ],
+        sortOption: sort,
+      );
+      await _completeLast(delayedRepository, 'c');
+    },
+    skip: 2,
+    expect: () => [
+      _state(pages: 1, loading: true),
+      _state(pages: 1),
+      _state(pages: 1, loading: true),
+      _state(pages: 1),
+    ],
+    verify: (bloc) {
+      // 每次筛选变化都从第 1 页重查，最后展示的是最后一次选择的结果。
+      expect(delayedRepository.queries.map((query) => query.pageKey), [
+        1,
+        1,
+        1,
+      ]);
+      expect(bloc.state.pagingState.pages.single.single.id, 'c');
+      expect(
+        (bloc.state.filters.single as SingleFilterGroup).selection,
+        VideoDurationFilterOption.above60Minutes,
+      );
+    },
+  );
 }
 
 Future<void> _settle() async {
@@ -728,26 +755,45 @@ SearchResultBloc<VideoModel> _bloc(
   SearchContentsRepository<VideoModel> repository,
 ) => SearchResultBloc(searchContentsRepository: repository, query: 'flutter');
 
-SearchResultBloc<VideoModel> _startBloc(
-  SearchContentsRepository<VideoModel> repository,
-) {
-  final bloc = _bloc(repository);
-  addTearDown(bloc.close);
-  return bloc;
-}
-
-Future<void> _applySort(
-  SearchResultBloc<VideoModel> bloc,
-  SortOption? sortOption,
-) async {
-  bloc.add(
-    ApplySearchOptions(
-      filters: const [VideoDurationFilter()],
-      sortOption: sortOption,
-    ),
-  );
+Future<void> _applyOptions(
+  SearchResultBloc<VideoModel> bloc, {
+  required List<FilterGroup> filters,
+  required SortOption? sortOption,
+}) async {
+  bloc.add(ApplySearchOptions(filters: filters, sortOption: sortOption));
   await _settle();
 }
+
+Future<void> _completeLast(
+  _DelayedSearchContentsRepository repository,
+  String id,
+) async {
+  repository.completers.last.complete(Result.success(_videoPage([id])));
+  await _settle();
+}
+
+/// Matches the paging-relevant part of a state; [SearchResultState] carries a
+/// `PagingState` without value equality, so exact state matching cannot work.
+Matcher _state({
+  required int pages,
+  bool loading = false,
+  bool failed = false,
+  Object? hasNextPage = _anyHasNextPage,
+}) => isA<SearchResultState<VideoModel>>()
+    .having((state) => state.pagingState.pages.length, 'pages', pages)
+    .having((state) => state.pagingState.isLoading, 'isLoading', loading)
+    .having(
+      (state) => state.pagingState.error,
+      'error',
+      failed ? isNotNull : isNull,
+    )
+    .having(
+      (state) => state.pagingState.hasNextPage,
+      'hasNextPage',
+      identical(hasNextPage, _anyHasNextPage) ? anything : hasNextPage,
+    );
+
+const _anyHasNextPage = Object();
 
 class _FailSecondPageThenSucceedRepository()
     extends _VideoSearchRepositoryBase {
