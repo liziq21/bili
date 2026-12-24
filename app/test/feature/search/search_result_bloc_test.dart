@@ -433,20 +433,17 @@ void main() {
       final bloc = _bloc(repository);
       addTearDown(bloc.close);
 
-      bloc.add(const FetchNextPage());
-      await _settle();
+      await _fetchNext(bloc);
       expect(bloc.state.pagingState.pages, hasLength(1));
 
-      bloc.add(const FetchNextPage());
-      await _settle();
+      await _fetchNext(bloc);
 
       // 续页网络失败：已加载的第一页保留，错误可重试，链没有结束。
       expect(bloc.state.pagingState.error, isNotNull);
       expect(bloc.state.pagingState.pages, hasLength(1));
       expect(bloc.state.pagingState.hasNextPage, isTrue);
 
-      bloc.add(const FetchNextPage());
-      await _settle();
+      await _fetchNext(bloc);
 
       expect(repository.queries.last.pageKey, 2);
       expect(bloc.state.pagingState.error, isNull);
@@ -464,10 +461,8 @@ void main() {
     final bloc = _bloc(repository);
     addTearDown(bloc.close);
 
-    bloc.add(const FetchNextPage());
-    await _settle();
-    bloc.add(const FetchNextPage());
-    await _settle();
+    await _fetchNext(bloc);
+    await _fetchNext(bloc);
 
     expect(bloc.state.pagingState.hasNextPage, isFalse);
     expect(bloc.state.pagingState.pages, hasLength(1));
@@ -485,8 +480,7 @@ void main() {
     expect(bloc.state.pagingState.pages.single.single.id, 'fresh');
     expect(bloc.state.pagingState.hasNextPage, isTrue);
 
-    bloc.add(const FetchNextPage());
-    await _settle();
+    await _fetchNext(bloc);
 
     expect(repository.queries.last.pageKey, 2);
     expect(bloc.state.pagingState.pages, hasLength(2));
@@ -525,8 +519,7 @@ void main() {
       await _settle();
     }
 
-    bloc.add(const FetchNextPage());
-    await _settle();
+    await _fetchNext(bloc);
     await completeWith('a');
 
     for (final sort in [
@@ -557,6 +550,11 @@ Future<void> _settle() async {
   for (var i = 0; i < 4; i++) {
     await Future<void>.delayed(Duration.zero);
   }
+}
+
+Future<void> _fetchNext(SearchResultBloc<VideoModel> bloc) async {
+  bloc.add(const FetchNextPage());
+  await _settle();
 }
 
 class _RecordingSearchContentsRepository()
