@@ -1,9 +1,4 @@
 import 'package:app/data/model/recent_search_query.dart';
-import 'package:app/data/repository/recent_search_query/recent_search_query_repository.dart';
-import 'package:app/data/repository/search_suggest_repository.dart';
-import 'package:app/datastore/preferences_data_source.dart';
-import 'package:app/datastore/preferences_key_set.dart';
-import 'package:app/domain/get_recent_search_queries_use_case.dart';
 import 'package:app/feature/search/app_search_anchor.dart';
 import 'package:app/feature/search/bloc/search_bloc.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -11,76 +6,9 @@ import 'package:flutter_test/flutter_test.dart';
 // SearchAnchor 内部查找的是 material_ui 自己的 MaterialLocalizations 类型，
 // flutter 的 MaterialApp 提供的是另一个 fork 的类型，查找会失败。
 import 'package:material_ui/material_ui.dart';
-import 'package:model/model.dart';
 import 'package:app/design/design.dart';
 
-class FakePreferencesDataSource() implements PreferencesDataSource {
-  @override
-  Future<Result<T, Exception>> get<T>(PreferencesKey<T> key) async =>
-      Result.success(key.defaultValue);
-
-  @override
-  Future<Result<void, Exception>> set<T>(
-    PreferencesKey<T> prefKey,
-    T? value,
-  ) async => Result.success(null);
-
-  @override
-  Stream<UserData> get data => const Stream.empty();
-
-  @override
-  void dispose() {}
-
-  @override
-  Stream<T> streamOf<T>(PreferencesKey<T> key) => const Stream.empty();
-
-  @override
-  Stream<T> streamOfSet<T>(PreferencesKeySet<T> keySet) => const Stream.empty();
-}
-
-class FakeSuggestRepository(final List<String> suggests)
-    implements SearchSuggestRepository {
-  final List<String> receivedQueries = [];
-
-  @override
-  Future<Result<List<String>, Exception>> getSuggests(String query) async {
-    receivedQueries.add(query);
-    return Result.success(suggests);
-  }
-}
-
-class const FakeRecentSearchQueryRepository()
-    implements RecentSearchQueryRepository {
-  @override
-  Stream<List<RecentSearchQuery>> getRecentSearchQueries(int limit) =>
-      const Stream.empty();
-
-  @override
-  Future<void> insertOrReplaceRecentSearch(String searchQuery) async {}
-
-  @override
-  Future<void> clearRecentSearchQueries() async {}
-
-  @override
-  Future<void> deleteOldSearchQueries(int retentionDays) async {}
-
-  @override
-  Future<void> deleteRecentSearchQuery(String query) async {}
-}
-
-/// [SearchBloc] 必须在 `testWidgets` 函数体内构造，不能放在 `setUp` 里：
-/// 构造时 `SearchQueryChanged` 的 debounce 定时器绑定在构造所在的 zone 上。
-SearchBloc buildBloc(SearchSuggestRepository suggest) {
-  final recent = FakeRecentSearchQueryRepository();
-  return SearchBloc(
-    searchSuggestRepository: suggest,
-    recentSearchQueryRepository: recent,
-    getRentSearchQueriesUseCase: GetRecentSearchQueriesUseCase(
-      recentSearchQueryRepository: recent,
-    ),
-    preferences: FakePreferencesDataSource(),
-  );
-}
+import 'search_anchor_test_support.dart';
 
 Widget buildAnchor({
   required SearchBloc bloc,
@@ -134,12 +62,6 @@ Widget buildAnchorWithoutBloc({
       ),
     ),
   );
-}
-
-Future<void> pumpPastDebounce(WidgetTester tester) async {
-  await tester.pump();
-  await tester.pump(const Duration(milliseconds: 400));
-  await tester.pumpAndSettle();
 }
 
 void main() {
@@ -245,7 +167,7 @@ void main() {
       // Given 结果页带着关键词打开搜索栏。
       await tester.pumpWidget(
         buildAnchor(
-          bloc: buildBloc(FakeSuggestRepository(const [])),
+          bloc: buildSearchAnchorBloc(FakeSuggestRepository(const [])),
           onSearch: (_) {},
           useBar: true,
           initialQuery: 'linux',
@@ -262,7 +184,7 @@ void main() {
     ) async {
       // Given 结果页已经渲染过一次。
       Widget build(String query) => buildAnchor(
-        bloc: buildBloc(FakeSuggestRepository(const [])),
+        bloc: buildSearchAnchorBloc(FakeSuggestRepository(const [])),
         onSearch: (_) {},
         useBar: true,
         initialQuery: query,
@@ -520,7 +442,7 @@ void main() {
         'flutter test',
         'dart async',
       ]);
-      final bloc = buildBloc(suggestRepo);
+      final bloc = buildSearchAnchorBloc(suggestRepo);
       addTearDown(bloc.close);
 
       await tester.pumpWidget(
@@ -540,7 +462,7 @@ void main() {
       // 'flutter' 是历史项且等于当前输入，被过滤；'dart' 与建议词的
       // 'dart async' 不重复，应保留在尾部。
       await tester.enterText(find.byType(TextField), 'flutter');
-      await pumpPastDebounce(tester);
+      await pumpPastSearchDebounce(tester);
 
       expect(find.text('flutter tutorial'), findsOneWidget);
       expect(find.text('flutter test'), findsOneWidget);
@@ -572,7 +494,7 @@ void main() {
       await tester.pumpAndSettle();
 
       await tester.enterText(find.byType(TextField), 'flut');
-      await pumpPastDebounce(tester);
+      await pumpPastSearchDebounce(tester);
 
       // 没有 bloc 也要把历史列出来，且能点开搜索
       expect(find.text('flutter'), findsOneWidget);

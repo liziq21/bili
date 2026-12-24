@@ -79,6 +79,12 @@ API 子包 endpoint 的 fixture、请求形状、解析和失败路径见 [packa
 
 - 当前仓库没有统一的 `MaterialApp` pump helper；现有 Widget 测试通常在各测试文件内使用 `material_ui` fork 的 `MaterialApp`，并按需注册 `GlobalMaterialLocalizations.delegates`。新增测试沿用目标测试附近已验证的写法，不得引用不存在的 helper，也不得为满足去重而批量重构现有测试。
 - 只有多个真实消费者确实共享同一稳定外壳时，才另行提出并实现公共 helper；测试特有依赖通过明确参数/局部 wrapper 注入，不建立万能环境 helper。
+- 按测试目的选择宿主，不要强行统一：
+  - 只需 Material 基础能力时，在测试内使用最小的 `material_ui` `MaterialApp`。
+  - 需要断言 App 本地化文案时，再添加项目当前使用的 localization delegates 与 locale 配置；不要让只测行为的 Widget 测试无条件加载整套 App 本地化。
+  - 需要路由、Provider/Bloc 注入或多个领域依赖时，使用对应 Feature 的局部 wrapper / harness；仅在多个测试共享完全相同的依赖图时才抽取 Feature harness。
+  - `MaterialApp.router` 仅用于实际验证路由解析、导航或 Router 生命周期的测试。
+  - 不新增通用 `pumpApp` / `pumpMaterialApp`。MaterialApp、delegates 和 router 的组合差异是测试前置条件，不是可机械去重的重复代码。
 - 优先 `find.byType` / `find.text`；仅在语义不唯一时用 Key。
 - 断言行为、文案、Semantics、导航、回调；padding、颜色、字号等视觉属性由 Golden 验证。
 - 交互后按需 `pump()`；避免无条件 `pumpAndSettle()`，持续动画可能使其无法结束。
@@ -96,6 +102,9 @@ API 子包 endpoint 的 fixture、请求形状、解析和失败路径见 [packa
 - 用 Completer/受控 fake 安排异步时序，避免 Future.delayed 猜测竞态。
 - 对请求乱序、取消、重试、重复触发、dispose 后回调，断言调用次数、身份和最终状态。
 - 资源所有权与生产代码一致；测试结束确认订阅和资源释放。
+- 每个测试创建的 Bloc、StreamController、HTTP client、数据库、临时目录和订阅，在创建后立即注册 `addTearDown`；只有确实在同一 group 内按用例重建的状态才使用 `setUp/tearDown`。避免跨测试共享可变 Fake 或可关闭 client。
+- `setUpAll/tearDownAll` 仅用于不可变、昂贵且不被单个测试关闭的共享资源；不要将有状态 Bloc、Fake、MockClient 或 StreamController 提升为文件级 singleton。
+- 测试 Fake 若提供 `dispose` / `disposeStreams`，调用点必须显式清理；`flutter_test_config.dart` 已拥有的全局 path_provider / image cache 配置，除非测试明确覆盖该配置行为，否则不要在单个测试文件重复安装或重设。
 
 ## 8. 组织、分类与执行
 

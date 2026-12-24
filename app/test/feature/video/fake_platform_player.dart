@@ -209,8 +209,42 @@ class FakePlatformPlayer() extends Fake implements PlatformPlayer {
   /// 投喂一次视频参数事件，驱动 [MediaPlaybackController.videoAspectRatios]。
   void emitVideoParams(VideoParams params) => _videoParams.add(params);
 
+  bool _disposed = false;
+
   @override
-  Future<void> dispose() async {}
+  Future<void> dispose() async {
+    if (_disposed) return;
+    _disposed = true;
+    for (final controller in <StreamController<dynamic>>[
+      _playlist,
+      _playing,
+      _completed,
+      _position,
+      _duration,
+      _volume,
+      _rate,
+      _pitch,
+      _buffering,
+      _buffer,
+      _bufferingPercentage,
+      _playlistMode,
+      _shuffle,
+      _audioParams,
+      _videoParams,
+      _audioBitrate,
+      _audioDevice,
+      _audioDevices,
+      _track,
+      _tracks,
+      _width,
+      _height,
+      _subtitle,
+      _log,
+      _error,
+    ]) {
+      await controller.close();
+    }
+  }
 
   void injectPlaybackError(String message) => _error.add(message);
 }
