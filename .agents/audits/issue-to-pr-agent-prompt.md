@@ -7,6 +7,7 @@
 开始前先读根目录 [AGENTS.md](../../AGENTS.md)，再按任务读取其中索引指向的规范。不得把以下文档重新抄写成一套平行规则：
 
 - [贡献流程](../../CONTRIBUTING.md)：SDK、命令、分支与 PR 检查流程。
+- [AI 工作项验收规则](../../.github/AI_WORK_ACCEPTANCE.md) 与 [Backlog 分类规则](../../.github/BACKLOG_CLASSIFICATION.md)：AFK/HITL 分类、认领门槛、`[AI CLAIM]` 并发保护及合并授权；这是 Issue 是否可领取和 Agent 权限的权威规则。
 - [架构原则](../../docs/architecture-principles.md) 及相关 ADR：模块边界、能力契约和已确认决策。
 - [测试质量与复用规范](../../docs/testing-guidelines.md)：测试设计、去重、fixture/fake、隔离、Widget harness 和验证（新增/修改测试必读）。
 - [测试 Skill](../skills/testing/SKILL.md)：测试任务执行入口。
@@ -24,13 +25,13 @@
 - 修改前追踪目标代码、调用方、数据流、生命周期、平台/来源实现和相关测试。
 - 尽量复现问题；未复现不得声称已复现。
 - 判断需求是否明确、是否重复、是否有前置依赖/活跃 PR/负责人。
-- 只有 READY 才领取。歧义、重大产品决策、架构冲突或并发归属不明时进入 NEEDS_CLARIFICATION / BLOCKED，不擅自决定。
+- 不使用仓库未定义的 `READY` / `NEEDS_CLARIFICATION` 状态。只有满足 `.github/AI_WORK_ACCEPTANCE.md` §1 的验收标准、AFK/HITL 分类、标签和 `blocked` 条件，且通过 §2 的认领检查时才可领取；HITL 必须先按规则记录 `hitl:*` 决策。分流状态和分类以 `.github/BACKLOG_CLASSIFICATION.md` 为准。条件不满足或不确定时停止并请求维护者确认。
 - 产品行为、默认值、数据保留、隐私、不可逆操作等必须有现有需求/ADR依据；没有依据时优先不改变产品语义。
 
 ## 3. 领取与 Draft PR
 
 - 以 GitHub 当前状态为准，检查 Issue、关联 PR、Draft PR、评论、负责人和提交。
-- 按仓库流程尽早创建工作分支和 Draft PR 标记领取；不创建虚假提交或占位代码。若仓库已有专用领取机制，优先使用。
+- **创建分支或 Draft PR 前**，必须先完整执行 [AI 工作项验收规则](../../.github/AI_WORK_ACCEPTANCE.md)：检查现有认领/冲突，并按规则发布唯一的 `[AI CLAIM]` 评论；不得以创建分支、指派负责人或 Draft PR 替代该认领机制。只有认领成功后才创建工作分支和 Draft PR，不创建虚假提交或占位代码。
 - 一个 Issue 原则上一个主分支和一个 PR。并发冲突时停止，不覆盖他人工作；确认自己重复后关闭自己的 PR 并解释。
 - Draft PR 描述必须说明 Issue、根因证据、方案、范围、验证计划和阻塞事项。
 
@@ -71,7 +72,7 @@
 - 仓库要求的 CI、审批和保护规则均满足；
 - 没有新的评论、提交或检查状态变化。
 
-满足条件后尽可能自主合并，确认 GitHub 实际显示 merged，并检查目标分支/Issue/合并后 CI。不得绕过分支保护、伪造审批或擅自修改仓库设置。涉及重大架构、数据兼容、安全敏感或产品决策时按风险请求维护者确认。
+默认只将 PR 准备到可合并状态并请求维护者审批、合并。**仅当该 Issue 明确授权 Agent 合并**，且仓库保护规则允许时，Agent 才可执行合并；否则不得合并。合并后确认 GitHub 实际显示 merged，并检查目标分支/Issue/合并后 CI。不得绕过分支保护、伪造审批或擅自修改仓库设置。涉及重大架构、数据兼容、安全敏感或产品决策时按风险请求维护者确认。
 
 ## 8. 失败恢复与交付
 
