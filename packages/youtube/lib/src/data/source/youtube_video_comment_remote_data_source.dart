@@ -38,6 +38,10 @@ final class YouTubeVideoCommentRemoteDataSource(
       if (sanitizedVideoId.isEmpty) {
         return Result.error(Exception('Video ID cannot be empty'));
       }
+      if (page < 1) {
+        // 非法页码是输入错误：不能落进首屏分支去清掉一条有效的分页链。
+        return Result.error(Exception('page must be positive'));
+      }
 
       final String? token;
       final int requestEpoch;

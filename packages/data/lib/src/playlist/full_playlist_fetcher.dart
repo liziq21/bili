@@ -38,6 +38,13 @@ final class const FullPlaylistFetchResult<T>({
 /// [FullPlaylistFetchResult.nextPage] identifies the interrupted page. A
 /// caller may set [startPage] to that value to resume the operation.
 ///
+/// A [PaginationChainBrokenFailure] is not retried: the page cannot be reached
+/// again, so resuming from it would fail forever. The result then carries the
+/// items fetched so far with [FullPlaylistFetchResult.nextPage] set to `1`,
+/// which asks the caller to rebuild the chain from the first page. Because the
+/// de-duplication set only covers a single call, a caller that appends the
+/// rebuilt result to the interrupted one must de-duplicate across both.
+///
 /// Duplicate items are removed using [itemKey]. [pageDelay] is applied between
 /// successful page requests, while [retryDelay] is applied before the single
 /// retry. Both delays default to zero so callers and tests can opt into the

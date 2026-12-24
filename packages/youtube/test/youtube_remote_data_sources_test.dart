@@ -408,6 +408,39 @@ void main() {
       await youtube.close();
     });
 
+    test('a non-positive page is an input error, not a chain reset', () async {
+      final requests = <String?>[];
+      final youtube = YouTube(
+        httpClient: MockClient((request) async {
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          final continuation = body['continuation'] as String?;
+          requests.add(continuation);
+          return _jsonResponse(
+            continuation == null
+                ? _watchNextWithCommentsToken('COMMENTS_1')
+                : _commentsPageWithToken('COMMENTS_2'),
+          );
+        }),
+      );
+
+      final comments = youtube.capabilities.video.comments!;
+      await comments.getVideoComments('video-1');
+      final invalid = await comments.getVideoComments('video-1', page: 0);
+
+      expect(_errorOf(invalid), isNot(isA<PaginationChainBrokenFailure>()));
+      expect(_errorOf(invalid), isA<Exception>());
+
+      // 有效的分页链仍然可用：非法请求没有把它清掉。
+      final second = await comments.getVideoComments('video-1', page: 2);
+      expect(
+        (second as Success<Page<VideoComment>, Exception>).success.totalPages,
+        3,
+      );
+      expect(requests, [null, 'COMMENTS_1', 'COMMENTS_2']);
+
+      await youtube.close();
+    });
+
     test('another source instance cannot supply the token', () async {
       final youtube = YouTube(
         httpClient: MockClient(
