@@ -3,6 +3,11 @@ import 'package:meta/meta.dart';
 import 'model/filter_group.dart';
 import 'model/sort_option.dart';
 
+/// Distinguishes "argument omitted" from "explicitly cleared" for nullable
+/// fields: `copyWith()` keeps the current value, `copyWith(sortOption: null)`
+/// drops it.
+const Object _unsetSortOption = Object();
+
 @immutable
 class const SearchQuery({
   required final String query,
@@ -18,12 +23,14 @@ class const SearchQuery({
   SearchQuery copyWith({
     String? query,
     int? pageKey,
-    SortOption? sortOption,
+    Object? sortOption = _unsetSortOption,
     List<FilterGroup>? filters,
   }) => SearchQuery(
     query: query ?? this.query,
     pageKey: pageKey ?? this.pageKey,
-    sortOption: sortOption ?? this.sortOption,
+    sortOption: identical(sortOption, _unsetSortOption)
+        ? this.sortOption
+        : sortOption as SortOption?,
     filters: filters ?? this.filters,
   );
 }
