@@ -102,52 +102,58 @@ void main() {
       await tester.pump();
     }
 
-    const loading = FeedSectionState<LiveRoomModel>(
-      id: 'live_section',
-      title: '推荐直播',
-      status: FeedStatus.loading,
-    );
-
-    for (final gridColumns in <int?>[null, 2]) {
-      final layout = gridColumns == null ? 'row' : 'grid';
-      testWidgets('the $layout skeleton announces loading once', (
-        tester,
-      ) async {
-        final semantics = tester.ensureSemantics();
-
-        await pumpSection(tester, loading, gridColumns: gridColumns);
-
-        // 横向列表三张、网格两列四张骨架，但加载态只有一个播报节点。
-        expect(find.byType(FeedSkeletonCard), findsWidgets);
-        final announcement = find.bySemanticsLabel('正在加载');
-        expect(announcement, findsOneWidget);
-        expect(
-          tester.getSemantics(announcement),
-          isSemantics(label: '正在加载', isLiveRegion: true),
-        );
-
-        await pumpSection(
+    // `initial` 是按需加载的未选中 tab（还没发请求），`loading` 是请求在途：
+    // 两者都渲染骨架，读屏都要能听到「正在加载」。
+    for (final status in [FeedStatus.initial, FeedStatus.loading]) {
+      for (final gridColumns in <int?>[null, 2]) {
+        final layout = gridColumns == null ? 'row' : 'grid';
+        testWidgets('the $layout skeleton announces ${status.name} once', (
           tester,
-          FeedSectionState<LiveRoomModel>(
-            id: 'live_section',
-            title: '推荐直播',
-            status: FeedStatus.success,
-            items: [
-              LiveRoomModel(
-                id: 1001,
-                title: '直播标题',
-                url: 'https://live.bilibili.com/1001',
-                isLive: true,
-              ),
-            ],
-          ),
-          gridColumns: gridColumns,
-        );
-        expect(find.byType(FeedSkeletonCard), findsNothing);
-        expect(find.bySemanticsLabel('正在加载'), findsNothing);
+        ) async {
+          final semantics = tester.ensureSemantics();
 
-        semantics.dispose();
-      });
+          await pumpSection(
+            tester,
+            FeedSectionState<LiveRoomModel>(
+              id: 'live_section',
+              title: '推荐直播',
+              status: status,
+            ),
+            gridColumns: gridColumns,
+          );
+
+          // 横向列表三张、网格两列四张骨架，但加载态只有一个播报节点。
+          expect(find.byType(FeedSkeletonCard), findsWidgets);
+          final announcement = find.bySemanticsLabel('正在加载');
+          expect(announcement, findsOneWidget);
+          expect(
+            tester.getSemantics(announcement),
+            isSemantics(label: '正在加载', isLiveRegion: true),
+          );
+
+          await pumpSection(
+            tester,
+            FeedSectionState<LiveRoomModel>(
+              id: 'live_section',
+              title: '推荐直播',
+              status: FeedStatus.success,
+              items: [
+                LiveRoomModel(
+                  id: 1001,
+                  title: '直播标题',
+                  url: 'https://live.bilibili.com/1001',
+                  isLive: true,
+                ),
+              ],
+            ),
+            gridColumns: gridColumns,
+          );
+          expect(find.byType(FeedSkeletonCard), findsNothing);
+          expect(find.bySemanticsLabel('正在加载'), findsNothing);
+
+          semantics.dispose();
+        });
+      }
     }
   });
 
