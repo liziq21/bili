@@ -136,6 +136,23 @@ void main() {
     await tester.pump();
   }
 
+  String modeLabel(PlaybackQueueMode mode) => switch (mode) {
+    PlaybackQueueMode.none => 'Loop: off',
+    PlaybackQueueMode.single => 'Repeat one',
+    PlaybackQueueMode.loop => 'Repeat queue',
+  };
+
+  /// 断言三档里只有 [expected] 带 checked 语义。
+  void expectCheckedMode(WidgetTester tester, PlaybackQueueMode expected) {
+    for (final mode in PlaybackQueueMode.values) {
+      expect(
+        tester.getSemantics(find.text(modeLabel(mode))),
+        isSemantics(hasCheckedState: true, isChecked: mode == expected),
+        reason: '${modeLabel(mode)} checked should be ${mode == expected}',
+      );
+    }
+  }
+
   group('compact control row (#1216)', () {
     testWidgets('keeps every primary control on a single row', (tester) async {
       await pumpControls(tester);
@@ -315,42 +332,25 @@ void main() {
 
       await openMenu(tester);
 
-      // 三档都直接列出来，当前档位（默认关闭）带 checked 语义。
-      expect(find.text('Loop: off'), findsOneWidget);
-      expect(find.text('Repeat one'), findsOneWidget);
-      expect(find.text('Repeat queue'), findsOneWidget);
-      expect(
-        tester.getSemantics(find.text('Loop: off')),
-        isSemantics(hasCheckedState: true, isChecked: true),
-      );
-      expect(
-        tester.getSemantics(find.text('Repeat one')),
-        isSemantics(hasCheckedState: true, isChecked: false),
-      );
+      // 三档都直接列出来，且任一时刻只有当前档位带 checked 语义。
+      for (final mode in PlaybackQueueMode.values) {
+        expect(find.text(modeLabel(mode)), findsOneWidget);
+      }
+      expectCheckedMode(tester, PlaybackQueueMode.none);
 
       // 点选「单曲循环」直接切到该档，而不是轮转到下一档。
-      await selectMode(tester, 'Repeat one');
+      await selectMode(tester, modeLabel(PlaybackQueueMode.single));
       expect(controller.state.queueMode, PlaybackQueueMode.single);
-      // 菜单保持展开，新档位的 checked 语义变化立即可见、可被读屏播报。
-      expect(find.text('Repeat queue'), findsOneWidget);
-      expect(
-        tester.getSemantics(find.text('Repeat one')),
-        isSemantics(hasCheckedState: true, isChecked: true),
-      );
-      expect(
-        tester.getSemantics(find.text('Loop: off')),
-        isSemantics(hasCheckedState: true, isChecked: false),
-      );
+      // 菜单保持展开，checked 语义随之更新，读屏可播报。
+      expectCheckedMode(tester, PlaybackQueueMode.single);
 
-      await selectMode(tester, 'Repeat queue');
+      await selectMode(tester, modeLabel(PlaybackQueueMode.loop));
       expect(controller.state.queueMode, PlaybackQueueMode.loop);
+      expectCheckedMode(tester, PlaybackQueueMode.loop);
 
-      await selectMode(tester, 'Loop: off');
+      await selectMode(tester, modeLabel(PlaybackQueueMode.none));
       expect(controller.state.queueMode, PlaybackQueueMode.none);
-      expect(
-        tester.getSemantics(find.text('Loop: off')),
-        isSemantics(hasCheckedState: true, isChecked: true),
-      );
+      expectCheckedMode(tester, PlaybackQueueMode.none);
 
       semantics.dispose();
     });
@@ -453,6 +453,7 @@ void main() {
       expect(find.text('Sleep timer · Timer'), findsOneWidget);
       expect(find.text('Danmaku settings'), findsOneWidget);
       expect(find.textContaining('Loop'), findsNothing);
+      expect(find.byType(RadioMenuButton<PlaybackQueueMode>), findsNothing);
     });
 
     testWidgets('the primary controls still act on the player', (tester) async {
