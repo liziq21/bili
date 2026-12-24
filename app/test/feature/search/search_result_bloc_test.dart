@@ -430,8 +430,7 @@ void main() {
     'a failed next page keeps the loaded pages and retries the same page',
     () async {
       final repository = _FailSecondPageThenSucceedRepository();
-      final bloc = _bloc(repository);
-      addTearDown(bloc.close);
+      final bloc = _startBloc(repository);
 
       await _fetchNext(bloc);
       expect(bloc.state.pagingState.pages, hasLength(1));
@@ -458,8 +457,7 @@ void main() {
 
   test('an explicit refresh rebuilds the chain after it broke', () async {
     final repository = _ChainBrokenThenRebuiltRepository();
-    final bloc = _bloc(repository);
-    addTearDown(bloc.close);
+    final bloc = _startBloc(repository);
 
     await _fetchNext(bloc);
     await _fetchNext(bloc);
@@ -467,13 +465,7 @@ void main() {
     expect(bloc.state.pagingState.hasNextPage, isFalse);
     expect(bloc.state.pagingState.pages, hasLength(1));
 
-    bloc.add(
-      ApplySearchOptions(
-        filters: const [VideoDurationFilter()],
-        sortOption: PhotoOrVideoSearchSort.pubdate,
-      ),
-    );
-    await _settle();
+    await _applySort(bloc, PhotoOrVideoSearchSort.pubdate);
 
     // 重查首屏建立新链：第 1 页替换旧结果，翻页能力恢复。
     expect(repository.queries.last.pageKey, 1);
@@ -511,8 +503,7 @@ void main() {
 
   test('successive filter changes each start from page one', () async {
     final repository = _DelayedSearchContentsRepository();
-    final bloc = _bloc(repository);
-    addTearDown(bloc.close);
+    final bloc = _startBloc(repository);
 
     Future<void> completeWith(String id) async {
       repository.completers.last.complete(Result.success(_videoPage([id])));
@@ -526,13 +517,7 @@ void main() {
       PhotoOrVideoSearchSort.pubdate,
       PhotoOrVideoSearchSort.scores,
     ]) {
-      bloc.add(
-        ApplySearchOptions(
-          filters: const [VideoDurationFilter()],
-          sortOption: sort,
-        ),
-      );
-      await _settle();
+      await _applySort(bloc, sort);
       await completeWith(sort.value);
     }
 
@@ -742,6 +727,27 @@ Page<VideoModel> _videoPage(
 SearchResultBloc<VideoModel> _bloc(
   SearchContentsRepository<VideoModel> repository,
 ) => SearchResultBloc(searchContentsRepository: repository, query: 'flutter');
+
+SearchResultBloc<VideoModel> _startBloc(
+  SearchContentsRepository<VideoModel> repository,
+) {
+  final bloc = _bloc(repository);
+  addTearDown(bloc.close);
+  return bloc;
+}
+
+Future<void> _applySort(
+  SearchResultBloc<VideoModel> bloc,
+  SortOption? sortOption,
+) async {
+  bloc.add(
+    ApplySearchOptions(
+      filters: const [VideoDurationFilter()],
+      sortOption: sortOption,
+    ),
+  );
+  await _settle();
+}
 
 class _FailSecondPageThenSucceedRepository()
     extends _VideoSearchRepositoryBase {
