@@ -4,6 +4,7 @@ import 'package:app/feature/home/home_config.dart';
 import 'package:app/feature/home/widgets/video_feed_section.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:app/l10n/localization_file/app_localizations_zh.dart';
+import 'package:app/ui/common/feed_status_view.dart';
 import 'package:app/ui/common/rate_limit_retry.dart';
 import 'package:app/ui/video_card.dart';
 import 'package:data/data.dart';
@@ -405,6 +406,126 @@ void main() {
       },
     );
   }
+
+  group('first page loading semantics', () {
+    Future<void> pumpStatus(
+      WidgetTester tester,
+      FeedSectionState<VideoModel> section, {
+      VoidCallback? onRetry,
+    }) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: const [
+            ...AppLocalizations.localizationsDelegates,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('zh'),
+          home: Scaffold(
+            body: CustomScrollView(
+              slivers: [
+                VideoFeedSection(
+                  section: section,
+                  homeConfig: HomeConfig({}),
+                  onVideoTap: (_) {},
+                  onRetry: onRetry ?? () {},
+                  onLoadMore: () {},
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+    }
+
+    testWidgets('the skeleton exposes one live region that ends with the '
+        'first page', (tester) async {
+      final semantics = tester.ensureSemantics();
+
+      await pumpStatus(
+        tester,
+        FeedSectionState<VideoModel>(
+          id: 'video_section',
+          title: '热门视频',
+          status: FeedStatus.loading,
+        ),
+      );
+
+      // 骨架本身不产生语义节点；整段加载态只有一个实时区域，不能每张卡片
+      // 各播报一次。
+      expect(find.byType(FeedSkeletonCard), findsNWidgets(2));
+      final loading = find.bySemanticsLabel('正在加载');
+      expect(loading, findsOneWidget);
+      expect(
+        tester.getSemantics(loading),
+        isSemantics(label: '正在加载', isLiveRegion: true),
+      );
+
+      await pumpStatus(
+        tester,
+        FeedSectionState<VideoModel>(
+          id: 'video_section',
+          title: '热门视频',
+          status: FeedStatus.success,
+          items: [video()],
+          hasMore: false,
+        ),
+      );
+      expect(find.byType(FeedSkeletonCard), findsNothing);
+      expect(find.bySemanticsLabel('正在加载'), findsNothing);
+
+      semantics.dispose();
+    });
+
+    testWidgets('a not yet loaded feed is announced too', (tester) async {
+      final semantics = tester.ensureSemantics();
+
+      await pumpStatus(
+        tester,
+        const FeedSectionState<VideoModel>(id: 'video_section', title: '热门视频'),
+      );
+
+      expect(find.bySemanticsLabel('正在加载'), findsOneWidget);
+
+      semantics.dispose();
+    });
+
+    testWidgets('the failure state keeps a focusable retry', (tester) async {
+      final semantics = tester.ensureSemantics();
+      var retries = 0;
+
+      await pumpStatus(
+        tester,
+        FeedSectionState<VideoModel>(
+          id: 'video_section',
+          title: '热门视频',
+          status: FeedStatus.failure,
+          error: Exception('offline'),
+        ),
+        onRetry: () => retries++,
+      );
+
+      expect(find.bySemanticsLabel('正在加载'), findsNothing);
+      final retry = find.widgetWithText(OutlinedButton, '重试');
+      expect(retry, findsOneWidget);
+      expect(
+        tester.getSemantics(retry),
+        isSemantics(
+          label: '重试',
+          isButton: true,
+          isEnabled: true,
+          isFocusable: true,
+          hasTapAction: true,
+        ),
+      );
+
+      await tester.tap(retry);
+      expect(retries, 1);
+
+      semantics.dispose();
+    });
+  });
 
   // 400 与 432 是 #678 实测报告里溢出的两个宽度，必须进矩阵。
   for (final width in <double>[320, 360, 390, 400, 411, 432, 480]) {

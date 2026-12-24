@@ -56,6 +56,7 @@ class const VideoFeedSection({
   }
 
   Widget _buildSliver(BuildContext context, double width) {
+    final l10n = AppLocalizations.of(context);
     if (section.isFailure) {
       return SliverToBoxAdapter(
         child: FeedStatusView.failure(
@@ -92,9 +93,15 @@ class const VideoFeedSection({
       delegate: SliverChildBuilderDelegate((context, index) {
         if (section.isInitialLoading) {
           // 骨架与真卡片占同一个盒子，加载态换成内容时不会跳。
-          return Padding(
+          final skeleton = Padding(
             padding: EdgeInsets.all($styles.insets.xs),
             child: const FeedSkeletonCard(),
+          );
+          if (index > 0) return skeleton;
+          // 骨架本身没有语义，整段加载态由一个实时区域播报。
+          return FeedLoadingSemantics(
+            label: l10n?.feedLoadingFirstPage,
+            child: skeleton,
           );
         }
         final video = section.items[index];

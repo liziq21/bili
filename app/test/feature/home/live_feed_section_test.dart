@@ -2,6 +2,7 @@ import 'package:app/app_scaffold.dart';
 import 'package:app/feature/home/bloc/home_bloc.dart';
 import 'package:app/feature/home/widgets/live_feed_section.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
+import 'package:app/ui/common/feed_status_view.dart';
 import 'package:app/ui/live_room_card.dart';
 import 'package:data/data.dart';
 import 'package:flutter/gestures.dart';
@@ -69,6 +70,92 @@ void main() {
       semantics.dispose();
     },
   );
+
+  group('first page loading semantics', () {
+    Future<void> pumpSection(
+      WidgetTester tester,
+      FeedSectionState<LiveRoomModel> section, {
+      int? gridColumns,
+    }) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: const [
+            ...AppLocalizations.localizationsDelegates,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('zh'),
+          home: Scaffold(
+            body: CustomScrollView(
+              slivers: [
+                LiveFeedSection(
+                  section: section,
+                  onLiveTap: (_) {},
+                  onRetry: () {},
+                  gridColumns: gridColumns,
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+    }
+
+    // `initial` 是按需加载的未选中 tab（还没发请求），`loading` 是请求在途：
+    // 两者都渲染骨架，读屏都要能听到「正在加载」。
+    for (final status in [FeedStatus.initial, FeedStatus.loading]) {
+      for (final gridColumns in <int?>[null, 2]) {
+        final layout = gridColumns == null ? 'row' : 'grid';
+        testWidgets('the $layout skeleton announces ${status.name} once', (
+          tester,
+        ) async {
+          final semantics = tester.ensureSemantics();
+
+          await pumpSection(
+            tester,
+            FeedSectionState<LiveRoomModel>(
+              id: 'live_section',
+              title: '推荐直播',
+              status: status,
+            ),
+            gridColumns: gridColumns,
+          );
+
+          // 横向列表三张、网格两列四张骨架，但加载态只有一个播报节点。
+          expect(find.byType(FeedSkeletonCard), findsWidgets);
+          final announcement = find.bySemanticsLabel('正在加载');
+          expect(announcement, findsOneWidget);
+          expect(
+            tester.getSemantics(announcement),
+            isSemantics(label: '正在加载', isLiveRegion: true),
+          );
+
+          await pumpSection(
+            tester,
+            FeedSectionState<LiveRoomModel>(
+              id: 'live_section',
+              title: '推荐直播',
+              status: FeedStatus.success,
+              items: [
+                LiveRoomModel(
+                  id: 1001,
+                  title: '直播标题',
+                  url: 'https://live.bilibili.com/1001',
+                  isLive: true,
+                ),
+              ],
+            ),
+            gridColumns: gridColumns,
+          );
+          expect(find.byType(FeedSkeletonCard), findsNothing);
+          expect(find.bySemanticsLabel('正在加载'), findsNothing);
+
+          semantics.dispose();
+        });
+      }
+    }
+  });
 
   testWidgets(
     'exposes a Semantics tap action that invokes the same handler as a physical tap',

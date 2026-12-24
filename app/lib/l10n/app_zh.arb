@@ -2189,6 +2189,10 @@
   "@feedRefresh": {
     "description": "Feed app bar button - refreshes every subscribed source; the app bar is the only refresh entry point on desktop"
   },
+  "feedLoadingFirstPage": "正在加载",
+  "@feedLoadingFirstPage": {
+    "description": "Home feed - first page of the selected feed is loading; announced to screen readers through the skeleton's live region"
+  },
   "feedRefreshInProgress": "正在刷新",
   "@feedRefreshInProgress": {
     "description": "Feed refresh status strip - a foreground refresh is running"
