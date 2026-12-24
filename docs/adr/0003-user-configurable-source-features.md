@@ -103,7 +103,7 @@ Product Feature Definitions  Persisted User Configuration
 1. 功能只有在来源实际声明了全部必需 capability 且用户启用时才有效。`video_view` 只要求 `video.detail`；若来源没有 `video.stream`，仍可提供详情，播放入口则不可用。
 2. 用户配置不能让来源获得其未实现的能力。
 3. `comment_replies` 是 `video_comments` 的子功能；关闭评论时回复自动无效。保留其单独偏好值，以便重新启用评论后恢复。
-4. `video_view` 是一个组合功能；不提供“详情关闭但流地址仍开放”的独立开关。点赞/收藏等现有操作属于 VideoDetail 能力的既有接口面，不另建独立设置。
+4. `video_view` 是详情产品功能；`video.stream` 是该功能下播放操作的可选技术子能力，不另设独立的用户产品开关。来源没有 stream 时仍可浏览详情，但不能启动播放。点赞/收藏等现有操作属于 VideoDetail 能力的既有接口面，不另建独立设置。
 5. `creator_profile` 与 `creator_search` 独立；按 ID 打开创作者页不要求用户启用创作者搜索。
 6. 频道视频和频道文章页面分别控制；`subscription_videos` / `subscription_articles` 是独立的后台订阅刷新功能，不能因关闭频道页面功能而自动关闭，也不能把订阅刷新开关当成频道页面可见性。
 7. 暂不提供“综合搜索”设置项。虽然 `search.aggregate` 已在 Bilibili 声明，但当前 App 未建立对应 Repository/Feature 消费链。保留底层能力声明，不将其视为已交付产品功能；后续若补齐消费链，再通过 ADR/功能目录变更加入。
@@ -111,7 +111,7 @@ Product Feature Definitions  Persisted User Configuration
 
 ### 3.4 Feed 按具体实例 ID 控制
 
-Feed 不是单个布尔能力。每个 Feed 实例独立开关，稳定 ID 由来源包定义并在来源内唯一。
+Feed 不是单个布尔能力。每个 Feed 实例独立开关；`feedId` 由来源包定义，并在同一来源的同一 `feedKind` 内稳定、机器可读。同一来源的 `videos` 与 `liveRooms` 可以复用相同 `feedId`，因此完整身份必须包含 kind。
 
 - 配置键采用 `feeds.videos.<feedId>` 和 `feeds.liveRooms.<feedId>` 语义。
 - Feed 实例必须保留原始稳定对象和分页状态；过滤结果只改变可用实例集合，不复制或重建 Feed 实例。Feed 的稳定身份由 `(sourceId, feedKind, feedId)` 组成，其中 `feedKind` 为 `videos` 或 `liveRooms`。当前 `SourceCapabilities.feeds` 已按这两类分别存放，且 `app/test/feature/home_bloc_test.dart` 明确覆盖了两类 Feed 使用相同 `feedId` 的情况，因此 `sourceId + feedId` 不足以唯一标识 Feed。
@@ -146,7 +146,7 @@ Feed 不是单个布尔能力。每个 Feed 实例独立开关，稳定 ID 由�
           "ranking": true
         },
         "liveRooms": {
-          "popular": true
+          "recommend": true
         }
       }
     }
@@ -158,7 +158,7 @@ Feed 不是单个布尔能力。每个 Feed 实例独立开关，稳定 ID 由�
 
 - 来源或功能键缺失：默认启用。
 - 配置损坏、类型不符或版本无法识别：安全回退默认配置，不阻塞启动；不得把损坏配置解释成全部禁用。
-- 未知 sourceId / featureId / feedId：保留可往返的配置数据（若解析模型支持），但不创建运行时能力、不触发请求。
+- 未知 sourceId / featureId / feedKind / feedId：保留可往返的配置数据（若解析模型支持），但不创建运行时能力、不触发请求。
 - 不支持的能力对应的偏好可保留；来源升级后重新支持时恢复用户选择。
 - 写入必须通过现有偏好抽象完成，不在 Feature 中直接访问 SharedPreferences。
 
