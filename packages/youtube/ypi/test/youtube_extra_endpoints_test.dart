@@ -1,22 +1,17 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:test/test.dart';
 import 'package:ypi/ypi.dart';
 
-Map<String, dynamic> _loadFixture(String name) {
-  final file = File('testing/$name');
-  expect(file.existsSync(), isTrue, reason: 'Fixture $name should exist');
-  return jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
-}
+import 'support/fixtures.dart';
 
 void main() {
   group('NetworkYouTubeResolveUrlResponse', () {
     test('parses the captured watch URL response', () {
       final response = NetworkYouTubeResolveUrlResponse.fromJson(
-        _loadFixture('resolve_url.json'),
+        loadYpiFixture('resolve_url.json'),
       );
 
       expect(response.videoId, 'dQw4w9WgXcQ');
@@ -92,7 +87,7 @@ void main() {
       final client = MockClient((request) async {
         requests.add(request);
         return http.Response(
-          jsonEncode(_loadFixture('resolve_url.json')),
+          jsonEncode(loadYpiFixture('resolve_url.json')),
           200,
           headers: {'content-type': 'application/json'},
         );
@@ -151,7 +146,7 @@ void main() {
   group('discovery video list DTOs', () {
     test('parses the captured live directory fixture', () {
       final response = NetworkYouTubeLiveDirectoryResponse.fromJson(
-        _loadFixture('live_directory.json'),
+        loadYpiFixture('live_directory.json'),
       );
 
       expect(response.videos, hasLength(64));
@@ -223,7 +218,7 @@ void main() {
       final client = MockClient((request) async {
         requests.add(request);
         return http.Response(
-          jsonEncode(_loadFixture('live_directory.json')),
+          jsonEncode(loadYpiFixture('live_directory.json')),
           200,
           headers: {'content-type': 'application/json'},
         );
@@ -245,7 +240,7 @@ void main() {
       final client = MockClient((request) async {
         requests.add(request);
         return http.Response(
-          jsonEncode(_loadFixture('live_directory.json')),
+          jsonEncode(loadYpiFixture('live_directory.json')),
           200,
           headers: {'content-type': 'application/json'},
         );
@@ -287,7 +282,7 @@ void main() {
         final client = MockClient((request) async {
           requests.add(request);
           return http.Response(
-            jsonEncode(_loadFixture('trending_gaming.json')),
+            jsonEncode(loadYpiFixture('trending_gaming.json')),
             200,
             headers: {'content-type': 'application/json'},
           );
@@ -317,7 +312,7 @@ void main() {
       final client = MockClient((request) async {
         requests.add(request);
         return http.Response(
-          jsonEncode(_loadFixture('trending_gaming.json')),
+          jsonEncode(loadYpiFixture('trending_gaming.json')),
           200,
           headers: {'content-type': 'application/json'},
         );
@@ -358,7 +353,7 @@ void main() {
       final client = MockClient((request) async {
         requests.add(request);
         return http.Response(
-          jsonEncode(_loadFixture('trending_podcasts.json')),
+          jsonEncode(loadYpiFixture('trending_podcasts.json')),
           200,
           headers: {'content-type': 'application/json'},
         );
@@ -382,7 +377,7 @@ void main() {
       final client = MockClient((request) async {
         requests.add(request);
         return http.Response(
-          jsonEncode(_loadFixture('trending_podcasts.json')),
+          jsonEncode(loadYpiFixture('trending_podcasts.json')),
           200,
           headers: {'content-type': 'application/json'},
         );
@@ -420,7 +415,7 @@ void main() {
   group('NetworkYouTubeMusicSearchSuggestions', () {
     test('parses the captured music suggestion fixture', () {
       final response = NetworkYouTubeMusicSearchSuggestions.fromJson(
-        _loadFixture('music_suggest.json'),
+        loadYpiFixture('music_suggest.json'),
         query: 'flut',
       );
 
@@ -445,7 +440,7 @@ void main() {
       final client = MockClient((request) async {
         requests.add(request);
         return http.Response(
-          jsonEncode(_loadFixture('music_suggest.json')),
+          jsonEncode(loadYpiFixture('music_suggest.json')),
           200,
           headers: {'content-type': 'application/json'},
         );
@@ -484,7 +479,7 @@ void main() {
   group('NetworkYouTubeMusicSearchResponse', () {
     test('parses the captured music search fixture', () {
       final response = NetworkYouTubeMusicSearchResponse.fromJson(
-        _loadFixture('music_search.json'),
+        loadYpiFixture('music_search.json'),
       );
 
       expect(response.items, hasLength(18));
@@ -578,7 +573,7 @@ void main() {
       final client = MockClient((request) async {
         requests.add(request);
         return http.Response(
-          jsonEncode(_loadFixture('music_search.json')),
+          jsonEncode(loadYpiFixture('music_search.json')),
           200,
           headers: {'content-type': 'application/json'},
         );
@@ -603,7 +598,7 @@ void main() {
       final client = MockClient((request) async {
         bodies.add(jsonDecode(request.body) as Map<String, dynamic>);
         return http.Response(
-          jsonEncode(_loadFixture('music_search.json')),
+          jsonEncode(loadYpiFixture('music_search.json')),
           200,
           headers: {'content-type': 'application/json'},
         );

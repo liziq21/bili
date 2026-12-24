@@ -1,6 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
-import 'dart:io';
 
 import 'package:bilibili/bilibili.dart';
 import 'package:bpi/bpi.dart';
@@ -9,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:model/model.dart';
+import 'support/fixtures.dart';
 
 /// 只实现直播流解析所需方法的桩，其余方法直接抛。
 class MockLiveRoomNetwork({required final Map<String, dynamic> playInfoJson})
@@ -54,24 +53,8 @@ class MockLiveRoomNetwork({required final Map<String, dynamic> playInfoJson})
       throw UnimplementedError();
 }
 
-File findFile(String fileName) {
-  final candidates = [
-    'packages/bilibili/bpi/testing/$fileName',
-    'bpi/testing/$fileName',
-  ];
-  for (final path in candidates) {
-    final file = File(path);
-    if (file.existsSync()) return file;
-  }
-  return File(candidates.first);
-}
-
-Map<String, dynamic> loadFixturePlayInfo() {
-  final file = findFile('live_room_play_info.json');
-  expect(file.existsSync(), isTrue);
-  final envelope = jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
-  return envelope['data'] as Map<String, dynamic>;
-}
+Map<String, dynamic> loadFixturePlayInfo() =>
+    loadBpiFixture('live_room_play_info.json')['data'] as Map<String, dynamic>;
 
 /// 构造指定 qn 的直播播放信息：HLS ts avc codec 的 current_qn 与流地址
 /// 均按请求的 qn 生成，用于验证「带 qn 请求 → 拿到该档流地址」。

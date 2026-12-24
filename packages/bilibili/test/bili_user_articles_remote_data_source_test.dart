@@ -1,12 +1,10 @@
-import 'dart:convert';
-import 'dart:io';
-
 import 'package:bilibili/bilibili.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:bpi/bpi.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:model/model.dart';
+import 'support/fixtures.dart';
 
 final class _FakeNetworkUserDataSource({
   final NetworkBiliUserArticlesData? response,
@@ -62,11 +60,7 @@ final class _FakeNetworkUserDataSource({
 }
 
 void main() {
-  Map<String, dynamic> loadFixture() {
-    final file = File('bpi/testing/user_articles.json');
-    expect(file.existsSync(), isTrue);
-    return jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
-  }
+  Map<String, dynamic> loadFixture() => loadBpiFixture('user_articles.json');
 
   test(
     'maps the real user article fixture to a paged article result',

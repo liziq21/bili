@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:bilibili/bilibili.dart';
 import 'package:bpi/bpi.dart';
@@ -8,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:model/model.dart';
+import 'support/fixtures.dart';
 
 class MockNetworkVideoDataSource({
   required final Map<String, dynamic> videoDetailJson,
@@ -165,31 +165,14 @@ class MockNetworkVideoDataSource({
 }
 
 void main() {
-  File findFile(String fileName) {
-    final candidatePaths = [
-      'packages/bilibili/bpi/testing/$fileName',
-      'bpi/testing/$fileName',
-    ];
-    for (final path in candidatePaths) {
-      final file = File(path);
-      if (file.existsSync()) return file;
-    }
-    return File(candidatePaths.first);
-  }
-
-  dynamic loadJson(String fileName) {
-    final file = findFile(fileName);
-    return jsonDecode(file.readAsStringSync());
-  }
-
   /// 只替换详情响应，其余接口沿用录制 fixture。
   MockNetworkVideoDataSource networkWithDetail(Map<String, dynamic> data) =>
       MockNetworkVideoDataSource(
         videoDetailJson: {'data': data},
         videoRelationJson:
-            loadJson('video_relation.json') as Map<String, dynamic>,
+            loadBpiFixture('video_relation.json') as Map<String, dynamic>,
         relatedVideosJson:
-            (loadJson('related_videos.json') as Map<String, dynamic>)['data']
+            (loadBpiFixture('related_videos.json') as Map<String, dynamic>)['data']
                 as List<dynamic>,
         replyListJson: {
           'data': {'replies': <dynamic>[]},
@@ -201,7 +184,7 @@ void main() {
 
   /// 用录制 fixture 的其余字段拼一份 [count] 个分 P 的详情，cid 为 1001 起。
   Map<String, dynamic> dataWithParts(int count) {
-    final detailJson = loadJson('video_detail.json') as Map<String, dynamic>;
+    final detailJson = loadBpiFixture('video_detail.json') as Map<String, dynamic>;
     final data = Map<String, dynamic>.from(
       detailJson['data'] as Map<String, dynamic>,
     );
@@ -225,11 +208,11 @@ void main() {
     late BiliDanmakuRemoteDataSource danmakuDataSource;
 
     setUp(() {
-      final detailJson = loadJson('video_detail.json');
-      final relationJson = loadJson('video_relation.json');
-      final relatedJson = loadJson('related_videos.json');
-      final replyJson = loadJson('reply_list.json');
-      final replyReplyJson = loadJson('reply_reply_list.json');
+      final detailJson = loadBpiFixture('video_detail.json');
+      final relationJson = loadBpiFixture('video_relation.json');
+      final relatedJson = loadBpiFixture('related_videos.json');
+      final replyJson = loadBpiFixture('reply_list.json');
+      final replyReplyJson = loadBpiFixture('reply_reply_list.json');
 
       mockNetwork = MockNetworkVideoDataSource(
         videoDetailJson: detailJson as Map<String, dynamic>,
@@ -271,15 +254,15 @@ void main() {
     MockNetworkVideoDataSource networkWithReplyError(Exception error) =>
         MockNetworkVideoDataSource(
           videoDetailJson:
-              loadJson('video_detail.json') as Map<String, dynamic>,
+              loadBpiFixture('video_detail.json') as Map<String, dynamic>,
           videoRelationJson:
-              loadJson('video_relation.json') as Map<String, dynamic>,
+              loadBpiFixture('video_relation.json') as Map<String, dynamic>,
           relatedVideosJson:
-              (loadJson('related_videos.json') as Map<String, dynamic>)['data']
+              (loadBpiFixture('related_videos.json') as Map<String, dynamic>)['data']
                   as List<dynamic>,
-          replyListJson: loadJson('reply_list.json') as Map<String, dynamic>,
+          replyListJson: loadBpiFixture('reply_list.json') as Map<String, dynamic>,
           replyReplyListJson:
-              loadJson('reply_reply_list.json') as Map<String, dynamic>,
+              loadBpiFixture('reply_reply_list.json') as Map<String, dynamic>,
           replyListError: error,
         );
 
@@ -304,7 +287,7 @@ void main() {
 
     test('getVideoDetail maps danmaku count and copyright', () async {
       // 用非零的 stat.danmaku：fixture 原值是 0，恒返回 0 的映射器也能通过。
-      final detailJson = loadJson('video_detail.json') as Map<String, dynamic>;
+      final detailJson = loadBpiFixture('video_detail.json') as Map<String, dynamic>;
       final data =
           Map<String, dynamic>.from(detailJson['data'] as Map<String, dynamic>)
             ..['stat'] = {
@@ -331,7 +314,7 @@ void main() {
       'getVideoDetail keeps stats null when the response omits stat',
       () async {
         final detailJson =
-            loadJson('video_detail.json') as Map<String, dynamic>;
+            loadBpiFixture('video_detail.json') as Map<String, dynamic>;
         final data = Map<String, dynamic>.from(
           detailJson['data'] as Map<String, dynamic>,
         )..remove('stat');
@@ -354,20 +337,20 @@ void main() {
     );
 
     test('getVideoDetail leaves copyright null for an unknown code', () async {
-      final detailJson = loadJson('video_detail.json') as Map<String, dynamic>;
+      final detailJson = loadBpiFixture('video_detail.json') as Map<String, dynamic>;
       final data = Map<String, dynamic>.from(
         detailJson['data'] as Map<String, dynamic>,
       )..['copyright'] = 3;
       final network = MockNetworkVideoDataSource(
         videoDetailJson: {'data': data},
         videoRelationJson:
-            loadJson('video_relation.json') as Map<String, dynamic>,
+            loadBpiFixture('video_relation.json') as Map<String, dynamic>,
         relatedVideosJson:
-            (loadJson('related_videos.json') as Map<String, dynamic>)['data']
+            (loadBpiFixture('related_videos.json') as Map<String, dynamic>)['data']
                 as List<dynamic>,
-        replyListJson: loadJson('reply_list.json') as Map<String, dynamic>,
+        replyListJson: loadBpiFixture('reply_list.json') as Map<String, dynamic>,
         replyReplyListJson:
-            loadJson('reply_reply_list.json') as Map<String, dynamic>,
+            loadBpiFixture('reply_reply_list.json') as Map<String, dynamic>,
       );
 
       final result = await BiliVideoDetailRemoteDataSource(network: network)
@@ -405,7 +388,7 @@ void main() {
         );
         // 查询用的是第一个分 P 的 cid。
         final detailJson =
-            loadJson('video_detail.json') as Map<String, dynamic>;
+            loadBpiFixture('video_detail.json') as Map<String, dynamic>;
         final firstCid =
             (detailJson['data'] as Map<String, dynamic>)['pages'][0]['cid']
                 as int;
@@ -419,9 +402,9 @@ void main() {
         final network = MockNetworkVideoDataSource(
           videoDetailJson: {'data': dataWithParts(3)},
           videoRelationJson:
-              loadJson('video_relation.json') as Map<String, dynamic>,
+              loadBpiFixture('video_relation.json') as Map<String, dynamic>,
           relatedVideosJson:
-              (loadJson('related_videos.json') as Map<String, dynamic>)['data']
+              (loadBpiFixture('related_videos.json') as Map<String, dynamic>)['data']
                   as List<dynamic>,
           replyListJson: {
             'data': {'replies': <dynamic>[]},
@@ -445,9 +428,9 @@ void main() {
         final network = MockNetworkVideoDataSource(
           videoDetailJson: {'data': dataWithParts(2)},
           videoRelationJson:
-              loadJson('video_relation.json') as Map<String, dynamic>,
+              loadBpiFixture('video_relation.json') as Map<String, dynamic>,
           relatedVideosJson:
-              (loadJson('related_videos.json') as Map<String, dynamic>)['data']
+              (loadBpiFixture('related_videos.json') as Map<String, dynamic>)['data']
                   as List<dynamic>,
           replyListJson: {
             'data': {'replies': <dynamic>[]},
@@ -480,7 +463,7 @@ void main() {
     );
 
     test('getVideoDetail maps ugc_season into a playlist ref with <mid>:<seasonId> id', () async {
-      final detailJson = loadJson('video_detail.json') as Map<String, dynamic>;
+      final detailJson = loadBpiFixture('video_detail.json') as Map<String, dynamic>;
       final data = Map<String, dynamic>.from(
         detailJson['data'] as Map<String, dynamic>,
       );
@@ -512,13 +495,13 @@ void main() {
       final ugcNetwork = MockNetworkVideoDataSource(
         videoDetailJson: {'data': data},
         videoRelationJson:
-            loadJson('video_relation.json') as Map<String, dynamic>,
+            loadBpiFixture('video_relation.json') as Map<String, dynamic>,
         relatedVideosJson:
-            (loadJson('related_videos.json') as Map<String, dynamic>)['data']
+            (loadBpiFixture('related_videos.json') as Map<String, dynamic>)['data']
                 as List<dynamic>,
-        replyListJson: loadJson('reply_list.json') as Map<String, dynamic>,
+        replyListJson: loadBpiFixture('reply_list.json') as Map<String, dynamic>,
         replyReplyListJson:
-            loadJson('reply_reply_list.json') as Map<String, dynamic>,
+            loadBpiFixture('reply_reply_list.json') as Map<String, dynamic>,
       );
       final ugcDataSource = BiliVideoDetailRemoteDataSource(
         network: ugcNetwork,
@@ -540,7 +523,7 @@ void main() {
       'getVideoDetail ignores a ugc_season whose owner mid is non-positive',
       () async {
         final detailJson =
-            loadJson('video_detail.json') as Map<String, dynamic>;
+            loadBpiFixture('video_detail.json') as Map<String, dynamic>;
         final data = Map<String, dynamic>.from(
           detailJson['data'] as Map<String, dynamic>,
         );
@@ -564,13 +547,13 @@ void main() {
         final ugcNetwork = MockNetworkVideoDataSource(
           videoDetailJson: {'data': data},
           videoRelationJson:
-              loadJson('video_relation.json') as Map<String, dynamic>,
+              loadBpiFixture('video_relation.json') as Map<String, dynamic>,
           relatedVideosJson:
-              (loadJson('related_videos.json') as Map<String, dynamic>)['data']
+              (loadBpiFixture('related_videos.json') as Map<String, dynamic>)['data']
                   as List<dynamic>,
-          replyListJson: loadJson('reply_list.json') as Map<String, dynamic>,
+          replyListJson: loadBpiFixture('reply_list.json') as Map<String, dynamic>,
           replyReplyListJson:
-              loadJson('reply_reply_list.json') as Map<String, dynamic>,
+              loadBpiFixture('reply_reply_list.json') as Map<String, dynamic>,
         );
         final ugcDataSource = BiliVideoDetailRemoteDataSource(
           network: ugcNetwork,
@@ -595,15 +578,15 @@ void main() {
       final source = BiliVideoDetailRemoteDataSource(
         network: MockNetworkVideoDataSource(
           videoDetailJson:
-              loadJson('video_detail.json') as Map<String, dynamic>,
+              loadBpiFixture('video_detail.json') as Map<String, dynamic>,
           videoRelationJson:
-              loadJson('video_relation.json') as Map<String, dynamic>,
+              loadBpiFixture('video_relation.json') as Map<String, dynamic>,
           relatedVideosJson:
-              (loadJson('related_videos.json') as Map<String, dynamic>)['data']
+              (loadBpiFixture('related_videos.json') as Map<String, dynamic>)['data']
                   as List<dynamic>,
-          replyListJson: loadJson('reply_list.json') as Map<String, dynamic>,
+          replyListJson: loadBpiFixture('reply_list.json') as Map<String, dynamic>,
           replyReplyListJson:
-              loadJson('reply_reply_list.json') as Map<String, dynamic>,
+              loadBpiFixture('reply_reply_list.json') as Map<String, dynamic>,
           detailError: const BiliRiskControlException('too many requests'),
         ),
       );
@@ -632,11 +615,11 @@ void main() {
         final source = BiliVideoCommentRemoteDataSource(
           network: MockNetworkVideoDataSource(
             videoDetailJson:
-                loadJson('video_detail.json') as Map<String, dynamic>,
+                loadBpiFixture('video_detail.json') as Map<String, dynamic>,
             videoRelationJson:
-                loadJson('video_relation.json') as Map<String, dynamic>,
+                loadBpiFixture('video_relation.json') as Map<String, dynamic>,
             relatedVideosJson:
-                (loadJson('related_videos.json')
+                (loadBpiFixture('related_videos.json')
                         as Map<String, dynamic>)['data']
                     as List<dynamic>,
             replyListJson: {
@@ -806,9 +789,9 @@ void main() {
       final network = MockNetworkVideoDataSource(
         videoDetailJson: {'data': dataWithParts(3)},
         videoRelationJson:
-            loadJson('video_relation.json') as Map<String, dynamic>,
+            loadBpiFixture('video_relation.json') as Map<String, dynamic>,
         relatedVideosJson:
-            (loadJson('related_videos.json') as Map<String, dynamic>)['data']
+            (loadBpiFixture('related_videos.json') as Map<String, dynamic>)['data']
                 as List<dynamic>,
         replyListJson: {
           'data': {'replies': <dynamic>[]},
@@ -832,9 +815,9 @@ void main() {
         final network = MockNetworkVideoDataSource(
           videoDetailJson: {'data': dataWithParts(2)},
           videoRelationJson:
-              loadJson('video_relation.json') as Map<String, dynamic>,
+              loadBpiFixture('video_relation.json') as Map<String, dynamic>,
           relatedVideosJson:
-              (loadJson('related_videos.json') as Map<String, dynamic>)['data']
+              (loadBpiFixture('related_videos.json') as Map<String, dynamic>)['data']
                   as List<dynamic>,
           replyListJson: {
             'data': {'replies': <dynamic>[]},
@@ -869,15 +852,15 @@ void main() {
 
     test('getDanmaku sanitizes control characters in comment content and filters out empty items', () async {
       final customNetwork = MockNetworkVideoDataSource(
-        videoDetailJson: loadJson('video_detail.json') as Map<String, dynamic>,
+        videoDetailJson: loadBpiFixture('video_detail.json') as Map<String, dynamic>,
         videoRelationJson:
-            loadJson('video_relation.json') as Map<String, dynamic>,
+            loadBpiFixture('video_relation.json') as Map<String, dynamic>,
         relatedVideosJson:
-            (loadJson('related_videos.json') as Map<String, dynamic>)['data']
+            (loadBpiFixture('related_videos.json') as Map<String, dynamic>)['data']
                 as List<dynamic>,
-        replyListJson: loadJson('reply_list.json') as Map<String, dynamic>,
+        replyListJson: loadBpiFixture('reply_list.json') as Map<String, dynamic>,
         replyReplyListJson:
-            loadJson('reply_reply_list.json') as Map<String, dynamic>,
+            loadBpiFixture('reply_reply_list.json') as Map<String, dynamic>,
         danmakuDocument: const NetworkBiliDanmakuDocument(
           chatServer: 'chat.bilibili.com',
           chatId: 137646676,

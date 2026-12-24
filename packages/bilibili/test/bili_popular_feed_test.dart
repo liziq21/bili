@@ -1,12 +1,10 @@
-import 'dart:convert';
-import 'dart:io';
-
 import 'package:bilibili/bilibili.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:bpi/bpi.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:model/model.dart';
+import 'support/fixtures.dart';
 
 final class const MockNetworkBiliFeedDataSource(
   final NetworkBiliPopularResponse response, {
@@ -53,19 +51,11 @@ final class const ThrowingNetworkBiliFeedDataSource()
 }
 
 void main() {
-  NetworkBiliPopularResponse loadPopularResponse() {
-    final file = File('bpi/testing/popular.json');
-    expect(file.existsSync(), isTrue);
-    final json = jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
-    return NetworkBiliPopularResponse.fromJson(json);
-  }
+  NetworkBiliPopularResponse loadPopularResponse() =>
+    NetworkBiliPopularResponse.fromJson(loadBpiFixture('popular.json'));
 
-  NetworkBiliRankingResponse loadRankingResponse() {
-    final file = File('bpi/testing/ranking.json');
-    expect(file.existsSync(), isTrue);
-    final json = jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
-    return NetworkBiliRankingResponse.fromJson(json);
-  }
+  NetworkBiliRankingResponse loadRankingResponse() =>
+    NetworkBiliRankingResponse.fromJson(loadBpiFixture('ranking.json'));
 
   test('maps popular DTOs to video models and pages', () async {
     final response = loadPopularResponse();

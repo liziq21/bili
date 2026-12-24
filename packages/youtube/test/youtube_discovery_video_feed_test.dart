@@ -1,30 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:data/data.dart';
-import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:model/model.dart';
 import 'package:test/test.dart';
 import 'package:youtube/youtube.dart';
-
-String _fixture(String name) {
-  for (final candidate in [
-    File('ypi/testing/$name'),
-    File('packages/youtube/ypi/testing/$name'),
-  ]) {
-    if (candidate.existsSync()) return candidate.readAsStringSync();
-  }
-  fail('Fixture $name not found');
-}
-
-http.Response _jsonResponse(String body, {int statusCode = 200}) =>
-    http.Response(
-      body,
-      statusCode,
-      headers: {'content-type': 'application/json; charset=utf-8'},
-    );
+import 'support/test_helpers.dart';
 
 Page<VideoModel> _pageOf(Result<Page<VideoModel>, Exception> result) =>
     (result as Success<Page<VideoModel>, Exception>).success;
@@ -43,7 +25,7 @@ void main() {
       final youtube = YouTube(
         httpClient: MockClient((request) async {
           requests.add(jsonDecode(request.body) as Map<String, dynamic>);
-          return _jsonResponse(_fixture('live_directory.json'));
+          return jsonResponse(loadYpiFixture('live_directory.json'));
         }),
       );
 
@@ -77,7 +59,7 @@ void main() {
     test('maps gridVideoRenderer bylines from shortBylineText', () async {
       final youtube = YouTube(
         httpClient: MockClient((_) async {
-          return _jsonResponse(_fixture('trending_gaming.json'));
+          return jsonResponse(loadYpiFixture('trending_gaming.json'));
         }),
       );
 
@@ -104,7 +86,7 @@ void main() {
     test('parses lengthText into a duration in seconds', () async {
       final youtube = YouTube(
         httpClient: MockClient((_) async {
-          return _jsonResponse(_fixture('trending_podcasts.json'));
+          return jsonResponse(loadYpiFixture('trending_podcasts.json'));
         }),
       );
 
@@ -132,7 +114,7 @@ void main() {
           final continuation = body['continuation'] as String?;
           requests.add(continuation);
           if (continuation == 'PAGE_2') {
-            return _jsonResponse(
+            return jsonResponse(
               jsonEncode({
                 'contents': {
                   'gridRenderer': {
@@ -153,7 +135,7 @@ void main() {
               }),
             );
           }
-          return _jsonResponse(
+          return jsonResponse(
             jsonEncode({
               'contents': {
                 'videoRenderer': {
@@ -205,7 +187,7 @@ void main() {
         httpClient: MockClient((request) async {
           final body = jsonDecode(request.body) as Map<String, dynamic>;
           requests.add(body['continuation'] as String?);
-          return _jsonResponse(
+          return jsonResponse(
             jsonEncode({
               'contents': {
                 'videoRenderer': {
@@ -250,7 +232,7 @@ void main() {
           requests.add(continuation);
           if (continuation == null) {
             pageOneCalls++;
-            return _jsonResponse(
+            return jsonResponse(
               jsonEncode({
                 'contents': {
                   'videoRenderer': {
@@ -272,7 +254,7 @@ void main() {
               }),
             );
           }
-          return _jsonResponse(
+          return jsonResponse(
             jsonEncode({
               'contents': {
                 'videoRenderer': {
@@ -320,7 +302,7 @@ void main() {
             requests.add(continuation);
             if (continuation == 'PAGE_2') {
               await releasePageTwo.future;
-              return _jsonResponse(
+              return jsonResponse(
                 jsonEncode({
                   'contents': {
                     'videoRenderer': {
@@ -340,7 +322,7 @@ void main() {
                 }),
               );
             }
-            return _jsonResponse(
+            return jsonResponse(
               jsonEncode({
                 'contents': {
                   'videoRenderer': {
@@ -387,7 +369,7 @@ void main() {
     test('returns an error instead of an empty page on failure', () async {
       final youtube = YouTube(
         httpClient: MockClient(
-          (_) async => _jsonResponse('unavailable', statusCode: 503),
+          (_) async => jsonResponse('unavailable', statusCode: 503),
         ),
       );
 
