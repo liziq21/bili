@@ -4,6 +4,7 @@ import 'package:http/testing.dart';
 import 'package:bpi/bpi.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:model/model.dart';
+
 import 'support/fixtures.dart';
 
 final class _FakeNetworkUserDataSource({

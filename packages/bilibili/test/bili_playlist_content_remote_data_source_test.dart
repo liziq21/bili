@@ -5,6 +5,7 @@ import 'package:bpi/bpi.dart';
 import 'package:data/data.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:model/model.dart';
+
 import 'support/fixtures.dart';
 
 final class _FakeNetworkUserDataSource({
@@ -64,9 +65,9 @@ final class _FakeNetworkUserDataSource({
 
 void main() {
   NetworkBiliPlaylistContentData loadFixture() =>
-    NetworkBiliPlaylistContentData.fromJson(
-      loadBpiFixture('playlist_content.json')['data'] as Map<String, dynamic>,
-    );
+      NetworkBiliPlaylistContentData.fromJson(
+        loadBpiFixture('playlist_content.json')['data'] as Map<String, dynamic>,
+      );
 
   group('BiliPlaylistContentRemoteDataSource', () {
     test(

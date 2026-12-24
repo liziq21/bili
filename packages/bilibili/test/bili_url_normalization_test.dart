@@ -1,50 +1,53 @@
 import 'dart:io';
 
-
 import 'package:bilibili/src/bili_utils.dart';
 import 'package:bilibili/src/data/model/creator_profile.dart';
 import 'package:bilibili/src/data/model/video_model.dart';
 import 'package:bpi/bpi.dart';
 
 import 'package:flutter_test/flutter_test.dart';
+
 import 'support/fixtures.dart';
 
-Map<String, dynamic> loadFake(String key) => loadBpiFixture('${key}.json');
+Map<String, dynamic> loadFake(String key) => loadBpiFixture('$key.json');
 
 void main() {
-  test('BPI fixture resolver preserves workspace, package, and testing paths', () async {
-    final originalDirectory = Directory.current.path;
-    final temporaryDirectory = await Directory.systemTemp.createTemp();
+  test(
+    'BPI fixture resolver preserves workspace, package, and testing paths',
+    () async {
+      final originalDirectory = Directory.current.path;
+      final temporaryDirectory = await Directory.systemTemp.createTemp();
 
-    try {
-      Directory.current = temporaryDirectory.path;
-      await Directory('packages/bilibili/bpi/testing').create(recursive: true);
-      await Directory('bpi/testing').create(recursive: true);
-      await Directory('testing').create(recursive: true);
+      try {
+        Directory.current = temporaryDirectory.path;
+        await Directory('packages/bilibili/bpi/testing')
+            .create(recursive: true);
+        await Directory('bpi/testing').create(recursive: true);
+        await Directory('testing').create(recursive: true);
 
-      File('packages/bilibili/bpi/testing/path.json')
-          .writeAsStringSync('{"source":"workspace"}');
-      File('bpi/testing/path.json')
-          .writeAsStringSync('{"source":"package"}');
-      File('testing/path.json').writeAsStringSync('{"source":"testing"}');
+        File('packages/bilibili/bpi/testing/path.json')
+            .writeAsStringSync('{"source":"workspace"}');
+        File('bpi/testing/path.json').writeAsStringSync('{"source":"package"}');
+        File('testing/path.json').writeAsStringSync('{"source":"testing"}');
 
-      expect(loadBpiFixture('path.json')['source'], 'workspace');
+        expect(loadBpiFixture('path.json')['source'], 'workspace');
 
-      File('packages/bilibili/bpi/testing/path.json').deleteSync();
-      expect(loadBpiFixture('path.json')['source'], 'package');
+        File('packages/bilibili/bpi/testing/path.json').deleteSync();
+        expect(loadBpiFixture('path.json')['source'], 'package');
 
-      Directory('bpi').deleteSync(recursive: true);
-      expect(loadBpiFixture('path.json')['source'], 'testing');
+        Directory('bpi').deleteSync(recursive: true);
+        expect(loadBpiFixture('path.json')['source'], 'testing');
 
-      expect(
-        () => loadBpiFixture('__missing_fixture__.json'),
-        throwsA(isA<StateError>()),
-      );
-    } finally {
-      Directory.current = originalDirectory;
-      await temporaryDirectory.delete(recursive: true);
-    }
-  });
+        expect(
+          () => loadBpiFixture('__missing_fixture__.json'),
+          throwsA(isA<StateError>()),
+        );
+      } finally {
+        Directory.current = originalDirectory;
+        await temporaryDirectory.delete(recursive: true);
+      }
+    },
+  );
 
   group('normalizeBiliUrl tests', () {
     const secure = 'https://i0.hdslb.com/bfs/archive/pic.jpg';

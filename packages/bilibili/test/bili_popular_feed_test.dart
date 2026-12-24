@@ -4,6 +4,7 @@ import 'package:http/testing.dart';
 import 'package:bpi/bpi.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:model/model.dart';
+
 import 'support/fixtures.dart';
 
 final class const MockNetworkBiliFeedDataSource(
@@ -52,10 +53,10 @@ final class const ThrowingNetworkBiliFeedDataSource()
 
 void main() {
   NetworkBiliPopularResponse loadPopularResponse() =>
-    NetworkBiliPopularResponse.fromJson(loadBpiFixture('popular.json'));
+      NetworkBiliPopularResponse.fromJson(loadBpiFixture('popular.json'));
 
   NetworkBiliRankingResponse loadRankingResponse() =>
-    NetworkBiliRankingResponse.fromJson(loadBpiFixture('ranking.json'));
+      NetworkBiliRankingResponse.fromJson(loadBpiFixture('ranking.json'));
 
   test('maps popular DTOs to video models and pages', () async {
     final response = loadPopularResponse();

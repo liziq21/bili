@@ -3,6 +3,7 @@ import 'package:bpi/bpi.dart';
 import 'package:data/data.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:model/model.dart';
+
 import 'support/fixtures.dart';
 
 final class const FakeNetworkLiveDataSource({
@@ -50,9 +51,9 @@ final class const FakeNetworkLiveDataSource({
 
 void main() {
   NetworkLiveRecommendedRooms loadRecommendedRooms() =>
-    NetworkLiveRecommendedRooms.fromJson(
-      loadBpiFixture('live_recommended_rooms.json'),
-    );
+      NetworkLiveRecommendedRooms.fromJson(
+        loadBpiFixture('live_recommended_rooms.json'),
+      );
 
   test('maps recommended rooms to live models without searching', () async {
     final source = BiliRecommendLiveRoomFeedRemoteDataSource(

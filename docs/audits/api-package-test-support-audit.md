@@ -158,7 +158,18 @@ youtube_remote_data_sources_test.dart 增加了 response status、body 和 conte
 
 ## 6. 验证
 
-审计阶段使用默认分支固定 commit 的静态代码检索与代表性测试文件交叉核对；本报告本身不声称测试通过。当前 .github/workflows/ci-test.yml 的 test_matrix_report 仅在 push 到 main 时运行；PR CI 不会运行 packages/bilibili、packages/youtube、packages/youtube/ypi 的完整 Package 测试矩阵。因此，受影响 Package 的完整测试和 analyze 必须在合并前通过本地命令验证，或在合并后的 main push CI 中确认后才能关闭本 Issue。当前会话无法执行本地 Flutter/Dart 命令，故本 PR 仅完成审计与测试支持代码变更，验证仍待完成。基线 main 的 push CI 已对 bpi、ypi、bilibili、youtube、data 的测试矩阵和 analyze 成功，这仅作为基线信息，不替代本次变更的验证。
+审计阶段使用默认分支固定 commit 的静态代码检索与代表性测试文件交叉核对。当前 `.github/workflows/ci-test.yml` 的 `test_matrix_report` 仅在 push 到 `main` 时运行；PR CI 不运行 `packages/bilibili`、`packages/youtube`、`packages/youtube/ypi`、`packages/bilibili/bpi` 的完整 Package 测试矩阵。因此本次在合并 `main`、格式化改动文件并修复 analyzer 问题后，于分支上本地执行了受影响 Package 的完整测试与 analyze：
+
+| Package | 命令 | 结果 |
+|---|---|---|
+| workspace 全部包 | `flutter analyze --fatal-infos --fatal-warnings` | No issues found |
+| `packages/bilibili` | `flutter test` | 221 passed |
+| `packages/youtube` | `flutter test` | 97 passed |
+| `packages/youtube/ypi` | `dart test` | 114 passed |
+| `packages/bilibili/bpi` | `dart test` | 298 passed |
+| 改动 Dart 文件 | `dart format --output=none --set-exit-if-changed` | 0 changed |
+
+这些是分支本地运行结果，不是 CI 结果；合并后 `main` 的 push CI 仍会对完整测试矩阵再次验证。
 
 ## 7. 依据
 

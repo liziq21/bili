@@ -9,6 +9,7 @@ import 'package:model/model.dart';
 import 'package:test/test.dart';
 
 import 'package:youtube/youtube.dart';
+
 import 'support/test_helpers.dart';
 
 /// Watch Next 响应，只为评论区段落带一个续页令牌。
@@ -104,42 +105,42 @@ void main() {
 
     expect(response.statusCode, 200);
     expect(response.body, '{}');
-    expect(
-      response.headers['content-type'],
-      'application/json; charset=utf-8',
-    );
+    expect(response.headers['content-type'], 'application/json; charset=utf-8');
   });
 
-  test('YPI fixture loader supports package and workspace working directories', () async {
-    final originalDirectory = Directory.current.path;
-    final temporaryDirectory = await Directory.systemTemp.createTemp();
+  test(
+    'YPI fixture loader supports package and workspace working directories',
+    () async {
+      final originalDirectory = Directory.current.path;
+      final temporaryDirectory = await Directory.systemTemp.createTemp();
 
-    try {
-      Directory.current = temporaryDirectory.path;
-      await Directory('ypi/testing').create(recursive: true);
-      File('ypi/testing/fixture.json')
-          .writeAsStringSync('{"source":"package"}');
-      expect(loadYpiFixture('fixture.json'), '{"source":"package"}');
+      try {
+        Directory.current = temporaryDirectory.path;
+        await Directory('ypi/testing').create(recursive: true);
+        File('ypi/testing/fixture.json')
+            .writeAsStringSync('{"source":"package"}');
+        expect(loadYpiFixture('fixture.json'), '{"source":"package"}');
 
-      Directory('ypi').deleteSync(recursive: true);
-      await Directory('packages/youtube/ypi/testing').create(recursive: true);
-      File('packages/youtube/ypi/testing/fixture.json')
-          .writeAsStringSync('{"source":"workspace"}');
-      expect(loadYpiFixture('fixture.json'), '{"source":"workspace"}');
+        Directory('ypi').deleteSync(recursive: true);
+        await Directory('packages/youtube/ypi/testing').create(recursive: true);
+        File('packages/youtube/ypi/testing/fixture.json')
+            .writeAsStringSync('{"source":"workspace"}');
+        expect(loadYpiFixture('fixture.json'), '{"source":"workspace"}');
 
-      expect(
-        () => loadYpiFixture('__missing_fixture__.json'),
-        throwsA(isA<StateError>()),
-      );
-      expect(
-        jsonResponseFromObject({'source': 'test'}).body,
-        '{"source":"test"}',
-      );
-    } finally {
-      Directory.current = originalDirectory;
-      await temporaryDirectory.delete(recursive: true);
-    }
-  });
+        expect(
+          () => loadYpiFixture('__missing_fixture__.json'),
+          throwsA(isA<StateError>()),
+        );
+        expect(
+          jsonResponseFromObject({'source': 'test'}).body,
+          '{"source":"test"}',
+        );
+      } finally {
+        Directory.current = originalDirectory;
+        await temporaryDirectory.delete(recursive: true);
+      }
+    },
+  );
 
   group('YouTubeVideoDetailRemoteDataSource', () {
     test('maps watch next into a VideoDetail', () async {

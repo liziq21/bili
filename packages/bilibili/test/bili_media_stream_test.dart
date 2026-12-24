@@ -5,6 +5,7 @@ import 'package:bpi/bpi.dart';
 import 'package:data/data.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:model/model.dart';
+
 import 'support/fixtures.dart';
 
 /// 只实现播放地址解析所需方法的桩，其余方法直接抛。
@@ -124,7 +125,7 @@ void main() {
   MediaStreamRemoteDataSource makeSource(Map<String, dynamic> playUrl) =>
       BiliMediaStreamRemoteDataSource(
         network: MockMediaStreamNetwork(
-          videoDetailJson: videoDetailJson as Map<String, dynamic>,
+          videoDetailJson: videoDetailJson,
           playUrlJson: playUrl,
         ),
         browserUserAgent: 'Mozilla/5.0 Test UA',
@@ -366,7 +367,7 @@ void main() {
 
     test('按分P的 cid 取播放地址，而不是直接用 bvid', () async {
       final network = MockMediaStreamNetwork(
-        videoDetailJson: videoDetailJson as Map<String, dynamic>,
+        videoDetailJson: videoDetailJson,
         playUrlJson: buildPlayUrl(
           video: [
             {'id': 32, 'baseUrl': 'https://cdn.example/v.m4s', 'height': 720},
@@ -856,7 +857,7 @@ void main() {
     test('网络异常收敛为 Result.error 而非抛出', () async {
       final source = BiliMediaStreamRemoteDataSource(
         network: MockMediaStreamNetwork(
-          videoDetailJson: videoDetailJson as Map<String, dynamic>,
+          videoDetailJson: videoDetailJson,
           playUrlJson: playUrlJson,
           failDetailRequest: true,
         ),
@@ -870,7 +871,7 @@ void main() {
     test('风控拒绝投影为 RateLimitedFailure', () async {
       final source = BiliMediaStreamRemoteDataSource(
         network: MockMediaStreamNetwork(
-          videoDetailJson: videoDetailJson as Map<String, dynamic>,
+          videoDetailJson: videoDetailJson,
           playUrlJson: playUrlJson,
           detailError: const BiliRiskControlException('too many requests'),
         ),

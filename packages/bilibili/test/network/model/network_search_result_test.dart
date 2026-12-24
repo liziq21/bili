@@ -1,10 +1,10 @@
-
 import 'package:bpi/bpi.dart';
 import 'package:flutter_test/flutter_test.dart';
+
 import '../../support/fixtures.dart';
 
 void main() {
-  Map<String, dynamic> loadFake(String key) => loadBpiFixture('${key}.json');
+  Map<String, dynamic> loadFake(String key) => loadBpiFixture('$key.json');
 
   group('NetworkSearchResult model tests', () {
     test('deserializes search_all.json correctly', () {

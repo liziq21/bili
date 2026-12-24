@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:model/model.dart';
+
 import 'support/fixtures.dart';
 
 /// 只实现直播流解析所需方法的桩，其余方法直接抛。

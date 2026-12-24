@@ -6,6 +6,7 @@ import 'package:http/testing.dart';
 import 'package:model/model.dart';
 import 'package:test/test.dart';
 import 'package:youtube/youtube.dart';
+
 import 'support/test_helpers.dart';
 
 /// A search response carrying at most one video and one next-page token.
@@ -64,7 +65,9 @@ void main() {
               1 => jsonResponseFromObject(
                 _searchResponse(nextToken: 'PAGE_2', videoId: 'firstVideo'),
               ),
-              2 => jsonResponseFromObject(_searchResponse(videoId: 'secondVideo')),
+              2 => jsonResponseFromObject(
+                _searchResponse(videoId: 'secondVideo'),
+              ),
               _ => jsonResponseFromObject(_searchResponse()),
             };
           }),
@@ -151,8 +154,12 @@ void main() {
           final body = jsonDecode(request.body) as Map<String, dynamic>;
           continuations.add(body['continuation'] as String?);
           return switch (continuations.length) {
-            1 => jsonResponseFromObject(_searchResponse(nextToken: 'RELEVANCE_PAGE_2')),
-            2 => jsonResponseFromObject(_searchResponse(nextToken: 'VIEW_COUNT_PAGE_2')),
+            1 => jsonResponseFromObject(
+              _searchResponse(nextToken: 'RELEVANCE_PAGE_2'),
+            ),
+            2 => jsonResponseFromObject(
+              _searchResponse(nextToken: 'VIEW_COUNT_PAGE_2'),
+            ),
             _ => jsonResponseFromObject(_searchResponse()),
           };
         }),
@@ -216,7 +223,9 @@ void main() {
           final continuation = body['continuation'] as String?;
           continuations.add(continuation);
           if (continuation != null) {
-            return jsonResponseFromObject(_searchResponse(videoId: 'secondVideo'));
+            return jsonResponseFromObject(
+              _searchResponse(videoId: 'secondVideo'),
+            );
           }
           pageOneCalls++;
           if (pageOneCalls == 1) {
