@@ -57,17 +57,24 @@ mixin _YouTubeDiscoveryFeed on VideoFeedRemoteDataSource {
       final pageData = await _fetchPage(continuation: continuation);
       final next = pageData.continuationToken;
       final hasNext = next != null && next.isNotEmpty;
-      final isCurrent = epoch == _epoch;
-      if (isCurrent) {
-        // A fetch of this page replaces this page and everything after it, so
-        // drop their tokens before storing the one this response brought.
-        _pageTokens.removeWhere((cachedPage, _) => cachedPage >= page);
-        if (hasNext) _pageTokens[page] = next;
+      if (epoch != _epoch) {
+        // 本请求在途期间首屏刷新替换了分页链：这一页的结果不属于新链，既不
+        // 能当作「最后一页」交给消费方，也不能把令牌写回新链。
+        return Result.error(
+          PaginationChainBrokenFailure(
+            resource: 'youtube.discovery-feed',
+            page: page,
+          ),
+        );
       }
+      // A fetch of this page replaces this page and everything after it, so drop
+      // their tokens before storing the one this response brought.
+      _pageTokens.removeWhere((cachedPage, _) => cachedPage >= page);
+      if (hasNext) _pageTokens[page] = next;
       return Result.success(
         Page<VideoModel>(
           number: page,
-          totalPages: hasNext && isCurrent ? page + 1 : page,
+          totalPages: hasNext ? page + 1 : page,
           data: [for (final video in pageData.videos) video.asFeedModel()],
         ),
       );

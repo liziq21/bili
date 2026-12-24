@@ -120,22 +120,29 @@ final class YouTubeCreatorProfileSearchRemoteDataSource(
       );
 
       final nextToken = channelContinuationToken(response);
-      final isCurrent = (_chainEpochs[sanitizedQuery] ?? 0) == requestEpoch;
-      if (isCurrent) {
-        // 这一页替换同一关键词的这一页及其之后的令牌，旧分页链不再可达。
-        _continuationTokens.removeWhere(
-          (key, _) => key.query == sanitizedQuery && key.page >= targetPage,
+      if ((_chainEpochs[sanitizedQuery] ?? 0) != requestEpoch) {
+        // 本请求在途期间首屏刷新替换了分页链：这一页的结果既不属于新链，
+        // 也不是「最后一页」。
+        return Result.error(
+          PaginationChainBrokenFailure(
+            resource: 'youtube.creator-search',
+            page: targetPage,
+          ),
         );
-        if (nextToken != null && nextToken.isNotEmpty) {
-          _continuationTokens[(query: sanitizedQuery, page: targetPage)] =
-              nextToken;
-        }
+      }
+      // 这一页替换同一关键词的这一页及其之后的令牌，旧分页链不再可达。
+      _continuationTokens.removeWhere(
+        (key, _) => key.query == sanitizedQuery && key.page >= targetPage,
+      );
+      if (nextToken != null && nextToken.isNotEmpty) {
+        _continuationTokens[(query: sanitizedQuery, page: targetPage)] =
+            nextToken;
       }
 
       final profiles = channelRenderers(response)
           .map(_toCreatorProfile)
           .toList(growable: false);
-      final totalPages = isCurrent && nextToken != null && nextToken.isNotEmpty
+      final totalPages = nextToken != null && nextToken.isNotEmpty
           ? targetPage + 1
           : targetPage;
       return Result.success(

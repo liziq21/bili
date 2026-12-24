@@ -140,29 +140,32 @@ final class YouTubeVideoSearchRemoteDataSource(
         continuation: continuation,
       );
       final nextToken = videoContinuationToken(response);
-      final isCurrent = (_chainEpochs[chainKey] ?? 0) == requestEpoch;
-      if (isCurrent) {
-        // 这一页替换同一查询的这一页及其之后的令牌，旧分页链不再可达。
-        _continuationTokens.removeWhere(
-          (key, _) =>
-              key.query == query &&
-              key.params == params &&
-              key.page >= targetPage,
+      if ((_chainEpochs[chainKey] ?? 0) != requestEpoch) {
+        // 本请求在途期间首屏刷新替换了分页链：这一页的结果既不属于新链，
+        // 也不是「最后一页」。
+        return Result.error(
+          PaginationChainBrokenFailure(
+            resource: 'youtube.video-search',
+            page: targetPage,
+          ),
         );
-        if (nextToken != null && nextToken.isNotEmpty) {
-          _continuationTokens[(
-                query: query,
-                params: params,
-                page: targetPage,
-              )] =
-              nextToken;
-        }
+      }
+      // 这一页替换同一查询的这一页及其之后的令牌，旧分页链不再可达。
+      _continuationTokens.removeWhere(
+        (key, _) =>
+            key.query == query &&
+            key.params == params &&
+            key.page >= targetPage,
+      );
+      if (nextToken != null && nextToken.isNotEmpty) {
+        _continuationTokens[(query: query, params: params, page: targetPage)] =
+            nextToken;
       }
 
       final videos = videoRenderers(response)
           .map(_toVideoModel)
           .toList(growable: false);
-      final totalPages = isCurrent && nextToken != null && nextToken.isNotEmpty
+      final totalPages = nextToken != null && nextToken.isNotEmpty
           ? targetPage + 1
           : targetPage;
       return Result.success(

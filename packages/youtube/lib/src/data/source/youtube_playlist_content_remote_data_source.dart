@@ -73,13 +73,21 @@ final class YouTubePlaylistContentRemoteDataSource(
       );
 
       final nextToken = response.continuationToken;
-      final isCurrent =
-          (_chainEpochs[sanitizedPlaylistId] ?? 0) == requestEpoch;
-      if (isCurrent && nextToken != null && nextToken.isNotEmpty) {
-        // 这一页替换同一列表的这一页及其之后的令牌，旧链不再可达。
-        _continuationTokens.removeWhere(
-          (key, _) => key.playlistId == sanitizedPlaylistId && key.page >= page,
+      if ((_chainEpochs[sanitizedPlaylistId] ?? 0) != requestEpoch) {
+        // 本请求在途期间该播放列表的首屏刷新替换了分页链：这一页的结果既
+        // 不属于新链，也不是「最后一页」。
+        return Result.error(
+          PaginationChainBrokenFailure(
+            resource: 'youtube.playlist-content',
+            page: page,
+          ),
         );
+      }
+      // 这一页替换同一列表的这一页及其之后的令牌，旧链不再可达。
+      _continuationTokens.removeWhere(
+        (key, _) => key.playlistId == sanitizedPlaylistId && key.page >= page,
+      );
+      if (nextToken != null && nextToken.isNotEmpty) {
         _continuationTokens[(playlistId: sanitizedPlaylistId, page: page)] =
             nextToken;
       }
@@ -113,7 +121,7 @@ final class YouTubePlaylistContentRemoteDataSource(
       return Result.success(
         Page<PlaylistDetail>(
           number: page,
-          totalPages: isCurrent && nextToken != null && nextToken.isNotEmpty
+          totalPages: nextToken != null && nextToken.isNotEmpty
               ? page + 1
               : page,
           data: [detail],

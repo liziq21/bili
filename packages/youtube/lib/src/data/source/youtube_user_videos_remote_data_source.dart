@@ -77,12 +77,21 @@ final class YouTubeUserVideosRemoteDataSource(
       );
 
       final nextToken = response.continuationToken;
-      final isCurrent = (_chainEpochs[sanitizedChannelId] ?? 0) == requestEpoch;
-      if (isCurrent && nextToken != null && nextToken.isNotEmpty) {
-        // 这一页替换同一频道的这一页及其之后的令牌，旧链不再可达。
-        _continuationTokens.removeWhere(
-          (key, _) => key.channelId == sanitizedChannelId && key.page >= page,
+      if ((_chainEpochs[sanitizedChannelId] ?? 0) != requestEpoch) {
+        // 本请求在途期间该频道的首屏刷新替换了分页链：这一页的结果既不属于
+        // 新链，也不是「最后一页」。
+        return Result.error(
+          PaginationChainBrokenFailure(
+            resource: 'youtube.channel-videos',
+            page: page,
+          ),
         );
+      }
+      // 这一页替换同一频道的这一页及其之后的令牌，旧链不再可达。
+      _continuationTokens.removeWhere(
+        (key, _) => key.channelId == sanitizedChannelId && key.page >= page,
+      );
+      if (nextToken != null && nextToken.isNotEmpty) {
         _continuationTokens[(channelId: sanitizedChannelId, page: page)] =
             nextToken;
       }
@@ -104,7 +113,7 @@ final class YouTubeUserVideosRemoteDataSource(
       return Result.success(
         Page<VideoModel>(
           number: page,
-          totalPages: isCurrent && nextToken != null && nextToken.isNotEmpty
+          totalPages: nextToken != null && nextToken.isNotEmpty
               ? page + 1
               : page,
           data: videos,
