@@ -35,9 +35,12 @@ lifecycle, classification, and verification.
 8. Review the diff for duplicated Arrange blocks, copied fixture payloads, redundant assertions,
    over-generalized helpers, and lifecycle leaks.
 9. When any `*_test.dart` file is added, moved, or removed under `app/test` or
-   `packages/**/test`, first update the `TEST_MATRIX` path mapping in `tool/test_matrix.py`
-   according to the test's actual behavior, then run `python3 tool/test_matrix.py --report`
-   and `python3 tool/test_matrix.py --check`. Never edit generated matrix output by hand.
+   `packages/**/test`, update the `TEST_MATRIX` path mapping in the repository-root
+   `tool/test_matrix.py` according to the test's actual behavior. Before editing that mapping
+   or running the matrix script, locate the repository root with `git rev-parse --show-toplevel`
+   and execute the commands from that directory (for example:
+   `cd "$(git rev-parse --show-toplevel)" && python3 tool/test_matrix.py --report && python3 tool/test_matrix.py --check`).
+   Never edit generated matrix output by hand.
 
 ## Project-specific notes
 
