@@ -18,7 +18,7 @@
 | C6 | B 站 / YouTube 平台错误投影 | `bili_result.dart` vs `ypi` 来源 | 保留（平台各自映射） |
 | C7 | UI 共享状态/重试组件与 Feature 内联渲染 | 共享组件已被广泛消费 | 保留（逐屏可另议） |
 | C8 | 来源 DTO → 中立模型的跨包边界 | `bilibili` / `youtube` 各写各的映射 | 保留（非目标） |
-| C9 | 进行中请求合并（in-flight coalescing） | 4 套实现，2 种键粒度 | **候选抽象（小型原语）** |
+| C9 | 进行中请求合并（in-flight coalescing） | 4 套实现，3 种协调形态（按 id / 按 sourceId / 单槽） | **候选抽象（小型原语）** |
 | C10 | 来源关闭生命周期 | 2 处 `MediaSource.close()` 错误处理 | **候选抽象（小型 helper）** |
 
 已核对、**未发现重复**的范围见 §4.11（Repository 缓存、`packages/data` canonical models、capability interfaces）。
@@ -58,10 +58,10 @@
   - `app/lib/data/repository/video_detail_repository.dart:54`、`:74`
   - `app/lib/data/repository/playlist_content_repository.dart:50`、`:67`
 - **关键事实：条件注册让部分分支不可达。** `app/lib/providers/service_source_providers.dart` 只在能力存在时注册对应 Repository：
-  - `DanmakuRepository` 仅当 `capabilities.video.danmaku != null`（`:183–187`）→ `danmaku_repository.dart:34` **应用内不可达**（缺能力时 `danmaku_overlay` 读到的 provider 为 null）。
-  - `PlaylistContentRepository` 仅当 `capabilities.playlist.content != null`（`:191–195`）→ `playlist_content_repository.dart:50`、`:67` **不可达**。
-  - `VideoDetailRepository` 仅当 `capabilities.video.detail != null`（`:167–175`）→ `video_detail_repository.dart:54`（详情）**不可达**；但同一 Repository 的 `mediaStreamDataSource` 可为 null，故 `:74`（播放地址）**可达**。
-  - `VideoCommentRepository` 在「评论能力或回复能力任一存在」时注册（`:176–182`）→ `:56`（评论）与 `:75`（回复）在「只有其一」的组合下**各自可达**。
+  - `DanmakuRepository` 仅当 `capabilities.video.danmaku != null`（`:181–186`）→ `danmaku_repository.dart:34` **应用内不可达**（缺能力时 `danmaku_overlay` 读到的 provider 为 null）。
+  - `PlaylistContentRepository` 仅当 `capabilities.playlist.content != null`（`:190–195`）→ `playlist_content_repository.dart:50`、`:67` **不可达**。
+  - `VideoDetailRepository` 仅当 `capabilities.video.detail != null`（`:167–173`）→ `video_detail_repository.dart:54`（详情）**不可达**；但同一 Repository 的 `mediaStreamDataSource` 可为 null，故 `:74`（播放地址）**可达**。
+  - `VideoCommentRepository` 在「评论能力或回复能力任一存在」时注册（`:174–180`）→ `:56`（评论）与 `:75`（回复）在「只有其一」的组合下**各自可达**。
   - 因此 7 处中约 **4 处不可达**（死分支），真正可达的是 `video_comment:56/:75` 与 `video_detail:74`。
 - **调用方（按类型区分，不都是 Bloc）**：
   - `VideoDetailRepository`、`VideoCommentRepository` → 由 Cubit/Bloc 消费（`video_state`、`video_comment_state`）。
