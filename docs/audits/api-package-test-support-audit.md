@@ -24,7 +24,7 @@
 
 **现状**
 - 已有 `test/support/fixtures.dart`，提供 `loadJsonFixture(fileName)`，统一从 Package 工作目录的 `testing/<name>` 读取 JSON，并对缺失文件给出明确失败信息。
-- 该 helper 已被大量 endpoint / model 测试消费（包括 `from_json_test.dart`、`popular_feed_test.dart`、`ranking_feed_test.dart`、`video_parts_test.dart`、`video_tags_test.dart`、`playlist_content_test.dart`、`live_room_detail_test.dart`、`user_articles_test.dart` 等）。
+- 该 helper 的消费者（23 个测试文件）为：`play_url_test.dart`、`from_json_test.dart`、`player_v2_test.dart`、`video_tags_test.dart`、`video_parts_test.dart`、`video_snapshot_test.dart`、`bangumi_season_test.dart`、`popular_feed_test.dart`、`series_archives_test.dart`、`video_data_models_test.dart`、`bangumi_play_url_test.dart`、`playlist_list_test.dart`、`bangumi_play_url_v2_test.dart`、`live_status_by_uids_test.dart`、`live_room_base_info_test.dart`、`ranking_feed_test.dart`、`user_card_test.dart`、`live_recommended_rooms_test.dart`、`playlist_content_test.dart`、`live_room_detail_test.dart`、`user_articles_test.dart`、`home_feed_test.dart`、`live_room_play_info_test.dart`；另有 `support/fixtures_test.dart` 验证 helper 自身。
 - `support/fixtures_test.dart` 已覆盖正常加载和缺失文件错误。
 - `danmaku_test.dart` 的 XML fixture loader 读取 `testing/danmaku.xml`，并服务于 XML 解析/HTTP 响应测试。
 
@@ -49,7 +49,7 @@
 
 **现状**
 - 21 个测试文件；来源 DTO fixture 存放在依赖 Package 的 `bpi/testing/`。
-- 多个 wrapper/source 测试在本地重复 `File('bpi/testing/<name>')`、存在性断言、JSON decode 的准备步骤。已确认的消费者包括：
+- 多个 wrapper/source 测试在本地重复 `File('bpi/testing/<name>')`、存在性断言、JSON decode 的准备步骤。已确认的 7 个直接路径消费者为：
   - `bili_live_feed_test.dart`
   - `bili_popular_feed_test.dart`
   - `bili_creator_profile_remote_data_source_test.dart`
@@ -57,7 +57,7 @@
   - `bili_user_articles_remote_data_source_test.dart`
   - `bili_channel_playlists_remote_data_source_test.dart`
   - `bili_playlist_content_remote_data_source_test.dart`
-- `network/model/network_search_result_test.dart` 与 `network/model/network_search_suggest_test.dart` 的 `findFile` 候选路径列表、文件存在性检查和 JSON decode 逻辑一致。
+- `network/model/network_search_result_test.dart` 与 `network/model/network_search_suggest_test.dart` 的 `findFile` 候选路径列表（`packages/bilibili/bpi/testing`、`bpi/testing`、`testing`）、文件存在性检查和 JSON decode 逻辑一致。
 - `bili_url_normalization_test.dart`、`bili_video_data_sources_test.dart`、`bili_media_stream_test.dart`、`bili_live_room_stream_test.dart` 也有 fixture 路径/读取逻辑，但候选路径、文件类型或加载用途并不完全相同，不能只因函数名相似就合并。
 
 **候选与决策**
