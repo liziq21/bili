@@ -18,12 +18,14 @@
 
 ## 2. 测试规模与消费者清单
 
-| Package | 测试文件数 | MockClient 使用文件数 | fixture / response 支持现状 |
-|---|---:|---:|---|
-| packages/bilibili/bpi | 43 | 27 | 已有 test/support/fixtures.dart；24 个测试文件使用 |
-| packages/youtube/ypi | 5 | 2 | 两个测试文件使用相同 fixture loader；本次新增包内 helper |
-| packages/bilibili | 21 | 7 | 13 个文件读取 BPI fixture；本次统一包内 helper |
-| packages/youtube | 5 | 4 | 2 个文件使用 YPI wrapper fixture loader；3 个文件使用 JSON response builder |
+| Package | 测试文件数 | MockClient 使用文件数 | 客户端关闭 | Fake/Builder 定义 | fixture / response 支持现状 |
+|---|---:|---:|---|---|---|
+| packages/bilibili/bpi | 43 | 27 | 25 个文件 `addTearDown(network.close)`（80 处）；`addTearDown(client.close)` 3 处、`addTearDown(client.dispose)` 1 处；2 个 WebSocket/port 测试直接 `close()` | 3 个 Fake：`FakeChain`、`_FakeChannel`、`_FakeSink`；0 Builder | 已有 test/support/fixtures.dart；24 个测试文件使用 |
+| packages/youtube/ypi | 5 | 2 | 2 个文件 `addTearDown(service.close)`（24 处）；测试内直接 `service.close()` 30 处 | 0 Fake；0 Builder | 两个测试文件使用相同 fixture loader；本次新增包内 helper |
+| packages/bilibili | 21 | 7 | 7 个文件 `addTearDown(*.close)`；直接 `controller.close()` 1 处 | 9 处 Fake 定义（7 个不重复类名，均实现 `Network*DataSource` 或 `LiveDanmakuWsClient`）；0 Builder | 13 个文件读取 BPI fixture；本次统一包内 helper |
+| packages/youtube | 5 | 4 | 2 个文件 `addTearDown(*.close)`；直接 `youtube.close()` 等 64 处 | 0 Fake；0 Builder | 2 个文件使用 YPI wrapper fixture loader；3 个文件使用 JSON response builder |
+
+统计口径：按 `*_test.dart` 与 `test/` 下源码的静态检索计数；`Fake/Builder` 只统计测试文件内声明的类，不统计 `package:*` 提供的实现。四个 Package 都没有名为 `*Builder` 的测试数据构建类，数据准备仍以内联 JSON 字面量和局部 helper 函数为主。
 
 ### 2.1 packages/bilibili/bpi
 
@@ -160,16 +162,16 @@ youtube_remote_data_sources_test.dart 增加了 response status、body 和 conte
 
 审计阶段使用默认分支固定 commit 的静态代码检索与代表性测试文件交叉核对。当前 `.github/workflows/ci-test.yml` 的 `test_matrix_report` 仅在 push 到 `main` 时运行；PR CI 不运行 `packages/bilibili`、`packages/youtube`、`packages/youtube/ypi`、`packages/bilibili/bpi` 的完整 Package 测试矩阵。因此本次在合并 `main`、格式化改动文件并修复 analyzer 问题后，于分支上本地执行了受影响 Package 的完整测试与 analyze：
 
-| Package | 命令 | 结果 |
+| Package | 测试命令与结果 | analyze 命令与结果 |
 |---|---|---|
-| workspace 全部包 | `flutter analyze --fatal-infos --fatal-warnings` | No issues found |
-| `packages/bilibili` | `flutter test` | 221 passed |
-| `packages/youtube` | `flutter test` | 97 passed |
-| `packages/youtube/ypi` | `dart test` | 114 passed |
-| `packages/bilibili/bpi` | `dart test` | 298 passed |
-| 改动 Dart 文件 | `dart format --output=none --set-exit-if-changed` | 0 changed |
+| `packages/bilibili/bpi` | `dart test` → 298 passed | `dart analyze --fatal-infos --fatal-warnings` → No issues found |
+| `packages/youtube/ypi` | `dart test` → 114 passed | `dart analyze --fatal-infos --fatal-warnings` → No issues found |
+| `packages/bilibili` | `flutter test` → 221 passed | `dart analyze --fatal-infos --fatal-warnings` → No issues found |
+| `packages/youtube` | `flutter test` → 97 passed | `dart analyze --fatal-infos --fatal-warnings` → No issues found |
+| workspace 全部包 | — | `flutter analyze --fatal-infos --fatal-warnings`（仓库根）→ No issues found |
+| 全仓库 Dart 文件 | — | `dart format --output=none --set-exit-if-changed .` → 840 files, 0 changed |
 
-这些是分支本地运行结果，不是 CI 结果；合并后 `main` 的 push CI 仍会对完整测试矩阵再次验证。
+`packages/bilibili` 与 `packages/youtube` 是 Flutter Package，测试用 `flutter test` 运行；`bpi` 与 `ypi` 是纯 Dart Package，用 `dart test` 运行。以上是分支本地运行结果，不是 CI 结果。PR CI 的 `flutter analyze` 覆盖 workspace 全部包，但不运行 Package 测试矩阵；`main` 的 push CI 会在合并后再次运行完整矩阵。让 PR CI 覆盖 Package 矩阵属于 CI 改动，另见 #1321。
 
 ## 7. 依据
 

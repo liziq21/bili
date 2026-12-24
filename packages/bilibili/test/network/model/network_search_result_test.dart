@@ -1,10 +1,20 @@
+import 'dart:convert';
+
 import 'package:bpi/bpi.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/fixtures.dart';
 
 void main() {
-  Map<String, dynamic> loadFake(String key) => loadBpiFixture('$key.json');
+  Map<String, dynamic> loadFake(String key) {
+    final file = resolveBpiFixtureFile('$key.json');
+    expect(
+      file.existsSync(),
+      isTrue,
+      reason: 'Fake file $key should exist at ${file.path}',
+    );
+    return jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
+  }
 
   group('NetworkSearchResult model tests', () {
     test('deserializes search_all.json correctly', () {
