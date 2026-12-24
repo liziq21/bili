@@ -89,12 +89,26 @@ dart run tool/test_local.dart --require-flutter
 7. **合并后发现剩余工作：先拆新 Issue。** 这说明原 Issue/PR 边界设计错误：把剩余工作拆成新 Issue，更新原 Issue 的范围与交付记录；不得继续为同一 Issue 创建第二个交付 PR。
 8. **历史多 PR Issue 作为 legacy exception。** 已在 Issue 中记录的历史分阶段交付不再新增关联 PR；必要时把剩余工作转移到新 Issue。
 
+### 关闭时机
+
+`Closes #N` 由 GitHub 在 PR 合入默认分支时自动执行，早于 `main` 上的合并后 CI。因此：
+
+- 能在合并前完成的验收证据（PR CI、本地测试、静态分析、review）必须在合并前具备。
+- Issue 的验收明确要求合并后人工验证，或需要 `main` 的合并后 CI 结果才能确认时，不要使用 `Closes`；改用 `Refs #N`，验证通过后手动关闭并附理由。
+- 合并后验证发现剩余工作时，按规则 7 拆新 Issue，不重新打开原 Issue 作为第二个交付 PR。
+
 ### 可复制的 PR 描述示例
 
-完整交付（PR 合并后 Issue 自动关闭）：
+完整交付且验收可在合并前完成（GitHub 在合并时自动关闭）：
 
 ```markdown
 Closes #123
+```
+
+完整交付但需要合并后验证（先保持打开，验证通过后手动关闭）：
+
+```markdown
+Refs #123
 ```
 
 背景、父 Issue 或依赖（Issue 保持打开）：

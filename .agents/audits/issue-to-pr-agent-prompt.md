@@ -74,7 +74,7 @@
 
 默认只将 PR 准备到可合并状态并请求维护者审批、合并。**仅当该 Issue 明确授权 Agent 合并**，且仓库保护规则允许时，Agent 才可执行合并；否则不得合并。合并后确认 GitHub 实际显示 merged，并检查目标分支/Issue/合并后 CI。不得绕过分支保护、伪造审批或擅自修改仓库设置。涉及重大架构、数据兼容、安全敏感或产品决策时按风险请求维护者确认。
 
-Issue 关闭规则以 [`CONTRIBUTING.md` §Issue 与交付 PR](../../CONTRIBUTING.md#issue-与交付-pr) 为准：只有当所有验收标准均已满足、PR 已合并且合并后验证完成时，才在同一轮执行中关闭 Issue，并发布简洁的关闭理由评论；部分交付使用 `Partially addresses #N` 并建立/链接 follow-up。
+Issue 关闭规则以 [`CONTRIBUTING.md` §Issue 与交付 PR](../../CONTRIBUTING.md#issue-与交付-pr) 为准：完整交付且验收可在合并前完成时使用 `Closes #N`（GitHub 在合并时自动关闭）；需要合并后人工验证的交付使用 `Refs #N`，验证通过后再手动关闭并发布理由；部分交付使用 `Partially addresses #N` 并建立/链接 follow-up。
 
 ## 8. 失败恢复与交付
 
