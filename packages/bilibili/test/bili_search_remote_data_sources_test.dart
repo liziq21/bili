@@ -133,7 +133,13 @@ void main() {
         SearchQuery query,
         Map<Symbol, Object?> expected,
       ) async {
+        mockNetwork.lastNamedArguments = null;
         await dataSource.searchVideo(query);
+        expect(
+          mockNetwork.lastNamedArguments,
+          isNotNull,
+          reason: '$query must reach the network, not short-circuit',
+        );
         for (final MapEntry(key: name, value: value) in expected.entries) {
           expect(
             mockNetwork.lastNamedArguments?[name],
