@@ -338,15 +338,17 @@ void main() {
       }
       expectCheckedMode(tester, PlaybackQueueMode.none);
 
-      // 点选「单曲循环」直接切到该档，而不是轮转到下一档。
-      await selectMode(tester, modeLabel(PlaybackQueueMode.single));
-      expect(controller.state.queueMode, PlaybackQueueMode.single);
-      // 菜单保持展开，checked 语义随之更新，读屏可播报。
-      expectCheckedMode(tester, PlaybackQueueMode.single);
-
+      // 点选「队列循环」直接跳过单曲循环。旧实现会从关闭轮转到单曲循环，
+      // 所以这一步单独就能区分「选中目标档位」与「轮转到下一档」。
       await selectMode(tester, modeLabel(PlaybackQueueMode.loop));
       expect(controller.state.queueMode, PlaybackQueueMode.loop);
+      // 菜单保持展开，checked 语义随之更新，读屏可播报。
       expectCheckedMode(tester, PlaybackQueueMode.loop);
+
+      // 反向选择同样只在点击目标档位时成立。
+      await selectMode(tester, modeLabel(PlaybackQueueMode.single));
+      expect(controller.state.queueMode, PlaybackQueueMode.single);
+      expectCheckedMode(tester, PlaybackQueueMode.single);
 
       await selectMode(tester, modeLabel(PlaybackQueueMode.none));
       expect(controller.state.queueMode, PlaybackQueueMode.none);
