@@ -25,12 +25,15 @@ lifecycle, classification, and verification.
 4. Keep important inputs and expected outcomes visible at the call site. Extract shared support
    only when multiple real consumers share stable semantics.
 5. Keep tests independently controllable; never share mutable test instances.
-6. Run the narrowest relevant test first, then the affected package suite and required
-   static/format/matrix checks.
+6. Run the narrowest relevant test first, then the affected package suite from that package's
+   directory. Run applicable static analysis, formatting, and matrix checks through the
+   repository's available shell/CI workflow; this Skill's declared tools do not themselves
+   provide those checks, so delegate them to the host agent when unavailable.
 7. Review the diff for duplicated Arrange blocks, copied fixture payloads, redundant assertions,
    over-generalized helpers, and lifecycle leaks.
-8. Update the generated App test matrix through its script when App test files are added, moved,
-   or removed. Never edit the generated matrix by hand.
+8. When any `*_test.dart` file is added, moved, or removed under `app/test` or
+   `packages/**/test`, update and validate the generated test matrix using the script described
+   in the canonical guide. Never edit generated matrix output by hand.
 
 ## Project-specific notes
 
@@ -39,5 +42,6 @@ lifecycle, classification, and verification.
 - Tests and CI must not access the real network.
 - API endpoint tests follow the shared fixture/request/parse/failure contract in
   [packages/AGENTS.md](../../../packages/AGENTS.md).
-- SDK selection, commands, golden provenance, and host-runner recovery follow root
-  [AGENTS.md](../../../AGENTS.md) and the canonical testing guide.
+- SDK selection, commands, golden provenance, and host-runner recovery follow
+  [docs/testing-guidelines.md](../../../docs/testing-guidelines.md) and the relevant package
+  [AGENTS.md](../../../AGENTS.md).
