@@ -1451,6 +1451,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get feedRefresh => '刷新';
 
   @override
+  String get feedLoadingFirstPage => '正在加载';
+
+  @override
   String get feedRefreshInProgress => '正在刷新';
 
   @override

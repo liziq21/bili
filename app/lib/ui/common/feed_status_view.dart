@@ -123,6 +123,33 @@ class const FeedStatusView({
   }
 }
 
+/// 首屏骨架的语义外壳。
+///
+/// 骨架是纯 [Container]，本身不产生语义节点：加载期间读屏用户听到的是一片
+/// 空白，无法区分「正在加载」「没有内容」与「加载失败」。整段骨架只由第一张
+/// 卡片承载一个实时区域，其余骨架不再单独播报，避免读成一串重复占位项。
+///
+/// [label] 为空（宿主没有挂本地化代理，例如纯布局的 golden 测试）时不播报，
+/// 而不是把加载态当成构建错误。
+class const FeedLoadingSemantics({
+  super.key,
+  required final String? label,
+  required final Widget child,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final label = this.label;
+    if (label == null) return child;
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      label: label,
+      excludeSemantics: true,
+      child: child,
+    );
+  }
+}
+
 /// 卡片骨架占位，用于首屏加载
 class const FeedSkeletonCard({super.key, final bool showTextLines = true})
     extends StatelessWidget {

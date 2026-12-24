@@ -2717,6 +2717,12 @@ abstract class AppLocalizations {
   /// **'Refresh'**
   String get feedRefresh;
 
+  /// Home feed - first page of the selected feed is loading; announced to screen readers through the skeleton's live region
+  ///
+  /// In en, this message translates to:
+  /// **'Loading feed'**
+  String get feedLoadingFirstPage;
+
   /// Feed refresh status strip - a foreground refresh is running
   ///
   /// In en, this message translates to:

@@ -1531,6 +1531,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get feedRefresh => 'Refresh';
 
   @override
+  String get feedLoadingFirstPage => 'Loading feed';
+
+  @override
   String get feedRefreshInProgress => 'Refreshing';
 
   @override

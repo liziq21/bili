@@ -60,6 +60,7 @@ class const LiveFeedSection({
   }
 
   Widget _buildRow(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     return SliverWidthBuilder(
       builder: (context, width) {
         final horizontalPadding = $styles.insets.sm;
@@ -87,7 +88,7 @@ class const LiveFeedSection({
                 itemBuilder: (context, index) => SizedBox(
                   width: cardWidth,
                   child: section.isInitialLoading
-                      ? const FeedSkeletonCard()
+                      ? _skeleton(l10n?.feedLoadingFirstPage, index)
                       : LiveRoomCard(
                           liveRoom: section.items[index],
                           onTap: () => onLiveTap(section.items[index]),
@@ -99,6 +100,13 @@ class const LiveFeedSection({
         );
       },
     );
+  }
+
+  /// 骨架本身没有语义，整段加载态只由第一张卡片承载实时区域。
+  Widget _skeleton(String? loadingLabel, int index) {
+    const skeleton = FeedSkeletonCard();
+    if (index > 0) return skeleton;
+    return FeedLoadingSemantics(label: loadingLabel, child: skeleton);
   }
 
   Widget _refreshRetryFooter(BuildContext context) {
@@ -118,6 +126,7 @@ class const LiveFeedSection({
   }
 
   Widget _buildGrid(BuildContext context, int maxColumns) {
+    final l10n = AppLocalizations.of(context);
     final spacing = $styles.insets.sm;
     return SliverPadding(
       padding: EdgeInsets.symmetric(
@@ -146,7 +155,7 @@ class const LiveFeedSection({
             ),
             delegate: SliverChildBuilderDelegate(
               (context, index) => section.isInitialLoading
-                  ? const FeedSkeletonCard()
+                  ? _skeleton(l10n?.feedLoadingFirstPage, index)
                   : LiveRoomCard(
                       liveRoom: section.items[index],
                       onTap: () => onLiveTap(section.items[index]),
