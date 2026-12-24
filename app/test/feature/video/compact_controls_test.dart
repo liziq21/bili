@@ -1,4 +1,5 @@
 import 'package:app/data/repository/video_detail_repository.dart';
+import 'package:app/design/design.dart';
 import 'package:app/feature/video/bloc/video_bloc.dart';
 import 'package:app/feature/video/common_widgets/playback_speed_chip.dart';
 import 'package:app/feature/video/common_widgets/sleep_timer_picker.dart';
@@ -27,14 +28,16 @@ void main() {
   pumpControls(
     WidgetTester tester, {
     double paneWidth = foldablePaneWidth,
+    double paneHeight = 600,
     double viewportWidth = 760,
+    double viewportHeight = 900,
     double textScale = 1,
     Locale locale = const Locale('en'),
     bool queue = true,
     VoidCallback? onToggleFullscreen,
     String? qualityLabel,
   }) async {
-    tester.view.physicalSize = Size(viewportWidth, 900);
+    tester.view.physicalSize = Size(viewportWidth, viewportHeight);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
@@ -65,7 +68,7 @@ void main() {
           body: Center(
             child: SizedBox(
               width: paneWidth,
-              height: 600,
+              height: paneHeight,
               child: BlocProvider<VideoBloc>.value(
                 value: bloc,
                 child: VideoPlayer(
@@ -117,7 +120,7 @@ void main() {
     return (controller: controller, fake: fake);
   }
 
-  Finder menuButton() => find.byTooltip('More actions');
+  Finder menuButton() => find.byIcon(AppIcons.moreVert);
 
   Future<void> openMenu(WidgetTester tester) async {
     await tester.tap(menuButton());
@@ -125,9 +128,29 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
   }
 
-  /// 点菜单项后等菜单退场动画走完，否则下一次点击会落在正在关闭的菜单上。
-  Future<void> closeMenuAfterTap(WidgetTester tester) async {
-    await tester.pump(const Duration(seconds: 1));
+  /// 点选一个循环档位。菜单保持展开，状态流回推后需要一帧重建菜单项与
+  /// 语义树，再一帧让语义树刷新。
+  Future<void> selectMode(WidgetTester tester, String label) async {
+    await tester.tap(find.text(label));
+    await tester.pump();
+    await tester.pump();
+  }
+
+  String modeLabel(PlaybackQueueMode mode) => switch (mode) {
+    PlaybackQueueMode.none => 'Loop: off',
+    PlaybackQueueMode.single => 'Repeat one',
+    PlaybackQueueMode.loop => 'Repeat queue',
+  };
+
+  /// 断言三档里只有 [expected] 带 checked 语义。
+  void expectCheckedMode(WidgetTester tester, PlaybackQueueMode expected) {
+    for (final mode in PlaybackQueueMode.values) {
+      expect(
+        tester.getSemantics(find.text(modeLabel(mode))),
+        isSemantics(hasCheckedState: true, isChecked: mode == expected),
+        reason: '${modeLabel(mode)} checked should be ${mode == expected}',
+      );
+    }
   }
 
   group('compact control row (#1216)', () {
@@ -302,28 +325,97 @@ void main() {
       expect(find.text('Danmaku settings'), findsOneWidget);
     });
 
-    testWidgets('the overflow loop item keeps the three-state cycle', (
-      tester,
-    ) async {
+    testWidgets('the overflow menu offers all loop modes and marks the active '
+        'one', (tester) async {
+      final semantics = tester.ensureSemantics();
       final (:controller, fake: _) = await pumpControls(tester);
 
       await openMenu(tester);
-      await tester.tap(find.text('Loop: off'));
-      await closeMenuAfterTap(tester);
-      expect(controller.state.queueMode, PlaybackQueueMode.single);
 
-      await openMenu(tester);
-      expect(find.text('Repeat one'), findsOneWidget);
-      await tester.tap(find.text('Repeat one'));
-      await closeMenuAfterTap(tester);
+      // 三档都直接列出来，且任一时刻只有当前档位带 checked 语义。
+      for (final mode in PlaybackQueueMode.values) {
+        expect(find.text(modeLabel(mode)), findsOneWidget);
+      }
+      expectCheckedMode(tester, PlaybackQueueMode.none);
+
+      // 点选「队列循环」直接跳过单曲循环。旧实现会从关闭轮转到单曲循环，
+      // 所以这一步单独就能区分「选中目标档位」与「轮转到下一档」。
+      await selectMode(tester, modeLabel(PlaybackQueueMode.loop));
       expect(controller.state.queueMode, PlaybackQueueMode.loop);
+      // 菜单保持展开，checked 语义随之更新，读屏可播报。
+      expectCheckedMode(tester, PlaybackQueueMode.loop);
 
-      await openMenu(tester);
-      expect(find.text('Repeat queue'), findsOneWidget);
-      await tester.tap(find.text('Repeat queue'));
-      await closeMenuAfterTap(tester);
+      // 反向选择同样只在点击目标档位时成立。
+      await selectMode(tester, modeLabel(PlaybackQueueMode.single));
+      expect(controller.state.queueMode, PlaybackQueueMode.single);
+      expectCheckedMode(tester, PlaybackQueueMode.single);
+
+      await selectMode(tester, modeLabel(PlaybackQueueMode.none));
       expect(controller.state.queueMode, PlaybackQueueMode.none);
+      expectCheckedMode(tester, PlaybackQueueMode.none);
+
+      semantics.dispose();
     });
+
+    // 验收前提：紧凑行生效时，en / zh 在 1x 与 2x 下菜单都不溢出。紧凑阈值
+    // 随字号放大，2x 需要更大的画面才能在紧凑行里打开菜单；每个场景单独
+    // 注册，避免复用上一个测试残留的菜单与语义状态。
+    void loopMenuLaysOut(
+      String description, {
+      required Locale locale,
+      required double textScale,
+      required Size viewport,
+      required Size pane,
+    }) {
+      testWidgets(description, (tester) async {
+        await pumpControls(
+          tester,
+          paneWidth: pane.width,
+          paneHeight: pane.height,
+          viewportWidth: viewport.width,
+          viewportHeight: viewport.height,
+          textScale: textScale,
+          locale: locale,
+        );
+        await openMenu(tester);
+
+        // 三档都在菜单里；标签随 locale 变化，用控件类型断言。
+        expect(
+          find.byType(RadioMenuButton<PlaybackQueueMode>),
+          findsNWidgets(3),
+        );
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    loopMenuLaysOut(
+      'the loop menu lays out in English at 1x',
+      locale: const Locale('en'),
+      textScale: 1,
+      viewport: const Size(760, 900),
+      pane: const Size(foldablePaneWidth, 600),
+    );
+    loopMenuLaysOut(
+      'the loop menu lays out in Chinese at 1x',
+      locale: const Locale('zh', 'CN'),
+      textScale: 1,
+      viewport: const Size(760, 900),
+      pane: const Size(foldablePaneWidth, 600),
+    );
+    loopMenuLaysOut(
+      'the loop menu lays out in English at 2x',
+      locale: const Locale('en'),
+      textScale: 2,
+      viewport: const Size(1200, 1200),
+      pane: const Size(1100, 900),
+    );
+    loopMenuLaysOut(
+      'the loop menu lays out in Chinese at 2x',
+      locale: const Locale('zh', 'CN'),
+      textScale: 2,
+      viewport: const Size(1200, 1200),
+      pane: const Size(1100, 900),
+    );
 
     testWidgets('the overflow sleep timer opens the existing picker', (
       tester,
@@ -363,6 +455,7 @@ void main() {
       expect(find.text('Sleep timer · Timer'), findsOneWidget);
       expect(find.text('Danmaku settings'), findsOneWidget);
       expect(find.textContaining('Loop'), findsNothing);
+      expect(find.byType(RadioMenuButton<PlaybackQueueMode>), findsNothing);
     });
 
     testWidgets('the primary controls still act on the player', (tester) async {
