@@ -13,6 +13,8 @@ Before writing or modifying code in this repository, read the specification file
 
 ### 规则归属与优先级
 
+- `docs/testing-guidelines.md` owns the complete test-quality policy, including duplication control, fixture/fake reuse, isolation, widget harnesses, lifecycle and verification. The testing Skill is an execution entry point; do not duplicate these rules in prompts or other documents.
+
 - Executable configuration is authoritative for what the tooling actually does: `.fvmrc`, the root `pubspec.yaml`, `analysis_options.yaml`, package `pubspec.yaml` files, and `.github/workflows/`.
 - `AGENTS.md` rules apply to the directory they are in. When rules overlap, the most specific applicable `AGENTS.md` wins; a package rule may narrow a root rule but must not silently contradict it.
 - `docs/architecture-principles.md` owns the long-term architecture principles: module dependency direction, capability-first, source-module ownership, localization boundaries, stable identifiers, registration and fallback. `AGENTS.md` files keep short rules and link to it instead of redefining those facts.
@@ -49,6 +51,11 @@ Before writing or modifying code in this repository, read the specification file
 - [`docs/source-localization-migration.md`](docs/source-localization-migration.md) — 来源专属文案与稳定标识的现状盘点（#996）：每个 FilterOption/FilterGroup/SortOption/Feed/来源名称的稳定值、label 语义、ARB key、调用点、持久化用途与迁移风险。**实现 #997–#1000 前必读。**
 - [`docs/postmortems/`](docs/postmortems/README.md) — incident write-ups: root causes and the follow-up actions each one left open. Read before dispatching a task to an external coding agent, and before changing a rule that CI depends on.
 - [`docs/performance-baseline.md`](docs/performance-baseline.md) — profile-mode frame-time baseline procedure (named Linux desktop target, scenarios, sample size, metrics, JSON schema) and the `tool/compare_perf_baselines.py` comparison workflow. Read before making or claiming a `⚡ Bolt:` performance improvement; also documents why scheduled agent containers cannot collect a baseline.
+
+### 测试规范
+
+- [`docs/testing-guidelines.md`](docs/testing-guidelines.md) — 测试质量与重复代码治理唯一事实源；定义测试边界、抽象准入、fixture/fake 复用、隔离、Widget harness、生命周期、分类和验证要求。新增或修改测试前必读。
+- [`.agents/skills/testing/SKILL.md`](.agents/skills/testing/SKILL.md) — Agent 测试工作流入口；要求先读上述规范，不复制规则。
 
 ### Issue 规范（GitHub Issues）
 
@@ -288,25 +295,6 @@ dart format --set-exit-if-changed <本次改动触及的 Dart 文件，逐个列
 
 ## 测试
 
-Flutter 自身对该层的指导见 `flutter/flutter` 仓库的 `docs/rules/rules.md`（Testing）；以下规则是本仓库实际需要的。
+测试质量、重复代码治理、fixture/fake 复用、Widget harness、生命周期、分类与验证要求统一见 [`docs/testing-guidelines.md`](docs/testing-guidelines.md)。新增或修改测试前必须阅读；`.agents/skills/testing/SKILL.md` 是工作流入口，不另行定义规则。
 
-- **测试位置**：单元测试覆盖领域逻辑、仓库和状态管理；widget 测试覆盖 UI；渲染回归由 Alchemist CI golden 覆盖而非断言。
-- **准备-执行-断言**：每个测试按 given / when / then 编写，一个行为一个测试。
-- **优先 fake 而非 mock**：优先使用手写 fake 和通过构造函数注入的依赖。仅当没有 fake 的接缝时才使用生成的 mock。
-- **Bloc/Cubit 状态序列测试**：用 `package:bloc_test` 的 `blocTest()` 断言有序状态序列（`app/pubspec.yaml` 已声明 dev_dependency）。纯函数、值对象与 `copyWith`、生命周期/`close` 行为、`fake_async`/`Timer` 用例、以及需要手控 `Completer` 的并发竞态仍用普通 `test()`；不要求机械迁移全部旧测试。
-- **禁止真实网络**：测试和 CI 均不得访问网络。使用录制 fixture、fake client 或 `MockClient`。
-- **Widget 测试框架**：断言缩略图实际**加载**的测试必须将其 pump 包裹在 `network_image_mock` 的 `mockNetworkImagesFor` 中——加载失败的 `CachedNetworkImage` 仍留在树中，断言组件存在证明不了任何事。只断言文字、布局或语义的测试无需 mock。`app/test/flutter_test_config.dart` 已安装假 `path_provider` 和按文件的临时根目录，测试文件中无需再次设置。
-- **Widget 测试外壳**：用 `material_ui` fork 的 `MaterialApp` 构建树并注册 `GlobalMaterialLocalizations.delegates`。Flutter 自身的 `MaterialApp` 不提供 fork 的 `MaterialLocalizations`，在非英文 locale 下会抛出异常。
-- **断言 widget 树**：当被测代码读取可变全局状态（如 `$styles`）时，测试必须改变该状态并断言渲染输出。从测试中读回同一静态值无论 widget 树是否重建都会通过。
-- **真实数据库 I/O 与假时钟**：widget 测试里的 `NativeDatabase.memory()` 仍走真实异步 I/O，`tester.pump` / `pumpAndSettle` 只推进假时钟，推不动未完成的 Future。先 `await tester.runAsync(() => Future.delayed(...))` 让 I/O 落地，再 `pump()` 一帧断言；不要用 `pumpAndSettle` 断言 `SnackBar`，它会连自动消失计时一起走完。
-- **异步回调里取 messenger**：删除类操作会让发起调用的 `context` 退出树（行被删、列表清空后整段重建），`ScaffoldMessenger.of(context)` 必须在第一个 `await` 之前取好，否则提示发不出去。
-- **泄漏追踪**：从 `app/` 运行 `LEAK_TRACKING=true flutter test` 报告未释放的 disposable。测试在清理前抛出导致的泄漏是可接受的例外；将其标记为例外而非删除测试。
-- **测试分类矩阵**：`app/test/TEST_MATRIX.md` 由 `tool/test_matrix.py --report` 生成，把全部测试文件映射到六类（unit/widget/golden/contract/integration/performance）；具体数量以生成结果为准，不在文档里写死。新增/移动测试文件须登记分类，`python3 tool/test_matrix.py --check` 是 CI 门禁（Tool Tests job），映射与测试树不一致即红。分类维度定义见该文件。
-
-### Flutter 测试运行器主机故障
-
-- `flutter test` 是 Flutter 测试命令，但测试进程实际由平台特定的 `flutter_tester` 二进制启动。测试加载前的失败不证明测试或应用代码有问题。
-- 在 Linux/Termux 主机上，最常见的失败是 `CANNOT LINK EXECUTABLE ... flutter_tester: library "libvk_swiftshader.so" not found`。**修复是 `pkg install swiftshader`**（提供 `$PREFIX/lib/libvk_swiftshader.so`），而不是 `flutter precache --linux`。安装前先确认 `flutter --version` 与 `.fvmrc` 一致。
-- **不得**通过将任意 `libvulkan*.so` 符号链接为 `libvk_swiftshader.so` 来解决此问题：ABI 和渲染器不同，这会将清晰的启动错误变成 `flutter_tester` 崩溃或无效测试结果。不得向仓库添加主机特定库或测试跳过。
-- 使用 `dart run tool/test_local.dart` 运行纯 Dart 回退。它先探测运行器，再运行主机上可用的全部离线检查。**Termux 上安装 `pkg install swiftshader` 后 `flutter test`（widget/golden）已可正常运行**（`/data/data/com.termux/files/usr/lib/libvk_swiftshader.so` 提供 `flutter_tester` 所需的 Vulkan CPU 实现）；纯 Dart 回退仅作为不依赖 `flutter_tester` 的快速检查保留。CI 仍须运行 `.github/workflows/ci-test.yml` 的完整 Flutter 矩阵并作为最终准则。仅在明确要求本地 Flutter 运行器且不可用运行器必须立即失败时，使用 `dart run tool/test_local.dart --require-flutter`。
-- 对于 PR，核实 CI 的 `Run Flutter Test (…)` 检查覆盖 Flutter/widget/golden。**新增或修改 widget 测试时必须在提交前本地跑一遍**（`flutter test <路径>`，swiftshader 已装时可用）；本地 Termux 通过不等价于 CI 通过（栅格化路径不同，golden 仍以 CI 为准），但纯逻辑断言（如去重、路由、状态）在本地即可暴露。只跑静态检查就提交，曾经漏掉一个把「不同词」写成「同词大小写变体」的断言。
+Golden 基线、字体与运行器环境等事实仍以本文件对应章节及 CI workflow 为准。
