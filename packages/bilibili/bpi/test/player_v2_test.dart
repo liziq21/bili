@@ -1,20 +1,15 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:bpi/bpi.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:test/test.dart';
 
-void main() {
-  Map<String, dynamic> loadFixture() {
-    final file = File('testing/player_v2.json');
-    expect(file.existsSync(), isTrue);
-    return jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
-  }
+import 'support/fixtures.dart';
 
+void main() {
   test('parses real player_v2.json fixture correctly', () {
-    final json = loadFixture();
+    final json = loadJsonFixture('player_v2.json');
     expect(json['code'], equals(0));
     final data = json['data'] as Map<String, dynamic>;
     final playerInfo = NetworkBiliPlayerInfo.fromJson(data);
@@ -30,7 +25,7 @@ void main() {
   group('NetworkBiliSubtitleItem missing lan_doc', () {
     Map<String, dynamic> playerDataWithSubtitle(
       List<Map<String, dynamic>> subs,
-    ) => (loadFixture()['data'] as Map<String, dynamic>)
+    ) => (loadJsonFixture('player_v2.json')['data'] as Map<String, dynamic>)
       ..['subtitle'] = <String, dynamic>{
         'allow_submit': false,
         'lan': '',
@@ -123,7 +118,7 @@ void main() {
       final client = MockClient((request) async {
         requests.add(request);
         return http.Response(
-          jsonEncode(loadFixture()),
+          jsonEncode(loadJsonFixture('player_v2.json')),
           200,
           headers: {'content-type': 'application/json'},
         );

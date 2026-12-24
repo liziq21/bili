@@ -1,21 +1,16 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:bpi/bpi.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:test/test.dart';
 
-void main() {
-  Map<String, dynamic> loadFixture() {
-    final file = File('testing/play_url.json');
-    expect(file.existsSync(), isTrue);
-    return jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
-  }
+import 'support/fixtures.dart';
 
+void main() {
   group('play_url fixture', () {
     test('parses the anonymous 1080P DASH ladder', () {
-      final json = loadFixture();
+      final json = loadJsonFixture('play_url.json');
       expect(json['code'], equals(0));
 
       final playUrl = NetworkPlayUrl.fromJson(
@@ -46,7 +41,7 @@ void main() {
             );
           }
           return http.Response(
-            jsonEncode(loadFixture()),
+            jsonEncode(loadJsonFixture('play_url.json')),
             200,
             headers: {'content-type': 'application/json'},
           );

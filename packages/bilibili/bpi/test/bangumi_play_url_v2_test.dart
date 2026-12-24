@@ -1,20 +1,15 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:bpi/bpi.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:test/test.dart';
 
-void main() {
-  Map<String, dynamic> loadFixture() {
-    final file = File('testing/bangumi_play_url_v2.json');
-    expect(file.existsSync(), isTrue);
-    return jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
-  }
+import 'support/fixtures.dart';
 
+void main() {
   test('parses the captured bangumi play url v2 response', () {
-    final json = loadFixture();
+    final json = loadJsonFixture('bangumi_play_url_v2.json');
     final response = NetworkBangumiPlayUrlV2.fromJson(
       json['result'] as Map<String, dynamic>,
     );
@@ -50,7 +45,7 @@ void main() {
       final client = MockClient((request) async {
         requests.add(request);
         return http.Response(
-          jsonEncode(loadFixture()),
+          jsonEncode(loadJsonFixture('bangumi_play_url_v2.json')),
           200,
           headers: {'content-type': 'application/json'},
         );

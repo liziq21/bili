@@ -1,24 +1,12 @@
-import 'dart:convert';
-import 'dart:io';
-
 import 'package:bpi/bpi.dart';
 import 'package:test/test.dart';
 
-void main() {
-  Map<String, dynamic> loadFixture(String name) {
-    final file = File('testing/$name');
-    expect(
-      file.existsSync(),
-      isTrue,
-      reason: 'Fixture file testing/$name should exist',
-    );
-    final content = file.readAsStringSync();
-    return jsonDecode(content) as Map<String, dynamic>;
-  }
+import 'support/fixtures.dart';
 
+void main() {
   group('Video Detail & Relation Models', () {
     test('parses real video_detail.json correctly', () {
-      final json = loadFixture('video_detail.json');
+      final json = loadJsonFixture('video_detail.json');
       final baseRes = BaseResponse.fromJson(json);
 
       expect(baseRes.code, equals(0));
@@ -38,7 +26,7 @@ void main() {
     });
 
     test('parses real video_relation.json correctly', () {
-      final json = loadFixture('video_relation.json');
+      final json = loadJsonFixture('video_relation.json');
       if (json['data'] is Map<String, dynamic>) {
         final relation = NetworkVideoRelation.fromJson(
           json['data'] as Map<String, dynamic>,
@@ -65,7 +53,7 @@ void main() {
 
   group('Related Videos Model', () {
     test('parses real related_videos.json correctly', () {
-      final json = loadFixture('related_videos.json');
+      final json = loadJsonFixture('related_videos.json');
       expect(json['code'], equals(0));
       final dataList = json['data'] as List;
       final list = NetworkRelatedVideosList.fromJson({'items': dataList});
@@ -80,7 +68,7 @@ void main() {
 
   group('PlayUrl Model', () {
     test('parses real play_url.json correctly', () {
-      final json = loadFixture('play_url.json');
+      final json = loadJsonFixture('play_url.json');
       expect(json['code'], equals(0));
       final data = json['data'] as Map<String, dynamic>;
       final playUrl = NetworkPlayUrl.fromJson(data);
@@ -97,7 +85,7 @@ void main() {
 
   group('Reply Models', () {
     test('parses real reply_list_main.json correctly', () {
-      final json = loadFixture('reply_list_main.json');
+      final json = loadJsonFixture('reply_list_main.json');
       expect(json['code'], equals(0));
       final data = json['data'] as Map<String, dynamic>;
       final replyData = NetworkReplyData.fromJson(data);
@@ -107,7 +95,7 @@ void main() {
     });
 
     test('parses real reply_list.json correctly', () {
-      final json = loadFixture('reply_list.json');
+      final json = loadJsonFixture('reply_list.json');
       expect(json['code'], equals(0));
       final data = json['data'] as Map<String, dynamic>;
       final replyData = NetworkReplyData.fromJson(data);
@@ -123,7 +111,7 @@ void main() {
     });
 
     test('parses real reply_reply_list.json correctly', () {
-      final json = loadFixture('reply_reply_list.json');
+      final json = loadJsonFixture('reply_reply_list.json');
       expect(json['code'], equals(0));
       final data = json['data'] as Map<String, dynamic>;
       final replyData = NetworkReplyReplyData.fromJson(data);

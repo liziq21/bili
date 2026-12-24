@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:bpi/bpi.dart';
 import 'package:bpi/src/chopper/json_serializable_converter.dart';
@@ -8,15 +7,13 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:test/test.dart';
 
-void main() {
-  Map<String, dynamic> loadFixture() {
-    final file = File('testing/home_feed.json');
-    expect(file.existsSync(), isTrue);
-    return jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
-  }
+import 'support/fixtures.dart';
 
+void main() {
   test('parses the captured home feed response', () {
-    final response = NetworkBiliHomeFeed.fromJson(loadFixture());
+    final response = NetworkBiliHomeFeed.fromJson(
+      loadJsonFixture('home_feed.json'),
+    );
 
     expect(response.code, 0);
     expect(response.message, 'OK');
@@ -63,7 +60,7 @@ void main() {
           );
         }
         return http.Response(
-          jsonEncode(loadFixture()),
+          jsonEncode(loadJsonFixture('home_feed.json')),
           200,
           headers: {'content-type': 'application/json'},
         );

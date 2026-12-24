@@ -1,20 +1,17 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:bpi/bpi.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:test/test.dart';
 
-void main() {
-  Map<String, dynamic> loadFixture() {
-    final file = File('testing/popular.json');
-    expect(file.existsSync(), isTrue);
-    return jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
-  }
+import 'support/fixtures.dart';
 
+void main() {
   test('parses the captured popular response', () {
-    final response = NetworkBiliPopularResponse.fromJson(loadFixture());
+    final response = NetworkBiliPopularResponse.fromJson(
+      loadJsonFixture('popular.json'),
+    );
 
     expect(response.code, 0);
     expect(response.message, 'OK');
@@ -58,7 +55,7 @@ void main() {
       final client = MockClient((request) async {
         requests.add(request);
         return http.Response(
-          jsonEncode(loadFixture()),
+          jsonEncode(loadJsonFixture('popular.json')),
           200,
           headers: {'content-type': 'application/json'},
         );

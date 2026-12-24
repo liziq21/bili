@@ -1,20 +1,17 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:bpi/bpi.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:test/test.dart';
 
-void main() {
-  Map<String, dynamic> loadFixture() {
-    final file = File('testing/video_snapshot.json');
-    expect(file.existsSync(), isTrue);
-    return jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
-  }
+import 'support/fixtures.dart';
 
+void main() {
   test('parses the captured video snapshot response', () {
-    final response = NetworkBiliVideoSnapshot.fromJson(loadFixture());
+    final response = NetworkBiliVideoSnapshot.fromJson(
+      loadJsonFixture('video_snapshot.json'),
+    );
 
     expect(response.code, 0);
     expect(response.message, 'OK');
@@ -45,7 +42,7 @@ void main() {
       final client = MockClient((request) async {
         requests.add(request);
         return http.Response(
-          jsonEncode(loadFixture()),
+          jsonEncode(loadJsonFixture('video_snapshot.json')),
           200,
           headers: {'content-type': 'application/json'},
         );
@@ -69,7 +66,7 @@ void main() {
       final client = MockClient((request) async {
         requests.add(request);
         return http.Response(
-          jsonEncode(loadFixture()),
+          jsonEncode(loadJsonFixture('video_snapshot.json')),
           200,
           headers: {'content-type': 'application/json'},
         );

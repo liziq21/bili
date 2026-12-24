@@ -1,21 +1,9 @@
-import 'dart:convert';
-import 'dart:io';
-
 import 'package:bpi/bpi.dart';
 import 'package:test/test.dart';
 
-void main() {
-  Map<String, dynamic> loadFixture(String name) {
-    final file = File('testing/$name');
-    expect(
-      file.existsSync(),
-      isTrue,
-      reason: 'Fixture file testing/$name should exist',
-    );
-    final content = file.readAsStringSync();
-    return jsonDecode(content) as Map<String, dynamic>;
-  }
+import 'support/fixtures.dart';
 
+void main() {
   group('HtmlTitle sanitization tests', () {
     test('strips em keyword tags correctly from search title', () {
       final title = HtmlTitle.fromJson('<em class="keyword">Flutter</em> 教程');
@@ -38,7 +26,7 @@ void main() {
 
   group('NetworkSearchSuggest fromJson tests', () {
     test('parses real search_suggest.json correctly', () {
-      final json = loadFixture('search_suggest.json');
+      final json = loadJsonFixture('search_suggest.json');
       final suggest = NetworkSearchSuggest.fromJson(json);
 
       expect(suggest.tag, isNotEmpty);
@@ -50,7 +38,7 @@ void main() {
 
   group('NetworkSearchResult fromJson tests', () {
     test('parses real search_all.json correctly', () {
-      final json = loadFixture('search_all.json');
+      final json = loadJsonFixture('search_all.json');
       final data = json['data'] as Map<String, dynamic>;
       final result = NetworkSearchResult.fromJson(data);
 
@@ -61,7 +49,7 @@ void main() {
     });
 
     test('parses real search_video.json correctly', () {
-      final json = loadFixture('search_video.json');
+      final json = loadJsonFixture('search_video.json');
       final data = json['data'] as Map<String, dynamic>;
       final result = NetworkSearchResult.fromJson(data);
 
@@ -74,7 +62,7 @@ void main() {
     });
 
     test('parses real search_bili_user.json correctly', () {
-      final json = loadFixture('search_bili_user.json');
+      final json = loadJsonFixture('search_bili_user.json');
       final data = json['data'] as Map<String, dynamic>;
       final result = NetworkSearchResult.fromJson(data);
 
@@ -85,7 +73,7 @@ void main() {
     });
 
     test('parses real search_live.json correctly', () {
-      final json = loadFixture('search_live.json');
+      final json = loadJsonFixture('search_live.json');
       final data = json['data'] as Map<String, dynamic>;
       final result = NetworkSearchResult.fromJson(data);
 
@@ -93,7 +81,7 @@ void main() {
     });
 
     test('parses real search_live_room.json correctly', () {
-      final json = loadFixture('search_live_room.json');
+      final json = loadJsonFixture('search_live_room.json');
       final data = json['data'] as Map<String, dynamic>;
       final result = NetworkSearchResult.fromJson(data);
 
@@ -101,7 +89,7 @@ void main() {
     });
 
     test('parses real search_live_user.json correctly', () {
-      final json = loadFixture('search_live_user.json');
+      final json = loadJsonFixture('search_live_user.json');
       final data = json['data'] as Map<String, dynamic>;
       final result = NetworkSearchResult.fromJson(data);
 
@@ -113,7 +101,7 @@ void main() {
     });
 
     test('parses real search_article.json correctly', () {
-      final json = loadFixture('search_article.json');
+      final json = loadJsonFixture('search_article.json');
       final data = json['data'] as Map<String, dynamic>;
       final result = NetworkSearchResult.fromJson(data);
 
@@ -124,7 +112,7 @@ void main() {
     });
 
     test('parses real search_media_bangumi.json correctly', () {
-      final json = loadFixture('search_media_bangumi.json');
+      final json = loadJsonFixture('search_media_bangumi.json');
       final data = json['data'] as Map<String, dynamic>;
       final result = NetworkSearchResult.fromJson(data);
 
@@ -135,7 +123,7 @@ void main() {
     });
 
     test('parses real search_media_ft.json correctly', () {
-      final json = loadFixture('search_media_ft.json');
+      final json = loadJsonFixture('search_media_ft.json');
       final data = json['data'] as Map<String, dynamic>;
       final result = NetworkSearchResult.fromJson(data);
 
@@ -143,7 +131,7 @@ void main() {
     });
 
     test('handles search_photo.json correctly', () {
-      final json = loadFixture('search_photo.json');
+      final json = loadJsonFixture('search_photo.json');
       if (json['data'] is Map<String, dynamic>) {
         final result = NetworkSearchResult.fromJson(
           json['data'] as Map<String, dynamic>,
@@ -155,7 +143,7 @@ void main() {
     });
 
     test('handles search_topic.json correctly', () {
-      final json = loadFixture('search_topic.json');
+      final json = loadJsonFixture('search_topic.json');
       if (json['data'] is Map<String, dynamic>) {
         final result = NetworkSearchResult.fromJson(
           json['data'] as Map<String, dynamic>,
