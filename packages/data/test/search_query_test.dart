@@ -1,8 +1,8 @@
 import 'package:data/data.dart';
 import 'package:test/test.dart';
 
-/// [value], [label] and the wire parameter are all different so a test can
-/// catch a serializer that forwards the wrong one.
+/// [value], [label] and the wire value are all different so a test can catch a
+/// serializer that forwards the wrong one.
 class const _Sort(
   @override final String value,
   @override final String label,
@@ -13,8 +13,8 @@ class const _Sort(
   Map<String, String> toQueryParams() => {param: wireValue};
 }
 
-const _newest = _Sort('pubdate', 'Newest', 'order', 'pubdate');
-const _mostViewed = _Sort('click', 'Most viewed', 'order', 'click');
+const _newest = _Sort('newest', 'Newest', 'sort_by', 'pubdate');
+const _mostViewed = _Sort('mostViewed', 'Most viewed', 'sort_by', 'click');
 
 class const _Duration(
   @override final String value,
@@ -44,14 +44,14 @@ void main() {
 
       expect(copy.sortOption, same(_newest));
       expect(copy.pageKey, 4);
-      expect(copy.parameters, {'order': 'pubdate', 'duration': 'tenTo30'});
+      expect(copy.parameters, {'sort_by': 'pubdate', 'duration': 'tenTo30'});
     });
 
     test('replaces the current sort', () {
       final copy = query.copyWith(sortOption: _mostViewed);
 
       expect(copy.sortOption, same(_mostViewed));
-      expect(copy.parameters, {'order': 'click', 'duration': 'tenTo30'});
+      expect(copy.parameters, {'sort_by': 'click', 'duration': 'tenTo30'});
     });
 
     test('clears the current sort when null is passed explicitly', () {
@@ -72,7 +72,10 @@ void main() {
     test('a query without a sort stays without one when copied', () {
       const unsorted = SearchQuery(query: 'flutter');
 
-      expect(unsorted.copyWith(pageKey: 2).sortOption, isNull);
+      final copy = unsorted.copyWith(pageKey: 2);
+
+      expect(copy.sortOption, isNull);
+      expect(copy.parameters, isEmpty);
     });
   });
 }
