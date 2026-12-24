@@ -74,6 +74,71 @@ dart run tool/test_local.dart --require-flutter
 
 4. 逐条处理评审意见。CodeRabbit 暂停或旧 CHANGES_REQUESTED 未解除时按 [runbook](docs/runbook.md#pr-卡在-stale-的-changes_requested) 处理。被 `ignore_usernames` 排除的作者不保证收到自动 review；若缺少 required 状态，交由维护者核对配置，不能伪造状态。
 
+## Issue 与交付 PR
+
+本节是「一个实施 Issue 对应一个交付 PR」的唯一权威说明。`AGENTS.md`、`.agents/audits/issue-to-pr-agent-prompt.md` 与派单模板保持简短摘要并链接到这里，不复制完整规则与示例。
+
+### 对应关系
+
+1. **一个实施 Issue 只允许一个交付 PR。** 只有 PR 合并且满足 Issue 全部验收标准后，才能关闭该 Issue；需要合并后验证的交付按「关闭时机」使用 `Refs #N`，验证通过后附理由手动关闭。
+2. **多阶段工作先拆 Issue。** 若任务需要多个独立交付阶段，必须在创建 PR 前拆成多个可执行 Issue；每个 Issue 有独立范围、验收标准和一个交付 PR，并用 Parent / Depends on / Blocks 记录关系。
+3. **审计/决策、Epic/Parent 与实施分离。** 审计文档、代码实现、后续测试补充若可独立交付，分别建 Issue，不把多个阶段塞进同一个可关闭 Issue。
+4. **一个 PR 原则上只承接一个实施 Issue。** 确需同时承接多个时，必须在 PR 描述中逐个列出每个 Issue 的验收映射，并在合并前由维护者确认；背景、父 Issue 或依赖 Issue 用普通 `Refs #N` 说明，不作为自动关闭目标。
+5. **关闭关键词只用于完整交付。** 只有 PR 完整满足所关联实施 Issue 的全部验收标准时，才使用 `Closes #N` / `Fixes #N` / `Resolves #N`；这些关键词仅在 PR 目标为仓库默认分支并合并后生效；部分交付、依赖或背景关联只使用 `Refs #N`。
+6. **禁止在 PR 正文中用否定句、问句或代码块写自动关闭关键词。** 例如 `Closes #N? 不关闭`：GitHub 仍可能按关键词关闭 Issue。需要说明保持打开时，只写「关联 #N（保持打开）」。
+7. **合并后发现剩余工作：先拆新 Issue。** 这说明原 Issue/PR 边界设计错误：把剩余工作拆成新 Issue，更新原 Issue 的范围与交付记录；不得继续为同一 Issue 创建第二个交付 PR。
+8. **历史多 PR Issue 作为 legacy exception。** 已在 Issue 中记录的历史分阶段交付不再新增关联 PR；必要时把剩余工作转移到新 Issue。
+
+### 关闭时机
+
+`Closes #N` 由 GitHub 在 PR 合入默认分支时自动执行，早于 `main` 上的合并后 CI。因此：
+
+- 能在合并前完成的验收证据（PR CI、本地测试、静态分析、review）必须在合并前具备。
+- Issue 的验收明确要求合并后人工验证，或需要 `main` 的合并后 CI 结果才能确认时，不要使用 `Closes`；改用 `Refs #N`，验证通过后手动关闭并附理由。
+- 合并后验证发现剩余工作时，按规则 7 拆新 Issue，不重新打开原 Issue 作为第二个交付 PR。
+
+### 可复制的 PR 描述示例
+
+完整交付且验收可在合并前完成（GitHub 在合并时自动关闭）：
+
+```markdown
+Closes #123
+```
+
+完整交付但需要合并后验证（先保持打开，验证通过后手动关闭）：
+
+```markdown
+Refs #123
+```
+
+背景、父 Issue 或依赖（Issue 保持打开）：
+
+```markdown
+Refs #100 (parent epic)
+
+关联 #456（保持打开）
+```
+
+部分交付（Issue 保持打开，并建立或链接 follow-up）：
+
+```markdown
+Partially addresses #123
+
+Refs #123
+```
+
+错误示例（只完成部分验收却自动关闭）：
+
+```markdown
+Closes #123
+```
+
+错误示例（否定句中出现关键词，GitHub 仍可能触发关闭）：
+
+```markdown
+Closes #123? 不关闭
+```
+
 ## 截图基线
 
 基线政策以 [Golden screenshot policy](docs/development-guide.md#golden-screenshots) 为准。不要本地重录或手工提交 PNG；CI 生成的基线 PR 经审查后可以合入版本控制。
