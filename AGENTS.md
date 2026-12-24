@@ -55,6 +55,7 @@ Before writing or modifying code in this repository, read the specification file
 ### 测试规范
 
 - [`docs/testing-guidelines.md`](docs/testing-guidelines.md) — 测试质量与重复代码治理唯一事实源；定义测试边界、抽象准入、fixture/fake 复用、隔离、Widget harness、生命周期、分类和验证要求。新增或修改测试前必读。
+- [`.agents/audits/issue-to-pr-agent-prompt.md`](.agents/audits/issue-to-pr-agent-prompt.md) — GitHub Issue 到 PR 的 Agent 提示词；引用项目规范，不复制规则。
 - [`.agents/skills/testing/SKILL.md`](.agents/skills/testing/SKILL.md) — Agent 测试工作流入口；要求先读上述规范，不复制规则。
 
 ### Issue 规范（GitHub Issues）
