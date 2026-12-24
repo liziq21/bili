@@ -32,7 +32,7 @@
 
 - 以 GitHub 当前状态为准，检查 Issue、关联 PR、Draft PR、评论、负责人和提交。
 - **创建分支或 Draft PR 前**，必须先完整执行 [AI 工作项验收规则](../../.github/AI_WORK_ACCEPTANCE.md)：检查现有认领/冲突，并按规则发布唯一的 `[AI CLAIM]` 评论；不得以创建分支、指派负责人或 Draft PR 替代该认领机制。只有认领成功后才创建工作分支和 Draft PR，不创建虚假提交或占位代码。
-- 一个 Issue 原则上一个主分支和一个 PR。并发冲突时停止，不覆盖他人工作；确认自己重复后关闭自己的 PR 并解释。
+- 一个实施 Issue 只对应一个交付 PR；多阶段工作先拆 Issue。完整规则与可复制的 `Closes` / `Refs` 示例见 [`CONTRIBUTING.md` §Issue 与交付 PR](../../CONTRIBUTING.md#issue-与交付-pr)，此处不重复。并发冲突时停止，不覆盖他人工作；确认自己重复后关闭自己的 PR 并解释。
 - Draft PR 描述必须说明 Issue、根因证据、方案、范围、验证计划和阻塞事项。
 
 ## 4. 实施原则
@@ -74,7 +74,7 @@
 
 默认只将 PR 准备到可合并状态并请求维护者审批、合并。**仅当该 Issue 明确授权 Agent 合并**，且仓库保护规则允许时，Agent 才可执行合并；否则不得合并。合并后确认 GitHub 实际显示 merged，并检查目标分支/Issue/合并后 CI。不得绕过分支保护、伪造审批或擅自修改仓库设置。涉及重大架构、数据兼容、安全敏感或产品决策时按风险请求维护者确认。
 
-Issue 关闭必须与修复落地处于同一执行闭环：只有当所有验收标准均已满足、PR 已合并且合并后验证完成时，才在同一轮执行中关闭 Issue，并发布简洁的关闭理由评论。PR 未合并、合并后验证未完成或仍有未完成验收项时，不得关闭 Issue；部分交付使用 `Partially addresses #N` 并建立/链接 follow-up，不得使用 `Closes #N`。
+Issue 关闭规则以 [`CONTRIBUTING.md` §Issue 与交付 PR](../../CONTRIBUTING.md#issue-与交付-pr) 为准：只有当所有验收标准均已满足、PR 已合并且合并后验证完成时，才在同一轮执行中关闭 Issue，并发布简洁的关闭理由评论；部分交付使用 `Partially addresses #N` 并建立/链接 follow-up。
 
 ## 8. 失败恢复与交付
 
