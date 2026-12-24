@@ -29,6 +29,9 @@ http.Response _jsonResponse(String body, {int statusCode = 200}) =>
 Page<VideoModel> _pageOf(Result<Page<VideoModel>, Exception> result) =>
     (result as Success<Page<VideoModel>, Exception>).success;
 
+Exception _errorOf(Result<Page<VideoModel>, Exception> result) =>
+    (result as Error<Page<VideoModel>, Exception>).error;
+
 void main() {
   group('YouTubeLiveDirectoryVideoFeedRemoteDataSource', () {
     test('maps live directory entries into video feed models', () async {
@@ -180,14 +183,18 @@ void main() {
       expect(second.data.single.id, 'secondVideo');
       expect(second.totalPages, 2);
 
-      final exhausted = _pageOf(await feed.fetchFeed(pageKey: 3));
-      expect(exhausted.data, isEmpty);
+      final exhausted = await feed.fetchFeed(pageKey: 3);
+      expect(
+        _errorOf(exhausted),
+        isA<PaginationChainBrokenFailure>(),
+        reason: 'page 2 brought no token, so page 3 has no reachable chain',
+      );
       expect(requests, [null, 'PAGE_2']);
 
       await youtube.close();
     });
 
-    test('a page without a continuation token ends the chain', () async {
+    test('a page past the end of the chain is a broken chain', () async {
       final requests = <String?>[];
       final youtube = YouTube(
         httpClient: MockClient((request) async {
@@ -218,10 +225,10 @@ void main() {
       expect(first.data.single.id, 'onlyVideo');
       expect(first.totalPages, 1);
 
-      final beyond = _pageOf(await feed.fetchFeed(pageKey: 2));
-      expect(beyond.data, isEmpty);
-      // 没有续页令牌就是链尾：显式结束，不能悄悄再请求一次首屏。
-      expect(beyond.totalPages, 2);
+      final beyond = await feed.fetchFeed(pageKey: 2);
+      // 第 1 页没有返回令牌，第 2 页就没有可达的链：必须报链断裂，不能悄悄
+      // 再请求一次首屏把首页冒充成第 2 页。
+      expect(_errorOf(beyond), isA<PaginationChainBrokenFailure>());
       expect(requests, [null]);
 
       await youtube.close();
@@ -284,8 +291,8 @@ void main() {
       final refreshed = _pageOf(await feed.fetchFeed(pageKey: 1));
       expect(refreshed.totalPages, 1);
 
-      final afterRefresh = _pageOf(await feed.fetchFeed(pageKey: 2));
-      expect(afterRefresh.data, isEmpty);
+      final afterRefresh = await feed.fetchFeed(pageKey: 2);
+      expect(_errorOf(afterRefresh), isA<PaginationChainBrokenFailure>());
       expect(requests, [
         null,
         null,
@@ -359,8 +366,8 @@ void main() {
         releasePageTwo.complete();
         await secondPage;
 
-        final third = _pageOf(await feed.fetchFeed(pageKey: 3));
-        expect(third.data, isEmpty);
+        final third = await feed.fetchFeed(pageKey: 3);
+        expect(_errorOf(third), isA<PaginationChainBrokenFailure>());
         expect(requests, isNot(contains('STALE_3')));
 
         await youtube.close();

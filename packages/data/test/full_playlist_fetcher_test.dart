@@ -89,4 +89,29 @@ void main() {
       expect(result.stackTrace, isNotNull);
     },
   );
+
+  test('does not retry a page whose chain is broken', () async {
+    final requestedPages = <int?>[];
+    const failure = PaginationChainBrokenFailure(
+      resource: 'youtube.playlist-content',
+      page: 2,
+    );
+
+    final result = await fetchFullPlaylist<_PlaylistItem>(
+      fetchPage: ({int? pageKey}) async {
+        requestedPages.add(pageKey);
+        if (pageKey == 2) throw failure;
+        return _page(1, 3, ['video-1']);
+      },
+      itemKey: (item) => item.id,
+    );
+
+    // 同一页重试不会成功，第二次请求只会浪费一次调用。
+    expect(requestedPages, [null, 2]);
+    expect(result.items.map((item) => item.id), ['video-1']);
+    expect(result.completed, isFalse);
+    expect(result.error, same(failure));
+    // 链断裂后唯一的恢复方式是重新请求第一页并重建链。
+    expect(result.nextPage, 1);
+  });
 }

@@ -20,7 +20,12 @@ final class YouTubeVideoCommentRemoteDataSource(
 ) extends VideoCommentRemoteDataSource with YouTubeRemoteDataSource {
   static final RegExp _controlChars = RegExp(r'[\x00-\x1F\x7F]');
 
-  final Map<String, String> _continuationTokens = {};
+  /// 令牌按 `(videoId, page)` 归属：第 `page` 页返回的令牌用于第 `page + 1` 页。
+  final Map<({String videoId, int page}), String> _continuationTokens = {};
+
+  /// 每个视频当前分页链的序号：首屏刷新时推进，旧响应回来时序号已变就不能
+  /// 再写回令牌，否则会把已作废的链重新接到新链上。
+  final Map<String, int> _chainEpochs = {};
 
   @override
   Future<Result<Page<VideoComment>, Exception>> getVideoComments(
@@ -35,16 +40,35 @@ final class YouTubeVideoCommentRemoteDataSource(
       }
 
       final String? token;
+      final int requestEpoch;
       if (page <= 1) {
+        // 新首屏替换该视频的旧链：先推进序号并清掉旧令牌，再发网络请求。
+        requestEpoch = (_chainEpochs[sanitizedVideoId] ?? 0) + 1;
+        _chainEpochs[sanitizedVideoId] = requestEpoch;
+        _continuationTokens.removeWhere(
+          (key, _) => key.videoId == sanitizedVideoId,
+        );
         final watchNext = await _youtubeService.getWatchNext(
           videoId: sanitizedVideoId,
         );
         token = watchNext.commentsContinuationToken;
       } else {
-        token = _continuationTokens['$sanitizedVideoId:${page - 1}'];
+        requestEpoch = _chainEpochs[sanitizedVideoId] ?? 0;
+        token =
+            _continuationTokens[(videoId: sanitizedVideoId, page: page - 1)];
+        if (token == null || token.isEmpty) {
+          // 续页令牌已被刷新或另一个实例替换，省略令牌请求会重新取首屏。
+          return Result.error(
+            PaginationChainBrokenFailure(
+              resource: 'youtube.video-comments',
+              page: page,
+            ),
+          );
+        }
       }
 
       if (token == null || token.isEmpty) {
+        // 首屏没有评论 continuation：评论区关闭或没有评论，保持既有业务语义。
         return Result.success(
           Page<VideoComment>(number: page, totalPages: page, data: const []),
         );
@@ -52,14 +76,22 @@ final class YouTubeVideoCommentRemoteDataSource(
 
       final response = await _youtubeService.getComments(token);
       final nextToken = response.continuationToken;
-      if (nextToken != null && nextToken.isNotEmpty) {
-        _continuationTokens['$sanitizedVideoId:$page'] = nextToken;
+      final isCurrent = (_chainEpochs[sanitizedVideoId] ?? 0) == requestEpoch;
+      if (isCurrent && nextToken != null && nextToken.isNotEmpty) {
+        // 这一页替换同一视频的这一页及其之后的令牌，旧链不再可达。
+        _continuationTokens.removeWhere(
+          (key, _) => key.videoId == sanitizedVideoId && key.page >= page,
+        );
+        _continuationTokens[(videoId: sanitizedVideoId, page: page)] =
+            nextToken;
       }
 
       return Result.success(
         Page<VideoComment>(
           number: page,
-          totalPages: nextToken == null || nextToken.isEmpty ? page : page + 1,
+          totalPages: isCurrent && nextToken != null && nextToken.isNotEmpty
+              ? page + 1
+              : page,
           data: response.items.map(_toVideoComment).toList(growable: false),
         ),
       );

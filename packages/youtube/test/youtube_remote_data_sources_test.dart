@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -24,6 +25,93 @@ http.Response _jsonResponse(String body, {int statusCode = 200}) =>
       statusCode,
       headers: {'content-type': 'application/json; charset=utf-8'},
     );
+
+/// Watch Next 响应，只为评论区段落带一个续页令牌。
+String _watchNextWithCommentsToken(String token) => jsonEncode({
+  'contents': {
+    'twoColumnWatchNextResults': {
+      'results': {
+        'results': {
+          'contents': [
+            {
+              'videoPrimaryInfoRenderer': {
+                'title': {
+                  'runs': [
+                    {'text': 'Video'},
+                  ],
+                },
+              },
+            },
+            {
+              'itemSectionRenderer': {
+                'targetId': 'comments-section',
+                'contents': [
+                  {
+                    'continuationItemRenderer': {
+                      'continuationEndpoint': {
+                        'continuationCommand': {'token': token},
+                      },
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      },
+    },
+  },
+});
+
+/// 评论续页响应：条目为空，只带下一个令牌（为 null 时结束链）。
+String _commentsPageWithToken(String? nextToken) => jsonEncode({
+  'onResponseReceivedEndpoints': [
+    {
+      'appendContinuationItemsAction': {
+        'continuationItems': [
+          if (nextToken != null)
+            {
+              'continuationItemRenderer': {
+                'continuationEndpoint': {
+                  'continuationCommand': {'token': nextToken},
+                },
+              },
+            },
+        ],
+      },
+    },
+  ],
+});
+
+/// 与 fixture 同形，但去掉所有续页令牌，模拟「首屏没有下一页」。
+String _withoutContinuation(String fixtureName) {
+  final decoded = jsonDecode(_fixture(fixtureName));
+  void strip(Object? node) {
+    if (node is Map<String, dynamic>) {
+      node
+        ..remove('continuationCommand')
+        ..remove('continuationItemRenderer');
+      for (final value in [...node.values]) {
+        strip(value);
+      }
+    } else if (node is List) {
+      for (final value in node) {
+        strip(value);
+      }
+    }
+  }
+
+  strip(decoded);
+  return jsonEncode(decoded);
+}
+
+Exception _errorOf<T>(Result<Page<T>, Exception> result) =>
+    (result as Error<Page<T>, Exception>).error;
+
+/// 请求体里的 `continuation`；首屏请求为 null。
+String? _continuationOf(http.Request request) =>
+    (jsonDecode(request.body) as Map<String, dynamic>)['continuation']
+        as String?;
 
 void main() {
   group('YouTubeVideoDetailRemoteDataSource', () {
@@ -246,6 +334,179 @@ void main() {
       expect(result, isA<Error<Page<VideoComment>, Exception>>());
       await youtube.close();
     });
+
+    test('pages with the token the previous page returned', () async {
+      final requests = <String?>[];
+      final youtube = YouTube(
+        httpClient: MockClient((request) async {
+          final continuation = _continuationOf(request);
+          requests.add(continuation);
+          if (continuation == null) {
+            return _jsonResponse(_watchNextWithCommentsToken('COMMENTS_1'));
+          }
+          return _jsonResponse(_commentsPageWithToken('COMMENTS_2'));
+        }),
+      );
+
+      final comments = youtube.capabilities.video.comments!;
+      final first = await comments.getVideoComments('dQw4w9WgXcQ');
+      expect(
+        (first as Success<Page<VideoComment>, Exception>).success.totalPages,
+        2,
+      );
+
+      final second = await comments.getVideoComments('dQw4w9WgXcQ', page: 2);
+      expect(
+        (second as Success<Page<VideoComment>, Exception>).success.totalPages,
+        3,
+      );
+      expect(requests, [null, 'COMMENTS_1', 'COMMENTS_2']);
+
+      await youtube.close();
+    });
+
+    test('a next page without its token is a broken chain', () async {
+      final requests = <http.Request>[];
+      final youtube = YouTube(
+        httpClient: MockClient((request) async {
+          requests.add(request);
+          return _jsonResponse(_watchNextWithCommentsToken('COMMENTS_1'));
+        }),
+      );
+
+      final result = await youtube.capabilities.video.comments!
+          .getVideoComments('dQw4w9WgXcQ', page: 2);
+
+      expect(
+        _errorOf(result),
+        isA<PaginationChainBrokenFailure>()
+            .having(
+              (error) => error.resource,
+              'resource',
+              'youtube.video-comments',
+            )
+            .having((error) => error.page, 'page', 2),
+      );
+      expect(requests, isEmpty, reason: 'no request may fall back to page one');
+
+      await youtube.close();
+    });
+
+    test('another video cannot supply the token', () async {
+      final youtube = YouTube(
+        httpClient: MockClient(
+          (_) async => _jsonResponse(_watchNextWithCommentsToken('COMMENTS_1')),
+        ),
+      );
+
+      final comments = youtube.capabilities.video.comments!;
+      await comments.getVideoComments('firstVideo');
+
+      final result = await comments.getVideoComments('secondVideo', page: 2);
+      expect(_errorOf(result), isA<PaginationChainBrokenFailure>());
+
+      await youtube.close();
+    });
+
+    test('another source instance cannot supply the token', () async {
+      final youtube = YouTube(
+        httpClient: MockClient(
+          (_) async => _jsonResponse(_watchNextWithCommentsToken('COMMENTS_1')),
+        ),
+      );
+      final other = YouTube(
+        httpClient: MockClient(
+          (_) async => _jsonResponse(_watchNextWithCommentsToken('COMMENTS_1')),
+        ),
+      );
+      addTearDown(other.close);
+
+      await youtube.capabilities.video.comments!.getVideoComments('video-1');
+
+      final result = await other.capabilities.video.comments!.getVideoComments(
+        'video-1',
+        page: 2,
+      );
+      expect(_errorOf(result), isA<PaginationChainBrokenFailure>());
+
+      await youtube.close();
+    });
+
+    test('a refresh drops the tokens of the pages it replaced', () async {
+      final requests = <String?>[];
+      final youtube = YouTube(
+        httpClient: MockClient((request) async {
+          final continuation = _continuationOf(request);
+          requests.add(continuation);
+          if (continuation == null) {
+            return _jsonResponse(_watchNextWithCommentsToken('COMMENTS_1'));
+          }
+          return _jsonResponse(_commentsPageWithToken('COMMENTS_2'));
+        }),
+      );
+
+      final comments = youtube.capabilities.video.comments!;
+      await comments.getVideoComments('dQw4w9WgXcQ');
+      await comments.getVideoComments('dQw4w9WgXcQ', page: 2);
+      await comments.getVideoComments('dQw4w9WgXcQ');
+
+      final result = await comments.getVideoComments('dQw4w9WgXcQ', page: 3);
+      expect(_errorOf(result), isA<PaginationChainBrokenFailure>());
+      expect(
+        requests,
+        [null, 'COMMENTS_1', 'COMMENTS_2', null, 'COMMENTS_1'],
+        reason:
+            'the refreshed page one replaced the old chain, so page three '
+            'has no token to request',
+      );
+
+      await youtube.close();
+    });
+
+    test(
+      'a first page in flight during a refresh keeps its token out',
+      () async {
+        final requests = <String?>[];
+        final releaseFirst = Completer<void>();
+        var watchNextCalls = 0;
+        final youtube = YouTube(
+          httpClient: MockClient((request) async {
+            final continuation = _continuationOf(request);
+            requests.add(continuation);
+            if (continuation == null) {
+              watchNextCalls++;
+              if (watchNextCalls == 1) {
+                await releaseFirst.future;
+                return _jsonResponse(_watchNextWithCommentsToken('STALE'));
+              }
+              return _jsonResponse(_watchNextWithCommentsToken('FRESH'));
+            }
+            return continuation == 'STALE'
+                ? _jsonResponse(_commentsPageWithToken('STALE_2'))
+                : _jsonResponse(_commentsPageWithToken('COMMENTS_2'));
+          }),
+        );
+
+        final comments = youtube.capabilities.video.comments!;
+        final stale = comments.getVideoComments('dQw4w9WgXcQ');
+        await comments.getVideoComments('dQw4w9WgXcQ');
+        releaseFirst.complete();
+        await stale;
+
+        final second = await comments.getVideoComments('dQw4w9WgXcQ', page: 2);
+        expect(second, isA<Success<Page<VideoComment>, Exception>>());
+        expect(
+          requests.last,
+          'COMMENTS_2',
+          reason:
+              'the token stored by the refreshed chain wins over the stale '
+              'response that arrived later',
+        );
+        expect(requests, isNot(contains('STALE_2')));
+
+        await youtube.close();
+      },
+    );
   });
 
   group('YouTubeMediaStreamRemoteDataSource', () {
@@ -380,6 +641,153 @@ void main() {
       expect(result, isA<Error<Page<VideoModel>, Exception>>());
       await youtube.close();
     });
+
+    test('pages with the token the previous page returned', () async {
+      final bodies = <Map<String, dynamic>>[];
+      final youtube = YouTube(
+        httpClient: MockClient((request) async {
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          bodies.add(body);
+          return _jsonResponse(
+            _fixture(
+              body['continuation'] == null
+                  ? 'browse.json'
+                  : 'browse_continuation.json',
+            ),
+          );
+        }),
+      );
+
+      final videos = youtube.capabilities.channel.videos!;
+      final first = await videos.fetchUserVideos(
+        channelId: 'UCuAXFkgsw1L7xaCfnd5JJOw',
+      );
+      expect(
+        (first as Success<Page<VideoModel>, Exception>).success.totalPages,
+        2,
+      );
+
+      final second = await videos.fetchUserVideos(
+        channelId: 'UCuAXFkgsw1L7xaCfnd5JJOw',
+        page: 2,
+      );
+      expect(second, isA<Success<Page<VideoModel>, Exception>>());
+      expect(bodies.first['browseId'], 'UCuAXFkgsw1L7xaCfnd5JJOw');
+      expect(bodies[1]['continuation'], isNotNull);
+      expect(
+        bodies[1]['browseId'],
+        isNull,
+        reason: 'a next page must carry its token, never re-request page one',
+      );
+
+      await youtube.close();
+    });
+
+    test('a first page without a token just ends the list', () async {
+      final youtube = YouTube(
+        httpClient: MockClient(
+          (_) async => _jsonResponse(_withoutContinuation('browse.json')),
+        ),
+      );
+
+      final page = await youtube.capabilities.channel.videos!.fetchUserVideos(
+        channelId: 'UCuAXFkgsw1L7xaCfnd5JJOw',
+      );
+
+      final success = (page as Success<Page<VideoModel>, Exception>).success;
+      expect(success.data, isNotEmpty);
+      expect(success.totalPages, 1);
+
+      await youtube.close();
+    });
+
+    test('a next page without its token is a broken chain', () async {
+      final requests = <http.Request>[];
+      final youtube = YouTube(
+        httpClient: MockClient((request) async {
+          requests.add(request);
+          return _jsonResponse(_fixture('browse.json'));
+        }),
+      );
+
+      final result = await youtube.capabilities.channel.videos!.fetchUserVideos(
+        channelId: 'UCuAXFkgsw1L7xaCfnd5JJOw',
+        page: 2,
+      );
+
+      expect(
+        _errorOf(result),
+        isA<PaginationChainBrokenFailure>()
+            .having(
+              (error) => error.resource,
+              'resource',
+              'youtube.channel-videos',
+            )
+            .having((error) => error.page, 'page', 2),
+      );
+      expect(requests, isEmpty, reason: 'no request may fall back to page one');
+
+      await youtube.close();
+    });
+
+    test('another channel cannot supply the token', () async {
+      final youtube = YouTube(
+        httpClient: MockClient(
+          (_) async => _jsonResponse(_fixture('browse.json')),
+        ),
+      );
+
+      final videos = youtube.capabilities.channel.videos!;
+      await videos.fetchUserVideos(channelId: 'firstChannel');
+
+      final result = await videos.fetchUserVideos(
+        channelId: 'secondChannel',
+        page: 2,
+      );
+      expect(_errorOf(result), isA<PaginationChainBrokenFailure>());
+
+      await youtube.close();
+    });
+
+    test('a refresh drops the tokens of the pages it replaced', () async {
+      final requests = <String?>[];
+      final youtube = YouTube(
+        httpClient: MockClient((request) async {
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          final continuation = body['continuation'] as String?;
+          requests.add(continuation);
+          return _jsonResponse(
+            _fixture(
+              continuation == null ? 'browse.json' : 'browse_continuation.json',
+            ),
+          );
+        }),
+      );
+
+      final videos = youtube.capabilities.channel.videos!;
+      await videos.fetchUserVideos(channelId: 'UCuAXFkgsw1L7xaCfnd5JJOw');
+      await videos.fetchUserVideos(
+        channelId: 'UCuAXFkgsw1L7xaCfnd5JJOw',
+        page: 2,
+      );
+      await videos.fetchUserVideos(channelId: 'UCuAXFkgsw1L7xaCfnd5JJOw');
+
+      final result = await videos.fetchUserVideos(
+        channelId: 'UCuAXFkgsw1L7xaCfnd5JJOw',
+        page: 3,
+      );
+
+      expect(_errorOf(result), isA<PaginationChainBrokenFailure>());
+      expect(
+        requests,
+        hasLength(3),
+        reason:
+            'page three has no token after the refresh, so it must not '
+            'reach the network',
+      );
+
+      await youtube.close();
+    });
   });
 
   group('YouTubePlaylistContentRemoteDataSource', () {
@@ -425,6 +833,111 @@ void main() {
           );
 
       expect(result, isA<Error<Page<PlaylistDetail>, Exception>>());
+      await youtube.close();
+    });
+
+    test('pages with the token the previous page returned', () async {
+      final bodies = <Map<String, dynamic>>[];
+      final youtube = YouTube(
+        httpClient: MockClient((request) async {
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          bodies.add(body);
+          return _jsonResponse(_fixture('browse_playlist.json'));
+        }),
+      );
+
+      final content = youtube.capabilities.playlist.content!;
+      final first = await content.fetchPlaylistContent(
+        playlistId: 'PL4cUxeGkcC9jLYyp2Aoh6hcWuxFDX6PBJ',
+      );
+      expect(
+        (first as Success<Page<PlaylistDetail>, Exception>).success.totalPages,
+        2,
+      );
+
+      final second = await content.fetchPlaylistContent(
+        playlistId: 'PL4cUxeGkcC9jLYyp2Aoh6hcWuxFDX6PBJ',
+        page: 2,
+      );
+      expect(second, isA<Success<Page<PlaylistDetail>, Exception>>());
+      expect(bodies.first['browseId'], 'VLPL4cUxeGkcC9jLYyp2Aoh6hcWuxFDX6PBJ');
+      expect(bodies[1]['continuation'], isNotNull);
+      expect(
+        bodies[1]['browseId'],
+        isNull,
+        reason: 'a next page must carry its token, never re-request page one',
+      );
+
+      await youtube.close();
+    });
+
+    test('a first page without a token just ends the list', () async {
+      final youtube = YouTube(
+        httpClient: MockClient(
+          (_) async =>
+              _jsonResponse(_withoutContinuation('browse_playlist.json')),
+        ),
+      );
+
+      final page = await youtube.capabilities.playlist.content!
+          .fetchPlaylistContent(
+            playlistId: 'PL4cUxeGkcC9jLYyp2Aoh6hcWuxFDX6PBJ',
+          );
+
+      final success =
+          (page as Success<Page<PlaylistDetail>, Exception>).success;
+      expect(success.data, isNotEmpty);
+      expect(success.totalPages, 1);
+
+      await youtube.close();
+    });
+
+    test('a next page without its token is a broken chain', () async {
+      final requests = <http.Request>[];
+      final youtube = YouTube(
+        httpClient: MockClient((request) async {
+          requests.add(request);
+          return _jsonResponse(_fixture('browse_playlist.json'));
+        }),
+      );
+
+      final result = await youtube.capabilities.playlist.content!
+          .fetchPlaylistContent(
+            playlistId: 'PL4cUxeGkcC9jLYyp2Aoh6hcWuxFDX6PBJ',
+            page: 2,
+          );
+
+      expect(
+        _errorOf(result),
+        isA<PaginationChainBrokenFailure>()
+            .having(
+              (error) => error.resource,
+              'resource',
+              'youtube.playlist-content',
+            )
+            .having((error) => error.page, 'page', 2),
+      );
+      expect(requests, isEmpty, reason: 'no request may fall back to page one');
+
+      await youtube.close();
+    });
+
+    test('another playlist cannot supply the token', () async {
+      final youtube = YouTube(
+        httpClient: MockClient(
+          (_) async => _jsonResponse(_fixture('browse_playlist.json')),
+        ),
+      );
+
+      final content = youtube.capabilities.playlist.content!;
+      await content.fetchPlaylistContent(playlistId: 'firstPlaylist');
+
+      final result = await content.fetchPlaylistContent(
+        playlistId: 'secondPlaylist',
+        page: 2,
+      );
+      expect(_errorOf(result), isA<PaginationChainBrokenFailure>());
+
       await youtube.close();
     });
   });

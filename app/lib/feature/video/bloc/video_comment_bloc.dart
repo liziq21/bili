@@ -127,7 +127,11 @@ class VideoCommentBloc({
         );
       case Error(:final error):
         _log.warning('Failed to fetch next comment page', error);
-        if (error is CommentsClosedFailure) {
+        if (error is PaginationChainBrokenFailure) {
+          // 续页令牌已不可达（评论首屏刷新或另一个实例替换了链）：同一页重试
+          // 永远不会成功，结束这条链并保留已加载评论，刷新首屏即可重建。
+          emit(state.copyWith(isLoadingMore: false, hasMore: false));
+        } else if (error is CommentsClosedFailure) {
           // 评论区在分页过程中被关闭：停止继续请求，并切到关闭空态，避免
           // hasMore 仍为 true 时用户再次滚动触发注定失败的请求。
           emit(

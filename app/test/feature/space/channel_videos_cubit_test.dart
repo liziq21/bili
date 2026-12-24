@@ -91,4 +91,30 @@ void main() {
     expect(cubit.state.pages, hasLength(2));
     expect(cubit.state.hasNextPage, isFalse);
   });
+
+  test('ends the chain when a later page has no continuation token', () async {
+    final repository = _FakeChannelVideosRepository({
+      1: Result.success(Page(number: 1, totalPages: 2, data: [_video('v1')])),
+      2: Result.error(
+        const PaginationChainBrokenFailure(
+          resource: 'youtube.channel-videos',
+          page: 2,
+        ),
+      ),
+    });
+    final cubit = ChannelVideosCubit(repository, '42');
+    addTearDown(cubit.close);
+
+    await cubit.fetchNextPage();
+    await cubit.fetchNextPage();
+
+    // 链不可达：保留已加载页，结束分页，不留下可重试的同页错误。
+    expect(cubit.state.pages, hasLength(1));
+    expect(cubit.state.hasNextPage, isFalse);
+    expect(cubit.state.error, isNull);
+    expect(cubit.state.isLoading, isFalse);
+
+    await cubit.fetchNextPage();
+    expect(repository.requestedPages, [1, 2]);
+  });
 }

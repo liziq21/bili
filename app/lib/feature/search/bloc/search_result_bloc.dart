@@ -169,7 +169,7 @@ class SearchResultBloc<T>({
         );
       case Error(:final error):
         _log.warning('Search failed (page: ${searchQuery.pageKey})', error);
-        if (error is SearchPageChainBrokenFailure) {
+        if (error is PaginationChainBrokenFailure) {
           // 续页令牌已不可达：同一页重试永远不会成功，所以不给重试入口，
           // 直接结束这条链。重查首屏（下拉刷新或改条件）会重建分页链。
           emit(

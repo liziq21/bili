@@ -106,7 +106,7 @@ void main() {
         // instead of asking for the first page again.
         expect(
           (exhausted as Error<Page<VideoModel>, Exception>).error,
-          isA<SearchPageChainBrokenFailure>(),
+          isA<PaginationChainBrokenFailure>(),
         );
         expect(continuations, [null, 'PAGE_2']);
 
@@ -142,7 +142,7 @@ void main() {
       expect(requests, 0);
       expect(
         (page as Error<Page<VideoModel>, Exception>).error,
-        isA<SearchPageChainBrokenFailure>(),
+        isA<PaginationChainBrokenFailure>(),
       );
 
       await firstInstance.close();
@@ -204,7 +204,7 @@ void main() {
 
       expect(
         (refetched as Error<Page<VideoModel>, Exception>).error,
-        isA<SearchPageChainBrokenFailure>(),
+        isA<PaginationChainBrokenFailure>(),
       );
       expect(continuations, [null, 'PAGE_2', null]);
 
@@ -293,7 +293,7 @@ void main() {
       expect(requests, 0);
       expect(
         (page as Error<Page<CreatorProfile>, Exception>).error,
-        isA<SearchPageChainBrokenFailure>(),
+        isA<PaginationChainBrokenFailure>(),
       );
 
       await firstInstance.close();

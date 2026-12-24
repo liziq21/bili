@@ -1,6 +1,7 @@
 import 'package:meta/meta.dart';
 
 import '../model/paged_result.dart';
+import '../pagination_chain_broken_failure.dart';
 
 /// Loads one page of a playlist.
 ///
@@ -79,6 +80,8 @@ Future<FullPlaylistFetchResult<T>> fetchFullPlaylist<T>({
       } on Object catch (caughtError, caughtStackTrace) {
         error = caughtError;
         stackTrace = caughtStackTrace;
+        // 分页链断裂是永久状态，同一页重试不会成功，别浪费第二次请求。
+        if (caughtError is PaginationChainBrokenFailure) break;
         if (attempt == 0 && retryDelay > Duration.zero) {
           await Future<void>.delayed(retryDelay);
         }
@@ -86,10 +89,12 @@ Future<FullPlaylistFetchResult<T>> fetchFullPlaylist<T>({
     }
 
     if (page == null) {
+      final broken = error is PaginationChainBrokenFailure;
       return FullPlaylistFetchResult(
         items: List.unmodifiable(items),
         completed: false,
-        nextPage: pageKey ?? startPage,
+        // 链断裂后只能从第一页重建；其余中断从失败的那页继续。
+        nextPage: broken ? 1 : pageKey ?? startPage,
         error: error ?? StateError('Playlist page could not be loaded'),
         stackTrace: stackTrace,
       );

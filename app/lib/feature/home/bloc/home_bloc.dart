@@ -388,6 +388,16 @@ class HomeBloc({
       ),
       Error(:final error) => () {
         _log.warning('Failed to load feed ${section.id}', error);
+        if (error is PaginationChainBrokenFailure && pageKey > 1) {
+          // 续页令牌已不可达：同一页重试永远不会成功，所以结束这条链而不是
+          // 落到可重试的 failure 状态。已加载条目保留，刷新（重取首屏）会
+          // 重建链。
+          return section.copyWith(
+            status: FeedStatus.success,
+            hasMore: false,
+            clearError: true,
+          );
+        }
         return section.copyWith(status: FeedStatus.failure, error: error);
       }(),
     };

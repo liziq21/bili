@@ -42,8 +42,13 @@ mixin _YouTubeDiscoveryFeed on VideoFeedRemoteDataSource {
 
     final continuation = page > 1 ? _pageTokens[page - 1] : null;
     if (page > 1 && (continuation == null || continuation.isEmpty)) {
-      return Result.success(
-        Page<VideoModel>(number: page, totalPages: page, data: const []),
+      // 首屏刚清过令牌表，这一页的令牌只能属于被替换掉的旧链；省略令牌去
+      // 请求等于重新取首屏，会把第一页冒充成第 page 页。
+      return Result.error(
+        PaginationChainBrokenFailure(
+          resource: 'youtube.discovery-feed',
+          page: page,
+        ),
       );
     }
 

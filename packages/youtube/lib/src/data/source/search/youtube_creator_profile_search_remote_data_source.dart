@@ -91,9 +91,9 @@ final class YouTubeCreatorProfileSearchRemoteDataSource(
         // 缺少本页的续页令牌：这条分页链已不可达（换了关键词、刷新替换，或
         // 换了来源实例）。省略令牌请求会退回首屏，把第一页当成第 N 页。
         return Result.error(
-          SearchPageChainBrokenFailure(
-            'YouTube creator search page $targetPage has no continuation token '
-            '(query: "$sanitizedQuery")',
+          PaginationChainBrokenFailure(
+            resource: 'youtube.creator-search',
+            page: targetPage,
           ),
         );
       }
