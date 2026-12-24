@@ -11,7 +11,7 @@
 
 当前来源通过 `SourceCapabilities` 声明技术能力，App 的 `ServiceSourceProviders` 根据能力创建 Repository。Feature 仍有直接读取原始 `MediaSource.capabilities` 的路径；`CrossSourceFeedLoader` 还会直接从 `MediaSourceCatalog` 创建来源并读取频道能力。
 
-技术能力并不等于用户理解的产品功能。例如视频观看同时依赖视频详情和媒体流；评论回复依赖评论入口；视频弹幕和直播弹幕虽共享 App Repository，却是不同体验；Feed 能力则由多个有独立 ID 且可能持有分页状态的实例组成。
+技术能力并不等于用户理解的产品功能。例如视频详情可在没有播放流的来源上独立提供，播放流只是启动播放的可选子能力；评论回复依赖评论入口；视频弹幕和直播弹幕虽共享 App Repository，却是不同体验；Feed 能力则由多个有独立 ID 且可能持有分页状态的实例组成。
 
 现有 `HomeConfig`、`ChannelTabVisibility` 主要管理界面展示，不代表禁止远端请求。因此不能将其复用为来源功能启用配置。
 
@@ -111,7 +111,7 @@ Product Feature Definitions  Persisted User Configuration
 
 ### 3.4 Feed 按具体实例 ID 控制
 
-Feed 不是单个布尔能力。每个 Feed 实例独立开关；`feedId` 由来源包定义，并在同一来源的同一 `feedKind` 内稳定、机器可读。同一来源的 `videos` 与 `liveRooms` 可以复用相同 `feedId`，因此完整身份必须包含 kind。
+Feed 不是单个布尔能力。每个 Feed 实例独立开关；`feedId` 由来源包定义，并在同一来源的同一 `feedKind` 内稳定、机器可读。同一来源的 `videos` 与 `liveRooms` 可以复用相同 `feedId`，因此完整配置/运行时身份必须包含 kind。此三元组用于区分 Feed 实例和持久化开关，不改变当前来源本地化契约：静态、可本地化的 `feedId` 仍须在同一 `sourceId` 下全局唯一，因为现有 `FeedTitleResolver` / 来源 Adapter 按 `(sourceId, feedId)` 解析标题；若两个 kind 使用相同 ID，来源不得为该歧义 ID 提供静态标题映射，调用方回退到 Feed 自身标题。
 
 - 配置键采用 `feeds.videos.<feedId>` 和 `feeds.liveRooms.<feedId>` 语义。
 - Feed 实例必须保留原始稳定对象和分页状态；过滤结果只改变可用实例集合，不复制或重建 Feed 实例。Feed 的稳定身份由 `(sourceId, feedKind, feedId)` 组成，其中 `feedKind` 为 `videos` 或 `liveRooms`。当前 `SourceCapabilities.feeds` 已按这两类分别存放，且 `app/test/feature/home_bloc_test.dart` 明确覆盖了两类 Feed 使用相同 `feedId` 的情况，因此 `sourceId + feedId` 不足以唯一标识 Feed。
@@ -146,7 +146,7 @@ Feed 不是单个布尔能力。每个 Feed 实例独立开关；`feedId` 由来
           "ranking": true
         },
         "liveRooms": {
-          "recommend": true
+          "live": true
         }
       }
     }
