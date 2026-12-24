@@ -78,8 +78,12 @@ class FakeVideoFeed({
   required final int pages,
   final bool failure = false,
   final Exception? error,
+
+  /// 只有第二页及以后才返回的错误，用于模拟翻页链不可达。
+  final Exception? nextPageError,
 }) implements VideoFeedRemoteDataSource {
   int fetchCount = 0;
+  final List<int?> requestedPages = [];
 
   @override
   bool get isRanked => false;
@@ -92,10 +96,12 @@ class FakeVideoFeed({
     int? pageKey,
   }) async {
     fetchCount++;
+    requestedPages.add(pageKey);
     final error = this.error;
     if (error != null) return Result.error(error);
     if (failure) return Result.error(Exception('boom'));
     final page = pageKey ?? 1;
+    if (page > 1 && nextPageError != null) return Result.error(nextPageError!);
     return Result.success(
       data.Page<VideoModel>(
         number: page,
@@ -520,6 +526,54 @@ void main() {
 
       expect(bloc.state.videoSections.first.pageKey, 2);
       expect(bloc.state.videoSections.first.hasMore, isFalse);
+    });
+
+    test('ends the chain when a next page loses its token', () async {
+      final feed = FakeVideoFeed(
+        id: 'recommend',
+        title: '推荐视频',
+        pages: 3,
+        nextPageError: const PaginationChainBrokenFailure(
+          resource: 'youtube.discovery-feed',
+          page: 2,
+        ),
+      );
+      mediaSources = [
+        FakeMediaSource(id: 'bilibili', videoFeedDataSources: [feed]),
+      ];
+      final bloc = buildBloc();
+      addTearDown(bloc.close);
+
+      await bloc.stream.firstWhere(
+        (state) =>
+            state.videoSections.isNotEmpty &&
+            state.videoSections.first.status == FeedStatus.success,
+      );
+      expect(bloc.state.videoSections.first.hasMore, isTrue);
+
+      bloc.add(FeedNextPageRequested('recommend'));
+      await bloc.stream.firstWhere(
+        (state) => state.videoSections.first.hasMore == false,
+      );
+
+      // 链不可达：第一页保留，结束这条链，而不是落到可重试的失败状态。
+      final section = bloc.state.videoSections.first;
+      expect(section.items, hasLength(1));
+      expect(section.status, FeedStatus.success);
+      expect(section.error, isNull);
+      expect(section.isFailure, isFalse);
+
+      // 主动刷新重新请求首屏，重建一条可继续的分页链。
+      bloc.add(FeedsRequested(refresh: true));
+      await bloc.stream.firstWhere(
+        (state) =>
+            !state.isRefreshing &&
+            state.videoSections.isNotEmpty &&
+            state.videoSections.first.hasMore,
+      );
+      expect(bloc.state.videoSections.first.items, hasLength(1));
+      // 第 2 页只请求一次（没有同页重试），刷新只重取第 1 页。
+      expect(feed.requestedPages, [1, 2, 1]);
     });
 
     test('Marks a section as failed when the feed request fails', () async {

@@ -20,7 +20,12 @@ final class YouTubeUserVideosRemoteDataSource(
   /// 其条目混有 shelf、shorts 与推荐内容，不是按时间排列的投稿列表。
   static const String _videosTabParams = 'EgZ2aWRlb3PyBgQKAjoA';
 
-  final Map<String, String> _continuationTokens = {};
+  /// 令牌按 `(channelId, page)` 归属：第 `page` 页返回的令牌用于第 `page + 1` 页。
+  final Map<({String channelId, int page}), String> _continuationTokens = {};
+
+  /// 每个频道当前分页链的序号：首屏刷新时推进，旧响应回来时序号已变就不能
+  /// 再写回令牌，否则会把已作废的链重新接到新链上。
+  final Map<String, int> _chainEpochs = {};
 
   @override
   Future<Result<Page<VideoModel>, Exception>> fetchUserVideos({
@@ -37,13 +42,32 @@ final class YouTubeUserVideosRemoteDataSource(
     }
 
     try {
-      final continuation = page > 1
-          ? _continuationTokens['$sanitizedChannelId:${page - 1}']
-          : null;
-      if (page > 1 && (continuation == null || continuation.isEmpty)) {
-        return Result.success(
-          Page<VideoModel>(number: page, totalPages: page, data: const []),
+      final int requestEpoch;
+      final String? continuation;
+      if (page > 1) {
+        requestEpoch = _chainEpochs[sanitizedChannelId] ?? 0;
+        continuation =
+            _continuationTokens[(
+              channelId: sanitizedChannelId,
+              page: page - 1,
+            )];
+        if (continuation == null || continuation.isEmpty) {
+          // 续页令牌已被刷新或另一个实例替换，省略令牌请求会重新取首屏。
+          return Result.error(
+            PaginationChainBrokenFailure(
+              resource: 'youtube.channel-videos',
+              page: page,
+            ),
+          );
+        }
+      } else {
+        // 新首屏替换该频道的旧链：先推进序号并清掉旧令牌，再发网络请求。
+        requestEpoch = (_chainEpochs[sanitizedChannelId] ?? 0) + 1;
+        _chainEpochs[sanitizedChannelId] = requestEpoch;
+        _continuationTokens.removeWhere(
+          (key, _) => key.channelId == sanitizedChannelId,
         );
+        continuation = null;
       }
 
       final response = await _youtubeService.browseChannel(
@@ -53,8 +77,23 @@ final class YouTubeUserVideosRemoteDataSource(
       );
 
       final nextToken = response.continuationToken;
+      if ((_chainEpochs[sanitizedChannelId] ?? 0) != requestEpoch) {
+        // 本请求在途期间该频道的首屏刷新替换了分页链：这一页的结果既不属于
+        // 新链，也不是「最后一页」。
+        return Result.error(
+          PaginationChainBrokenFailure(
+            resource: 'youtube.channel-videos',
+            page: page,
+          ),
+        );
+      }
+      // 这一页替换同一频道的这一页及其之后的令牌，旧链不再可达。
+      _continuationTokens.removeWhere(
+        (key, _) => key.channelId == sanitizedChannelId && key.page >= page,
+      );
       if (nextToken != null && nextToken.isNotEmpty) {
-        _continuationTokens['$sanitizedChannelId:$page'] = nextToken;
+        _continuationTokens[(channelId: sanitizedChannelId, page: page)] =
+            nextToken;
       }
 
       final channelName =
@@ -74,7 +113,9 @@ final class YouTubeUserVideosRemoteDataSource(
       return Result.success(
         Page<VideoModel>(
           number: page,
-          totalPages: nextToken == null || nextToken.isEmpty ? page : page + 1,
+          totalPages: nextToken != null && nextToken.isNotEmpty
+              ? page + 1
+              : page,
           data: videos,
         ),
       );

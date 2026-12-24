@@ -29,6 +29,13 @@ http.Response _jsonResponse(String body, {int statusCode = 200}) =>
 Page<VideoModel> _pageOf(Result<Page<VideoModel>, Exception> result) =>
     (result as Success<Page<VideoModel>, Exception>).success;
 
+Exception _errorOf(Result<Page<VideoModel>, Exception> result) =>
+    (result as Error<Page<VideoModel>, Exception>).error;
+
+PaginationChainBrokenFailure _chainOf(
+  Result<Page<VideoModel>, Exception> result,
+) => _errorOf(result) as PaginationChainBrokenFailure;
+
 void main() {
   group('YouTubeLiveDirectoryVideoFeedRemoteDataSource', () {
     test('maps live directory entries into video feed models', () async {
@@ -180,14 +187,19 @@ void main() {
       expect(second.data.single.id, 'secondVideo');
       expect(second.totalPages, 2);
 
-      final exhausted = _pageOf(await feed.fetchFeed(pageKey: 3));
-      expect(exhausted.data, isEmpty);
+      final exhausted = _chainOf(await feed.fetchFeed(pageKey: 3));
+      expect(
+        exhausted.resource,
+        'youtube.discovery-feed',
+        reason: 'page 2 brought no token, so page 3 has no reachable chain',
+      );
+      expect(exhausted.page, 3);
       expect(requests, [null, 'PAGE_2']);
 
       await youtube.close();
     });
 
-    test('a page without a continuation token ends the chain', () async {
+    test('a page past the end of the chain is a broken chain', () async {
       final requests = <String?>[];
       final youtube = YouTube(
         httpClient: MockClient((request) async {
@@ -218,10 +230,11 @@ void main() {
       expect(first.data.single.id, 'onlyVideo');
       expect(first.totalPages, 1);
 
-      final beyond = _pageOf(await feed.fetchFeed(pageKey: 2));
-      expect(beyond.data, isEmpty);
-      // 没有续页令牌就是链尾：显式结束，不能悄悄再请求一次首屏。
-      expect(beyond.totalPages, 2);
+      // 第 1 页没有返回令牌，第 2 页就没有可达的链：必须报链断裂，不能悄悄
+      // 再请求一次首屏把首页冒充成第 2 页。
+      final beyond = _chainOf(await feed.fetchFeed(pageKey: 2));
+      expect(beyond.resource, 'youtube.discovery-feed');
+      expect(beyond.page, 2);
       expect(requests, [null]);
 
       await youtube.close();
@@ -284,8 +297,9 @@ void main() {
       final refreshed = _pageOf(await feed.fetchFeed(pageKey: 1));
       expect(refreshed.totalPages, 1);
 
-      final afterRefresh = _pageOf(await feed.fetchFeed(pageKey: 2));
-      expect(afterRefresh.data, isEmpty);
+      final afterRefresh = _chainOf(await feed.fetchFeed(pageKey: 2));
+      expect(afterRefresh.resource, 'youtube.discovery-feed');
+      expect(afterRefresh.page, 2);
       expect(requests, [
         null,
         null,
@@ -357,10 +371,13 @@ void main() {
         final secondPage = feed.fetchFeed(pageKey: 2);
         await feed.fetchFeed(pageKey: 1);
         releasePageTwo.complete();
-        await secondPage;
+        // 过期响应不能伪装成「最后一页」：它已不属于刷新后的新链。
+        final stale = _chainOf(await secondPage);
+        expect(stale.resource, 'youtube.discovery-feed');
+        expect(stale.page, 2);
 
-        final third = _pageOf(await feed.fetchFeed(pageKey: 3));
-        expect(third.data, isEmpty);
+        final third = _chainOf(await feed.fetchFeed(pageKey: 3));
+        expect(third.page, 3);
         expect(requests, isNot(contains('STALE_3')));
 
         await youtube.close();

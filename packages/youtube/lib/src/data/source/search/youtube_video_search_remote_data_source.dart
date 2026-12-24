@@ -35,6 +35,10 @@ final class YouTubeVideoSearchRemoteDataSource(
   /// 取到这里的令牌。两者都会让第 N 页请求带上不属于它的续页位置。
   final Map<_ContinuationKey, String> _continuationTokens = {};
 
+  /// 每个「关键词 + 参数」当前分页链的序号：首屏刷新时推进。晚到的旧响应
+  /// 序号已变，不能再写回令牌，否则会把已作废的链接回新链。
+  final Map<({String query, String params}), int> _chainEpochs = {};
+
   @override
   Future<Result<Page<VideoModel>, Exception>> searchVideo(
     SearchQuery searchQuery,
@@ -99,22 +103,35 @@ final class YouTubeVideoSearchRemoteDataSource(
       );
 
       final params = searchParams.encode();
-      final continuation = targetPage > 1
-          ? _continuationTokens[(
+      final chainKey = (query: query, params: params);
+      final int requestEpoch;
+      final String? continuation;
+      if (targetPage > 1) {
+        requestEpoch = _chainEpochs[chainKey] ?? 0;
+        continuation =
+            _continuationTokens[(
               query: query,
               params: params,
               page: targetPage - 1,
-            )]
-          : null;
-      if (targetPage > 1 && (continuation == null || continuation.isEmpty)) {
-        // 缺少本页的续页令牌：这条分页链已不可达（换了排序/筛选、刷新替换，
-        // 或换了来源实例）。省略令牌请求会退回首屏，把第一页当成第 N 页。
-        return Result.error(
-          SearchPageChainBrokenFailure(
-            'YouTube video search page $targetPage has no continuation token '
-            '(query: "$query", params: "$params")',
-          ),
+            )];
+        if (continuation == null || continuation.isEmpty) {
+          // 缺少本页的续页令牌：这条分页链已不可达（换了排序/筛选、刷新替换，
+          // 或换了来源实例）。省略令牌请求会退回首屏，把第一页当成第 N 页。
+          return Result.error(
+            PaginationChainBrokenFailure(
+              resource: 'youtube.video-search',
+              page: targetPage,
+            ),
+          );
+        }
+      } else {
+        // 新首屏替换同一查询参数的旧链：先推进序号并清掉旧令牌，再发请求。
+        requestEpoch = (_chainEpochs[chainKey] ?? 0) + 1;
+        _chainEpochs[chainKey] = requestEpoch;
+        _continuationTokens.removeWhere(
+          (key, _) => key.query == query && key.params == params,
         );
+        continuation = null;
       }
 
       final response = await _youtubeService.searchVideos(
@@ -123,6 +140,16 @@ final class YouTubeVideoSearchRemoteDataSource(
         continuation: continuation,
       );
       final nextToken = videoContinuationToken(response);
+      if ((_chainEpochs[chainKey] ?? 0) != requestEpoch) {
+        // 本请求在途期间首屏刷新替换了分页链：这一页的结果既不属于新链，
+        // 也不是「最后一页」。
+        return Result.error(
+          PaginationChainBrokenFailure(
+            resource: 'youtube.video-search',
+            page: targetPage,
+          ),
+        );
+      }
       // 这一页替换同一查询的这一页及其之后的令牌，旧分页链不再可达。
       _continuationTokens.removeWhere(
         (key, _) =>
@@ -138,9 +165,9 @@ final class YouTubeVideoSearchRemoteDataSource(
       final videos = videoRenderers(response)
           .map(_toVideoModel)
           .toList(growable: false);
-      final totalPages = nextToken == null || nextToken.isEmpty
-          ? targetPage
-          : targetPage + 1;
+      final totalPages = nextToken != null && nextToken.isNotEmpty
+          ? targetPage + 1
+          : targetPage;
       return Result.success(
         Page<VideoModel>(
           number: targetPage,

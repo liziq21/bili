@@ -49,6 +49,14 @@ class ChannelVideosCubit(
           'Failed to load channel videos (mid: $_channelId, page: $nextPage)',
           error,
         );
+        if (error is PaginationChainBrokenFailure) {
+          // 续页令牌已不可达：同一页重试永远不会成功，结束分页链而不是给出
+          // 可重试错误。已加载页面保留，重新进入该 tab 会重建链。
+          emit(
+            state.copyWith(hasNextPage: false, isLoading: false, error: null),
+          );
+          return;
+        }
         emit(state.copyWith(error: error, isLoading: false));
     }
   }

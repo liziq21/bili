@@ -221,6 +221,46 @@ class _CommentsClosedVideoCommentRepository()
   }) async => Result.error(Exception('offline'));
 }
 
+/// 首屏成功、下一页返回分页链断裂，用于验证链断裂后保留已加载评论。
+class _ChainBrokenOnNextPageRepository() implements VideoCommentRepository {
+  int calls = 0;
+
+  @override
+  bool get supportsReplies => true;
+
+  @override
+  Future<Result<Page<VideoComment>, Exception>> getVideoComments(
+    String videoId, {
+    int page = 1,
+    int pageSize = 20,
+  }) async {
+    calls++;
+    if (page == 1) {
+      return Result.success(
+        Page(
+          number: 1,
+          totalPages: 2,
+          data: [VideoComment(id: 'c1', authorName: 'A', content: 'hi')],
+        ),
+      );
+    }
+    return Result.error(
+      const PaginationChainBrokenFailure(
+        resource: 'youtube.video-comments',
+        page: 2,
+      ),
+    );
+  }
+
+  @override
+  Future<Result<Page<VideoComment>, Exception>> getVideoCommentReplies(
+    String videoId,
+    String rootCommentId, {
+    int page = 1,
+    int pageSize = 20,
+  }) async => Result.error(Exception('n/a'));
+}
+
 /// 首屏成功、下一页返回「评论区已关闭」，用于验证分页中途关闭。
 class _ClosedOnNextPageRepository() implements VideoCommentRepository {
   int calls = 0;
@@ -883,6 +923,40 @@ void main() {
     await pumpEventQueue();
     expect(repository.calls, 2);
   });
+
+  test(
+    'a broken pagination chain keeps loaded comments and stops quietly',
+    () async {
+      final repository = _ChainBrokenOnNextPageRepository();
+      final bloc = VideoCommentBloc(repository: repository);
+      addTearDown(bloc.close);
+
+      bloc.add(const LoadVideoComments('video-1'));
+      await pumpEventQueue();
+      expect(bloc.state.comments, hasLength(1));
+      expect(bloc.state.hasMore, isTrue);
+
+      bloc.add(const FetchNextCommentPage());
+      await pumpEventQueue();
+
+      // 链不可达：评论保留，分页结束，且不出现可重试的失败态。
+      expect(bloc.state.comments, hasLength(1));
+      expect(bloc.state.hasMore, isFalse);
+      expect(bloc.state.isLoadingMore, isFalse);
+      expect(bloc.state.failure, isNull);
+
+      bloc.add(const FetchNextCommentPage());
+      await pumpEventQueue();
+      expect(repository.calls, 2);
+
+      // 主动刷新重新从第一页建立分页链。
+      bloc.add(const LoadVideoComments('video-1'));
+      await pumpEventQueue();
+      expect(repository.calls, 3);
+      expect(bloc.state.comments, hasLength(1));
+      expect(bloc.state.hasMore, isTrue);
+    },
+  );
 
   testWidgets('a closed reply thread shows the closed state without retry', (
     tester,

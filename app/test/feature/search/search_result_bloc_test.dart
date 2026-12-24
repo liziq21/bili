@@ -546,7 +546,10 @@ class _ChainBrokenOnNextPageRepository()
     queries.add(searchQuery);
     if (searchQuery.pageKey > 1) {
       return Result.error(
-        const SearchPageChainBrokenFailure('page 2 has no token'),
+        const PaginationChainBrokenFailure(
+          resource: 'youtube.video-search',
+          page: 2,
+        ),
       );
     }
     return Result.success(

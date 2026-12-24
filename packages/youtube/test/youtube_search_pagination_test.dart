@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:data/data.dart';
@@ -106,7 +107,7 @@ void main() {
         // instead of asking for the first page again.
         expect(
           (exhausted as Error<Page<VideoModel>, Exception>).error,
-          isA<SearchPageChainBrokenFailure>(),
+          isA<PaginationChainBrokenFailure>(),
         );
         expect(continuations, [null, 'PAGE_2']);
 
@@ -142,7 +143,7 @@ void main() {
       expect(requests, 0);
       expect(
         (page as Error<Page<VideoModel>, Exception>).error,
-        isA<SearchPageChainBrokenFailure>(),
+        isA<PaginationChainBrokenFailure>(),
       );
 
       await firstInstance.close();
@@ -204,9 +205,53 @@ void main() {
 
       expect(
         (refetched as Error<Page<VideoModel>, Exception>).error,
-        isA<SearchPageChainBrokenFailure>(),
+        isA<PaginationChainBrokenFailure>(),
       );
       expect(continuations, [null, 'PAGE_2', null]);
+
+      await youtube.close();
+    });
+
+    test('a stale first page cannot replace the refreshed chain', () async {
+      final continuations = <String?>[];
+      final releaseStale = Completer<void>();
+      var pageOneCalls = 0;
+      final youtube = YouTube(
+        httpClient: MockClient((request) async {
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          final continuation = body['continuation'] as String?;
+          continuations.add(continuation);
+          if (continuation != null) {
+            return _jsonResponse(_searchResponse(videoId: 'secondVideo'));
+          }
+          pageOneCalls++;
+          if (pageOneCalls == 1) {
+            await releaseStale.future;
+            return _jsonResponse(
+              _searchResponse(nextToken: 'STALE_2', videoId: 'firstVideo'),
+            );
+          }
+          return _jsonResponse(
+            _searchResponse(nextToken: 'FRESH_2', videoId: 'firstVideo'),
+          );
+        }),
+      );
+
+      final source = youtube.capabilities.search.videos!;
+      final stale = source.searchVideo(const SearchQuery(query: 'flutter'));
+      await source.searchVideo(const SearchQuery(query: 'flutter'));
+      releaseStale.complete();
+      await stale;
+
+      await source.searchVideo(const SearchQuery(query: 'flutter', pageKey: 2));
+
+      expect(
+        continuations.last,
+        'FRESH_2',
+        reason:
+            'the chain replaced by the refresh must win over the stale '
+            'response that arrived later',
+      );
 
       await youtube.close();
     });
@@ -293,7 +338,7 @@ void main() {
       expect(requests, 0);
       expect(
         (page as Error<Page<CreatorProfile>, Exception>).error,
-        isA<SearchPageChainBrokenFailure>(),
+        isA<PaginationChainBrokenFailure>(),
       );
 
       await firstInstance.close();

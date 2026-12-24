@@ -42,8 +42,13 @@ mixin _YouTubeDiscoveryFeed on VideoFeedRemoteDataSource {
 
     final continuation = page > 1 ? _pageTokens[page - 1] : null;
     if (page > 1 && (continuation == null || continuation.isEmpty)) {
-      return Result.success(
-        Page<VideoModel>(number: page, totalPages: page, data: const []),
+      // 首屏刚清过令牌表，这一页的令牌只能属于被替换掉的旧链；省略令牌去
+      // 请求等于重新取首屏，会把第一页冒充成第 page 页。
+      return Result.error(
+        PaginationChainBrokenFailure(
+          resource: 'youtube.discovery-feed',
+          page: page,
+        ),
       );
     }
 
@@ -52,17 +57,24 @@ mixin _YouTubeDiscoveryFeed on VideoFeedRemoteDataSource {
       final pageData = await _fetchPage(continuation: continuation);
       final next = pageData.continuationToken;
       final hasNext = next != null && next.isNotEmpty;
-      final isCurrent = epoch == _epoch;
-      if (isCurrent) {
-        // A fetch of this page replaces this page and everything after it, so
-        // drop their tokens before storing the one this response brought.
-        _pageTokens.removeWhere((cachedPage, _) => cachedPage >= page);
-        if (hasNext) _pageTokens[page] = next;
+      if (epoch != _epoch) {
+        // 本请求在途期间首屏刷新替换了分页链：这一页的结果不属于新链，既不
+        // 能当作「最后一页」交给消费方，也不能把令牌写回新链。
+        return Result.error(
+          PaginationChainBrokenFailure(
+            resource: 'youtube.discovery-feed',
+            page: page,
+          ),
+        );
       }
+      // A fetch of this page replaces this page and everything after it, so drop
+      // their tokens before storing the one this response brought.
+      _pageTokens.removeWhere((cachedPage, _) => cachedPage >= page);
+      if (hasNext) _pageTokens[page] = next;
       return Result.success(
         Page<VideoModel>(
           number: page,
-          totalPages: hasNext && isCurrent ? page + 1 : page,
+          totalPages: hasNext ? page + 1 : page,
           data: [for (final video in pageData.videos) video.asFeedModel()],
         ),
       );
