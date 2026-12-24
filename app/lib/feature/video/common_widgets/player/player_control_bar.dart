@@ -279,62 +279,20 @@ class const _CompactControlsRow({
 
 /// 播放器溢出菜单：承载紧凑行放不下的低频操作。
 ///
-/// 每一项都复用原控件的语义，不复制逻辑：循环模式走同一个
-/// `setQueueMode` 三态轮转，定时关闭复用 [SleepTimerChip] 的选择器与计时
-/// 状态，弹幕设置仍打开同一个设置面板（#1216）。
+/// 循环模式用三档 [RadioMenuButton] 列出全部档位：菜单项名称是它选中的档位，
+/// 当前档位带 checked 语义，点选直接切到该档而非轮转（#1299）。点选后菜单
+/// 保持展开，读屏与桌面用户都能立即看到/听到档位变化，不必重开菜单确认。
+/// 定时关闭复用 [SleepTimerChip] 的选择器与计时状态，弹幕设置仍打开同一个
+/// 设置面板（#1216）。
 class const _ControlOverflowMenu({
   required final MediaPlaybackController controller,
   final VoidCallback? onExit,
-}) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    return MenuAnchor(
-      // 菜单右缘对齐菜单按钮，避免用写死的负偏移把菜单推出画面。
-      style: const MenuStyle(alignment: Alignment.bottomRight),
-      menuChildren: [
-        _QueueModeMenuItem(controller: controller),
-        SleepTimerChip(
-          controller: controller,
-          onExit: onExit,
-          asMenuItem: true,
-        ),
-        MenuItemButton(
-          leadingIcon: Icon(
-            AppIcons.danmakuOn,
-            color: $styles.colors.onSurfaceVariant,
-          ),
-          onPressed: () {
-            HapticFeedback.lightImpact();
-            unawaited(showDanmakuSettingsSheet(context));
-          },
-          child: Text(l10n?.danmakuSettingsTitle ?? 'Danmaku settings'),
-        ),
-      ],
-      builder: (context, menu, _) => _OverlayIconButton(
-        icon: AppIcons.moreVert,
-        tooltip: l10n?.moreActions ?? 'More actions',
-        onPressed: () {
-          HapticFeedback.lightImpact();
-          menu.isOpen ? menu.close() : menu.open();
-        },
-      ),
-    );
-  }
-}
-
-/// 循环模式菜单项：与传输控制里的三态按钮同一套语义。
-///
-/// 只在队列真正驱动播放时出现——单条视频没有可循环的条目，与按钮的显示
-/// 条件保持一致。菜单项要显示当前档位，所以订阅队列状态重建。
-class const _QueueModeMenuItem({
-  required final MediaPlaybackController controller,
 }) extends StatefulWidget {
   @override
-  State<_QueueModeMenuItem> createState() => _QueueModeMenuItemState();
+  State<_ControlOverflowMenu> createState() => _ControlOverflowMenuState();
 }
 
-class _QueueModeMenuItemState() extends State<_QueueModeMenuItem> {
+class _ControlOverflowMenuState() extends State<_ControlOverflowMenu> {
   StreamSubscription<List<PlaybackQueueItem>>? _queueSubscription;
   StreamSubscription<PlaybackQueueMode>? _modeSubscription;
   late PlaybackQueueMode _mode;
@@ -366,18 +324,51 @@ class _QueueModeMenuItemState() extends State<_QueueModeMenuItem> {
 
   @override
   Widget build(BuildContext context) {
-    if (!_queueActive) return const SizedBox.shrink();
     final l10n = AppLocalizations.of(context);
-    return MenuItemButton(
-      leadingIcon: Icon(
-        _queueModeIcon(_mode),
-        color: $styles.colors.onSurfaceVariant,
+    return MenuAnchor(
+      // 菜单右缘对齐菜单按钮，避免用写死的负偏移把菜单推出画面。
+      style: const MenuStyle(alignment: Alignment.bottomRight),
+      menuChildren: [
+        // 单条视频没有可循环的条目，与传输控制里循环按钮的显示条件一致。
+        if (_queueActive)
+          for (final mode in PlaybackQueueMode.values)
+            RadioMenuButton<PlaybackQueueMode>(
+              value: mode,
+              groupValue: _mode,
+              // 保持菜单展开，让 checked 状态的变化立即可见、可被读屏播报。
+              closeOnActivate: false,
+              onChanged: (selected) {
+                if (selected == null) return;
+                HapticFeedback.lightImpact();
+                widget.controller.setQueueMode(selected);
+              },
+              child: Text(_queueModeTooltip(l10n, mode)),
+            ),
+        SleepTimerChip(
+          controller: widget.controller,
+          onExit: widget.onExit,
+          asMenuItem: true,
+        ),
+        MenuItemButton(
+          leadingIcon: Icon(
+            AppIcons.danmakuOn,
+            color: $styles.colors.onSurfaceVariant,
+          ),
+          onPressed: () {
+            HapticFeedback.lightImpact();
+            unawaited(showDanmakuSettingsSheet(context));
+          },
+          child: Text(l10n?.danmakuSettingsTitle ?? 'Danmaku settings'),
+        ),
+      ],
+      builder: (context, menu, _) => _OverlayIconButton(
+        icon: AppIcons.moreVert,
+        tooltip: l10n?.moreActions ?? 'More actions',
+        onPressed: () {
+          HapticFeedback.lightImpact();
+          menu.isOpen ? menu.close() : menu.open();
+        },
       ),
-      onPressed: () {
-        HapticFeedback.lightImpact();
-        widget.controller.setQueueMode(_nextQueueMode(_mode));
-      },
-      child: Text(_queueModeTooltip(l10n, _mode)),
     );
   }
 }
