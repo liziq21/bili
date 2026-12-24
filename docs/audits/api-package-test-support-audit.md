@@ -86,7 +86,7 @@
 | BPI XML fixture loader | 保留局部 | 独立 XML 解析语义，只有一个文件消费者 |
 | YPI JSON fixture loader | 候选抽取 | 两个消费者的读取、存在性检查和 decode 语义一致 |
 | Bilibili wrapper 的 BPI JSON loader | 候选抽取 | 多个消费者相同的路径和 JSON 读取步骤，DTO 转换留在调用点 |
-| Bilibili wrapper 的搜索模型 fixture resolver | 可局部复用 | 两个消费者路径候选和加载语义一致；其余 resolver 需逐个核对路径顺序 |
+| Bilibili wrapper 的搜索模型 fixture resolver | 可局部复用 | 三个消费者路径候选和加载语义一致；其余 resolver 需逐个核对路径顺序 |
 | YouTube wrapper 的 YPI 文本 fixture loader | 候选抽取 | 两个消费者的候选路径顺序、返回类型和失败语义一致 |
 | MockClient / service lifecycle | 不抽取 | client 所有权、初始化依赖、streaming、认证和 endpoint 契约不同 |
 | Fake Network DataSource 基类 | 不抽取 | 接口方法、记录字段、失败/并发语义各异，统一基类会膨胀为可配置框架 |
