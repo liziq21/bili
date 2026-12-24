@@ -427,9 +427,10 @@ void main() {
     expect(ids, ['a', 'b', 'c']);
   });
 
+  final failThenSucceed = _FailSecondPageThenSucceedRepository();
   blocTest<SearchResultBloc<VideoModel>, SearchResultState<VideoModel>>(
     'a failed next page keeps the loaded pages and retries the same page',
-    build: () => _bloc(_FailSecondPageThenSucceedRepository()),
+    build: () => _bloc(failThenSucceed),
     act: (bloc) async {
       await _fetchNext(bloc);
       await _fetchNext(bloc);
@@ -445,17 +446,19 @@ void main() {
       _state(pages: 2, hasNextPage: true),
     ],
     verify: (bloc) {
-      expect(
-        bloc.state.pagingState.pages.last.single.id,
-        'c',
-        reason: 'the retry must fetch page 2, not repeat page 1',
-      );
+      expect(failThenSucceed.queries.map((query) => query.pageKey), [
+        1,
+        2,
+        2,
+      ], reason: 'the retry must re-request page 2, not page 1');
+      expect(bloc.state.pagingState.pages.last.single.id, 'c');
     },
   );
 
+  final chainBroken = _ChainBrokenThenRebuiltRepository();
   blocTest<SearchResultBloc<VideoModel>, SearchResultState<VideoModel>>(
     'an explicit refresh rebuilds the chain after it broke',
-    build: () => _bloc(_ChainBrokenThenRebuiltRepository()),
+    build: () => _bloc(chainBroken),
     act: (bloc) async {
       await _fetchNext(bloc);
       await _fetchNext(bloc);
@@ -479,6 +482,17 @@ void main() {
       _state(pages: 2, hasNextPage: false),
     ],
     verify: (bloc) {
+      expect(chainBroken.queries.map((query) => query.pageKey), [
+        1,
+        2,
+        1,
+        2,
+      ], reason: 'the refresh must restart the chain from page 1');
+      expect(
+        bloc.state.pagingState.pages.first.single.id,
+        'fresh',
+        reason: 'the new chain replaces the stale first page',
+      );
       expect(bloc.state.pagingState.pages.last.single.id, 'c');
     },
   );
