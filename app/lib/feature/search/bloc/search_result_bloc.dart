@@ -102,6 +102,8 @@ class SearchResultBloc<T>({
     _pumping = true;
     try {
       while (true) {
+        // 关闭后排队中的请求不再发出：结果无处可写，只会多打一次网络。
+        if (emit.isDone) break;
         if (_refreshRequested) {
           _refreshRequested = false;
           emit(
