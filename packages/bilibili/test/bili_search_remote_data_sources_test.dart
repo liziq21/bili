@@ -126,6 +126,89 @@ void main() {
           }
         },
       );
+
+      // 请求参数是 B 站搜索 API 的对外契约：枚举值名就是 wire 值，改名会静默改变
+      // 请求。这里钉住字面量，改名必须同时改这里并确认 API 仍接受。
+      Future<void> expectParameters(
+        SearchQuery query,
+        Map<Symbol, Object?> expected,
+      ) async {
+        mockNetwork.lastNamedArguments = null;
+        await dataSource.searchVideo(query);
+        expect(
+          mockNetwork.lastNamedArguments,
+          isNotNull,
+          reason: '$query must reach the network, not short-circuit',
+        );
+        for (final MapEntry(key: name, value: value) in expected.entries) {
+          expect(
+            mockNetwork.lastNamedArguments?[name],
+            value,
+            reason: '$query must send $name=$value',
+          );
+        }
+      }
+
+      test('maps every exposed sort to its documented order value', () async {
+        const expectedOrders = {
+          PhotoOrVideoSearchSort.totalrank: 'totalrank',
+          PhotoOrVideoSearchSort.click: 'click',
+          PhotoOrVideoSearchSort.dm: 'dm',
+          PhotoOrVideoSearchSort.pubdate: 'pubdate',
+          PhotoOrVideoSearchSort.scores: 'scores',
+          PhotoOrVideoSearchSort.stow: 'stow',
+        };
+        expect(
+          PhotoOrVideoSearchSort.values,
+          expectedOrders.keys,
+          reason: 'a new sort option needs its own documented order value',
+        );
+
+        for (final MapEntry(key: sort, value: order)
+            in expectedOrders.entries) {
+          await expectParameters(
+            SearchQuery(query: 'flutter', sortOption: sort),
+            {#order: order},
+          );
+        }
+      });
+
+      test('maps every exposed duration to its numeric value', () async {
+        const expectedDurations = {
+          VideoDurationFilterOption.allDuration: null,
+          VideoDurationFilterOption.below10Minutes: '1',
+          VideoDurationFilterOption.tenTo30Minutes: '2',
+          VideoDurationFilterOption.thirtyTo60Minutes: '3',
+          VideoDurationFilterOption.above60Minutes: '4',
+        };
+        expect(
+          VideoDurationFilterOption.values,
+          expectedDurations.keys,
+          reason: 'a new duration option needs its own documented value',
+        );
+
+        for (final MapEntry(key: option, value: duration)
+            in expectedDurations.entries) {
+          await expectParameters(
+            SearchQuery(
+              query: 'flutter',
+              filters: [
+                const VideoDurationFilter().copyWith(selection: option),
+              ],
+            ),
+            {#duration: duration},
+          );
+        }
+      });
+
+      test('declares only the filters and sorts it actually sends', () {
+        expect(dataSource.filters.single, isA<VideoDurationFilter>());
+        expect(
+          dataSource.sortOptions,
+          PhotoOrVideoSearchSort.values,
+          reason: 'the advertised sorts must be exactly the ones mapped above',
+        );
+      });
     });
 
     group('BiliCreatorProfileSearchRemoteDataSource', () {
