@@ -31,6 +31,7 @@ jobs:
       package_test_mode: ${{ steps.scope.outputs.package_test_mode }}
       run_app_tests: ${{ steps.scope.outputs.run_app_tests }}
       run_static_checks: ${{ steps.scope.outputs.run_static_checks }}
+      reason: ${{ steps.scope.outputs.reason }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -44,7 +45,9 @@ jobs:
 
       - id: scope
         name: Classify changed files
-        run: python3 tool/ci_test_scope.py --base-ref main
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.sha || 'main' }}
+        run: python3 tool/ci_test_scope.py --base-ref "$BASE_REF"
 
   # 共享准备步骤：iOS 校验、build_runner、analyze、SARIF
   # 每个 Flutter 版本跑一次，后续测试 job 依赖它
@@ -230,15 +233,29 @@ jobs:
         run: flutter pub get
 
       - name: Verify pinned tool supports changed-package selection
-        if: needs.test_scope.outputs.package_test_mode != 'skip'
-        run: dart pub global run flutter_plugin_tools dart-test --run-on-changed-packages --help
+        if: needs.test_scope.outputs.package_test_mode != 'skip' && github.event_name == 'pull_request'
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: dart pub global run flutter_plugin_tools dart-test --run-on-changed-packages --base-sha "$PR_BASE_SHA" --help
+
+      - name: Run all package tests (PR base)
+        if: needs.test_scope.outputs.package_test_mode == 'full' && github.event_name == 'pull_request'
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: dart pub global run flutter_plugin_tools dart-test --base-sha "$PR_BASE_SHA" --log-timing
 
       - name: Run all package tests
-        if: needs.test_scope.outputs.package_test_mode == 'full'
+        if: needs.test_scope.outputs.package_test_mode == 'full' && github.event_name != 'pull_request'
         run: dart pub global run flutter_plugin_tools dart-test --log-timing
 
+      - name: Run changed package tests (PR base)
+        if: needs.test_scope.outputs.package_test_mode == 'selective' && github.event_name == 'pull_request'
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: dart pub global run flutter_plugin_tools dart-test --run-on-changed-packages --base-sha "$PR_BASE_SHA" --log-timing
+
       - name: Run changed package tests
-        if: needs.test_scope.outputs.package_test_mode == 'selective'
+        if: needs.test_scope.outputs.package_test_mode == 'selective' && github.event_name != 'pull_request'
         run: dart pub global run flutter_plugin_tools dart-test --run-on-changed-packages --log-timing
 
       - name: Explain package test selection
