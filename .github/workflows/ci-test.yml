@@ -117,6 +117,14 @@ jobs:
           # 不同版本互不覆盖。不含 run_id，避免每次运行新建分析类别。
           category: dart-analyzer-flutter-${{ matrix.release.flutter }}
 
+      - name: Not run — static checks excluded by change scope
+        if: always() && needs.test_scope.outputs.run_static_checks != 'true'
+        env:
+          SCOPE_REASON: ${{ needs.test_scope.outputs.reason }}
+        run: |
+          echo "Flutter setup/analyze did not run because this change is outside the static-check scope."
+          echo "Scope reason: $SCOPE_REASON"
+
   # 主测试 job：仅跑 app 测试，保留 "Run Flutter Test" 名称供 ruleset 识别
   flutter_test:
     name: Run Flutter Test
@@ -185,6 +193,14 @@ jobs:
         with:
           name: goldens-review-${{ github.run_id }}-${{ matrix.release.flutter }}
           path: app/test/golden/goldens/ci/
+
+      - name: Not run — App tests excluded by change scope
+        if: always() && needs.test_scope.outputs.run_app_tests != 'true'
+        env:
+          SCOPE_REASON: ${{ needs.test_scope.outputs.reason }}
+        run: |
+          echo "Flutter App tests did not run because this change is outside the App-test scope."
+          echo "Scope reason: $SCOPE_REASON"
 
   # Official Flutter package test orchestration. App tests remain in the
   # Flutter SDK matrix above; this job runs the package tree once on the
