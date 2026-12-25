@@ -1,0 +1,4 @@
+# Repository configuration for flutter_plugin_tools.
+# Keep this aligned with the minimum Flutter SDK supported by the workspace.
+repo_name: liziq21/bili
+min_flutter: '3.50.4'

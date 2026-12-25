@@ -34,10 +34,11 @@ lifecycle, classification, and verification.
    checks, so delegate them to the host agent when unavailable.
 8. Review the diff for duplicated Arrange blocks, copied fixture payloads, redundant assertions,
    over-generalized helpers, and lifecycle leaks.
-9. When any `*_test.dart` file is added, moved, or removed under `app/test` or
-   `packages/**/test`, update the `TEST_MATRIX` classification mapping in the repository-root
-   `tool/test_matrix.py` according to the test's actual behavior. This mapping is a classification
-   inventory, not the CI execution selector; CI package execution is handled by `flutter_plugin_tools`.
+9. When any `*_test.dart` file is added, moved, or removed under `app/test`, update the App-only
+   `TEST_MATRIX` classification mapping in the repository-root `tool/test_matrix.py` according to
+   the test's actual behavior. Package tests are discovered and executed by `flutter_plugin_tools`
+   and must not be added to this App matrix; follow the Package test policy in
+   [docs/testing-guidelines.md §8](../../../docs/testing-guidelines.md#8-组织分类与执行).
    Before editing that mapping or running the matrix script, locate the repository root with `git rev-parse --show-toplevel`
    and execute the commands from that directory (for example:
    `cd "$(git rev-parse --show-toplevel)" && python3 tool/test_matrix.py --report && python3 tool/test_matrix.py --check`).

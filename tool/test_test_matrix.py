@@ -12,7 +12,8 @@ import json
 import sys
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from unittest.mock import patch
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -32,22 +33,111 @@ def _json_events(events: list[dict]) -> str:
 
 
 class AreaOfTest(unittest.TestCase):
-    def test_longest_prefix_wins(self):
-        # bpi before bilibili, ypi before youtube.
-        self.assertEqual(test_matrix.area_of('packages/bilibili/bpi/test/x.dart'),
-                         'bpi')
-        self.assertEqual(test_matrix.area_of('packages/bilibili/test/x.dart'),
-                         'bilibili')
-        self.assertEqual(test_matrix.area_of('packages/youtube/ypi/test/x.dart'),
-                         'ypi')
-        self.assertEqual(test_matrix.area_of('packages/youtube/test/x.dart'),
-                         'youtube')
-        self.assertEqual(test_matrix.area_of('app/test/x.dart'), 'app')
-        self.assertEqual(test_matrix.area_of('packages/data/test/x.dart'),
-                         'data')
+    def test_longest_prefix_wins_uses_supplied_repository_root(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for package in (
+                'packages/bilibili', 'packages/bilibili/bpi',
+                'packages/youtube', 'packages/youtube/ypi', 'packages/data',
+            ):
+                _write(root / package / 'pubspec.yaml', 'name: fixture\n')
+
+            self.assertEqual(test_matrix.area_of('packages/bilibili/bpi/test/x.dart', root), 'bpi')
+            self.assertEqual(test_matrix.area_of('packages/bilibili/test/x.dart', root), 'bilibili')
+            self.assertEqual(test_matrix.area_of('packages/youtube/ypi/test/x.dart', root), 'ypi')
+            self.assertEqual(test_matrix.area_of('packages/youtube/test/x.dart', root), 'youtube')
+            self.assertEqual(test_matrix.area_of('app/test/x.dart', root), 'app')
+            self.assertEqual(test_matrix.area_of('packages/data/test/x.dart', root), 'data')
+
+
+class PrintFilesTest(unittest.TestCase):
+    def test_empty_area_selection_reports_nonzero(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            stderr = io.StringIO()
+            with redirect_stdout(io.StringIO()), redirect_stderr(stderr):
+                code = test_matrix.print_files('unit', 'bpi', None, Path(tmp))
+        self.assertEqual(code, 1)
+        self.assertIn('Package tests are managed by flutter_plugin_tools', stderr.getvalue())
 
 
 class MappingCheckTest(unittest.TestCase):
+    def test_semantic_matrix_discovers_app_tests_not_package_tests(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write(root / 'app/test/app_test.dart', 'void main() {}\n')
+            _write(root / 'packages/new_package/pubspec.yaml', 'name: new_package\n')
+            _write(root / 'packages/new_package/test/package_test.dart', 'void main() {}\n')
+            self.assertEqual(
+                test_matrix.discover_test_files(root),
+                ['app/test/app_test.dart'],
+            )
+
+
+    def test_discovers_nested_package_manifests(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            parent = root / 'packages' / 'source'
+            nested = parent / 'api'
+            _write(parent / 'pubspec.yaml', 'name: source\n')
+            _write(nested / 'pubspec.yaml', 'name: api\n')
+            self.assertEqual(
+                test_matrix.discover_package_roots(root),
+                ['packages/source', 'packages/source/api'],
+            )
+
+    def test_new_package_without_tests_requires_an_exception(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write(root / 'packages/new_package/pubspec.yaml', 'name: new_package\n')
+            problems = test_matrix.check_package_test_coverage(root, exceptions={})
+            self.assertEqual(len(problems), 1)
+            self.assertIn('packages/new_package', problems[0])
+            self.assertIn('PACKAGE_TEST_EXCEPTIONS', problems[0])
+
+    def test_new_package_with_tests_passes_test_policy(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write(root / 'packages/new_package/pubspec.yaml', 'name: new_package\n')
+            _write(root / 'packages/new_package/test/smoke_test.dart', 'void main() {}\n')
+            self.assertEqual(test_matrix.check_package_test_coverage(root, exceptions={}), [])
+
+    def test_empty_exception_reason_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write(root / 'packages/model/pubspec.yaml', 'name: model\n')
+            with patch.dict(test_matrix.PACKAGE_TEST_EXCEPTIONS, {'packages/model': ''}):
+                problems = test_matrix.check_package_test_coverage(root)
+            self.assertIn('Package test exception has no reason', problems[0])
+
+    def test_stale_exception_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with patch.dict(test_matrix.PACKAGE_TEST_EXCEPTIONS, {'packages/removed': 'old'}, clear=True):
+                problems = test_matrix.check_package_test_coverage(root)
+            self.assertIn('Stale Package test exception', problems[0])
+
+    def test_exception_is_rejected_after_package_adds_tests(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write(root / 'packages/new_package/pubspec.yaml', 'name: new_package\n')
+            _write(
+                root / 'packages/new_package/test/new_package_test.dart',
+                'void main() {}\n',
+            )
+            problems = test_matrix.check_package_test_coverage(
+                root, exceptions={'packages/new_package': 'temporary exception'}
+            )
+            self.assertTrue(
+                any('Obsolete Package test exception: packages/new_package' in p
+                    for p in problems),
+                problems,
+            )
+
+    def test_model_no_test_exception_has_a_reason(self):
+        self.assertTrue(
+            test_matrix.PACKAGE_TEST_EXCEPTIONS['packages/model'].strip()
+        )
+
     def test_mapping_covers_all_discovered_files(self):
         """The real mapping must match the real test tree exactly."""
         with redirect_stdout(io.StringIO()):
@@ -63,7 +153,7 @@ class MappingCheckTest(unittest.TestCase):
                     _write(root / rel, 'void main() {}\n')
             _write(root / test_matrix.REPORT_REL, 'stale\n')
             with redirect_stdout(io.StringIO()):
-                code = test_matrix.check_mapping(root)
+                code = test_matrix.check_mapping(root, package_test_exceptions={})
             self.assertEqual(code, 1)
 
     def test_fresh_report_passes_the_check(self):
@@ -74,7 +164,7 @@ class MappingCheckTest(unittest.TestCase):
                     _write(root / rel, 'void main() {}\n')
             _write(root / test_matrix.REPORT_REL, test_matrix.render_report())
             with redirect_stdout(io.StringIO()):
-                code = test_matrix.check_mapping(root)
+                code = test_matrix.check_mapping(root, package_test_exceptions={})
             self.assertEqual(code, 0)
 
     def test_report_lists_every_mapped_file(self):
