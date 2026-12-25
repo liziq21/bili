@@ -54,7 +54,7 @@
 | video_comments | video.comments | 根评论 |
 | comment_replies | video.comments + video.replies | 回复功能依赖评论父功能 |
 | video_danmaku | video.danmaku | 视频弹幕 |
-| live_view | live.detail + optional live.stream | 详情决定入口；流地址缺失时只禁用播放 |
+| live_view | live.detail + optional live.stream | 详情决定入口；流地址缺失时播放器显示不支持且不发流请求 |
 | live_danmaku | live.danmaku | 实时弹幕 |
 | channel_videos / channel_articles / channel_playlists | 对应 channel 能力 | 频道内容入口 |
 | playlist_content | playlist.content | 播放列表内容 |

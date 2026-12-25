@@ -109,8 +109,8 @@ EffectiveSourceCapabilities（不可变、按 source scope）
 - `videoStreamAvailable`：`video_view` 有效且来源提供 `video.stream` 时才为真；
   播放是 `video_view` 的可选子能力，不单独设用户开关；
 - `liveStreamAvailable`：`live_view` 有效且来源提供 `live.stream` 时才为真。
-  直播流同样是可选子能力：只提供 `live.detail` 的来源仍可进入直播间，只有播放
-  请求返回明确失败。
+  直播流同样是可选子能力：只提供 `live.detail` 的来源仍可进入直播间，播放器显示
+  “不支持播放”而不是可重试的加载失败，且不发送流请求。
 
 `live_view` 的功能入口只由 `live.detail` 决定；`live.stream` 不单独设用户开关。
 

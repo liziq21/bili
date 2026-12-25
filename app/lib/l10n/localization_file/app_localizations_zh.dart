@@ -1197,6 +1197,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get liveStreamError => '直播流加载失败';
 
   @override
+  String get liveStreamUnsupported => '当前数据源暂不支持直播播放';
+
+  @override
   String get liveViewers => '观看';
 
   @override

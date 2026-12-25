@@ -349,21 +349,22 @@ void main() {
     testWidgets('a detail failure leaves a working stream untouched', (
       tester,
     ) async {
-      final dataSource = FakeLiveRoomDataSource()
-        ..detailHandler = (roomId) async =>
-            Result.error(Exception('detail boom'));
-      final bloc = createBloc(dataSource);
-
-      bloc.add(LoadLiveRoomDetail(21144080));
-      await _pumpEventQueue(tester);
-      expect(bloc.state.roomError, isNotNull);
+      final dataSource = FakeLiveRoomDataSource();
+      final bloc = createBloc(dataSource, interval: null);
 
       bloc.add(LoadLiveStream(21144080));
       await _pumpEventQueue(tester);
+      final stream = bloc.state.mediaStream;
+      expect(stream, isNotNull);
 
-      expect(bloc.state.mediaStream, isNotNull);
-      expect(bloc.state.streamError, isNull);
+      dataSource.detailHandler = (roomId) async =>
+          Result.error(Exception('detail boom'));
+      bloc.add(LoadLiveRoomDetail(21144080));
+      await _pumpEventQueue(tester);
+
       expect(bloc.state.roomError, isNotNull);
+      expect(bloc.state.mediaStream, same(stream));
+      expect(bloc.state.streamError, isNull);
     });
   });
 

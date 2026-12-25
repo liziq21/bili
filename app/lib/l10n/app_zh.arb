@@ -1815,6 +1815,10 @@
   "@liveStreamError": {
     "description": "live room detail and stream"
   },
+  "liveStreamUnsupported": "当前数据源暂不支持直播播放",
+  "@liveStreamUnsupported": {
+    "description": "player placeholder when the source has no live stream capability"
+  },
   "liveViewers": "观看",
   "@liveViewers": {
     "description": "live room detail and stream"

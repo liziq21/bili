@@ -128,7 +128,7 @@ VideoModel 是摘要，VideoDetail 是聚合读模型；CreatorProfile 与 Local
 §4 的第 1–3 项已落地，代码见 commit `0ccfef86d6624c791be5a65d1b48a708a4ae8513`：
 
 1. `CreatorProfileRemoteDataSource` 已移入独立的 `CreatorCapabilities.profile`；`SearchCapabilities` 只保留 `creatorProfiles` 搜索。`creator_profile` 产品功能只依赖 `creator.profile`。
-2. `LiveRoomDetailRemoteDataSource` 只保留 `getLiveRoomDetail`；新增 `LiveRoomStreamRemoteDataSource` 与 `LiveCapabilities.stream`。`live_view` 仍由 `live.detail` 决定，`live.stream` 是可选的子能力，投影为 `EffectiveSourceCapabilities.liveStreamAvailable`；`AppLiveRoomRepository` 在流能力缺失时返回明确失败，Bilibili 共享同一个 live API client 与探测客户端工厂。
+2. `LiveRoomDetailRemoteDataSource` 只保留 `getLiveRoomDetail`；新增 `LiveRoomStreamRemoteDataSource` 与 `LiveCapabilities.stream`。`live_view` 仍由 `live.detail` 决定，`live.stream` 是可选的子能力，投影为 `EffectiveSourceCapabilities.liveStreamAvailable`；`AppLiveRoomRepository` 在流能力缺失时返回明确失败；`getLiveBlocProviders` 不发送 `LoadLiveStream`，播放器显示“不支持播放”而不是可重试失败，Bilibili 共享同一个 live API client 与探测客户端工厂。
 3. 搜索元数据与真实参数已审查：`CreatorProfileSearch`、`LiveRoomSearch`、`AggregateSearch` 声明空 filters/sortOptions 且只消费 query/pageKey；`VideoSearch` 声明并消费排序与时长过滤。共享 `SearchContentsRepository<T>` 保留，新增搜索能力必须同时声明元数据与实际消费字段，并由来源级测试锁定。
 
 五份架构文档、`app/docs/source-injection.md` 与 `packages/data/README.md` 已同步。剩余缺口（频道专栏页消费者、ADR-0005 订阅同步）不在本工单范围。

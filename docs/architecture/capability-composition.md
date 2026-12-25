@@ -48,7 +48,7 @@ MediaSource
 
 - required：comment_replies 依赖 video_comments；effective projection 负责关闭父功能时禁用子功能。
 - optional：video.stream 是 video_view 的可选子能力；详情页仍可显示。
-- optional：live.stream 是 live_view 的可选子能力；EffectiveSourceCapabilities 用 `liveStreamAvailable` 单独投影，来源只有 live.detail 时 `AppLiveRoomRepository` 仍被注册，流请求返回明确失败。
+- optional：live.stream 是 live_view 的可选子能力；EffectiveSourceCapabilities 用 `liveStreamAvailable` 单独投影。来源只有 live.detail 时 `AppLiveRoomRepository` 仍被注册，`getLiveBlocProviders` 不发送 `LoadLiveStream`，播放器显示不支持播放且不提供无效重试。
 - shared consumer contract：channel.videos 被频道页和订阅后台共用；产品开关不可混同。
 - alternative：CreatorProfile direct lookup 可回退搜索，但 RateLimitedFailure 不回退以避免重复消耗共享风控额度。
 - stateful lifetime：YouTube discovery Feed 的 continuation token 存在 Feed 实例内；source scope 重建必须同步丢弃旧实例及其 token。

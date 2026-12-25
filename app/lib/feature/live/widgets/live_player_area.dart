@@ -38,6 +38,7 @@ class const LivePlayerArea({
   required final MediaPlaybackController controller,
   required final MediaStream? stream,
   required final String? streamError,
+  required final bool streamAvailable,
   required final int roomId,
   required final bool fullscreen,
   final Widget Function(
@@ -151,6 +152,17 @@ class _LivePlayerAreaState() extends State<LivePlayerArea> {
     final l10n = AppLocalizations.of(context)!;
     final stream = widget.stream;
 
+    // 来源没有直播流能力：不是加载失败，重试也不会成功。
+    if (!widget.streamAvailable) {
+      return AspectRatio(
+        aspectRatio: _aspectRatio,
+        child: Container(
+          color: $styles.colors.surfaceContainerHighest,
+          child: const _StreamUnsupportedStatus(),
+        ),
+      );
+    }
+
     // 流地址错误 → 播放器区域显示错误态 + 重试。
     if (widget.streamError != null) {
       return AspectRatio(
@@ -228,6 +240,25 @@ class _LivePlayerAreaState() extends State<LivePlayerArea> {
               ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// 来源缺少直播流能力时的播放器占位：只说明原因，不提供无效重试。
+class const _StreamUnsupportedStatus() extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    return LiveScrollableStatus(
+      padding: EdgeInsets.zero,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(AppIcons.info, size: 32, color: $styles.colors.onSurfaceVariant),
+          const Gap(8),
+          Text(l10n.liveStreamUnsupported, style: $styles.text.body),
+        ],
       ),
     );
   }
