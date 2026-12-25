@@ -361,8 +361,11 @@ def discover_package_roots(root: Path) -> list[str]:
 def check_package_test_coverage(root: Path) -> list[str]:
     """Require each discovered Package to have tests or an explicit exception."""
     problems = []
-    for package in discover_package_roots(root):
+    packages = set(discover_package_roots(root))
+    for package in sorted(packages):
         if package in PACKAGE_TEST_EXCEPTIONS:
+            if not PACKAGE_TEST_EXCEPTIONS[package].strip():
+                problems.append(f'  Package test exception has no reason: {package}')
             continue
         test_dir = root / package / 'test'
         has_tests = test_dir.is_dir() and any(test_dir.rglob('*_test.dart'))
@@ -371,6 +374,11 @@ def check_package_test_coverage(root: Path) -> list[str]:
                 f'  Package has no test suite: {package}; add test/**/*.dart '
                 'or a reasoned PACKAGE_TEST_EXCEPTIONS entry'
             )
+
+    for stale in sorted(set(PACKAGE_TEST_EXCEPTIONS) - packages):
+        problems.append(
+            f'  Stale Package test exception: {stale}; remove the obsolete entry'
+        )
     return problems
 
 
