@@ -225,10 +225,6 @@ jobs:
         if: needs.test_scope.outputs.package_test_mode != 'skip'
         run: flutter pub get
 
-      - name: Run code generation
-        if: needs.test_scope.outputs.package_test_mode != 'skip'
-        run: dart run build_runner build --delete-conflicting-outputs
-
       - name: Run all package tests
         if: needs.test_scope.outputs.package_test_mode == 'full'
         run: dart pub global run flutter_plugin_tools dart-test --log-timing
