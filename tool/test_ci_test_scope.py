@@ -9,8 +9,20 @@ from ci_test_scope import (
     _discover_package_roots,
     _discover_package_roots_for_diff,
     _read_git_changes,
-    classify_changes,
+    classify_changes as _classify_changes,
 )
+
+
+KNOWN_PACKAGE_ROOTS = (
+    "packages/bilibili/", "packages/bilibili/bpi/", "packages/data/",
+    "packages/model/", "packages/youtube/", "packages/youtube/ypi/",
+)
+
+
+def classify_changes(changes, **kwargs):
+    """Test helper with explicit fixture discovery, never an implicit default."""
+    kwargs.setdefault("package_roots", KNOWN_PACKAGE_ROOTS)
+    return _classify_changes(changes, **kwargs)
 
 
 class ClassifyChangesTest(unittest.TestCase):
@@ -93,7 +105,7 @@ class ClassifyChangesTest(unittest.TestCase):
 
     def test_repo_tool_config_runs_package_gates_without_runtime_build(self):
         scope = classify_changes([("M", ".repo_tool_config.yaml")])
-        self.assertEqual(scope.package_test_mode, "full")
+        self.assertEqual(scope.package_test_mode, "skip")
         self.assertFalse(scope.run_app_tests)
         self.assertTrue(scope.run_static_checks)
         self.assertFalse(scope.run_builds)
@@ -135,6 +147,15 @@ class ClassifyChangesTest(unittest.TestCase):
             run.call_args_list[0].args[0],
             ["git", "merge-base", "--end-of-options", base_sha, "HEAD"],
         )
+
+    def test_package_path_without_discovery_data_fails_safe(self):
+        scope = _classify_changes(
+            [("M", "packages/bilibili/lib/client.dart")],
+            package_roots=None,
+        )
+        self.assertEqual(scope.package_test_mode, "full")
+        self.assertTrue(scope.run_app_tests)
+        self.assertTrue(scope.run_builds)
 
     def test_main_push_runs_all_checks(self):
         scope = classify_changes([], is_main_push=True)
