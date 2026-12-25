@@ -619,13 +619,13 @@ void main() {
       );
       await db.subscriptionsDao.removeSubscription('youtube', 'gone');
 
-      // 等状态里确实不再包含已退订来源：只等「有分组」可能在退订写入可见
-      // 之前就成立，断言会落在旧状态上。
+      // 等终态而不是「有分组」：youtube 的条目写在退订之前，只等非空可能
+      // 落在退订写入可见之前的那一帧上。
       await waitForState(
         paged,
         (state) =>
-            state.groups.isNotEmpty &&
-            !state.availableSourceIds.contains('youtube'),
+            state.groups.length == 1 &&
+            state.groups.single.sourceId == 'bilibili',
       );
 
       // Then neither the timeline nor the menu mentions the dropped channel,

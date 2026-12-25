@@ -110,6 +110,9 @@ class FeedRepository({
         // 请求期间退订或重新订阅：响应没有写入，也不是一次失败。
         if (result.cancelled) {
           attemptedChannelCount--;
+          if (subscription.initialSyncCompletedAt == null) {
+            initialSyncChannelCount--;
+          }
           continue;
         }
         newEntryCount += result.added;
@@ -411,7 +414,7 @@ class FeedRepository({
 
   /// 远端元数据是否与库内不同，需要重写这一行。
   ///
-  /// 与 [FeedDao.upsertEntries] 的 `ON CONFLICT DO UPDATE` 列保持同步：
+  /// 与 [FeedDao.upsertEntriesForSubscription] 的 `ON CONFLICT DO UPDATE` 列保持同步：
   /// [publishedAt] 只在库里还没有值时补一次，因此两边都有时间时不计为变化
   /// ——相对时间来源每次抓取都会重新估算，否则会永远重写。
   bool _metadataChanged(FeedEntryEntity stored, FeedEntryCompanion incoming) {

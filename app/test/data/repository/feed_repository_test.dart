@@ -158,7 +158,7 @@ final class _FakeUserArticlesDataSource({
 }
 
 /// 平台限流的来源错误：仓库只把它归到 packages/data 的中立类别。
-final class const _RateLimited() implements RateLimitedFailure;
+class const _RateLimited() implements RateLimitedFailure;
 
 /// 只回报限流的文章来源，用来核对同步日志的失败类别。
 final class _RateLimitedArticlesDataSource()

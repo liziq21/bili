@@ -33,6 +33,9 @@ final class const FeedEntryPage(
 class FeedDao(super.db)
     extends DatabaseAccessor<AppDatabase>
     with _$FeedDaoMixin {
+  /// 不做订阅世代校验的裸写入，只给直接断言表行为的测试使用；生产路径一律
+  /// 走 [upsertEntriesForSubscription]（ADR-0005 D4）。
+  @visibleForTesting
   Future<void> upsertEntries(List<FeedEntryCompanion> entries) async {
     if (entries.isEmpty) return;
     for (final entry in entries) {
@@ -508,20 +511,6 @@ class FeedDao(super.db)
         ))
         .get()
         .then((rows) => rows.length);
-  }
-
-  /// 删除指定频道下给定 id 的条目。
-  ///
-  /// 仅供增量加载在失败时回滚本次新写入的条目：这些 id 可能来自尚未完成
-  /// 的整页遍历，留下就会成为下次加载的假边界。
-  Future<void> deleteEntries({
-    required String sourceId,
-    required String channelId,
-    required Iterable<String> entryIds,
-  }) async {
-    final ids = entryIds.toSet();
-    if (ids.isEmpty) return;
-    await _deleteEntries(sourceId, channelId, ids);
   }
 
   Future<void> _deleteEntries(
