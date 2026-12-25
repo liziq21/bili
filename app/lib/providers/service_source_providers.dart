@@ -147,7 +147,7 @@ class _SourceScopeState() extends State<_SourceScope> {
         : null;
     final creatorProfileDataSource =
         effective.allows(ProductFeature.creatorProfile)
-        ? capabilities.search.creatorProfile
+        ? capabilities.creator.profile
         : null;
     final searchSuggestDataSource =
         effective.allows(ProductFeature.searchSuggest)
@@ -178,6 +178,9 @@ class _SourceScopeState() extends State<_SourceScope> {
         : null;
     final liveRoomDetailDataSource = effective.allows(ProductFeature.liveView)
         ? capabilities.live.detail
+        : null;
+    final liveRoomStreamDataSource = effective.liveStreamAvailable
+        ? capabilities.live.stream
         : null;
     final playlistContentDataSource =
         effective.allows(ProductFeature.playlistContent)
@@ -259,9 +262,14 @@ class _SourceScopeState() extends State<_SourceScope> {
             liveDanmakuDataSource,
           ),
         ),
+      // live_view 由详情能力决定；流地址是可选子能力，缺失时详情页照常
+      // 工作，只有播放请求返回明确失败。
       if (liveRoomDetailDataSource != null)
         RepositoryProvider<AppLiveRoomRepository>(
-          create: (_) => AppLiveRoomRepository(liveRoomDetailDataSource),
+          create: (_) => AppLiveRoomRepository(
+            liveRoomDetailDataSource,
+            liveRoomStreamDataSource,
+          ),
         ),
       if (playlistContentDataSource != null)
         RepositoryProvider<PlaylistContentRepository>(

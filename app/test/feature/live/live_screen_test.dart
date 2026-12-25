@@ -21,7 +21,8 @@ import 'package:provider/provider.dart';
 
 import '../video/fake_platform_player.dart';
 
-class _FakeLiveDataSource() extends LiveRoomDetailRemoteDataSource {
+class _FakeLiveDataSource()
+    implements LiveRoomDetailRemoteDataSource, LiveRoomStreamRemoteDataSource {
   @override
   String get sourceId => 'fake';
 
@@ -99,7 +100,7 @@ Widget _buildScreen(
   return MultiProvider(
     providers: [
       Provider<AppLiveRoomRepository>.value(
-        value: AppLiveRoomRepository(source),
+        value: AppLiveRoomRepository(source, source),
       ),
       if (effective != null)
         Provider<EffectiveSourceCapabilities>.value(value: effective),
@@ -190,6 +191,7 @@ void main() {
           videoFeeds: const [],
           liveFeeds: const [],
           videoStreamAvailable: false,
+          liveStreamAvailable: true,
         ),
       ),
     );

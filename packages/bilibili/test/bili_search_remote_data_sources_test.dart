@@ -80,6 +80,50 @@ void main() {
         expect(mockNetwork.lastNamedArguments?[#duration], '2');
       });
 
+      test('declares no sort option that is silently dropped', () async {
+        final sentOrders = <Object?>{};
+        for (final option in dataSource.sortOptions) {
+          await dataSource.searchVideo(
+            SearchQuery(query: 'flutter', sortOption: option),
+          );
+          sentOrders.add(mockNetwork.lastNamedArguments?[#order]);
+        }
+
+        expect(sentOrders, hasLength(dataSource.sortOptions.length));
+        expect(sentOrders.contains(null), isFalse);
+      });
+
+      test('declares no duration option that is silently dropped', () async {
+        final durationOptions = dataSource.filters
+            .whereType<SingleFilterGroup>()
+            .expand((filter) => filter.options)
+            .where(
+              (option) =>
+                  option.value != VideoDurationFilterOption.allDuration.value,
+            );
+
+        final sentDurations = <Object?>{};
+        for (final option in durationOptions) {
+          await dataSource.searchVideo(
+            SearchQuery(
+              query: 'flutter',
+              filters: [
+                SingleFilterGroup(
+                  key: VideoDurationFilter.groupKey,
+                  label: 'Duration',
+                  options: [option],
+                  selection: option,
+                ),
+              ],
+            ),
+          );
+          sentDurations.add(mockNetwork.lastNamedArguments?[#duration]);
+        }
+
+        expect(sentDurations, hasLength(durationOptions.length));
+        expect(sentDurations.contains(null), isFalse);
+      });
+
       test(
         'maps the duration filter by stable value after a neutral rebuild',
         () async {
@@ -220,6 +264,23 @@ void main() {
         );
       });
 
+      test('declares no sort or filter metadata', () {
+        expect(dataSource.sortOptions, isEmpty);
+        expect(dataSource.filters, isEmpty);
+      });
+
+      test('forwards only the query and page key to the network', () async {
+        await dataSource.searchCreatorProfile('up', pageKey: 2);
+
+        expect(mockNetwork.lastCapturedQuery, equals('up'));
+        expect(mockNetwork.lastNamedArguments, containsPair(#page, 2));
+        // The network method accepts sort/user filters, but channel search
+        // declares none, so they must stay unset rather than silently applied.
+        expect(mockNetwork.lastNamedArguments?[#order], isNull);
+        expect(mockNetwork.lastNamedArguments?[#orderSort], isNull);
+        expect(mockNetwork.lastNamedArguments?[#userType], isNull);
+      });
+
       test('strips control characters from creator profile query', () async {
         final result = await dataSource.searchCreatorProfile(
           'up\r\nmaster\x1f',
@@ -246,6 +307,19 @@ void main() {
 
       setUp(() {
         dataSource = BiliLiveRoomSearchRemoteDataSource(network: mockNetwork);
+      });
+
+      test('declares no sort or filter metadata', () {
+        expect(dataSource.sortOptions, isEmpty);
+        expect(dataSource.filters, isEmpty);
+      });
+
+      test('forwards only the query and page key to the network', () async {
+        await dataSource.searchLiveRoom('live', pageKey: 3);
+
+        expect(mockNetwork.lastCapturedQuery, equals('live'));
+        expect(mockNetwork.lastNamedArguments, containsPair(#page, 3));
+        expect(mockNetwork.lastNamedArguments?[#order], isNull);
       });
 
       test('strips control characters from live room query', () async {

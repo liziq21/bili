@@ -43,7 +43,7 @@ void main() {
     // 整个响应 body 缓冲完才返回。直播流是无限响应，探测必然超时，直播间在
     // debug 下 100% 加载失败。探测必须走独立的、不带缓冲的客户端。
     final source =
-        bili.capabilities.live.detail! as BiliLiveRoomDetailRemoteDataSource;
+        bili.capabilities.live.stream! as BiliLiveRoomStreamRemoteDataSource;
     final probeClient = source.clientFactory!();
     addTearDown(probeClient.close);
 
@@ -63,9 +63,8 @@ void main() {
     addTearDown(bili.close);
 
     final source =
-        bili.capabilities.live.detail! as BiliLiveRoomDetailRemoteDataSource;
+        bili.capabilities.live.stream! as BiliLiveRoomStreamRemoteDataSource;
 
-    expect(source, isA<BiliLiveRoomDetailRemoteDataSource>());
     expect(identical(source.clientFactory, createProbeClient), isTrue);
   });
 

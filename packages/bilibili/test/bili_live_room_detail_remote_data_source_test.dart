@@ -92,14 +92,13 @@ NetworkLiveRoomPlayInfo _createPlayInfo({required String host}) {
 }
 
 void main() {
-  group('BiliLiveRoomDetailRemoteDataSource security validation', () {
+  group('live room data source security validation', () {
     test(
       'rejects non-positive roomId before network request in getLiveRoomDetail',
       () async {
         final fakeNetwork = _FakeLiveDataSource();
         final dataSource = BiliLiveRoomDetailRemoteDataSource(
           network: fakeNetwork,
-          browserUserAgent: 'BiliTest/1.0',
         );
 
         final zeroResult = await dataSource.getLiveRoomDetail(0);
@@ -114,7 +113,7 @@ void main() {
       'rejects non-positive roomId before network request in getLiveRoomStream',
       () async {
         final fakeNetwork = _FakeLiveDataSource();
-        final dataSource = BiliLiveRoomDetailRemoteDataSource(
+        final dataSource = BiliLiveRoomStreamRemoteDataSource(
           network: fakeNetwork,
           browserUserAgent: 'BiliTest/1.0',
         );
@@ -137,7 +136,6 @@ void main() {
         );
         final schemeRelativeSource = BiliLiveRoomDetailRemoteDataSource(
           network: schemeRelativeNetwork,
-          browserUserAgent: 'BiliTest/1.0',
         );
         final schemeRelativeRes = await schemeRelativeSource.getLiveRoomDetail(
           1001,
@@ -155,7 +153,6 @@ void main() {
         );
         final httpSource = BiliLiveRoomDetailRemoteDataSource(
           network: httpNetwork,
-          browserUserAgent: 'BiliTest/1.0',
         );
         final httpRes = await httpSource.getLiveRoomDetail(1001);
         expect(httpRes.isSuccess(), isTrue);
@@ -171,7 +168,6 @@ void main() {
         );
         final httpsSource = BiliLiveRoomDetailRemoteDataSource(
           network: httpsNetwork,
-          browserUserAgent: 'BiliTest/1.0',
         );
         final httpsRes = await httpsSource.getLiveRoomDetail(1001);
         expect(httpsRes.isSuccess(), isTrue);
@@ -188,7 +184,7 @@ void main() {
         final schemeRelativeNetwork = _FakeLiveDataSource(
           playInfo: _createPlayInfo(host: '//d1.bilivideo.com'),
         );
-        final schemeRelativeSource = BiliLiveRoomDetailRemoteDataSource(
+        final schemeRelativeSource = BiliLiveRoomStreamRemoteDataSource(
           network: schemeRelativeNetwork,
           browserUserAgent: 'BiliTest/1.0',
           probe: (url, headers) async => true,
@@ -205,7 +201,7 @@ void main() {
         final httpNetwork = _FakeLiveDataSource(
           playInfo: _createPlayInfo(host: 'http://d1.bilivideo.com'),
         );
-        final httpSource = BiliLiveRoomDetailRemoteDataSource(
+        final httpSource = BiliLiveRoomStreamRemoteDataSource(
           network: httpNetwork,
           browserUserAgent: 'BiliTest/1.0',
           probe: (url, headers) async => true,
@@ -220,7 +216,7 @@ void main() {
         final httpsNetwork = _FakeLiveDataSource(
           playInfo: _createPlayInfo(host: 'https://d1.bilivideo.com'),
         );
-        final httpsSource = BiliLiveRoomDetailRemoteDataSource(
+        final httpsSource = BiliLiveRoomStreamRemoteDataSource(
           network: httpsNetwork,
           browserUserAgent: 'BiliTest/1.0',
           probe: (url, headers) async => true,

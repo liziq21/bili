@@ -158,7 +158,8 @@ class SuggestCapableMediaSource(final String _id) extends MediaSource {
       SourceCapabilities(search: SearchCapabilities(suggest: _suggest));
 }
 
-class _StubLiveDetailSource() extends LiveRoomDetailRemoteDataSource {
+class _StubLiveDetailSource()
+    implements LiveRoomDetailRemoteDataSource, LiveRoomStreamRemoteDataSource {
   @override
   String get sourceId => 'live';
 
@@ -180,7 +181,10 @@ class LiveCapableMediaSource(final String _id) extends MediaSource {
 
   @override
   SourceCapabilities get capabilities => SourceCapabilities(
-    live: LiveCapabilities(detail: _StubLiveDetailSource()),
+    live: LiveCapabilities(
+      detail: _StubLiveDetailSource(),
+      stream: _StubLiveDetailSource(),
+    ),
   );
 }
 

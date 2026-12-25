@@ -75,6 +75,26 @@ class _LiveDanmaku() extends LiveDanmakuRemoteDataSource {
   Stream<DanmakuComment> liveDanmaku(int roomId) => const Stream.empty();
 }
 
+class _LiveDetail() extends LiveRoomDetailRemoteDataSource {
+  @override
+  String get sourceId => _sourceId;
+
+  @override
+  Future<Result<LiveRoomDetail, Exception>> getLiveRoomDetail(int roomId) =>
+      throw UnimplementedError();
+}
+
+class _LiveStream() extends LiveRoomStreamRemoteDataSource {
+  @override
+  String get sourceId => _sourceId;
+
+  @override
+  Future<Result<MediaStream, Exception>> getLiveRoomStream(
+    int roomId, {
+    int? preferQn,
+  }) => throw UnimplementedError();
+}
+
 class _VideoFeed(@override final String id) extends VideoFeedRemoteDataSource {
   @override
   String get sourceId => _sourceId;
@@ -107,6 +127,8 @@ SourceCapabilities _capabilities({
   bool replies = false,
   bool videoDanmaku = false,
   bool liveDanmaku = false,
+  bool liveDetail = false,
+  bool liveStream = false,
   List<VideoFeedRemoteDataSource> videoFeeds = const [],
   List<LiveRoomFeedRemoteDataSource> liveFeeds = const [],
 }) => SourceCapabilities(
@@ -117,7 +139,11 @@ SourceCapabilities _capabilities({
     replies: replies ? _Replies() : null,
     danmaku: videoDanmaku ? _VideoDanmaku() : null,
   ),
-  live: LiveCapabilities(danmaku: liveDanmaku ? _LiveDanmaku() : null),
+  live: LiveCapabilities(
+    detail: liveDetail ? _LiveDetail() : null,
+    stream: liveStream ? _LiveStream() : null,
+    danmaku: liveDanmaku ? _LiveDanmaku() : null,
+  ),
   feeds: FeedCapabilities(videos: videoFeeds, liveRooms: liveFeeds),
 );
 
@@ -168,6 +194,7 @@ void main() {
     expect(effective.videoFeeds, isEmpty);
     expect(effective.liveFeeds, isEmpty);
     expect(effective.videoStreamAvailable, isFalse);
+    expect(effective.liveStreamAvailable, isFalse);
   });
 
   test('a feature switch removes only that feature', () {
@@ -216,6 +243,37 @@ void main() {
     final withStream = _resolve(_capabilities(stream: true));
     expect(withStream.allows(ProductFeature.videoView), isTrue);
     expect(withStream.videoStreamAvailable, isTrue);
+  });
+
+  test('live stream is optional for live view and reported separately', () {
+    final withoutStream = _resolve(_capabilities(liveDetail: true));
+    expect(withoutStream.allows(ProductFeature.liveView), isTrue);
+    expect(withoutStream.liveStreamAvailable, isFalse);
+
+    final withStream = _resolve(
+      _capabilities(liveDetail: true, liveStream: true),
+    );
+    expect(withStream.allows(ProductFeature.liveView), isTrue);
+    expect(withStream.liveStreamAvailable, isTrue);
+
+    // Stream alone does not make the live-view feature effective.
+    final streamOnly = _resolve(_capabilities(liveStream: true));
+    expect(streamOnly.allows(ProductFeature.liveView), isFalse);
+    expect(streamOnly.liveStreamAvailable, isFalse);
+  });
+
+  test('a disabled live view removes the live stream sub-capability', () {
+    final effective = _resolve(
+      _capabilities(liveDetail: true, liveStream: true),
+      DataSourceConfig().withFeatureEnabled(
+        sourceId: _sourceId,
+        feature: ProductFeature.liveView,
+        enabled: false,
+      ),
+    );
+
+    expect(effective.allows(ProductFeature.liveView), isFalse);
+    expect(effective.liveStreamAvailable, isFalse);
   });
 
   test('video and live danmaku switch independently', () {
@@ -282,6 +340,7 @@ void main() {
       videoFeeds: videos,
       liveFeeds: const [],
       videoStreamAvailable: false,
+      liveStreamAvailable: false,
     );
 
     features.add(ProductFeature.videoDanmaku);

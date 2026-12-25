@@ -22,6 +22,7 @@ final class const EffectiveSourceCapabilities._({
   required final List<VideoFeedRemoteDataSource> videoFeeds,
   required final List<LiveRoomFeedRemoteDataSource> liveFeeds,
   required final bool videoStreamAvailable,
+  required final bool liveStreamAvailable,
 }) {
   /// Wraps the supplied collections so callers cannot mutate the snapshot.
   // 工厂需要先做不可变拷贝，不能写成 primary constructor。
@@ -33,6 +34,7 @@ final class const EffectiveSourceCapabilities._({
     required Iterable<VideoFeedRemoteDataSource> videoFeeds,
     required Iterable<LiveRoomFeedRemoteDataSource> liveFeeds,
     required bool videoStreamAvailable,
+    required bool liveStreamAvailable,
   }) => EffectiveSourceCapabilities._(
     sourceId: sourceId,
     sourceEnabled: sourceEnabled,
@@ -40,6 +42,7 @@ final class const EffectiveSourceCapabilities._({
     videoFeeds: List.unmodifiable(videoFeeds),
     liveFeeds: List.unmodifiable(liveFeeds),
     videoStreamAvailable: videoStreamAvailable,
+    liveStreamAvailable: liveStreamAvailable,
   );
 
   /// Whether [feature] is supported, user-enabled and has all its parent
@@ -96,5 +99,12 @@ EffectiveSourceCapabilities resolveEffectiveSourceCapabilities({
         sourceEnabled &&
         features.contains(ProductFeature.videoView) &&
         capabilities.video.stream != null,
+    // Live stream is a sub-capability of live view, with no user switch of its
+    // own. A source without it still browses room details; only playback is
+    // unavailable.
+    liveStreamAvailable:
+        sourceEnabled &&
+        features.contains(ProductFeature.liveView) &&
+        capabilities.live.stream != null,
   );
 }

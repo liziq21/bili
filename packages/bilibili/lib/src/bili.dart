@@ -6,6 +6,7 @@ import 'data/source/bili_channel_playlists_remote_data_source.dart';
 import 'data/source/bili_creator_profile_remote_data_source.dart';
 import 'data/source/bili_feed_remote_data_source.dart';
 import 'data/source/bili_live_room_detail_remote_data_source.dart';
+import 'data/source/bili_live_room_stream_remote_data_source.dart';
 import 'data/source/bili_danmaku_remote_data_source.dart';
 import 'data/source/bili_live_danmaku_remote_data_source.dart';
 import 'data/source/bili_media_stream_remote_data_source.dart';
@@ -88,10 +89,12 @@ class Bili({
       creatorProfiles: BiliCreatorProfileSearchRemoteDataSource(
         network: _searchApi,
       ),
-      creatorProfile: BiliCreatorProfileRemoteDataSource(network: _userApi),
       liveRooms: BiliLiveRoomSearchRemoteDataSource(network: _searchApi),
       videos: BiliVideoSearchRemoteDataSource(network: _searchApi),
       suggest: BiliSearchSuggestRemoteDataSource(network: _searchApi),
+    ),
+    creator: CreatorCapabilities(
+      profile: BiliCreatorProfileRemoteDataSource(network: _userApi),
     ),
     video: VideoCapabilities(
       detail: BiliVideoDetailRemoteDataSource(network: _videoApi),
@@ -104,7 +107,8 @@ class Bili({
       ),
     ),
     live: LiveCapabilities(
-      detail: BiliLiveRoomDetailRemoteDataSource(
+      detail: BiliLiveRoomDetailRemoteDataSource(network: _liveApi),
+      stream: BiliLiveRoomStreamRemoteDataSource(
         network: _liveApi,
         browserUserAgent: browserUserAgent,
         clientFactory: probeClientFactory,
