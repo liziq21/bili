@@ -793,6 +793,20 @@ void main() {
       expect(page.data.first.url, contains('watch?v='));
       expect(page.data.first.viewCount, isNotNull);
       expect(page.data.first.uploadDate, isNotNull);
+      // 频道页只给中文相对时间（如「3个月前」），解析出的只是估算值。
+      expect(
+        page.data.first.publishedAtPrecision,
+        PublishedAtPrecision.relative,
+      );
+      // 精度只在有时间时声明：缺失由 null 表达。
+      expect(
+        page.data.every(
+          (video) =>
+              (video.uploadDate == null) ==
+              (video.publishedAtPrecision == null),
+        ),
+        isTrue,
+      );
 
       await youtube.close();
     });

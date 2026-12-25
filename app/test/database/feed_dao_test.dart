@@ -13,9 +13,26 @@ void main() {
     late AppDatabase db;
     late FeedDao dao;
 
-    setUp(() {
+    setUp(() async {
       db = AppDatabase(NativeDatabase.memory());
       dao = db.feedDao;
+      // 时间线、未读聚合与条目计数只覆盖当前仍订阅的频道（ADR-0005 D6），
+      // 所以这些用例先把涉及的频道订阅上；退订语义在专门的用例里验证。
+      for (final (sourceId, channelId) in const [
+        ('bilibili', 'creator-1'),
+        ('bilibili', 'creator-2'),
+        ('youtube', 'creator-1'),
+        ('youtube', 'creator-2'),
+        ('youtube', 'tube-1'),
+      ]) {
+        await db.subscriptionsDao.saveSubscription(
+          LocalSubscriptionCompanion.insert(
+            sourceId: sourceId,
+            originalId: channelId,
+            name: channelId,
+          ),
+        );
+      }
     });
 
     tearDown(() => db.close());
@@ -396,6 +413,13 @@ void main() {
       final file = File.fromUri(directory.uri.resolve('app.sqlite'));
 
       final first = AppDatabase(NativeDatabase(file));
+      await first.subscriptionsDao.saveSubscription(
+        LocalSubscriptionCompanion.insert(
+          sourceId: 'bilibili',
+          originalId: 'creator-1',
+          name: 'creator-1',
+        ),
+      );
       await first.feedDao.upsertEntries([
         _entry(entryId: 'video-1', isRead: true),
         _entry(entryId: 'video-2'),
@@ -614,7 +638,7 @@ void main() {
       });
     });
 
-    test('reports channel existence and reads only requested ids', () async {
+    test('reads only requested ids', () async {
       await dao.upsertEntries([
         _entry(entryId: 'known', publishedAt: DateTime(2026, 5, 1)),
         _entry(entryId: 'other', publishedAt: DateTime(2026, 5, 2)),
@@ -625,21 +649,6 @@ void main() {
         ),
       ]);
 
-      expect(
-        await dao.hasEntriesForChannel(
-          sourceId: 'bilibili',
-          channelId: 'creator-1',
-        ),
-        isTrue,
-      );
-      expect(
-        await dao.hasEntriesForChannel(
-          sourceId: 'bilibili',
-          channelId: 'creator-2',
-        ),
-        isFalse,
-      );
-
       final stored = await dao.getEntriesByIds(
         sourceId: 'bilibili',
         channelId: 'creator-1',
@@ -647,6 +656,135 @@ void main() {
       );
       expect(stored.keys, ['known']);
       expect(stored['known']?.sourceId, 'bilibili');
+    });
+
+    test('hides an unsubscribed channel but keeps its history', () async {
+      await dao.upsertEntries([
+        _entry(entryId: 'kept', channelId: 'creator-1'),
+        _entry(entryId: 'orphan', channelId: 'creator-2'),
+      ]);
+
+      await db.subscriptionsDao.removeSubscription('bilibili', 'creator-2');
+
+      expect(
+        (await dao.getEntries(sourceId: 'bilibili'))
+            .map((entry) => entry.entryId),
+        ['kept'],
+      );
+      expect(await dao.getEntryCount(sourceId: 'bilibili'), 1);
+      expect(await dao.getUnreadCountForSource('bilibili'), 1);
+      expect(await dao.getUnreadCountForAllSources(), 1);
+      expect(await dao.getUnreadCountsByChannel(), {'bilibili/creator-1': 1});
+      expect(await dao.getUnreadCount('bilibili', 'creator-2'), 0);
+      expect(
+        (await dao.getEntriesPage(limit: 10)).entries
+            .map((entry) => entry.entryId),
+        ['kept'],
+      );
+      // 历史本身没有被删除：重新订阅后旧条目会回到时间线。
+      expect(
+        (await dao.getEntriesByIds(
+          sourceId: 'bilibili',
+          channelId: 'creator-2',
+          entryIds: ['orphan'],
+        )).keys,
+        ['orphan'],
+      );
+
+      await db.subscriptionsDao.saveSubscription(
+        LocalSubscriptionCompanion.insert(
+          sourceId: 'bilibili',
+          originalId: 'creator-2',
+          name: 'creator-2',
+        ),
+      );
+      expect(
+        (await dao.getEntries(sourceId: 'bilibili'))
+            .map((entry) => entry.entryId)
+            .toSet(),
+        {'kept', 'orphan'},
+      );
+    });
+
+    test(
+      'writes entries only while the subscription generation is current',
+      () async {
+        final generation =
+            (await db.subscriptionsDao.getSubscriptions()).first.internalId;
+
+        expect(
+          await dao.upsertEntriesForSubscription(
+            subscriptionInternalId: generation,
+            entries: [_entry(entryId: 'current')],
+          ),
+          isTrue,
+        );
+
+        await db.subscriptionsDao.removeSubscription('bilibili', 'creator-1');
+        expect(
+          await dao.upsertEntriesForSubscription(
+            subscriptionInternalId: generation,
+            entries: [_entry(entryId: 'stale')],
+          ),
+          isFalse,
+        );
+
+        await db.subscriptionsDao.saveSubscription(
+          LocalSubscriptionCompanion.insert(
+            sourceId: 'bilibili',
+            originalId: 'creator-1',
+            name: 'creator-1',
+          ),
+        );
+        // 重新订阅产生新的 internalId：旧世代的响应仍然写不进来。
+        expect(
+          await dao.upsertEntriesForSubscription(
+            subscriptionInternalId: generation,
+            entries: [_entry(entryId: 'old-generation')],
+          ),
+          isFalse,
+        );
+
+        expect(
+          (await dao.getEntriesByIds(
+            sourceId: 'bilibili',
+            channelId: 'creator-1',
+            entryIds: ['current', 'stale', 'old-generation'],
+          )).keys,
+          ['current'],
+        );
+      },
+    );
+
+    test('a stale generation rollback leaves other rows alone', () async {
+      final generation =
+          (await db.subscriptionsDao.getSubscriptions()).first.internalId;
+      await dao.upsertEntries([_entry(entryId: 'written')]);
+
+      await db.subscriptionsDao.removeSubscription('bilibili', 'creator-1');
+      await db.subscriptionsDao.saveSubscription(
+        LocalSubscriptionCompanion.insert(
+          sourceId: 'bilibili',
+          originalId: 'creator-1',
+          name: 'creator-1',
+        ),
+      );
+
+      await dao.deleteEntriesForSubscription(
+        subscriptionInternalId: generation,
+        sourceId: 'bilibili',
+        channelId: 'creator-1',
+        entryIds: ['written'],
+      );
+
+      expect(
+        (await dao.getEntriesByIds(
+          sourceId: 'bilibili',
+          channelId: 'creator-1',
+          entryIds: ['written'],
+        )).keys,
+        ['written'],
+      );
     });
   });
 }

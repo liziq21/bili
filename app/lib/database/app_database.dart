@@ -59,7 +59,7 @@ class AppDatabase([QueryExecutor? queryExecutor]) extends _$AppDatabase {
   this : super(queryExecutor ?? _openConnection());
 
   @override
-  int get schemaVersion => 10;
+  int get schemaVersion => 11;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -112,6 +112,15 @@ class AppDatabase([QueryExecutor? queryExecutor]) extends _$AppDatabase {
       }
       if (from < 9) {
         await m.addColumn(creatorProfile, creatorProfile.profileUrl);
+      }
+      if (from >= 3 && from < 11) {
+        // 订阅首次同步状态：旧订阅保持 null，按新规则再跑一次有限首轮同步；
+        // 既有 Feed 行与已读状态不动。v3 之前建表时已含该列，再补一次会
+        // 撞上 duplicate column。
+        await m.addColumn(
+          localSubscription,
+          localSubscription.initialSyncCompletedAt,
+        );
       }
       if (from >= 6 && from < 10) {
         // 统一 Feed 的摘要列：v6 已存在的表要补空列，已有条目与已读状态不变。

@@ -74,7 +74,13 @@ final class _FakeVideos({
         totalPages: 1,
         data: [
           for (final id in videoIds)
-            VideoModel(id: id, title: id, url: 'https://example.test/$id'),
+            VideoModel(
+              id: id,
+              title: id,
+              url: 'https://example.test/$id',
+              uploadDate: DateTime.now().toUtc().add(const Duration(days: 1)),
+              publishedAtPrecision: PublishedAtPrecision.exact,
+            ),
         ],
       ),
     );
@@ -111,7 +117,13 @@ final class _FakeArticles({
         totalPages: 1,
         data: [
           for (final id in articleIds)
-            ArticleModel(id: id, title: id, url: 'https://example.test/$id'),
+            ArticleModel(
+              id: id,
+              title: id,
+              url: 'https://example.test/$id',
+              publishedAt: DateTime.now().toUtc().add(const Duration(days: 1)),
+              publishedAtPrecision: PublishedAtPrecision.exact,
+            ),
         ],
       ),
     );

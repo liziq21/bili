@@ -39,15 +39,22 @@ final class const FeedLoadResult({
   bool get isComplete => failedChannelIds.isEmpty;
 }
 
-/// 订阅 Feed 的增量加载。
+/// 订阅 Feed 的加载。
 ///
 /// 逐订阅频道拉第一页投稿与专栏文章，遇到已落库的条目即停止翻页，只把新
 /// 条目追加落库。两种能力都是可选的：来源只提供其中一种时照常加载，两种都
 /// 没有时加载为空。单种能力失败只影响该频道的该种条目，另一种仍会落库。
 ///
-/// 单频道请求数受 [loadIncremental] 的 `maxPagesPerChannel` 约束：两种能力
-/// 都存在时按各自至少一页、总数不超过预算分配。一次加载中途失败时，已为
-/// 该能力写入的条目会回滚，避免半页数据被下次加载误当成同步边界。
+/// 首次同步与日常增量按订阅行区分（ADR-0005）：`initialSyncCompletedAt`
+/// 为空表示当前世代还没跑过首轮，只请求每个已启用能力的最新一页；全部能力
+/// 成功返回（成功空页也算）后才写入完成时间，之后才使用
+/// [maxPagesPerChannel] 的日常预算。是否首次同步不再由「本地有没有条目」
+/// 推断，退订遗留的历史或空的成功页都不会给错答案。
+///
+/// 新条目的初始已读状态由来源声明的时间精度与订阅时刻决定：只有 exact 且
+/// 严格晚于 `subscribedAt` 的条目未读，历史、相对时间和未知时间一律已读。
+/// 写入前会在同一个事务里校验订阅世代，请求期间退订或重新订阅的响应不会
+/// 落库。
 class FeedRepository({
   required final FeedDao _feedDao,
   required final SubscriptionsDao _subscriptionsDao,
@@ -56,23 +63,17 @@ class FeedRepository({
   final int pageSize = 30,
 
   /// 日常增量的单频道翻页上限：正常情况下第一页就会撞上本地边界，这个值
-  /// 只兜住长时间没打开应用时积压的多页更新。
+  /// 只兜住长时间没打开应用时积压的多页更新。首次同步不使用这个预算。
   final int maxPagesPerChannel = 3,
-
-  /// 首次补齐（该频道本地一条都没有）的单频道翻页上限。
-  ///
-  /// 新订阅的频道要从头攒出一屏内容，用日常增量的小预算会只落十几条；
-  /// 但这个值也不能无上限：首次订阅十个频道就等于几十个请求。
-  final int backfillPagesPerChannel = 5,
 }) {
   final UserVideosRemoteDataSource? _videoDataSource = videoDataSource;
   final UserArticlesRemoteDataSource? _articleDataSource = articleDataSource;
   final _log = Logger('FeedRepository');
 
-  /// 逐频道增量加载 [sourceId] 下的订阅投稿与专栏文章。
+  /// 逐频道加载 [sourceId] 下的订阅投稿与专栏文章。
   ///
-  /// [maxPagesPerChannel] 限制单频道最多翻几页，避免首次订阅大量历史条目时
-  /// 在启动路径上打出长串请求。
+  /// [maxPagesPerChannel] 只覆盖完成首次同步之后的日常预算；首轮同步始终
+  /// 每个已启用能力最多一页，避免新订阅打开完整历史回填。
   Future<FeedLoadResult> loadIncremental({
     required String sourceId,
     int? maxPagesPerChannel,
@@ -82,23 +83,31 @@ class FeedRepository({
     if (videos == null && articles == null) return const FeedLoadResult();
 
     final subscriptions = await _subscriptionsDao.getSubscriptions();
+    final stopwatch = Stopwatch()..start();
     var newEntryCount = 0;
     var attemptedChannelCount = 0;
+    var initialSyncChannelCount = 0;
     var succeededChannelCount = 0;
     final failedChannelIds = <String>{};
     for (final subscription in subscriptions) {
       if (subscription.sourceId != sourceId) continue;
       attemptedChannelCount++;
+      if (subscription.initialSyncCompletedAt == null) {
+        initialSyncChannelCount++;
+      }
       try {
         final result = await _loadChannel(
           sourceId: sourceId,
           subscription: subscription,
           videos: videos,
           articles: articles,
-          maxPagesPerChannel: maxPagesPerChannel ?? this.maxPagesPerChannel,
-          // 显式传入的预算同时压住首次补齐：调用方说了最多几页就是几页。
-          backfillPages: maxPagesPerChannel ?? backfillPagesPerChannel,
+          incrementalBudget: maxPagesPerChannel ?? this.maxPagesPerChannel,
         );
+        // 请求期间退订或重新订阅：响应没有写入，也不是一次失败。
+        if (result.cancelled) {
+          attemptedChannelCount--;
+          continue;
+        }
         newEntryCount += result.added;
         if (result.succeeded) succeededChannelCount++;
         if (result.failed) failedChannelIds.add(subscription.originalId);
@@ -113,6 +122,15 @@ class FeedRepository({
       }
     }
 
+    _log.info(
+      'Loaded subscription feed: source=$sourceId '
+      'channels=$attemptedChannelCount '
+      'initial=${initialSyncChannelCount > 0} '
+      'initialChannels=$initialSyncChannelCount '
+      'succeeded=$succeededChannelCount failed=${failedChannelIds.length} '
+      'new=$newEntryCount elapsedMs=${stopwatch.elapsedMilliseconds}',
+    );
+
     return FeedLoadResult(
       newEntryCount: newEntryCount,
       unreadCount: await _feedDao.getUnreadCountForSource(sourceId),
@@ -123,51 +141,30 @@ class FeedRepository({
     );
   }
 
-  /// 加载单个频道，返回新增条目数、是否有能力失败、是否有能力成功。
-  Future<({int added, bool failed, bool succeeded})> _loadChannel({
+  /// 加载单个频道，返回新增条目数、是否有能力失败、是否有能力成功、是否
+  /// 因订阅世代失效而放弃。
+  Future<({int added, bool failed, bool succeeded, bool cancelled})>
+  _loadChannel({
     required String sourceId,
     required LocalSubscriptionEntity subscription,
     required UserVideosRemoteDataSource? videos,
     required UserArticlesRemoteDataSource? articles,
-    required int maxPagesPerChannel,
-    required int backfillPages,
+    required int incrementalBudget,
   }) async {
     final channelId = subscription.originalId;
-    // 存在性判断只看一行：读整频道历史来决定翻页预算，会让每次刷新都随
-    // 频道历史线性变贵（#1157）。
-    final hasStoredEntries = await _feedDao.hasEntriesForChannel(
-      sourceId: sourceId,
-      channelId: channelId,
+    final internalId = subscription.internalId;
+    final isInitialSync = subscription.initialSyncCompletedAt == null;
+    final enabledCapabilityCount =
+        (videos == null ? 0 : 1) + (articles == null ? 0 : 1);
+    final (videoPageBudget, articlePageBudget) = _pageBudgets(
+      isInitialSync: isInitialSync,
+      enabledCapabilityCount: enabledCapabilityCount,
+      incrementalBudget: incrementalBudget,
     );
-    // 本地一条都没有说明这是首次补齐：给更大的翻页预算，让新订阅的频道
-    // 一次就能填满一屏，而不是靠用户反复刷新慢慢攒。
-    final pageBudget = !hasStoredEntries
-        ? (backfillPages > maxPagesPerChannel
-              ? backfillPages
-              : maxPagesPerChannel)
-        : maxPagesPerChannel;
     var added = 0;
     var failed = false;
-    var succeeded = false;
-
-    // One shared request budget per channel; when both capabilities exist each
-    // keeps at least one page. Videos take the odd page because they are the
-    // primary feed content.
-    final capabilityCount =
-        (videos == null ? 0 : 1) + (articles == null ? 0 : 1);
-    final totalPageBudget = pageBudget < capabilityCount
-        ? capabilityCount
-        : pageBudget;
-    var videoPageBudget = 0;
-    var articlePageBudget = 0;
-    if (videos != null && articles != null) {
-      videoPageBudget = totalPageBudget - totalPageBudget ~/ 2;
-      articlePageBudget = totalPageBudget ~/ 2;
-    } else if (videos != null) {
-      videoPageBudget = totalPageBudget;
-    } else if (articles != null) {
-      articlePageBudget = totalPageBudget;
-    }
+    var cancelled = false;
+    var succeededCapabilityCount = 0;
 
     Future<void> load<T>({
       required String capability,
@@ -177,15 +174,19 @@ class FeedRepository({
       required int maxPages,
     }) async {
       try {
-        added += await _loadPaged<T>(
-          sourceId: sourceId,
-          channelId: channelId,
+        final page = await _loadPaged<T>(
+          subscription: subscription,
           fetch: fetch,
           idOf: idOf,
           companionOf: companionOf,
           maxPages: maxPages,
         );
-        succeeded = true;
+        if (page.cancelled) {
+          cancelled = true;
+          return;
+        }
+        added += page.added;
+        succeededCapabilityCount++;
       } on Object catch (error, stackTrace) {
         failed = true;
         _log.warning(
@@ -205,12 +206,12 @@ class FeedRepository({
           pageSize: pageSize,
         ),
         idOf: (video) => video.id,
-        companionOf: (video) =>
-            _videoCompanion(sourceId, channelId, subscription.name, video),
+        companionOf: (video) => _videoCompanion(sourceId, subscription, video),
         maxPages: videoPageBudget,
       );
     }
-    if (articles case final articles? when articlePageBudget > 0) {
+    if (articles case final articles?
+        when !cancelled && articlePageBudget > 0) {
       await load<ArticleModel>(
         capability: 'articles',
         fetch: (page) => articles.fetchUserArticles(
@@ -220,12 +221,61 @@ class FeedRepository({
         ),
         idOf: (article) => article.id,
         companionOf: (article) =>
-            _articleCompanion(sourceId, channelId, subscription.name, article),
+            _articleCompanion(sourceId, subscription, article),
         maxPages: articlePageBudget,
       );
     }
 
-    return (added: added, failed: failed, succeeded: succeeded);
+    if (cancelled) {
+      return (added: added, failed: false, succeeded: false, cancelled: true);
+    }
+
+    // 首轮同步只有当前启用且实际注入的能力全部成功才完成；任何失败都保持
+    // 未完成，下次仍按一页预算重试，已成功的条目靠稳定身份去重。
+    if (!failed &&
+        isInitialSync &&
+        succeededCapabilityCount == enabledCapabilityCount) {
+      await _subscriptionsDao.markInitialSyncCompleted(internalId);
+    }
+    return (
+      added: added,
+      failed: failed,
+      succeeded: succeededCapabilityCount > 0,
+      cancelled: false,
+    );
+  }
+
+  /// 每频道、每能力的翻页预算。
+  ///
+  /// 首轮同步每个已启用能力最多一页；日常增量保持「每能力至少一页、总数不超过
+  /// 共享预算」的分配，视频拿奇数页，因为它是订阅 Feed 的主要内容。
+  (int, int) _pageBudgets({
+    required bool isInitialSync,
+    required int enabledCapabilityCount,
+    required int incrementalBudget,
+  }) {
+    if (enabledCapabilityCount == 0) return (0, 0);
+    if (isInitialSync) return (1, 1);
+    final totalBudget = incrementalBudget < enabledCapabilityCount
+        ? enabledCapabilityCount
+        : incrementalBudget;
+    if (enabledCapabilityCount == 1) return (totalBudget, totalBudget);
+    return (totalBudget - totalBudget ~/ 2, totalBudget ~/ 2);
+  }
+
+  /// 新条目是否已读：只有可信且严格晚于订阅时刻的发布时间才算新动态。
+  ///
+  /// 时间恰好等于订阅时刻按历史处理（ADR-0005 D1）；相对时间、未知时间与
+  /// 缺失时间一律已读，避免把估算当成订阅后的发布。
+  bool _isInitiallyRead(
+    LocalSubscriptionEntity subscription,
+    DateTime? publishedAt,
+    PublishedAtPrecision? precision,
+  ) {
+    if (publishedAt == null || precision != PublishedAtPrecision.exact) {
+      return true;
+    }
+    return !publishedAt.toUtc().isAfter(subscription.subscribedAt.toUtc());
   }
 
   /// 翻页直到追上本地已有的边界或达到 [maxPages]。
@@ -237,16 +287,18 @@ class FeedRepository({
   /// 只写新条目与元数据确实变化的已知条目：远端没有新内容时，第一页整页
   /// 都已在库里且未变化，本轮不产生任何写入，依赖该表的查询流也不会重跑。
   ///
-  /// 失败时回滚本次已写入的条目：半截数据一旦留下，下次加载会把整页都
-  /// 已知误判成「已追平」，失败的后续页就再也不会被重试。
-  Future<int> _loadPaged<T>({
-    required String sourceId,
-    required String channelId,
+  /// 写入前校验订阅世代：请求期间退订或重新订阅时返回 `cancelled`，响应
+  /// 不落库。失败时回滚本次已写入的条目：半截数据一旦留下，下次加载会把
+  /// 整页都已知误判成「已追平」，失败的后续页就再也不会被重试。
+  Future<({int added, bool cancelled})> _loadPaged<T>({
+    required LocalSubscriptionEntity subscription,
     required Future<Result<Page<T>, Exception>> Function(int page) fetch,
     required String Function(T item) idOf,
     required FeedEntryCompanion Function(T item) companionOf,
     required int maxPages,
   }) async {
+    final sourceId = subscription.sourceId;
+    final channelId = subscription.originalId;
     final insertedIds = <String>[];
     // 本轮已经写入的 id：同一轮里跨页去重，避免重复写入同一个条目。
     final seenIds = <String>{};
@@ -281,10 +333,13 @@ class FeedRepository({
               companionOf(item),
         ];
         if (fresh.isNotEmpty || changed.isNotEmpty) {
-          await _feedDao.upsertEntries([
-            ...changed,
-            for (final item in fresh) companionOf(item),
-          ]);
+          final written = await _feedDao.upsertEntriesForSubscription(
+            subscriptionInternalId: subscription.internalId,
+            entries: [...changed, for (final item in fresh) companionOf(item)],
+          );
+          if (!written) {
+            return (added: insertedIds.length, cancelled: true);
+          }
         }
         // 整页都已在库里：说明已经追上上次加载的边界。上面的元数据刷新保留，
         // 然后停止翻页。
@@ -298,14 +353,15 @@ class FeedRepository({
         if (page >= totalPages) break;
       }
     } on Object {
-      await _feedDao.deleteEntries(
+      await _feedDao.deleteEntriesForSubscription(
+        subscriptionInternalId: subscription.internalId,
         sourceId: sourceId,
         channelId: channelId,
         entryIds: insertedIds,
       );
       rethrow;
     }
-    return insertedIds.length;
+    return (added: insertedIds.length, cancelled: false);
   }
 
   /// 远端元数据是否与库内不同，需要重写这一行。
@@ -337,39 +393,53 @@ class FeedRepository({
 
   FeedEntryCompanion _videoCompanion(
     String sourceId,
-    String channelId,
-    String channelName,
+    LocalSubscriptionEntity subscription,
     VideoModel video,
   ) => FeedEntryCompanion.insert(
     sourceId: sourceId,
-    channelId: channelId,
+    channelId: subscription.originalId,
     entryId: video.id,
     entryType: FeedEntry.typeVideo,
     title: video.title,
     summary: Value(_summaryOrNull(video.desc)),
     url: video.url,
     thumbnailUrl: Value(video.thumbnailUrl),
-    creatorProfileId: Value(video.creatorProfileId ?? channelId),
-    creatorProfileName: Value(video.creatorProfileName ?? channelName),
+    creatorProfileId: Value(video.creatorProfileId ?? subscription.originalId),
+    creatorProfileName: Value(video.creatorProfileName ?? subscription.name),
     publishedAt: Value(video.uploadDate),
+    isRead: Value(
+      _isInitiallyRead(
+        subscription,
+        video.uploadDate,
+        video.publishedAtPrecision,
+      ),
+    ),
   );
 
   FeedEntryCompanion _articleCompanion(
     String sourceId,
-    String channelId,
-    String channelName,
+    LocalSubscriptionEntity subscription,
     ArticleModel article,
   ) => FeedEntryCompanion.insert(
     sourceId: sourceId,
-    channelId: channelId,
+    channelId: subscription.originalId,
     entryId: article.id,
     entryType: FeedEntry.typeArticle,
     title: article.title,
     summary: Value(_summaryOrNull(article.summary)),
     url: article.url,
     thumbnailUrl: Value(article.thumbnailUrl),
-    creatorProfileId: Value(article.creatorProfileId ?? channelId),
-    creatorProfileName: Value(article.creatorProfileName ?? channelName),
+    creatorProfileId: Value(
+      article.creatorProfileId ?? subscription.originalId,
+    ),
+    creatorProfileName: Value(article.creatorProfileName ?? subscription.name),
     publishedAt: Value(article.publishedAt),
+    isRead: Value(
+      _isInitiallyRead(
+        subscription,
+        article.publishedAt,
+        article.publishedAtPrecision,
+      ),
+    ),
   );
 }

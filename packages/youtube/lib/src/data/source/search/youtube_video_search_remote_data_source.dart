@@ -183,6 +183,9 @@ final class YouTubeVideoSearchRemoteDataSource(
   }
 
   VideoModel _toVideoModel(NetworkYouTubeVideoRenderer video) {
+    final published = parseYoutubePublicationTime(
+      video.publishedTimeText?.value,
+    );
     return VideoModel(
       id: video.videoId,
       title: video.title?.value ?? '',
@@ -191,7 +194,8 @@ final class YouTubeVideoSearchRemoteDataSource(
         video.thumbnail?.thumbnails.lastOrNull?.url,
       ),
       viewCount: _parseInt(video.viewCountText?.value),
-      uploadDate: _parseUploadDate(video.publishedTimeText?.value),
+      uploadDate: published.date,
+      publishedAtPrecision: published.precision,
       duration: parseYoutubeDuration(video.lengthText?.value),
       desc: video.descriptionSnippet?.value,
       creatorProfileName: video.owner?.text.value,
@@ -221,41 +225,6 @@ final class YouTubeVideoSearchRemoteDataSource(
       default:
         return value.round();
     }
-  }
-
-  DateTime? _parseUploadDate(String? text) {
-    if (text == null || text.isEmpty) {
-      return null;
-    }
-    final direct = DateTime.tryParse(text);
-    if (direct != null) {
-      return direct;
-    }
-    final match = RegExp(r'\d+').firstMatch(text.toLowerCase());
-    if (match == null) {
-      return null;
-    }
-    final amount = int.tryParse(match.group(0)!) ?? 0;
-    final lower = text.toLowerCase();
-    if (lower.contains('minute') || lower.contains('分钟')) {
-      return DateTime.now().subtract(Duration(minutes: amount));
-    }
-    if (lower.contains('hour') || lower.contains('小时')) {
-      return DateTime.now().subtract(Duration(hours: amount));
-    }
-    if (lower.contains('day') || lower.contains('天')) {
-      return DateTime.now().subtract(Duration(days: amount));
-    }
-    if (lower.contains('week') || lower.contains('周')) {
-      return DateTime.now().subtract(Duration(days: amount * 7));
-    }
-    if (lower.contains('month') || lower.contains('月')) {
-      return DateTime.now().subtract(Duration(days: amount * 30));
-    }
-    if (lower.contains('year') || lower.contains('年')) {
-      return DateTime.now().subtract(Duration(days: amount * 365));
-    }
-    return null;
   }
 }
 

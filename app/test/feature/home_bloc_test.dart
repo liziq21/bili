@@ -427,6 +427,38 @@ void main() {
   });
 
   group('HomeBloc Tests', () {
+    test(
+      'renders the active feed without waiting for the subscription refresh',
+      () async {
+        // Given a home screen whose subscription refresh never answers.
+        final feed = ControlledVideoFeed(id: 'recommend', title: 'Video');
+        mediaSources = [
+          FakeMediaSource(id: 'bilibili', videoFeedDataSources: [feed]),
+        ];
+        final manager = _GatedFeedLoadManager();
+        final bloc = buildBloc(feedLoadManager: manager);
+        addTearDown(bloc.close);
+
+        // When the first page of the active feed arrives.
+        while (manager.gates.isEmpty) {
+          await pumpEventQueue();
+        }
+        while (feed.requests.isEmpty) {
+          await pumpEventQueue();
+        }
+        feed.completeRequest(0, 'one');
+
+        // Then the section renders while the subscription refresh is still in
+        // flight: a slow or failing refresh cannot block the first paint
+        // (ADR-0005 D8).
+        final state = await bloc.stream.firstWhere(
+          (state) => state.videoSections.first.items.isNotEmpty,
+        );
+        expect(state.videoSections.first.items.single.id, 'one');
+        expect(manager.gates.single.isCompleted, isFalse);
+      },
+    );
+
     test('Loads only the feed of the selected tab on start', () async {
       final bloc = buildBloc();
       addTearDown(bloc.close);

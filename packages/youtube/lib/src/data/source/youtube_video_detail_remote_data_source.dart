@@ -37,13 +37,15 @@ final class const YouTubeVideoDetailRemoteDataSource(
       final response = await _youtubeService.getWatchNext(videoId: videoId);
       final owner = response.owner;
 
+      final published = parseYoutubePublicationTime(response.publishedTimeText);
       final video = VideoModel(
         id: response.videoId,
         title: response.title ?? '',
         url: buildYoutubeWatchUrl(response.videoId),
         thumbnailUrl: buildYoutubeThumbnailUrl(response.videoId),
         viewCount: parseYoutubeCount(response.viewCountText),
-        uploadDate: parseYoutubeRelativeDate(response.publishedTimeText),
+        uploadDate: published.date,
+        publishedAtPrecision: published.precision,
         desc: response.description,
         creatorProfileName: owner?.title,
         creatorProfileId: owner?.channelId,

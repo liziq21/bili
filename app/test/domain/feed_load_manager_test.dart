@@ -56,8 +56,13 @@ final class _RecordingNotifier({final Result<int, Exception>? result})
   Future<void> dispose() async {}
 }
 
+/// 订阅之后才发布的条目：只有可信且晚于订阅时刻的时间才算未读。
+DateTime _publishedAfterSubscription() =>
+    DateTime.now().toUtc().add(const Duration(days: 1));
+
 final class _FakeUserVideosDataSource({
   required final Map<String, List<List<String>>> pagesByChannel,
+  final Map<String, DateTime?> datesById = const {},
 }) implements UserVideosRemoteDataSource {
   int requestCount = 0;
 
@@ -81,7 +86,13 @@ final class _FakeUserVideosDataSource({
         totalPages: pages.length,
         data: [
           for (final id in pages[page - 1])
-            VideoModel(id: id, title: id, url: 'https://example.test/$id'),
+            VideoModel(
+              id: id,
+              title: id,
+              url: 'https://example.test/$id',
+              uploadDate: datesById[id] ?? _publishedAfterSubscription(),
+              publishedAtPrecision: PublishedAtPrecision.exact,
+            ),
         ],
       ),
     );
@@ -217,6 +228,41 @@ void main() {
     );
   });
 
+  test('first sync history never raises the notification baseline', () async {
+    // Given a threshold of 1 and a channel whose newest page is all history.
+    await preferences.set(PreferencesKey.feedUpdateNotificationThreshold, 1);
+    await subscribe('creator-1');
+    final notifier = _RecordingNotifier();
+    final manager = buildManager(
+      _FakeUserVideosDataSource(
+        pagesByChannel: {
+          'creator-1': [
+            ['old-1', 'old-2'],
+          ],
+        },
+        datesById: {
+          'old-1': DateTime.now().toUtc().subtract(const Duration(days: 3)),
+          'old-2': DateTime.now().toUtc().subtract(const Duration(days: 2)),
+        },
+      ),
+      notifier,
+    );
+
+    // When the feed loads for the first time.
+    final result = await manager.load(sourceId: 'bilibili');
+
+    // Then the entries are stored but read, so the notifier only ever sees an
+    // unread count of zero and no "subscription has updates" reminder fires
+    // (ADR-0005 D2, D4).
+    expect(result.newEntryCount, 2);
+    expect(result.unreadCount, 0);
+    expect(notifier.calls.single.currentCount, 0);
+    expect(
+      await preferences.get(PreferencesKey.feedUpdateNotificationLastCount),
+      isA<Success<int, Exception>>(),
+    );
+  });
+
   test('lowers the baseline when unread count falls back', () async {
     // Given a baseline above the current unread count.
     await preferences.set(PreferencesKey.feedUpdateNotificationLastCount, 10);
@@ -265,7 +311,15 @@ void main() {
   });
 
   test('notifies with the all-source unread total', () async {
-    // Given an unread entry from another source and one fresh bilibili entry.
+    // Given an unread entry from another subscribed source and one fresh
+    // bilibili entry.
+    await db.subscriptionsDao.saveSubscription(
+      LocalSubscriptionCompanion.insert(
+        sourceId: 'youtube',
+        originalId: 'yt-1',
+        name: 'yt-1',
+      ),
+    );
     await db.feedDao.upsertEntries([
       FeedEntryCompanion.insert(
         sourceId: 'youtube',

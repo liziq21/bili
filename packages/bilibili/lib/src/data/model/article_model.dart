@@ -15,6 +15,9 @@ extension NetworkBiliUserArticleItemX on NetworkBiliUserArticleItem {
       _ => null,
     };
     final timestamp = publishTime ?? ctime;
+    final publishedAt = timestamp == null
+        ? null
+        : DateTime.fromMillisecondsSinceEpoch(timestamp * 1000);
 
     return ArticleModel(
       id: cvId,
@@ -28,9 +31,8 @@ extension NetworkBiliUserArticleItemX on NetworkBiliUserArticleItem {
         _ => null,
       },
       thumbnailUrl: normalizeBiliUrl(bannerUrl) ?? thumbnail,
-      publishedAt: timestamp == null
-          ? null
-          : DateTime.fromMillisecondsSinceEpoch(timestamp * 1000),
+      publishedAt: publishedAt,
+      publishedAtPrecision: biliUploadPrecision(publishedAt),
     );
   }
 }

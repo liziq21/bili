@@ -191,6 +191,19 @@ subscription_videos | subscription_articles -> FeedRepository + FeedLoadManager�
 - `CrossSourceFeedLoader` 是后台实例的唯一 owner，`finally` 调用一次
   `ConfiguredSourceSession.close()`；`close()` 自身幂等，路由作用域不共享该实例。
 
+### 5.6 订阅 Feed 的发布时间精度
+
+来源适配层负责声明发布时间语义：`VideoModel` / `ArticleModel` 携带
+`publishedAtPrecision`（`packages/data` 的 `PublishedAtPrecision`）。Bilibili 的
+秒级时间戳、YouTube 的 ISO 日期标 `exact`；「3 天前」「2 weeks ago」这类相对
+文本只能得到估算，即使解析出 `DateTime` 也标 `relative`；无法识别的时间保持
+`null`。
+
+订阅边界判定属于 App 侧：`FeedRepository` 用 `LocalSubscription.subscribedAt`
+与精度决定新条目初始已读状态，只有 `exact` 且严格晚于订阅时刻的条目进入未读与
+通知流程，并且不按 `sourceId` 分支。首次同步预算、订阅世代写入校验与未读聚合
+口径见 [ADR-0005](../docs/adr/0005-subscription-feed-sync-and-notification.md)。
+
 ## 6. 站内链接解析注册
 
 链接解析是**静态注册数据**，不是运行时能力：它只做纯计算，不需要来源实例、

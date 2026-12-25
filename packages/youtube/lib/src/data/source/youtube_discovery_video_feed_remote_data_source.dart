@@ -158,6 +158,7 @@ final class YouTubeTrendingPodcastEpisodesVideoFeedRemoteDataSource(
 extension _VideoRendererFeedX on NetworkYouTubeVideoRenderer {
   VideoModel asFeedModel() {
     final thumbnails = thumbnail?.thumbnails;
+    final published = parseYoutubePublicationTime(publishedTimeText?.value);
     return VideoModel(
       id: videoId,
       title: title?.value ?? videoId,
@@ -166,7 +167,8 @@ extension _VideoRendererFeedX on NetworkYouTubeVideoRenderer {
         thumbnails == null || thumbnails.isEmpty ? null : thumbnails.last.url,
       ),
       viewCount: parseYoutubeCount(viewCountText?.value),
-      uploadDate: parseYoutubeRelativeDate(publishedTimeText?.value),
+      uploadDate: published.date,
+      publishedAtPrecision: published.precision,
       duration: parseYoutubeDuration(lengthText?.value),
       creatorProfileName: owner?.text.value,
       creatorProfileId: owner?.browseId,

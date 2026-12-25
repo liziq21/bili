@@ -10,16 +10,28 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
 import 'package:model/model.dart';
 
+/// 订阅之前的固定发布时间：作为历史投稿，永远早于本地订阅时刻。
+final _historyDate = DateTime.utc(2025, 1, 1);
+
+/// 订阅之后才可能出现的发布时间。
+DateTime _afterSubscription() =>
+    DateTime.now().toUtc().add(const Duration(days: 1));
+
 /// 按频道返回固定分页的 fake 数据源，记录每次请求的页号。
 final class _FakeUserVideosDataSource({
   required final Map<String, List<List<String>>> pagesByChannel,
   final Map<String, String> summariesById = const {},
   final Map<String, String> titlesById = const {},
   final Map<String, DateTime?> datesById = const {},
+  final Map<String, PublishedAtPrecision?> precisionsById = const {},
   final Set<String> failingChannels = const {},
+  final Set<String> throwingChannels = const {},
   final Set<int> failingPages = const {},
+  final Future<void> Function()? onFetch,
 }) implements UserVideosRemoteDataSource {
   final requestedPages = <String, List<int>>{};
+  int _inFlight = 0;
+  int maxConcurrentRequests = 0;
 
   @override
   String get sourceId => 'bilibili';
@@ -31,31 +43,46 @@ final class _FakeUserVideosDataSource({
     int pageSize = 30,
   }) async {
     requestedPages.putIfAbsent(channelId, () => []).add(page);
-    if (failingChannels.contains(channelId)) {
-      return Result.error(Exception('channel $channelId failed'));
+    _inFlight++;
+    if (_inFlight > maxConcurrentRequests) maxConcurrentRequests = _inFlight;
+    try {
+      await onFetch?.call();
+      if (throwingChannels.contains(channelId)) {
+        throw StateError('channel $channelId exploded');
+      }
+      if (failingChannels.contains(channelId)) {
+        return Result.error(Exception('channel $channelId failed'));
+      }
+      final pages = pagesByChannel[channelId] ?? const [];
+      if (failingPages.contains(page) || page < 1 || page > pages.length) {
+        return Result.error(Exception('page $page out of range'));
+      }
+      return Result.success(
+        data.Page<VideoModel>(
+          number: page,
+          totalPages: pages.length,
+          data: [
+            for (final id in pages[page - 1])
+              VideoModel(
+                id: id,
+                title: titlesById[id] ?? 'Video $id',
+                url: 'https://www.bilibili.com/video/$id',
+                uploadDate: datesById.containsKey(id)
+                    ? datesById[id]
+                    : _historyDate,
+                publishedAtPrecision:
+                    precisionsById[id] ??
+                    (datesById.containsKey(id) && datesById[id] == null
+                        ? null
+                        : PublishedAtPrecision.exact),
+                desc: summariesById[id],
+              ),
+          ],
+        ),
+      );
+    } finally {
+      _inFlight--;
     }
-    final pages = pagesByChannel[channelId] ?? const [];
-    if (failingPages.contains(page) || page < 1 || page > pages.length) {
-      return Result.error(Exception('page $page out of range'));
-    }
-    return Result.success(
-      data.Page<VideoModel>(
-        number: page,
-        totalPages: pages.length,
-        data: [
-          for (final id in pages[page - 1])
-            VideoModel(
-              id: id,
-              title: titlesById[id] ?? 'Video $id',
-              url: 'https://www.bilibili.com/video/$id',
-              uploadDate: datesById.containsKey(id)
-                  ? datesById[id]
-                  : DateTime.utc(2026, 11, 1),
-              desc: summariesById[id],
-            ),
-        ],
-      ),
-    );
   }
 }
 
@@ -69,6 +96,19 @@ final class _CountingFeedDao(super.db) extends FeedDao {
     upsertCalls++;
     upsertedRows += entries.length;
     return super.upsertEntries(entries);
+  }
+
+  @override
+  Future<bool> upsertEntriesForSubscription({
+    required int subscriptionInternalId,
+    required List<FeedEntryCompanion> entries,
+  }) {
+    upsertCalls++;
+    upsertedRows += entries.length;
+    return super.upsertEntriesForSubscription(
+      subscriptionInternalId: subscriptionInternalId,
+      entries: entries,
+    );
   }
 }
 
@@ -108,7 +148,8 @@ final class _FakeUserArticlesDataSource({
               title: 'Article $id',
               url: 'https://www.bilibili.com/read/$id',
               summary: summariesById[id],
-              publishedAt: DateTime.utc(2026, 11, 1),
+              publishedAt: _historyDate,
+              publishedAtPrecision: PublishedAtPrecision.exact,
             ),
         ],
       ),
@@ -145,56 +186,73 @@ void main() {
     articleDataSource: articles,
   );
 
-  test('appends only unseen entries and stops at the known boundary', () async {
-    // Given one subscription whose second page overlaps the first.
-    await subscribe('creator-1');
-    repository = buildRepository(
-      _FakeUserVideosDataSource(
+  Future<LocalSubscriptionEntity> subscriptionOf(String channelId) async =>
+      (await db.subscriptionsDao.getSubscriptions()).firstWhere(
+        (subscription) => subscription.originalId == channelId,
+      );
+
+  /// 直接把订阅标记为已完成首轮同步，用于构造「已经有历史的旧订阅」。
+  Future<void> completeInitialSync(String channelId) async {
+    final subscription = await subscriptionOf(channelId);
+    await db.subscriptionsDao.markInitialSyncCompleted(subscription.internalId);
+  }
+
+  test(
+    'first sync stores only the newest page and reads it as history',
+    () async {
+      // Given one subscription whose channel has two pages of history.
+      await subscribe('creator-1');
+      final remote = _FakeUserVideosDataSource(
         pagesByChannel: {
           'creator-1': [
             ['v3', 'v2'],
             ['v2', 'v1'],
           ],
         },
-      ),
-    );
+      );
+      repository = buildRepository(remote);
 
-    // When the channel is loaded for the first time.
-    final first = await repository.loadIncremental(sourceId: 'bilibili');
+      // When the channel is loaded for the first time.
+      final first = await repository.loadIncremental(sourceId: 'bilibili');
 
-    // Then every unseen entry lands and the overlapping page ends the walk.
-    expect(first.newEntryCount, 3);
-    expect(first.unreadCount, 3);
-    expect(
-      (await db.feedDao.getEntries(sourceId: 'bilibili'))
-          .map((entry) => entry.entryId)
-          .toSet(),
-      {'v1', 'v2', 'v3'},
-    );
+      // Then only the newest page is requested and every entry lands read,
+      // because all of it was published before the subscription (ADR-0005 D2,
+      // D3).
+      expect(remote.requestedPages['creator-1'], [1]);
+      expect(first.newEntryCount, 2);
+      expect(first.unreadCount, 0);
+      final stored = await db.feedDao.getEntries(sourceId: 'bilibili');
+      expect(
+        stored.map((entry) => entry.entryId),
+        unorderedEquals(['v3', 'v2']),
+      );
+      expect(stored.every((entry) => entry.isRead), isTrue);
+      expect(
+        (await subscriptionOf('creator-1')).initialSyncCompletedAt,
+        isNotNull,
+      );
 
-    // When the same feed is loaded again with a new entry on top.
-    repository = buildRepository(
-      _FakeUserVideosDataSource(
-        pagesByChannel: {
-          'creator-1': [
-            ['v4', 'v3', 'v2'],
-          ],
-        },
-      ),
-    );
-    final second = await repository.loadIncremental(sourceId: 'bilibili');
+      // When the feed is loaded again with a new entry on top.
+      repository = buildRepository(
+        _FakeUserVideosDataSource(
+          pagesByChannel: {
+            'creator-1': [
+              ['v4', 'v3', 'v2'],
+            ],
+          },
+          datesById: {'v4': _afterSubscription()},
+        ),
+      );
+      final second = await repository.loadIncremental(sourceId: 'bilibili');
 
-    // Then only the unseen entry is appended; nothing is duplicated.
-    expect(second.newEntryCount, 1);
-    final entries = await db.feedDao.getEntries(sourceId: 'bilibili');
-    expect(entries.map((entry) => entry.entryId).toSet(), {
-      'v1',
-      'v2',
-      'v3',
-      'v4',
-    });
-    expect(entries, hasLength(4));
-  });
+      // Then only the unseen entry is appended, and only it is unread.
+      expect(second.newEntryCount, 1);
+      expect(second.unreadCount, 1);
+      final entries = await db.feedDao.getEntries(sourceId: 'bilibili');
+      expect(entries.map((entry) => entry.entryId).toSet(), {'v2', 'v3', 'v4'});
+      expect(entries, hasLength(3));
+    },
+  );
 
   test('a repeated load with unchanged remote adds nothing', () async {
     // Given a channel that is already fully synced.
@@ -324,6 +382,7 @@ void main() {
   test('keeps entries read state when an entry is seen again', () async {
     // Given a synced entry the user already read.
     await subscribe('creator-1');
+    final publishedAt = _afterSubscription();
     repository = buildRepository(
       _FakeUserVideosDataSource(
         pagesByChannel: {
@@ -331,6 +390,7 @@ void main() {
             ['v1'],
           ],
         },
+        datesById: {'v1': publishedAt},
       ),
     );
     await repository.loadIncremental(sourceId: 'bilibili');
@@ -344,6 +404,7 @@ void main() {
             ['v2', 'v1'],
           ],
         },
+        datesById: {'v1': publishedAt, 'v2': publishedAt},
       ),
     );
     await repository.loadIncremental(sourceId: 'bilibili');
@@ -356,6 +417,7 @@ void main() {
   test('keeps entries unread when a refresh rewrites their metadata', () async {
     // Given a synced entry nobody has read yet.
     await subscribe('creator-1');
+    final publishedAt = _afterSubscription();
     repository = buildRepository(
       _FakeUserVideosDataSource(
         pagesByChannel: {
@@ -363,6 +425,7 @@ void main() {
             ['v1'],
           ],
         },
+        datesById: {'v1': publishedAt},
       ),
     );
     await repository.loadIncremental(sourceId: 'bilibili');
@@ -375,6 +438,8 @@ void main() {
             ['v1'],
           ],
         },
+        datesById: {'v1': publishedAt},
+        titlesById: {'v1': 'Renamed video'},
       ),
     );
     await repository.loadIncremental(sourceId: 'bilibili');
@@ -466,8 +531,9 @@ void main() {
   );
 
   test('stops paging at the per-channel page budget', () async {
-    // Given a channel whose pages never repeat an entry.
+    // Given a channel that already finished its first sync.
     await subscribe('creator-1');
+    await completeInitialSync('creator-1');
     final remote = _FakeUserVideosDataSource(
       pagesByChannel: {
         'creator-1': [
@@ -492,9 +558,9 @@ void main() {
   });
 
   test(
-    'pages further on a channel first load than on later increments',
+    'a later load never backfills pages older than the first sync',
     () async {
-      // Given a channel with six pages of one entry each and nothing local.
+      // Given a channel with several pages of history.
       await subscribe('creator-1');
       final remote = _FakeUserVideosDataSource(
         pagesByChannel: {
@@ -504,21 +570,26 @@ void main() {
             ['v3'],
             ['v4'],
             ['v5'],
-            ['v6'],
           ],
         },
       );
       repository = buildRepository(remote);
 
-      // When the channel is loaded for the first time, then loaded again.
+      // When the channel is loaded for the first time and then again with the
+      // default incremental budget.
       await repository.loadIncremental(sourceId: 'bilibili');
-      final backfilled = await db.feedDao.getEntries(sourceId: 'bilibili');
-      await repository.loadIncremental(sourceId: 'bilibili');
+      final refreshed = await repository.loadIncremental(sourceId: 'bilibili');
 
-      // Then the first pass spends the backfill budget, and the second pass
-      // stops at the first page because it already knows every entry there.
-      expect(backfilled, hasLength(5));
-      expect(remote.requestedPages['creator-1'], [1, 2, 3, 4, 5, 1]);
+      // Then the first pass only asked for the newest page, and the second pass
+      // stops there too: history older than the subscription is never fetched
+      // (ADR-0005 D3).
+      expect(remote.requestedPages['creator-1'], [1, 1]);
+      expect(refreshed.newEntryCount, 0);
+      expect(
+        (await db.feedDao.getEntries(sourceId: 'bilibili'))
+            .map((entry) => entry.entryId),
+        ['v1'],
+      );
     },
   );
 
@@ -543,7 +614,8 @@ void main() {
     expect(entry.channelId, 'creator-1');
     expect(entry.creatorProfileName, 'Channel One');
     expect(entry.entryType, FeedEntry.typeVideo);
-    expect(entry.publishedAt, DateTime.utc(2026, 11, 1));
+    expect(entry.publishedAt, _historyDate);
+    expect(entry.isRead, isTrue);
   });
 
   test('counts a shared id once across capabilities', () async {
@@ -604,8 +676,9 @@ void main() {
     final result = await repository.loadIncremental(sourceId: 'bilibili');
 
     // Then both kinds are stored and counted, each with its own type and url.
+    // Nothing is unread: both kinds were published before the subscription.
     expect(result.newEntryCount, 3);
-    expect(result.unreadCount, 3);
+    expect(result.unreadCount, 0);
     final entries = {
       for (final entry in await db.feedDao.getEntries(sourceId: 'bilibili'))
         entry.entryId: entry,
@@ -616,7 +689,7 @@ void main() {
     expect(entries['cv1']!.url, 'https://www.bilibili.com/read/cv1');
     expect(entries['cv1']!.title, 'Article cv1');
     expect(entries['cv1']!.creatorProfileName, 'Channel One');
-    expect(entries['cv1']!.publishedAt, DateTime.utc(2026, 11, 1));
+    expect(entries['cv1']!.publishedAt, _historyDate);
   });
 
   test('stores the platform summary for videos and articles', () async {
@@ -673,7 +746,7 @@ void main() {
     // Then the publication time comes from the platform and the fetch time is
     // the local insert timestamp, not the same value.
     final entry = (await db.feedDao.getEntries(sourceId: 'bilibili')).single;
-    expect(entry.publishedAt, DateTime.utc(2026, 11, 1));
+    expect(entry.publishedAt, _historyDate);
     expect(entry.insertedAt.isAfter(beforeLoad), isTrue);
     expect(entry.insertedAt, isNot(entry.publishedAt));
   });
@@ -922,6 +995,7 @@ void main() {
     () async {
       // Given a channel whose second page fails after the first page is stored.
       await subscribe('creator-1');
+      await completeInitialSync('creator-1');
       final pages = {
         'creator-1': [
           ['v1'],
@@ -990,6 +1064,7 @@ void main() {
   test('shares the per-channel page budget across both capabilities', () async {
     // Given a channel with several pages of videos and articles.
     await subscribe('creator-1');
+    await completeInitialSync('creator-1');
     final videos = _FakeUserVideosDataSource(
       pagesByChannel: {
         'creator-1': [
@@ -1021,5 +1096,424 @@ void main() {
     // Then both capabilities get a page and the total stays within the budget.
     expect(videos.requestedPages['creator-1'], [1, 2]);
     expect(articles.requestedPages['creator-1'], [1]);
+  });
+
+  group('unread boundary', () {
+    test('only exact times strictly after the subscription are unread', () async {
+      // Given a subscription and entries published before, at, and after it.
+      await subscribe('creator-1');
+      final subscribedAt = (await subscriptionOf('creator-1')).subscribedAt;
+      repository = buildRepository(
+        _FakeUserVideosDataSource(
+          pagesByChannel: {
+            'creator-1': [
+              ['newer', 'same', 'older', 'undated'],
+            ],
+          },
+          datesById: {
+            'newer': subscribedAt.add(const Duration(minutes: 1)),
+            'same': subscribedAt,
+            'older': subscribedAt.subtract(const Duration(minutes: 1)),
+            'undated': null,
+          },
+        ),
+      );
+
+      // When the first sync stores the page.
+      final result = await repository.loadIncremental(sourceId: 'bilibili');
+
+      // Then only the later entry is unread; the equal timestamp is treated as
+      // history, and a missing time proves nothing (ADR-0005 D1).
+      final readState = {
+        for (final entry in await db.feedDao.getEntries(sourceId: 'bilibili'))
+          entry.entryId: entry.isRead,
+      };
+      expect(readState, {
+        'newer': false,
+        'same': true,
+        'older': true,
+        'undated': true,
+      });
+      expect(result.unreadCount, 1);
+      expect(result.totalUnreadCount, 1);
+    });
+
+    test('relative publication times are never unread', () async {
+      // Given an entry whose time was parsed from relative text.
+      await subscribe('creator-1');
+      repository = buildRepository(
+        _FakeUserVideosDataSource(
+          pagesByChannel: {
+            'creator-1': [
+              ['relative'],
+            ],
+          },
+          datesById: {'relative': _afterSubscription()},
+          precisionsById: {'relative': PublishedAtPrecision.relative},
+        ),
+      );
+
+      // When it is stored.
+      final result = await repository.loadIncremental(sourceId: 'bilibili');
+
+      // Then it stays read: an estimate around "now" cannot prove that the
+      // entry was published after the subscription (ADR-0005 D1).
+      final entry = (await db.feedDao.getEntries(sourceId: 'bilibili')).single;
+      expect(entry.publishedAt, isNotNull);
+      expect(entry.isRead, isTrue);
+      expect(result.unreadCount, 0);
+    });
+
+    test(
+      're-subscribing keeps history read and only new content unread',
+      () async {
+        // Given a channel that was subscribed, synced and dropped again.
+        await subscribe('creator-1');
+        repository = buildRepository(
+          _FakeUserVideosDataSource(
+            pagesByChannel: {
+              'creator-1': [
+                ['v1'],
+              ],
+            },
+          ),
+        );
+        await repository.loadIncremental(sourceId: 'bilibili');
+        await db.subscriptionsDao.removeSubscription('bilibili', 'creator-1');
+        await subscribe('creator-1');
+
+        // When the new generation sees the old entry plus a new one.
+        repository = buildRepository(
+          _FakeUserVideosDataSource(
+            pagesByChannel: {
+              'creator-1': [
+                ['v2', 'v1'],
+              ],
+            },
+            datesById: {'v2': _afterSubscription()},
+          ),
+        );
+        final result = await repository.loadIncremental(sourceId: 'bilibili');
+
+        // Then the leftover history is read and only the new post is unread.
+        final readState = {
+          for (final entry in await db.feedDao.getEntries(sourceId: 'bilibili'))
+            entry.entryId: entry.isRead,
+        };
+        expect(readState, {'v1': true, 'v2': false});
+        expect(result.unreadCount, 1);
+      },
+    );
+
+    test('unsubscribing removes the channel from the unread totals', () async {
+      // Given two channels with one unread entry each.
+      await subscribe('creator-1');
+      await subscribe('creator-2');
+      final publishedAt = _afterSubscription();
+      repository = buildRepository(
+        _FakeUserVideosDataSource(
+          pagesByChannel: {
+            'creator-1': [
+              ['v1'],
+            ],
+            'creator-2': [
+              ['w1'],
+            ],
+          },
+          datesById: {'v1': publishedAt, 'w1': publishedAt},
+        ),
+      );
+      final first = await repository.loadIncremental(sourceId: 'bilibili');
+      expect(first.unreadCount, 2);
+
+      // When one channel is unsubscribed and the feed is loaded again.
+      await db.subscriptionsDao.removeSubscription('bilibili', 'creator-2');
+      final second = await repository.loadIncremental(sourceId: 'bilibili');
+
+      // Then its history stays stored but no longer counts as unread.
+      expect(second.unreadCount, 1);
+      expect(second.totalUnreadCount, 1);
+      expect(
+        (await db.feedDao.getEntries(sourceId: 'bilibili'))
+            .map((entry) => entry.entryId),
+        ['v1'],
+      );
+    });
+  });
+
+  group('first sync', () {
+    test('asks for one page per enabled capability', () async {
+      // Given a channel with several pages of videos and articles.
+      await subscribe('creator-1');
+      final videos = _FakeUserVideosDataSource(
+        pagesByChannel: {
+          'creator-1': [
+            ['v1'],
+            ['v2'],
+          ],
+        },
+      );
+      final articles = _FakeUserArticlesDataSource(
+        pagesByChannel: {
+          'creator-1': [
+            ['cv1'],
+            ['cv2'],
+          ],
+        },
+      );
+      repository = buildRepository(videos, articles: articles);
+
+      // When the first sync runs with the default budget.
+      await repository.loadIncremental(sourceId: 'bilibili');
+
+      // Then each capability asked for its newest page only, so a new
+      // subscription never backfills the full history (ADR-0005 D3).
+      expect(videos.requestedPages['creator-1'], [1]);
+      expect(articles.requestedPages['creator-1'], [1]);
+    });
+
+    test('completes only after every enabled capability succeeds', () async {
+      // Given a channel whose article endpoint fails on the first round.
+      await subscribe('creator-1');
+      repository = buildRepository(
+        _FakeUserVideosDataSource(
+          pagesByChannel: {
+            'creator-1': [
+              ['v1'],
+            ],
+          },
+        ),
+        articles: _FakeUserArticlesDataSource(
+          pagesByChannel: {
+            'creator-1': [
+              ['cv1'],
+            ],
+          },
+          failingChannels: const {'creator-1'},
+        ),
+      );
+
+      // When the first sync runs.
+      final failed = await repository.loadIncremental(sourceId: 'bilibili');
+
+      // Then the videos land but the subscription stays in its first sync.
+      expect(failed.newEntryCount, 1);
+      expect(failed.failedChannelIds, ['creator-1']);
+      expect(
+        (await subscriptionOf('creator-1')).initialSyncCompletedAt,
+        isNull,
+      );
+
+      // When the article endpoint recovers on the next load.
+      repository = buildRepository(
+        _FakeUserVideosDataSource(
+          pagesByChannel: {
+            'creator-1': [
+              ['v1'],
+            ],
+          },
+        ),
+        articles: _FakeUserArticlesDataSource(
+          pagesByChannel: {
+            'creator-1': [
+              ['cv1'],
+            ],
+          },
+        ),
+      );
+      final recovered = await repository.loadIncremental(sourceId: 'bilibili');
+
+      // Then only the missing article is added and the first sync completes.
+      expect(recovered.newEntryCount, 1);
+      expect(
+        (await subscriptionOf('creator-1')).initialSyncCompletedAt,
+        isNotNull,
+      );
+      expect(
+        (await db.feedDao.getEntries(sourceId: 'bilibili'))
+            .map((entry) => entry.entryId),
+        unorderedEquals(['v1', 'cv1']),
+      );
+    });
+
+    test('a successful empty page also completes the first sync', () async {
+      // Given a channel that has not published anything yet.
+      await subscribe('creator-1');
+      repository = buildRepository(
+        _FakeUserVideosDataSource(
+          pagesByChannel: {
+            'creator-1': [[]],
+          },
+        ),
+      );
+
+      // When the first sync runs.
+      await repository.loadIncremental(sourceId: 'bilibili');
+
+      // Then the empty answer still counts as a completed round: otherwise a
+      // channel that publishes nothing would stay in first sync forever.
+      expect(
+        (await subscriptionOf('creator-1')).initialSyncCompletedAt,
+        isNotNull,
+      );
+      expect(await db.feedDao.getEntries(sourceId: 'bilibili'), isEmpty);
+    });
+
+    test('a thrown request keeps the first sync incomplete', () async {
+      // Given a channel whose transport throws instead of returning an error.
+      await subscribe('creator-1');
+      repository = buildRepository(
+        _FakeUserVideosDataSource(
+          pagesByChannel: const {},
+          throwingChannels: const {'creator-1'},
+        ),
+      );
+
+      // When the first sync runs.
+      final result = await repository.loadIncremental(sourceId: 'bilibili');
+
+      // Then the channel is reported as failed and stays unsynced, so the
+      // next load retries with the first-sync budget.
+      expect(result.failedChannelIds, ['creator-1']);
+      expect(result.attemptedChannelCount, 1);
+      expect(result.succeededChannelCount, 0);
+      expect(
+        (await subscriptionOf('creator-1')).initialSyncCompletedAt,
+        isNull,
+      );
+    });
+  });
+
+  group('subscription generation', () {
+    test('drops a response whose subscription disappeared in flight', () async {
+      // Given a subscription that is removed while the request is running.
+      await subscribe('creator-1');
+      var removed = false;
+      repository = buildRepository(
+        _FakeUserVideosDataSource(
+          pagesByChannel: {
+            'creator-1': [
+              ['v1'],
+            ],
+          },
+          onFetch: () async {
+            if (removed) return;
+            removed = true;
+            await db.subscriptionsDao.removeSubscription(
+              'bilibili',
+              'creator-1',
+            );
+          },
+        ),
+      );
+
+      // When the response arrives.
+      final result = await repository.loadIncremental(sourceId: 'bilibili');
+
+      // Then nothing is written and the cancelled channel is not reported as
+      // a failure (ADR-0005 D5).
+      expect(result.newEntryCount, 0);
+      expect(result.attemptedChannelCount, 0);
+      expect(result.failedChannelIds, isEmpty);
+      expect(await db.feedDao.getEntries(sourceId: 'bilibili'), isEmpty);
+    });
+
+    test(
+      'a stale response cannot write into a resubscribed generation',
+      () async {
+        // Given a subscription replaced by a new generation during the request.
+        await subscribe('creator-1');
+        var replaced = false;
+        repository = buildRepository(
+          _FakeUserVideosDataSource(
+            pagesByChannel: {
+              'creator-1': [
+                ['v1'],
+              ],
+            },
+            onFetch: () async {
+              if (replaced) return;
+              replaced = true;
+              await db.subscriptionsDao.removeSubscription(
+                'bilibili',
+                'creator-1',
+              );
+              await subscribe('creator-1');
+            },
+          ),
+        );
+
+        // When the old generation's response arrives.
+        final result = await repository.loadIncremental(sourceId: 'bilibili');
+
+        // Then it is dropped and the new generation still has its own first
+        // sync pending.
+        expect(result.newEntryCount, 0);
+        expect(await db.feedDao.getEntries(sourceId: 'bilibili'), isEmpty);
+        expect(
+          (await subscriptionOf('creator-1')).initialSyncCompletedAt,
+          isNull,
+        );
+      },
+    );
+  });
+
+  test('logs one summary per load that names the sync mode', () async {
+    // Given a subscriber and a logger listener.
+    final logs = <LogRecord>[];
+    final listener = Logger.root.onRecord.listen(logs.add);
+    addTearDown(listener.cancel);
+    await subscribe('creator-1');
+    repository = buildRepository(
+      _FakeUserVideosDataSource(
+        pagesByChannel: {
+          'creator-1': [
+            ['v1'],
+          ],
+        },
+      ),
+    );
+
+    // When the channel is synced for the first time and then refreshed.
+    await repository.loadIncremental(sourceId: 'bilibili');
+    await repository.loadIncremental(sourceId: 'bilibili');
+
+    // Then each load leaves one summary with counts and the mode, and no
+    // request URL or credential leaks into the log (ADR-0005 D10).
+    final summaries = [
+      for (final record in logs)
+        if (record.message.startsWith('Loaded subscription feed:'))
+          record.message,
+    ];
+    expect(summaries, hasLength(2));
+    expect(summaries.first, contains('initial=true'));
+    expect(summaries.first, contains('channels=1'));
+    expect(summaries.last, contains('initial=false'));
+    expect(summaries.last, contains('failed=0'));
+    expect(summaries.last, isNot(contains('http')));
+  });
+
+  test('loads channels one request at a time', () async {
+    // Given two subscriptions.
+    await subscribe('creator-1');
+    await subscribe('creator-2');
+    final remote = _FakeUserVideosDataSource(
+      pagesByChannel: {
+        'creator-1': [
+          ['v1'],
+        ],
+        'creator-2': [
+          ['w1'],
+        ],
+      },
+    );
+    repository = buildRepository(remote);
+
+    // When the feed is loaded.
+    await repository.loadIncremental(sourceId: 'bilibili');
+
+    // Then the loads are sequential, so many subscriptions cannot flood the
+    // network at once.
+    expect(remote.maxConcurrentRequests, 1);
   });
 }

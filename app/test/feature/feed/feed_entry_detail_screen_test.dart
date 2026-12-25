@@ -94,8 +94,18 @@ void main() {
     String? thumbnailUrl,
     String entryType = FeedEntry.typeArticle,
     bool isRead = false,
-  }) => tester.runAsync(
-    () => db.feedDao.upsertEntries([
+  }) => tester.runAsync(() async {
+    // 详情页读取的条目属于当前订阅的频道（ADR-0005 D6）。
+    if (!await db.subscriptionsDao.isSubscribed(sourceId, channelId)) {
+      await db.subscriptionsDao.saveSubscription(
+        LocalSubscriptionCompanion.insert(
+          sourceId: sourceId,
+          originalId: channelId,
+          name: channelId,
+        ),
+      );
+    }
+    await db.feedDao.upsertEntries([
       FeedEntryCompanion.insert(
         sourceId: sourceId,
         channelId: channelId,
@@ -109,8 +119,8 @@ void main() {
         publishedAt: Value(DateTime(2026, 5, 1)),
         isRead: Value(isRead),
       ),
-    ]),
-  );
+    ]);
+  });
 
   Future<void> settleUntil(
     WidgetTester tester,

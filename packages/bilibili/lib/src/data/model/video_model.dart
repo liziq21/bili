@@ -11,6 +11,9 @@ extension NetworkVideoSearchResultX on NetworkVideoSearchResult {
     thumbnailUrl: normalizeBiliUrl(pic),
     viewCount: play,
     uploadDate: uploadDateFromEpochSeconds(pubdate),
+    publishedAtPrecision: biliUploadPrecision(
+      uploadDateFromEpochSeconds(pubdate),
+    ),
     // 搜索接口的时长是 `mm:ss` 字符串，`int.tryParse` 会得到 null，
     // 卡片上的时长角标因此从来不显示。
     duration: _parseDuration(duration),
@@ -27,6 +30,9 @@ extension NetworkBiliUserResX on NetworkBiliUserRes {
     thumbnailUrl: normalizeBiliUrl(pic),
     viewCount: int.tryParse(play),
     uploadDate: uploadDateFromEpochSeconds(pubdate),
+    publishedAtPrecision: biliUploadPrecision(
+      uploadDateFromEpochSeconds(pubdate),
+    ),
     duration: _parseDuration(duration),
     desc: desc,
   );
@@ -40,6 +46,9 @@ extension NetworkBiliPopularVideoX on NetworkBiliPopularVideo {
     thumbnailUrl: normalizeBiliUrl(pic),
     viewCount: stat?.view,
     uploadDate: uploadDateFromEpochSeconds(pubdate),
+    publishedAtPrecision: biliUploadPrecision(
+      uploadDateFromEpochSeconds(pubdate),
+    ),
     duration: duration,
     creatorProfileName: owner?.name,
     creatorProfileId: owner?.mid?.toString(),
@@ -54,6 +63,9 @@ extension NetworkBiliUserVideoItemX on NetworkBiliUserVideoItem {
     thumbnailUrl: normalizeBiliUrl(pic),
     viewCount: play,
     uploadDate: uploadDateFromEpochSeconds(created),
+    publishedAtPrecision: biliUploadPrecision(
+      uploadDateFromEpochSeconds(created),
+    ),
     duration: _parseDuration(length),
     desc: description,
     creatorProfileName: author,
@@ -71,6 +83,9 @@ extension NetworkBiliPlaylistVideoItemX on NetworkBiliPlaylistVideoItem {
     // 而非 `mm:ss` 的 `length`；列表端点则可能给出 `play`/`length`。
     viewCount: play ?? stat?.view ?? meta?.stat?.view,
     uploadDate: uploadDateFromEpochSeconds(pubdate ?? created),
+    publishedAtPrecision: biliUploadPrecision(
+      uploadDateFromEpochSeconds(pubdate ?? created),
+    ),
     duration: _parseDuration(length) ?? duration,
     desc: description,
     creatorProfileName: author,

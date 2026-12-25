@@ -11,8 +11,8 @@ void main() {
       final db = AppDatabase(NativeDatabase.memory());
       addTearDown(db.close);
 
-      expect(db.schemaVersion, 10);
-      expect(await _pragmaInt(db, 'user_version'), 10);
+      expect(db.schemaVersion, 11);
+      expect(await _pragmaInt(db, 'user_version'), 11);
       expect(await _pragmaInt(db, 'foreign_keys'), 1);
       await _expectPlaylistItemOrderIndex(db);
       await _expectFeedEntryIndex(db);
@@ -25,6 +25,12 @@ void main() {
       version: 9,
       seed: (raw) {
         raw.execute('''
+          INSERT INTO local_subscription (
+            internal_id, source_id, original_id, name, subscribed_at
+          ) VALUES (5, 'source-a', 'creator-1', 'Legacy creator',
+            '2025-01-01T00:00:00.000Z')
+        ''');
+        raw.execute('''
           INSERT INTO feed_entry (
             internal_id, source_id, channel_id, entry_id, entry_type, title,
             url, published_at, is_read, inserted_at
@@ -36,8 +42,9 @@ void main() {
     );
     addTearDown(db.close);
 
-    // v10 新增摘要列；老条目本身、发布时间与已读状态都必须原样保留。
-    expect(await _pragmaInt(db, 'user_version'), 10);
+    // v10 新增摘要列；v11 补齐订阅首次同步列：老条目本身、发布时间与已读状态
+    // 都必须原样保留。
+    expect(await _pragmaInt(db, 'user_version'), 11);
     final columns = await db
         .customSelect('PRAGMA table_info(feed_entry)')
         .get();
@@ -59,7 +66,7 @@ void main() {
     );
     addTearDown(db.close);
 
-    expect(await _pragmaInt(db, 'user_version'), 10);
+    expect(await _pragmaInt(db, 'user_version'), 11);
     expect(await _pragmaInt(db, 'foreign_keys'), 1);
     await _expectPlaylistItemOrderIndex(db);
     await _expectFeedEntryIndex(db);
@@ -255,7 +262,7 @@ void main() {
 
       final first = _open(raw);
       try {
-        expect(await _pragmaInt(first, 'user_version'), 10);
+        expect(await _pragmaInt(first, 'user_version'), 11);
         await _expectPlaylistItemOrderIndex(first);
         await _expectFeedEntryIndex(first);
         expect(await first.bookmarksDao.getBookmarks(), hasLength(1));
@@ -265,7 +272,7 @@ void main() {
 
       final reopened = _open(raw);
       try {
-        expect(await _pragmaInt(reopened, 'user_version'), 10);
+        expect(await _pragmaInt(reopened, 'user_version'), 11);
         await _expectPlaylistItemOrderIndex(reopened);
         await _expectFeedEntryIndex(reopened);
         expect(await reopened.playlistsDao.getPlaylists(), hasLength(1));
@@ -308,7 +315,7 @@ void main() {
     );
     addTearDown(db.close);
 
-    expect(await _pragmaInt(db, 'user_version'), 10);
+    expect(await _pragmaInt(db, 'user_version'), 11);
     await _expectPlaylistItemOrderIndex(db);
     await _expectFeedEntryIndex(db);
     expect((await db.playlistsDao.getPlaylists()).single.name, 'v3 queue');
@@ -326,6 +333,78 @@ void main() {
     expect(creator?.subscribers, isNull);
     expect(creator?.videos, isNull);
   });
+
+  test(
+    'migrates v10 subscriptions and feed state without a data reset',
+    () async {
+      final db = _openLegacyMemory(
+        schema: _v10Schema,
+        version: 10,
+        seed: (raw) {
+          raw.execute('''
+          INSERT INTO local_subscription (
+            internal_id, source_id, original_id, name, thumbnail_url,
+            group_name, subscribed_at
+          ) VALUES (7, 'source-a', 'creator-1', 'Legacy creator', NULL,
+            'Group A', '2025-06-01T00:00:00.000Z')
+        ''');
+          raw.execute('''
+          INSERT INTO feed_entry (
+            internal_id, source_id, channel_id, entry_id, entry_type, title,
+            summary, url, thumbnail_url, creator_profile_id,
+            creator_profile_name, published_at, is_read, inserted_at
+          ) VALUES (1, 'source-a', 'creator-1', 'video-read', 'video',
+            'Read video', NULL, 'https://example.test/video-read', NULL, NULL,
+            NULL, '2025-05-01T00:00:00.000Z', 1,
+            '2025-05-02T00:00:00.000Z')
+        ''');
+          raw.execute('''
+          INSERT INTO feed_entry (
+            internal_id, source_id, channel_id, entry_id, entry_type, title,
+            summary, url, thumbnail_url, creator_profile_id,
+            creator_profile_name, published_at, is_read, inserted_at
+          ) VALUES (2, 'source-a', 'creator-1', 'video-unread', 'video',
+            'Unread video', NULL, 'https://example.test/video-unread', NULL,
+            NULL, NULL, '2025-07-01T00:00:00.000Z', 0,
+            '2025-07-02T00:00:00.000Z')
+        ''');
+        },
+      );
+      addTearDown(db.close);
+
+      // v11 只补订阅首次同步列：旧订阅保持未完成，按新规则再跑一次有限首轮；
+      // 已读状态、入库时间与订阅时间都不被猜测性重置（ADR-0005 D7）。
+      expect(await _pragmaInt(db, 'user_version'), 11);
+      final subscription =
+          (await db.subscriptionsDao.getSubscriptions()).single;
+      expect(subscription.internalId, 7);
+      expect(subscription.subscribedAt, DateTime.parse('2025-06-01T00:00:00Z'));
+      expect(subscription.initialSyncCompletedAt, isNull);
+      expect(subscription.groupName, 'Group A');
+
+      final entries = await db.feedDao.getEntries(sourceId: 'source-a');
+      expect(
+        {for (final entry in entries) entry.entryId: entry.isRead},
+        {'video-read': true, 'video-unread': false},
+      );
+      expect(
+        entries
+            .where((entry) => entry.entryId == 'video-unread')
+            .single
+            .insertedAt,
+        DateTime.parse('2025-07-02T00:00:00Z'),
+      );
+
+      // 迁移后的订阅可以正常写入首次同步完成时间。
+      await db.subscriptionsDao.markInitialSyncCompleted(7);
+      expect(
+        (await db.subscriptionsDao.getSubscriptions())
+            .single
+            .initialSyncCompletedAt,
+        isNotNull,
+      );
+    },
+  );
 
   test('migrates a real v2 sqlite fixture without losing history', () async {
     final migrated = _openLegacyMemory(
@@ -352,11 +431,11 @@ void main() {
     expect(history, hasLength(1));
     expect(history.single.media.originalId, 'legacy-video');
     expect(history.single.history.progressSeconds, BigInt.from(42));
-    expect(migrated.schemaVersion, 10);
+    expect(migrated.schemaVersion, 11);
     expect(
       (await migrated.customSelect('PRAGMA user_version').getSingle())
           .read<int>('user_version'),
-      10,
+      11,
     );
 
     final playlistId = await migrated.playlistsDao.createPlaylist(
@@ -774,6 +853,16 @@ LocalPlaylistItemCompanion _playlistItem(
 );
 
 const _v9Schema = '''
+CREATE TABLE local_subscription (
+  internal_id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+  source_id TEXT NOT NULL,
+  original_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  thumbnail_url TEXT,
+  group_name TEXT NOT NULL DEFAULT '',
+  subscribed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE (source_id, original_id)
+);
 CREATE TABLE feed_entry (
   internal_id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
   source_id TEXT NOT NULL,
@@ -793,4 +882,22 @@ CREATE TABLE feed_entry (
 );
 CREATE INDEX feed_entry_channel_time
   ON feed_entry (source_id, channel_id, published_at);
+''';
+
+const _v10Schema = '''
+CREATE TABLE "article" ("media_id" INTEGER NOT NULL REFERENCES media (internal_id) ON DELETE CASCADE, "content" TEXT NOT NULL, "author" TEXT NULL, "word_count" INTEGER NULL, PRIMARY KEY ("media_id"));
+CREATE TABLE "creator_profile" ("internal_id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, "service_id" TEXT NOT NULL, "id" TEXT NOT NULL, "url" TEXT NOT NULL, "name" TEXT NOT NULL, "thumbnail_url" TEXT NULL, "description" TEXT NULL, "subscribers" INTEGER NULL, "videos" INTEGER NULL, "handle" TEXT NULL, "profile_url" TEXT NULL, UNIQUE ("service_id", "id"));
+CREATE TABLE "feed_entry" ("internal_id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, "source_id" TEXT NOT NULL, "channel_id" TEXT NOT NULL, "entry_id" TEXT NOT NULL, "entry_type" TEXT NOT NULL, "title" TEXT NOT NULL, "summary" TEXT NULL, "url" TEXT NOT NULL, "thumbnail_url" TEXT NULL, "creator_profile_id" TEXT NULL, "creator_profile_name" TEXT NULL, "published_at" TEXT NULL, "is_read" INTEGER NOT NULL DEFAULT 0 CHECK ("is_read" IN (0, 1)), "inserted_at" TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP), UNIQUE ("source_id", "channel_id", "entry_id"), CHECK (entry_type IN ('video', 'article', 'post')));
+CREATE TABLE "local_bookmark" ("internal_id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, "source_id" TEXT NOT NULL, "original_id" TEXT NOT NULL, "title" TEXT NOT NULL, "url" TEXT NOT NULL, "thumbnail_url" TEXT NULL, "creator_profile_id" TEXT NULL, "creator_profile_name" TEXT NULL, "created_at" TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP), UNIQUE ("source_id", "original_id"));
+CREATE TABLE "local_playlist" ("internal_id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, "source_id" TEXT NOT NULL, "name" TEXT NOT NULL, "created_at" TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP), "updated_at" TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP), UNIQUE ("source_id", "name"));
+CREATE TABLE "local_playlist_item" ("internal_id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, "playlist_id" INTEGER NOT NULL REFERENCES local_playlist (internal_id) ON DELETE CASCADE, "source_id" TEXT NOT NULL, "original_id" TEXT NOT NULL, "title" TEXT NOT NULL, "url" TEXT NOT NULL, "thumbnail_url" TEXT NULL, "position" INTEGER NOT NULL, "added_at" TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP));
+CREATE TABLE "local_subscription" ("internal_id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, "source_id" TEXT NOT NULL, "original_id" TEXT NOT NULL, "name" TEXT NOT NULL, "thumbnail_url" TEXT NULL, "group_name" TEXT NOT NULL DEFAULT '', "subscribed_at" TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP), UNIQUE ("source_id", "original_id"));
+CREATE TABLE "local_watch_later" ("internal_id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, "source_id" TEXT NOT NULL, "original_id" TEXT NOT NULL, "title" TEXT NOT NULL, "url" TEXT NOT NULL, "thumbnail_url" TEXT NULL, "creator_profile_id" TEXT NULL, "creator_profile_name" TEXT NULL, "saved_at" TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP), UNIQUE ("source_id", "original_id"));
+CREATE TABLE "media" ("internal_id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, "source_id" TEXT NOT NULL, "original_id" TEXT NOT NULL, "title" TEXT NOT NULL, "url" TEXT NOT NULL, "thumbnail_url" TEXT NULL, "creator_profile_name" TEXT NULL, "creator_profile_id" TEXT NULL, "upload_date" TEXT NULL, "type" TEXT NOT NULL, UNIQUE ("source_id", "type", "original_id"), CHECK (type IN ('video', 'article', 'post')));
+CREATE TABLE "media_history" ("internal_id" INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, "media_id" INTEGER NOT NULL REFERENCES media (internal_id) ON DELETE CASCADE, "accessed_at" TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP), "progress_seconds" INTEGER NULL, "completed" INTEGER NOT NULL DEFAULT 0 CHECK ("completed" IN (0, 1)), UNIQUE ("media_id"));
+CREATE TABLE "post" ("media_id" INTEGER NOT NULL REFERENCES media (internal_id) ON DELETE CASCADE, "content" TEXT NOT NULL, "image_urls_json" TEXT NOT NULL, PRIMARY KEY ("media_id"));
+CREATE TABLE "recent_search_query" ("query" TEXT NOT NULL, "queried_date" TEXT NOT NULL DEFAULT (CURRENT_TIMESTAMP), PRIMARY KEY ("query"));
+CREATE TABLE "video" ("media_id" INTEGER NOT NULL REFERENCES media (internal_id) ON DELETE CASCADE, "duration" INTEGER NOT NULL, "view_count" INTEGER NULL, PRIMARY KEY ("media_id"));
+CREATE INDEX feed_entry_channel_time ON feed_entry (source_id, channel_id, published_at);
+CREATE INDEX local_playlist_item_order ON local_playlist_item (playlist_id, position, internal_id);
 ''';

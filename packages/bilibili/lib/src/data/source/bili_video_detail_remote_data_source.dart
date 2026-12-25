@@ -52,6 +52,9 @@ final class BiliVideoDetailRemoteDataSource({
         viewCount: detailData.stat?.view,
         danmakuCount: detailData.stat?.danmaku,
         uploadDate: uploadDateFromEpochSeconds(detailData.pubdate),
+        publishedAtPrecision: biliUploadPrecision(
+          uploadDateFromEpochSeconds(detailData.pubdate),
+        ),
         duration: detailData.duration,
         desc: detailData.desc,
         creatorProfileName: detailData.owner?.name,
@@ -76,6 +79,9 @@ final class BiliVideoDetailRemoteDataSource({
               thumbnailUrl: normalizeBiliUrl(item.pic),
               viewCount: item.stat?.view,
               uploadDate: uploadDateFromEpochSeconds(item.pubdate),
+              publishedAtPrecision: biliUploadPrecision(
+                uploadDateFromEpochSeconds(item.pubdate),
+              ),
               duration: item.duration,
               desc: item.desc,
               creatorProfileName: item.owner?.name,

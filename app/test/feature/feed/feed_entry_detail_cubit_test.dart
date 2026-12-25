@@ -62,19 +62,31 @@ void main() {
     String? summary,
     String entryType = FeedEntry.typeArticle,
     bool isRead = false,
-  }) => db.feedDao.upsertEntries([
-    FeedEntryCompanion.insert(
-      sourceId: sourceId,
-      channelId: channelId,
-      entryId: entryId,
-      entryType: entryType,
-      title: title,
-      summary: Value(summary),
-      url: 'https://example.com/$entryId',
-      publishedAt: Value(DateTime(2026, 5, 1)),
-      isRead: Value(isRead),
-    ),
-  ]);
+  }) async {
+    // 详情页读取的条目属于当前订阅的频道（ADR-0005 D6）。
+    if (!await db.subscriptionsDao.isSubscribed(sourceId, channelId)) {
+      await db.subscriptionsDao.saveSubscription(
+        LocalSubscriptionCompanion.insert(
+          sourceId: sourceId,
+          originalId: channelId,
+          name: channelId,
+        ),
+      );
+    }
+    await db.feedDao.upsertEntries([
+      FeedEntryCompanion.insert(
+        sourceId: sourceId,
+        channelId: channelId,
+        entryId: entryId,
+        entryType: entryType,
+        title: title,
+        summary: Value(summary),
+        url: 'https://example.com/$entryId',
+        publishedAt: Value(DateTime(2026, 5, 1)),
+        isRead: Value(isRead),
+      ),
+    ]);
+  }
 
   FeedEntryDetailCubit build({
     String sourceId = 'bilibili',

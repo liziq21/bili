@@ -40,6 +40,9 @@ extension NetworkBiliRankingVideoX on NetworkBiliRankingVideo {
     thumbnailUrl: normalizeBiliUrl(pic),
     viewCount: stat?.view,
     uploadDate: uploadDateFromEpochSeconds(pubdate),
+    publishedAtPrecision: biliUploadPrecision(
+      uploadDateFromEpochSeconds(pubdate),
+    ),
     duration: duration,
     creatorProfileName: owner?.name,
     creatorProfileId: owner?.mid?.toString(),

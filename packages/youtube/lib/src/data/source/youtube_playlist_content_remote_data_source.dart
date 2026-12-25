@@ -140,6 +140,7 @@ final class YouTubePlaylistContentRemoteDataSource(
     String? channelId,
   }) {
     final thumbnail = item.thumbnail;
+    final published = parseYoutubePublicationTimeFromRows(item.metadataRows);
     return VideoModel(
       id: item.videoId,
       title: item.title ?? '',
@@ -150,7 +151,8 @@ final class YouTubePlaylistContentRemoteDataSource(
             : thumbnail.thumbnails.last.url,
       ),
       viewCount: _viewCountOf(item.metadataRows),
-      uploadDate: _uploadDateOf(item.metadataRows),
+      uploadDate: published.date,
+      publishedAtPrecision: published.precision,
       duration: parseYoutubeDuration(item.lengthText),
       creatorProfileName: item.author?.text.value ?? channelName,
       creatorProfileId: item.author?.browseId ?? channelId,
@@ -162,15 +164,6 @@ final class YouTubePlaylistContentRemoteDataSource(
       final lower = row.toLowerCase();
       if (lower.contains('观看') || lower.contains('view')) {
         return parseYoutubeCount(row);
-      }
-    }
-    return null;
-  }
-
-  DateTime? _uploadDateOf(List<String> metadataRows) {
-    for (final row in metadataRows) {
-      if (row.contains('前') || row.toLowerCase().contains('ago')) {
-        return parseYoutubeRelativeDate(row);
       }
     }
     return null;

@@ -4326,6 +4326,17 @@ class $LocalSubscriptionTable extends LocalSubscription
     requiredDuringInsert: false,
     defaultValue: currentDateAndTime,
   );
+  static const VerificationMeta _initialSyncCompletedAtMeta =
+      const VerificationMeta('initialSyncCompletedAt');
+  @override
+  late final GeneratedColumn<DateTime> initialSyncCompletedAt =
+      GeneratedColumn<DateTime>(
+        'initial_sync_completed_at',
+        aliasedName,
+        true,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: false,
+      );
   @override
   List<GeneratedColumn> get $columns => [
     internalId,
@@ -4335,6 +4346,7 @@ class $LocalSubscriptionTable extends LocalSubscription
     thumbnailUrl,
     groupName,
     subscribedAt,
+    initialSyncCompletedAt,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -4402,6 +4414,15 @@ class $LocalSubscriptionTable extends LocalSubscription
         ),
       );
     }
+    if (data.containsKey('initial_sync_completed_at')) {
+      context.handle(
+        _initialSyncCompletedAtMeta,
+        initialSyncCompletedAt.isAcceptableOrUnknown(
+          data['initial_sync_completed_at']!,
+          _initialSyncCompletedAtMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -4446,6 +4467,10 @@ class $LocalSubscriptionTable extends LocalSubscription
         DriftSqlType.dateTime,
         data['${effectivePrefix}subscribed_at'],
       )!,
+      initialSyncCompletedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}initial_sync_completed_at'],
+      ),
     );
   }
 
@@ -4464,6 +4489,7 @@ class LocalSubscriptionEntity extends DataClass
   final String? thumbnailUrl;
   final String groupName;
   final DateTime subscribedAt;
+  final DateTime? initialSyncCompletedAt;
   const LocalSubscriptionEntity({
     required this.internalId,
     required this.sourceId,
@@ -4472,6 +4498,7 @@ class LocalSubscriptionEntity extends DataClass
     this.thumbnailUrl,
     required this.groupName,
     required this.subscribedAt,
+    this.initialSyncCompletedAt,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -4485,6 +4512,11 @@ class LocalSubscriptionEntity extends DataClass
     }
     map['group_name'] = Variable<String>(groupName);
     map['subscribed_at'] = Variable<DateTime>(subscribedAt);
+    if (!nullToAbsent || initialSyncCompletedAt != null) {
+      map['initial_sync_completed_at'] = Variable<DateTime>(
+        initialSyncCompletedAt,
+      );
+    }
     return map;
   }
 
@@ -4499,6 +4531,9 @@ class LocalSubscriptionEntity extends DataClass
           : Value(thumbnailUrl),
       groupName: Value(groupName),
       subscribedAt: Value(subscribedAt),
+      initialSyncCompletedAt: initialSyncCompletedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(initialSyncCompletedAt),
     );
   }
 
@@ -4515,6 +4550,9 @@ class LocalSubscriptionEntity extends DataClass
       thumbnailUrl: serializer.fromJson<String?>(json['thumbnailUrl']),
       groupName: serializer.fromJson<String>(json['groupName']),
       subscribedAt: serializer.fromJson<DateTime>(json['subscribedAt']),
+      initialSyncCompletedAt: serializer.fromJson<DateTime?>(
+        json['initialSyncCompletedAt'],
+      ),
     );
   }
   @override
@@ -4528,6 +4566,9 @@ class LocalSubscriptionEntity extends DataClass
       'thumbnailUrl': serializer.toJson<String?>(thumbnailUrl),
       'groupName': serializer.toJson<String>(groupName),
       'subscribedAt': serializer.toJson<DateTime>(subscribedAt),
+      'initialSyncCompletedAt': serializer.toJson<DateTime?>(
+        initialSyncCompletedAt,
+      ),
     };
   }
 
@@ -4539,6 +4580,7 @@ class LocalSubscriptionEntity extends DataClass
     Value<String?> thumbnailUrl = const Value.absent(),
     String? groupName,
     DateTime? subscribedAt,
+    Value<DateTime?> initialSyncCompletedAt = const Value.absent(),
   }) => LocalSubscriptionEntity(
     internalId: internalId ?? this.internalId,
     sourceId: sourceId ?? this.sourceId,
@@ -4547,6 +4589,9 @@ class LocalSubscriptionEntity extends DataClass
     thumbnailUrl: thumbnailUrl.present ? thumbnailUrl.value : this.thumbnailUrl,
     groupName: groupName ?? this.groupName,
     subscribedAt: subscribedAt ?? this.subscribedAt,
+    initialSyncCompletedAt: initialSyncCompletedAt.present
+        ? initialSyncCompletedAt.value
+        : this.initialSyncCompletedAt,
   );
   LocalSubscriptionEntity copyWithCompanion(LocalSubscriptionCompanion data) {
     return LocalSubscriptionEntity(
@@ -4565,6 +4610,9 @@ class LocalSubscriptionEntity extends DataClass
       subscribedAt: data.subscribedAt.present
           ? data.subscribedAt.value
           : this.subscribedAt,
+      initialSyncCompletedAt: data.initialSyncCompletedAt.present
+          ? data.initialSyncCompletedAt.value
+          : this.initialSyncCompletedAt,
     );
   }
 
@@ -4577,7 +4625,8 @@ class LocalSubscriptionEntity extends DataClass
           ..write('name: $name, ')
           ..write('thumbnailUrl: $thumbnailUrl, ')
           ..write('groupName: $groupName, ')
-          ..write('subscribedAt: $subscribedAt')
+          ..write('subscribedAt: $subscribedAt, ')
+          ..write('initialSyncCompletedAt: $initialSyncCompletedAt')
           ..write(')'))
         .toString();
   }
@@ -4591,6 +4640,7 @@ class LocalSubscriptionEntity extends DataClass
     thumbnailUrl,
     groupName,
     subscribedAt,
+    initialSyncCompletedAt,
   );
   @override
   bool operator ==(Object other) =>
@@ -4602,7 +4652,8 @@ class LocalSubscriptionEntity extends DataClass
           other.name == this.name &&
           other.thumbnailUrl == this.thumbnailUrl &&
           other.groupName == this.groupName &&
-          other.subscribedAt == this.subscribedAt);
+          other.subscribedAt == this.subscribedAt &&
+          other.initialSyncCompletedAt == this.initialSyncCompletedAt);
 }
 
 class LocalSubscriptionCompanion
@@ -4614,6 +4665,7 @@ class LocalSubscriptionCompanion
   final Value<String?> thumbnailUrl;
   final Value<String> groupName;
   final Value<DateTime> subscribedAt;
+  final Value<DateTime?> initialSyncCompletedAt;
   const LocalSubscriptionCompanion({
     this.internalId = const Value.absent(),
     this.sourceId = const Value.absent(),
@@ -4622,6 +4674,7 @@ class LocalSubscriptionCompanion
     this.thumbnailUrl = const Value.absent(),
     this.groupName = const Value.absent(),
     this.subscribedAt = const Value.absent(),
+    this.initialSyncCompletedAt = const Value.absent(),
   });
   LocalSubscriptionCompanion.insert({
     this.internalId = const Value.absent(),
@@ -4631,6 +4684,7 @@ class LocalSubscriptionCompanion
     this.thumbnailUrl = const Value.absent(),
     this.groupName = const Value.absent(),
     this.subscribedAt = const Value.absent(),
+    this.initialSyncCompletedAt = const Value.absent(),
   }) : sourceId = Value(sourceId),
        originalId = Value(originalId),
        name = Value(name);
@@ -4642,6 +4696,7 @@ class LocalSubscriptionCompanion
     Expression<String>? thumbnailUrl,
     Expression<String>? groupName,
     Expression<DateTime>? subscribedAt,
+    Expression<DateTime>? initialSyncCompletedAt,
   }) {
     return RawValuesInsertable({
       if (internalId != null) 'internal_id': internalId,
@@ -4651,6 +4706,8 @@ class LocalSubscriptionCompanion
       if (thumbnailUrl != null) 'thumbnail_url': thumbnailUrl,
       if (groupName != null) 'group_name': groupName,
       if (subscribedAt != null) 'subscribed_at': subscribedAt,
+      if (initialSyncCompletedAt != null)
+        'initial_sync_completed_at': initialSyncCompletedAt,
     });
   }
 
@@ -4662,6 +4719,7 @@ class LocalSubscriptionCompanion
     Value<String?>? thumbnailUrl,
     Value<String>? groupName,
     Value<DateTime>? subscribedAt,
+    Value<DateTime?>? initialSyncCompletedAt,
   }) {
     return LocalSubscriptionCompanion(
       internalId: internalId ?? this.internalId,
@@ -4671,6 +4729,8 @@ class LocalSubscriptionCompanion
       thumbnailUrl: thumbnailUrl ?? this.thumbnailUrl,
       groupName: groupName ?? this.groupName,
       subscribedAt: subscribedAt ?? this.subscribedAt,
+      initialSyncCompletedAt:
+          initialSyncCompletedAt ?? this.initialSyncCompletedAt,
     );
   }
 
@@ -4698,6 +4758,11 @@ class LocalSubscriptionCompanion
     if (subscribedAt.present) {
       map['subscribed_at'] = Variable<DateTime>(subscribedAt.value);
     }
+    if (initialSyncCompletedAt.present) {
+      map['initial_sync_completed_at'] = Variable<DateTime>(
+        initialSyncCompletedAt.value,
+      );
+    }
     return map;
   }
 
@@ -4710,7 +4775,8 @@ class LocalSubscriptionCompanion
           ..write('name: $name, ')
           ..write('thumbnailUrl: $thumbnailUrl, ')
           ..write('groupName: $groupName, ')
-          ..write('subscribedAt: $subscribedAt')
+          ..write('subscribedAt: $subscribedAt, ')
+          ..write('initialSyncCompletedAt: $initialSyncCompletedAt')
           ..write(')'))
         .toString();
   }
@@ -9608,6 +9674,7 @@ typedef $$LocalSubscriptionTableCreateCompanionBuilder =
       Value<String?> thumbnailUrl,
       Value<String> groupName,
       Value<DateTime> subscribedAt,
+      Value<DateTime?> initialSyncCompletedAt,
     });
 typedef $$LocalSubscriptionTableUpdateCompanionBuilder =
     LocalSubscriptionCompanion Function({
@@ -9618,6 +9685,7 @@ typedef $$LocalSubscriptionTableUpdateCompanionBuilder =
       Value<String?> thumbnailUrl,
       Value<String> groupName,
       Value<DateTime> subscribedAt,
+      Value<DateTime?> initialSyncCompletedAt,
     });
 
 class $$LocalSubscriptionTableFilterComposer
@@ -9661,6 +9729,11 @@ class $$LocalSubscriptionTableFilterComposer
 
   ColumnFilters<DateTime> get subscribedAt => $composableBuilder(
     column: $table.subscribedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get initialSyncCompletedAt => $composableBuilder(
+    column: $table.initialSyncCompletedAt,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -9708,6 +9781,11 @@ class $$LocalSubscriptionTableOrderingComposer
     column: $table.subscribedAt,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<DateTime> get initialSyncCompletedAt => $composableBuilder(
+    column: $table.initialSyncCompletedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$LocalSubscriptionTableAnnotationComposer
@@ -9745,6 +9823,11 @@ class $$LocalSubscriptionTableAnnotationComposer
 
   GeneratedColumn<DateTime> get subscribedAt => $composableBuilder(
     column: $table.subscribedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get initialSyncCompletedAt => $composableBuilder(
+    column: $table.initialSyncCompletedAt,
     builder: (column) => column,
   );
 }
@@ -9796,6 +9879,7 @@ class $$LocalSubscriptionTableTableManager
                 Value<String?> thumbnailUrl = const Value.absent(),
                 Value<String> groupName = const Value.absent(),
                 Value<DateTime> subscribedAt = const Value.absent(),
+                Value<DateTime?> initialSyncCompletedAt = const Value.absent(),
               }) => LocalSubscriptionCompanion(
                 internalId: internalId,
                 sourceId: sourceId,
@@ -9804,6 +9888,7 @@ class $$LocalSubscriptionTableTableManager
                 thumbnailUrl: thumbnailUrl,
                 groupName: groupName,
                 subscribedAt: subscribedAt,
+                initialSyncCompletedAt: initialSyncCompletedAt,
               ),
           createCompanionCallback:
               ({
@@ -9814,6 +9899,7 @@ class $$LocalSubscriptionTableTableManager
                 Value<String?> thumbnailUrl = const Value.absent(),
                 Value<String> groupName = const Value.absent(),
                 Value<DateTime> subscribedAt = const Value.absent(),
+                Value<DateTime?> initialSyncCompletedAt = const Value.absent(),
               }) => LocalSubscriptionCompanion.insert(
                 internalId: internalId,
                 sourceId: sourceId,
@@ -9822,6 +9908,7 @@ class $$LocalSubscriptionTableTableManager
                 thumbnailUrl: thumbnailUrl,
                 groupName: groupName,
                 subscribedAt: subscribedAt,
+                initialSyncCompletedAt: initialSyncCompletedAt,
               ),
           withReferenceMapper: (p0) => p0
               .map(

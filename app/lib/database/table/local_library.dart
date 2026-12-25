@@ -98,6 +98,19 @@ class LocalPlaylistItem() extends Table {
 }
 
 /// A source-scoped local creator subscription.
+///
+/// [internalId] doubles as the subscription generation token: unsubscribing
+/// deletes the row, so resubscribing inserts a new one with a new id and any
+/// in-flight response from the previous generation can be rejected.
+///
+/// [subscribedAt] is the local instant the user started following the creator,
+/// written in UTC when the row is created and never rewritten by metadata
+/// refreshes. Only content published after it may become unread.
+///
+/// [initialSyncCompletedAt] is null until the first bounded sync of the current
+/// generation has succeeded for every enabled capability. It replaces "does
+/// this channel have any feed row" as the first-sync marker: leftover history
+/// from a previous generation must not make a new subscription look synced.
 @DataClassName('LocalSubscriptionEntity')
 class LocalSubscription() extends Table {
   IntColumn get internalId => integer().autoIncrement()();
@@ -108,6 +121,7 @@ class LocalSubscription() extends Table {
   TextColumn get groupName => text().withDefault(const Constant(''))();
   DateTimeColumn get subscribedAt =>
       dateTime().withDefault(currentDateAndTime)();
+  DateTimeColumn get initialSyncCompletedAt => dateTime().nullable()();
 
   @override
   String get tableName => 'local_subscription';
@@ -134,6 +148,12 @@ class LocalSubscription() extends Table {
 /// refreshes do not change it, and it is never shown as a publication time.
 /// Incremental loading decides its boundary from stored [entryId]s and pruning
 /// compares [publishedAt], so neither depends on [insertedAt].
+///
+/// Read state: the repository derives the initial [isRead] from the source's
+/// published-at precision and the subscription's `subscribedAt` (ADR-0005).
+/// Only an exact publication time strictly after the subscription can be
+/// unread; history, relative times and unknown times are stored read. Metadata
+/// refreshes never rewrite [isRead] or [insertedAt].
 @TableIndex(
   name: 'feed_entry_channel_time',
   columns: {#sourceId, #channelId, #publishedAt},
