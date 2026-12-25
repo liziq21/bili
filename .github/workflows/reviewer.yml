@@ -26,7 +26,7 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read
-      issues: write
+      issues: read
       pull-requests: write
     if: >-
       !github.event.pull_request.draft &&
@@ -39,7 +39,7 @@ jobs:
           PR_REVIEW_PROVIDER: ${{ vars.PR_REVIEW_PROVIDER || 'openrouter' }}
           PR_REVIEW_MODEL: ${{ vars.PR_REVIEW_MODEL || 'recursive/flint-v1.1:free' }}
           PR_REVIEW_BASE_URL: ${{ vars.PR_REVIEW_BASE_URL }}
-          PR_REVIEW_API_KEY: ${{ secrets.PR_REVIEW_API_KEY || secrets.LLM_API_KEY }}
+          PR_REVIEW_HAS_API_KEY: ${{ secrets.PR_REVIEW_API_KEY != '' || secrets.LLM_API_KEY != '' }}
         run: |
           set -euo pipefail
 
@@ -71,7 +71,7 @@ jobs:
               fi
               ;;
             *)
-              if [[ -z "$PR_REVIEW_API_KEY" ]]; then
+              if [[ "$PR_REVIEW_HAS_API_KEY" != "true" ]]; then
                 echo "::error::Missing secret PR_REVIEW_API_KEY (or legacy LLM_API_KEY)."
                 exit 1
               fi
@@ -89,8 +89,14 @@ jobs:
               ;;
           esac
 
+          model_route="$provider/$model"
+          if [[ "$provider" == "openrouter" && ( "$model" == "openrouter/free" || "$model" == "openrouter/auto" ) ]]; then
+            model_route="$model"
+          fi
+
           echo "provider=$provider" >> "$GITHUB_OUTPUT"
           echo "model=$model" >> "$GITHUB_OUTPUT"
+          echo "model_route=$model_route" >> "$GITHUB_OUTPUT"
           echo "Model provider configuration validated: $provider / $model" >> "$GITHUB_STEP_SUMMARY"
 
       - name: PR-Agent review
@@ -101,7 +107,11 @@ jobs:
         uses: docker://pragent/pr-agent@sha256:94c7134dc1d6addde4e3d62738d6076996e3cf0ef561fc5e15eb72d46667e2dd # v0.51.0-github_action
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          CONFIG__MODEL: ${{ steps.config.outputs.provider }}/${{ steps.config.outputs.model }}
+          CONFIG__MODEL: ${{ steps.config.outputs.model_route }}
+          # Native PR reviews and inline findings are retained; review labels
+          # are disabled so the token does not need issues:write permission.
+          CONFIG__PR_REVIEWER__ENABLE_REVIEW_LABELS_SECURITY: "false"
+          CONFIG__PR_REVIEWER__ENABLE_REVIEW_LABELS_EFFORT: "false"
           CONFIG__FALLBACK_MODELS: '[]'
           CONFIG__RESPONSE_LANGUAGE: zh-CN
           CONFIG__REPO_CONTEXT_FILES: '["AGENTS.md","app/AGENTS.md","app/lib/AGENTS.md","packages/AGENTS.md",".github/pr-review-instructions.md","docs/ci-workflow-map.md","docs/architecture-principles.md","docs/adr/*.md","docs/architecture/*.md","docs/development-guide.md","docs/testing-guidelines.md","app/docs/source-injection.md","app/docs/ui-boundaries.md","app/docs/design-system.md"]'
