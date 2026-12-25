@@ -40,7 +40,7 @@ class AreaOfTest(unittest.TestCase):
                 'packages/bilibili', 'packages/bilibili/bpi',
                 'packages/youtube', 'packages/youtube/ypi', 'packages/data',
             ):
-                _write(root / package / 'pubspec.yaml', 'name: fixture\\n')
+                _write(root / package / 'pubspec.yaml', 'name: fixture\n')
 
             self.assertEqual(test_matrix.area_of('packages/bilibili/bpi/test/x.dart', root), 'bpi')
             self.assertEqual(test_matrix.area_of('packages/bilibili/test/x.dart', root), 'bilibili')
@@ -54,9 +54,9 @@ class MappingCheckTest(unittest.TestCase):
     def test_semantic_matrix_discovers_app_tests_not_package_tests(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            _write(root / 'app/test/app_test.dart', 'void main() {}\\n')
-            _write(root / 'packages/new_package/pubspec.yaml', 'name: new_package\\n')
-            _write(root / 'packages/new_package/test/package_test.dart', 'void main() {}\\n')
+            _write(root / 'app/test/app_test.dart', 'void main() {}\n')
+            _write(root / 'packages/new_package/pubspec.yaml', 'name: new_package\n')
+            _write(root / 'packages/new_package/test/package_test.dart', 'void main() {}\n')
             self.assertEqual(
                 test_matrix.discover_test_files(root),
                 ['app/test/app_test.dart'],
@@ -68,8 +68,8 @@ class MappingCheckTest(unittest.TestCase):
             root = Path(tmp)
             parent = root / 'packages' / 'source'
             nested = parent / 'api'
-            _write(parent / 'pubspec.yaml', 'name: source\\n')
-            _write(nested / 'pubspec.yaml', 'name: api\\n')
+            _write(parent / 'pubspec.yaml', 'name: source\n')
+            _write(nested / 'pubspec.yaml', 'name: api\n')
             self.assertEqual(
                 test_matrix.discover_package_roots(root),
                 ['packages/source', 'packages/source/api'],
@@ -78,7 +78,7 @@ class MappingCheckTest(unittest.TestCase):
     def test_new_package_without_tests_requires_an_exception(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            _write(root / 'packages/new_package/pubspec.yaml', 'name: new_package\\n')
+            _write(root / 'packages/new_package/pubspec.yaml', 'name: new_package\n')
             problems = test_matrix.check_package_test_coverage(root, exceptions={})
             self.assertEqual(len(problems), 1)
             self.assertIn('packages/new_package', problems[0])
@@ -87,14 +87,14 @@ class MappingCheckTest(unittest.TestCase):
     def test_new_package_with_tests_passes_test_policy(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            _write(root / 'packages/new_package/pubspec.yaml', 'name: new_package\\n')
-            _write(root / 'packages/new_package/test/smoke_test.dart', 'void main() {}\\n')
+            _write(root / 'packages/new_package/pubspec.yaml', 'name: new_package\n')
+            _write(root / 'packages/new_package/test/smoke_test.dart', 'void main() {}\n')
             self.assertEqual(test_matrix.check_package_test_coverage(root, exceptions={}), [])
 
     def test_empty_exception_reason_fails(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            _write(root / 'packages/model/pubspec.yaml', 'name: model\\n')
+            _write(root / 'packages/model/pubspec.yaml', 'name: model\n')
             with patch.dict(test_matrix.PACKAGE_TEST_EXCEPTIONS, {'packages/model': ''}):
                 problems = test_matrix.check_package_test_coverage(root)
             self.assertIn('Package test exception has no reason', problems[0])
@@ -102,7 +102,7 @@ class MappingCheckTest(unittest.TestCase):
     def test_stale_exception_fails(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            _write(root / 'packages/model/pubspec.yaml', 'name: model\\n')
+            _write(root / 'packages/model/pubspec.yaml', 'name: model\n')
             with patch.dict(test_matrix.PACKAGE_TEST_EXCEPTIONS, {'packages/removed': 'old'}, clear=True):
                 problems = test_matrix.check_package_test_coverage(root)
             self.assertIn('Stale Package test exception', problems[0])
@@ -110,10 +110,10 @@ class MappingCheckTest(unittest.TestCase):
     def test_exception_is_rejected_after_package_adds_tests(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            _write(root / 'packages/new_package/pubspec.yaml', 'name: new_package\\n')
+            _write(root / 'packages/new_package/pubspec.yaml', 'name: new_package\n')
             _write(
                 root / 'packages/new_package/test/new_package_test.dart',
-                'void main() {}\\n',
+                'void main() {}\n',
             )
             problems = test_matrix.check_package_test_coverage(
                 root, exceptions={'packages/new_package': 'temporary exception'}
