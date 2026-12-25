@@ -48,8 +48,7 @@ CATEGORIES = ['unit', 'widget', 'golden', 'contract', 'integration',
 REPORT_REL = 'app/test/TEST_MATRIX.md'
 
 # Repo-relative test file paths, grouped by category. Single source of
-# truth: TEST_MATRIX.md and the CI per-category file lists are generated
-# from this mapping.
+# truth for the generated inventory and classification completeness check.
 TEST_MATRIX = {
     'contract': [
         'app/test/architecture/feature_dependency_test.dart',
