@@ -6,15 +6,6 @@ on:
       - main
   pull_request:
     types: [opened, synchronize, reopened]
-  # GITHUB_TOKEN 创建/更新 PR 不会再次触发 Actions。维护者可手动补跑，
-  # 但必须提供 PR 编号；golden provenance 会校验所选分支确为该 PR 的 head。
-  workflow_dispatch:
-    inputs:
-      pr_number:
-        description: "需要补跑的开放 PR 编号（必须与所选 head 分支匹配）"
-        required: true
-        type: string
-
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -38,8 +29,6 @@ jobs:
 
   golden_provenance:
     uses: ./.github/workflows/ci-golden-provenance.yml
-    with:
-      pr_number: ${{ inputs.pr_number }}
 
   tools:
     uses: ./.github/workflows/ci-tools.yml
