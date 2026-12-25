@@ -205,7 +205,7 @@ def _read_git_changes(base_ref: str) -> list[tuple[str, str]]:
         ["git", "diff", "--name-status", "--no-renames", "-z", merge_base, "HEAD"],
         check=True, text=True, capture_output=True,
     ).stdout
-    fields = output.split("\\0")
+    fields = output.split("\0")
     if fields and not fields[-1]:
         fields.pop()
     if len(fields) % 2:
@@ -254,13 +254,13 @@ def main() -> int:
     if summary_path:
         with open(summary_path, "a", encoding="utf-8") as summary_file:
             summary_file.write(
-                "## CI change scope\\n\\n"
-                "| Gate | Decision |\\n| --- | --- |\\n"
-                f"| Package tests | {scope.package_test_mode} |\\n"
-                f"| App tests | {str(scope.run_app_tests).lower()} |\\n"
-                f"| Flutter static checks | {str(scope.run_static_checks).lower()} |\\n"
-                f"| Android/Web runtime builds | {str(scope.run_builds).lower()} |\\n\\n"
-                f"**Reason:** {scope.reason}\\n"
+                "## CI change scope\n\n"
+                "| Gate | Decision |\n| --- | --- |\n"
+                f"| Package tests | {scope.package_test_mode} |\n"
+                f"| App tests | {str(scope.run_app_tests).lower()} |\n"
+                f"| Flutter static checks | {str(scope.run_static_checks).lower()} |\n"
+                f"| Android/Web runtime builds | {str(scope.run_builds).lower()} |\n\n"
+                f"**Reason:** {scope.reason}\n"
             )
     return 0
 
