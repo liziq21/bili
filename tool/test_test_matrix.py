@@ -12,6 +12,7 @@ import json
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from contextlib import redirect_stdout
 from pathlib import Path
 
@@ -75,6 +76,21 @@ class MappingCheckTest(unittest.TestCase):
             _write(root / 'packages/new_package/pubspec.yaml', 'name: new_package\\n')
             _write(root / 'packages/new_package/test/smoke_test.dart', 'void main() {}\\n')
             self.assertEqual(test_matrix.check_package_test_coverage(root), [])
+
+    def test_empty_exception_reason_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write(root / 'packages/model/pubspec.yaml', 'name: model\\n')
+            with patch.dict(test_matrix.PACKAGE_TEST_EXCEPTIONS, {'packages/model': ''}):
+                problems = test_matrix.check_package_test_coverage(root)
+            self.assertIn('Package test exception has no reason', problems[0])
+
+    def test_stale_exception_fails(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with patch.dict(test_matrix.PACKAGE_TEST_EXCEPTIONS, {'packages/removed': 'old'}):
+                problems = test_matrix.check_package_test_coverage(root)
+            self.assertIn('Stale Package test exception', problems[0])
 
     def test_model_no_test_exception_has_a_reason(self):
         self.assertTrue(
