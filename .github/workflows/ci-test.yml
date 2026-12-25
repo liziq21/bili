@@ -200,7 +200,7 @@ jobs:
           persist-credentials: false
 
       - name: Ensure the default branch is available for merge-base
-        if: github.ref != 'refs/heads/main'
+        if: github.ref != 'refs/heads/main' && needs.test_scope.outputs.package_test_mode != 'skip'
         run: |
           git show-ref --verify --quiet refs/heads/main || git branch main origin/main
 
