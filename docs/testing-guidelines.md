@@ -116,7 +116,7 @@ API 子包 endpoint 的 fixture、请求形状、解析和失败路径见 [packa
 - 本地测试通过不等价于 CI 通过。Flutter 测试 runner 与 CI 的栅格化环境可能不同，Golden 的最终基线/结果以 CI 环境为准；本地结果只能作为额外反馈。
 - 执行 Dart/Flutter 命令前按根 AGENTS 核对 `.fvmrc`、`dart --version`、`flutter --version`。
 - 先跑最窄测试，再跑受影响 package 完整测试及适用的严格静态分析、格式、矩阵检查。格式化只针对本次修改的 Dart 文件。
-- PR 前仍须本地执行受影响包测试；PR CI 会按变更选择受影响 Package，`main` push 执行完整矩阵。共享 `data`/`model`、Package 文档契约、全局配置及无法识别的变更使用全量兜底；不能把未执行的本地验证记为通过。
+- PR 前仍须本地执行受影响包测试；PR CI 会按变更选择受影响 Package，`main` push 执行完整矩阵。共享 `data`/`model` 生产代码、Package 文档契约、全局配置、未知仓库级/Package 根路径及新增/删除/移动 Package manifest 使用全量兜底；不能把未执行的本地验证记为通过。
 - 从 `app/` 运行 `LEAK_TRACKING=true flutter test` 检查 disposable 泄漏。
 - 未执行的测试、未复现行为和环境限制必须在 PR 中如实说明。
 
