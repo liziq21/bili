@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Test classification matrix for the bili repo.
 
-Maps every ``*_test.dart`` file to one of six semantic categories. CI uses
-this mapping only as a completeness check and generated inventory; package
-selection and execution are delegated to Flutter's ``flutter_plugin_tools``.
+Maps App ``*_test.dart`` files to six semantic categories. Package test
+selection and execution are delegated to Flutter's ``flutter_plugin_tools``;
+Package test-suite presence is checked separately from discovered manifests.
 
-  --check                  Fail if any discovered test file is unclassified,
-                           any mapping entry points at a missing file, or the
-                           generated report is stale.
+  --check                  Fail if a discovered Package has no test suite or
+                           explicit exception, any test file is unclassified,
+                           any mapping entry is stale, or the report is stale.
   --report [PATH]          Write the human-readable matrix document
                            (default: app/test/TEST_MATRIX.md).
   --files CATEGORY --area A --rel BASE
@@ -70,8 +70,6 @@ TEST_MATRIX = {
         'app/test/routing/router_security_test.dart',
         'app/test/routing/router_structure_test.dart',
         'app/test/ui/ui_layer_imports_test.dart',
-        'packages/bilibili/bpi/test/doc_guardrail_test.dart',
-        'packages/youtube/ypi/test/doc_guardrail_test.dart',
     ],
     'golden': [
         'app/test/golden/creator_profile_item_golden_test.dart',
@@ -188,7 +186,6 @@ TEST_MATRIX = {
         'app/test/ui/common/sliver_width_builder_test.dart',
         'app/test/ui/video_actions_sheet_test.dart',
         'app/test/ui/video_card_test.dart',
-        'packages/bilibili/test/widget_test.dart',
     ],
     'unit': [
         'app/test/data/local_library_repository_test.dart',
@@ -210,9 +207,9 @@ TEST_MATRIX = {
         'app/test/database/watch_later_dao_test.dart',
         'app/test/datastore/media_history_settings_test.dart',
         'app/test/datastore/preferences_data_source_test.dart',
+        'app/test/domain/feed_load_manager_test.dart',
         'app/test/domain/data_source_config_test.dart',
         'app/test/domain/effective_source_capabilities_test.dart',
-        'app/test/domain/feed_load_manager_test.dart',
         'app/test/domain/get_recent_search_queries_use_case_test.dart',
         'app/test/domain/get_search_contents_use_case_test.dart',
         'app/test/domain/media_source_selection_test.dart',
@@ -257,103 +254,76 @@ TEST_MATRIX = {
         'app/test/utils/command_test.dart',
         'app/test/utils/platform_info_test.dart',
         'app/test/utils/text_test.dart',
-        'packages/bilibili/bpi/test/api_interceptor_test.dart',
-        'packages/bilibili/bpi/test/api_result_test.dart',
-        'packages/bilibili/bpi/test/bangumi_play_url_test.dart',
-        'packages/bilibili/bpi/test/bangumi_play_url_v2_test.dart',
-        'packages/bilibili/bpi/test/bangumi_season_test.dart',
-        'packages/bilibili/bpi/test/bili_device_fingerprint_test.dart',
-        'packages/bilibili/bpi/test/bounded_zlib_test.dart',
-        'packages/bilibili/bpi/test/danmaku_test.dart',
-        'packages/bilibili/bpi/test/danmaku_ws/danmaku_frame_decoder_test.dart',
-        'packages/bilibili/bpi/test/danmaku_ws/danmaku_message_test.dart',
-        'packages/bilibili/bpi/test/danmaku_ws/live_danmaku_ws_client_test.dart',
-        'packages/bilibili/bpi/test/danmaku_ws/packet_test.dart',
-        'packages/bilibili/bpi/test/error_interceptor_test.dart',
-        'packages/bilibili/bpi/test/from_json_test.dart',
-        'packages/bilibili/bpi/test/home_feed_test.dart',
-        'packages/bilibili/bpi/test/live_danmaku_test.dart',
-        'packages/bilibili/bpi/test/live_recommended_rooms_test.dart',
-        'packages/bilibili/bpi/test/live_room_base_info_test.dart',
-        'packages/bilibili/bpi/test/live_room_detail_test.dart',
-        'packages/bilibili/bpi/test/live_room_play_info_test.dart',
-        'packages/bilibili/bpi/test/live_status_by_uids_test.dart',
-        'packages/bilibili/bpi/test/play_url_test.dart',
-        'packages/bilibili/bpi/test/player_v2_test.dart',
-        'packages/bilibili/bpi/test/playlist_content_test.dart',
-        'packages/bilibili/bpi/test/playlist_list_test.dart',
-        'packages/bilibili/bpi/test/popular_feed_test.dart',
-        'packages/bilibili/bpi/test/ranking_feed_test.dart',
-        'packages/bilibili/bpi/test/reply_pagination_test.dart',
-        'packages/bilibili/bpi/test/risk_control_interceptor_test.dart',
-        'packages/bilibili/bpi/test/search_risk_control_test.dart',
-        'packages/bilibili/bpi/test/series_archives_test.dart',
-        'packages/bilibili/bpi/test/support/fixtures_test.dart',
-        'packages/bilibili/bpi/test/token_manager_test.dart',
-        'packages/bilibili/bpi/test/user_articles_test.dart',
-        'packages/bilibili/bpi/test/user_card_test.dart',
-        'packages/bilibili/bpi/test/user_videos_risk_control_test.dart',
-        'packages/bilibili/bpi/test/video_data_models_test.dart',
-        'packages/bilibili/bpi/test/video_parts_test.dart',
-        'packages/bilibili/bpi/test/video_snapshot_test.dart',
-        'packages/bilibili/bpi/test/video_tags_test.dart',
-        'packages/bilibili/bpi/test/wbi_interceptor_test.dart',
-        'packages/bilibili/bpi/test/wbi_utils_test.dart',
-        'packages/bilibili/test/bili_channel_playlists_remote_data_source_test.dart',
-        'packages/bilibili/test/bili_creator_profile_remote_data_source_test.dart',
-        'packages/bilibili/test/bili_live_danmaku_remote_data_source_test.dart',
-        'packages/bilibili/test/bili_live_feed_test.dart',
-        'packages/bilibili/test/bili_live_room_detail_remote_data_source_test.dart',
-        'packages/bilibili/test/bili_live_room_stream_test.dart',
-        'packages/bilibili/test/bili_media_stream_test.dart',
-        'packages/bilibili/test/bili_playlist_content_remote_data_source_test.dart',
-        'packages/bilibili/test/bili_popular_feed_test.dart',
-        'packages/bilibili/test/bili_user_articles_remote_data_source_test.dart',
-        'packages/bilibili/test/bili_user_videos_remote_data_source_test.dart',
-        'packages/bilibili/test/bili_search_remote_data_sources_test.dart',
-        'packages/bilibili/test/bili_search_suggest_remote_data_source_test.dart',
-        'packages/bilibili/test/bili_url_normalization_test.dart',
-        'packages/bilibili/test/bili_video_data_sources_test.dart',
-        'packages/bilibili/test/l10n_test.dart',
-        'packages/bilibili/test/link/bili_link_resolver_test.dart',
-        'packages/bilibili/test/network/model/network_search_result_test.dart',
-        'packages/bilibili/test/network/model/network_search_suggest_test.dart',
-        'packages/bilibili/test/video_model_test.dart',
-        'packages/data/test/danmaku_test.dart',
-        'packages/data/test/filter_group_test.dart',
-        'packages/data/test/full_playlist_fetcher_test.dart',
-        'packages/data/test/link/source_link_test.dart',
-        'packages/data/test/search_query_test.dart',
-        'packages/data/test/source_capabilities_test.dart',
-        'packages/youtube/test/youtube_test.dart',
-        'packages/youtube/test/link/youtube_link_resolver_test.dart',
-        'packages/youtube/test/youtube_discovery_video_feed_test.dart',
-        'packages/youtube/test/youtube_remote_data_sources_test.dart',
-        'packages/youtube/test/youtube_search_pagination_test.dart',
-        'packages/youtube/ypi/test/from_json_test.dart',
-        'packages/youtube/ypi/test/youtube_extra_endpoints_test.dart',
-        'packages/youtube/ypi/test/youtube_service_test.dart',
-        'packages/youtube/ypi/test/youtube_search_params_test.dart',
     ],
     'performance': [],
 }
 
-# CI area name -> path prefix it owns. Used by --files --area and by the
-# summary mode to group per-area outputs.
-AREA_PREFIXES = {
-    'app': 'app/test/',
-    'bpi': 'packages/bilibili/bpi/',
-    'bilibili': 'packages/bilibili/',
-    'data': 'packages/data/',
-    'youtube': 'packages/youtube/',
-    'ypi': 'packages/youtube/ypi/',
+# Package-specific exceptions must explain why a package has no package-local
+# tests. This is a test-policy exception list, not a Package inventory.
+PACKAGE_TEST_EXCEPTIONS = {
+    'packages/model': (
+        'The package currently has no package-local test suite; root workspace '
+        'analysis still covers it. This is a transitional exception, not proof '
+        'of adequate behavioral test coverage; revisit when adding tests.'
+    ),
 }
 
 
+def discover_package_roots(root: Path) -> list[str]:
+    """Discover nested workspace package candidates from tracked-layout manifests."""
+    packages_root = root / 'packages'
+    if not packages_root.exists():
+        return []
+    manifests = packages_root.rglob('pubspec.yaml')
+    return sorted(
+        manifest.parent.relative_to(root).as_posix()
+        for manifest in manifests
+        if not any(part in ('build', '.dart_tool') for part in manifest.parts)
+    )
+
+
+def check_package_test_coverage(
+    root: Path,
+    exceptions: dict[str, str] | None = None,
+) -> list[str]:
+    """Require each discovered Package to have tests or an explicit exception."""
+    exceptions = PACKAGE_TEST_EXCEPTIONS if exceptions is None else exceptions
+    problems = []
+    packages = set(discover_package_roots(root))
+    for package in sorted(packages):
+        test_dir = root / package / 'test'
+        has_tests = test_dir.is_dir() and any(
+            path.is_file()
+            and not any(part in ('build', '.dart_tool') for part in path.parts)
+            for path in test_dir.rglob('*_test.dart')
+        )
+        if package in exceptions:
+            if has_tests:
+                problems.append(
+                    f'  Obsolete Package test exception: {package}; remove it because the package now has tests'
+                )
+                continue
+            reason = exceptions[package]
+            if not isinstance(reason, str) or not reason.strip():
+                problems.append(f'  Package test exception has no reason: {package}')
+            continue
+        if not has_tests:
+            problems.append(
+                f'  Package has no test suite: {package}; add test/**/*.dart '
+                'or a reasoned PACKAGE_TEST_EXCEPTIONS entry'
+            )
+
+    for stale in sorted(set(exceptions) - packages):
+        problems.append(
+            f'  Stale Package test exception: {stale}; remove the obsolete entry'
+        )
+    return problems
+
+
 def discover_test_files(root: Path):
-    """Find every *_test.dart under app/test and packages/*/test."""
+    """Find every App *_test.dart file under app/test."""
     files = []
-    for base in (root / 'app' / 'test', root / 'packages'):
+    for base in (root / 'app' / 'test',):
         if not base.exists():
             continue
         for path in base.rglob('*_test.dart'):
@@ -363,22 +333,35 @@ def discover_test_files(root: Path):
     return sorted(files)
 
 
-def area_of(path: str) -> str:
-    """Area name owning a repo-relative test path."""
-    # Longest matching prefix wins (bpi before bilibili, ypi before youtube).
-    for area, prefix in sorted(AREA_PREFIXES.items(),
-                               key=lambda kv: -len(kv[1])):
-        if path.startswith(prefix):
-            return area
-    return 'unknown'
+def area_of(path: str, root: Path | None = None) -> str:
+    """Return the owning App or dynamically discovered Package area."""
+    if path.startswith('app/test/'):
+        return 'app'
+
+    root = root or Path(__file__).resolve().parent.parent
+    roots = discover_package_roots(root)
+    matches = [package for package in roots if path.startswith(package + '/')]
+    if not matches:
+        return 'unknown'
+
+    # Longest match wins for nested Packages (e.g. bpi before bilibili).
+    package = max(matches, key=len)
+    area = Path(package).name
+    if sum(Path(candidate).name == area for candidate in roots) > 1:
+        return package.replace('/', '-')
+    return area
 
 
-def check_mapping(root: Path) -> int:
+def check_mapping(
+    root: Path,
+    *,
+    package_test_exceptions: dict[str, str] | None = None,
+) -> int:
     """Verify the mapping covers exactly the discovered test files."""
     discovered = set(discover_test_files(root))
     mapped = {path for paths in TEST_MATRIX.values() for path in paths}
 
-    problems = []
+    problems = check_package_test_coverage(root, package_test_exceptions)
     for path in sorted(discovered - mapped):
         problems.append(f'  unclassified: {path}')
     for path in sorted(mapped - discovered):
@@ -399,7 +382,7 @@ def check_mapping(root: Path) -> int:
     print()
 
     if problems:
-        print('FAIL: mapping does not match the test tree:')
+        print('FAIL: test inventory or Package test policy is incomplete:')
         problems.append('')
         for problem in problems:
             print(problem)
@@ -413,7 +396,7 @@ def render_report() -> str:
     lines = [
         '# 测试分类矩阵',
         '',
-        '每个 `*_test.dart` 按其**实际行为**（而非目录）归入六类。',
+        '每个 App `*_test.dart` 按其**实际行为**（而非目录）归入六类。',
         '本文件由 `tool/test_matrix.py --report` 生成，勿手改；',
         '改分类请改脚本内的 `TEST_MATRIX` 映射后重新生成。',
         '',
@@ -460,11 +443,18 @@ def write_report(root: Path, path: Path) -> int:
     return 0
 
 
-def print_files(category: str, area: str, rel: Path | None) -> int:
+def print_files(category: str, area: str, rel: Path | None, root: Path) -> int:
     if category not in TEST_MATRIX:
         print(f'ERROR: unknown category: {category}', file=sys.stderr)
         return 2
-    paths = [p for p in TEST_MATRIX[category] if area_of(p) == area]
+    paths = [p for p in TEST_MATRIX[category] if area_of(p, root) == area]
+    if not paths:
+        print(
+            f'No App test matrix entries for category {category!r} in area {area!r}. '
+            'Package tests are managed by flutter_plugin_tools.',
+            file=sys.stderr,
+        )
+        return 1
     for path in paths:
         if rel is not None:
             path = Path(path)
@@ -662,7 +652,7 @@ def main() -> int:
         return write_report(root, path)
     if args.files:
         rel = Path(args.rel) if args.rel else None
-        return print_files(args.files, args.area, rel)
+        return print_files(args.files, args.area, rel, root)
     if args.summary:
         return summary(Path(args.summary))
     parser.print_help()
