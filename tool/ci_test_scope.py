@@ -179,14 +179,13 @@ def classify_changes(
 
     if package_paths:
         discovered_roots = tuple(package_roots or ())
-        unknown_package_paths = (
-            [
-                path for path in package_paths
-                if path != "packages/AGENTS.md"
-                and not any(path.startswith(root) for root in discovered_roots)
-            ]
-            if package_roots is not None else []
-        )
+        # Omitting discovery data is not evidence that every path is known.
+        # Treat it as an unknown-package change and fail safe to the full matrix.
+        unknown_package_paths = [
+            path for path in package_paths
+            if path != "packages/AGENTS.md"
+            and not any(path.startswith(root) for root in discovered_roots)
+        ]
         shared_package_runtime_changes = any(
             path.startswith(root) and not _is_package_test_or_fixture(path)
             for path in package_paths for root in SHARED_PACKAGE_ROOTS
@@ -235,6 +234,14 @@ def classify_changes(
             reason += "; no runtime build inputs changed"
         return TestScope(
             package_mode, run_app_tests, run_static_checks, run_builds, reason
+        )
+
+    if paths and all(path == ".repo_tool_config.yaml" for path in paths):
+        # This file configures flutter_plugin_tools' validate command. CI invokes
+        # dart-test, which does not read it, so Package tests need not run.
+        return TestScope(
+            "skip", False, True, False,
+            ".repo_tool_config.yaml configures validate, not the CI dart-test command",
         )
 
     if global_paths:
