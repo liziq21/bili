@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Test classification matrix for the bili repo.
 
-Maps every ``*_test.dart`` file to one of six categories and powers the
-workflows around it:
+Maps every ``*_test.dart`` file to one of six semantic categories. CI uses
+this mapping only as a completeness check and generated inventory; package
+selection and execution are delegated to Flutter's ``flutter_plugin_tools``.
 
   --check                  Fail if any discovered test file is unclassified,
                            any mapping entry points at a missing file, or the
@@ -10,12 +11,10 @@ workflows around it:
   --report [PATH]          Write the human-readable matrix document
                            (default: app/test/TEST_MATRIX.md).
   --files CATEGORY --area A --rel BASE
-                           Print the file list for one category/area with
-                           paths relative to BASE (used by CI to split test
-                           runs per category).
-  --summary MATRIX_DIR     Aggregate the per-category lcov + JSON reporter
-                           outputs produced by the CI matrix job into a
-                           summary table and summary.md.
+                           Print a local category file list (legacy utility;
+                           not used by CI execution).
+  --summary MATRIX_DIR     Aggregate legacy per-category lcov + JSON reports
+                           into a summary table and summary.md; not used by CI.
 
 Categories describe what the test actually does, not where it lives:
 
