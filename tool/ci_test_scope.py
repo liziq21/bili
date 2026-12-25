@@ -218,10 +218,7 @@ def main() -> int:
     parser.add_argument("--base-ref", default="main")
     args = parser.parse_args()
 
-    is_main_push = (
-        os.environ.get("GITHUB_EVENT_NAME") == "push"
-        and os.environ.get("GITHUB_REF") == "refs/heads/main"
-    )
+    is_main_push = os.environ.get("GITHUB_REF") == "refs/heads/main"
     try:
         scope = (
             TestScope("full", True, True, True, "push to main always runs all checks and the full matrix")
