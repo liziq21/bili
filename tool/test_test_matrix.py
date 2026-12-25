@@ -107,6 +107,23 @@ class MappingCheckTest(unittest.TestCase):
                 problems = test_matrix.check_package_test_coverage(root)
             self.assertIn('Stale Package test exception', problems[0])
 
+    def test_exception_is_rejected_after_package_adds_tests(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write(root / 'packages/new_package/pubspec.yaml', 'name: new_package\\n')
+            _write(
+                root / 'packages/new_package/test/new_package_test.dart',
+                'void main() {}\\n',
+            )
+            problems = test_matrix.check_package_test_coverage(
+                root, exceptions={'packages/new_package': 'temporary exception'}
+            )
+            self.assertTrue(
+                any('Obsolete Package test exception: packages/new_package' in p
+                    for p in problems),
+                problems,
+            )
+
     def test_model_no_test_exception_has_a_reason(self):
         self.assertTrue(
             test_matrix.PACKAGE_TEST_EXCEPTIONS['packages/model'].strip()
