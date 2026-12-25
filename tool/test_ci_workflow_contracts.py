@@ -158,7 +158,7 @@ class RequiredChecksContractTest(unittest.TestCase):
         self.assertIn('Not run — App tests excluded by change scope', test_workflow)
         self.assertIn('Not run — Android builds excluded by change scope', build_workflow)
         self.assertIn('Not run — Web build excluded by change scope', build_workflow)
-        self.assertIn('scope_reason: ${{ inputs.scope_reason }}', build_workflow)
+        self.assertIn('SCOPE_REASON: ${{ inputs.scope_reason }}', build_workflow)
         self.assertIn('default: \'true\'', build_workflow)
         self.assertIn('default: \'true\'', test_workflow)
 
