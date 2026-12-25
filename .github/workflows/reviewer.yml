@@ -32,15 +32,27 @@ jobs:
       !github.event.pull_request.draft &&
       github.event.pull_request.user.login != 'dependabot[bot]'
     steps:
-      - name: Check for an OpenRouter credential
+      - name: Validate OpenRouter configuration
         id: credentials
         shell: bash
         env:
           OPENROUTER_API_KEY: ${{ secrets.LLM_API_KEY }}
+          PR_REVIEW_MODEL: ${{ vars.PR_REVIEW_MODEL }}
         run: |
           if [[ -z "$OPENROUTER_API_KEY" ]]; then
             echo "::warning::PR-Agent skipped: no OpenRouter credential is available to this run."
             echo "PR-Agent was skipped because no OpenRouter credential is available (fork PRs never receive repository secrets)." >> "$GITHUB_STEP_SUMMARY"
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [[ -z "$PR_REVIEW_MODEL" ]]; then
+            echo "::error::Repository variable PR_REVIEW_MODEL is not configured."
+            echo "PR-Agent was skipped: configure the repository variable PR_REVIEW_MODEL with an OpenRouter model ID." >> "$GITHUB_STEP_SUMMARY"
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [[ "$PR_REVIEW_MODEL" == openrouter/* ]]; then
+            echo "::error::PR_REVIEW_MODEL must contain the OpenRouter model ID only, without the LiteLLM provider prefix."
             echo "available=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -55,7 +67,9 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           OPENROUTER__KEY: ${{ secrets.LLM_API_KEY }}
-          CONFIG__MODEL: openrouter/recursive/flint-v1.1:free
+          # PR_REVIEW_MODEL stores the raw OpenRouter model ID. LiteLLM needs
+          # the provider prefix to route the request to OpenRouter.
+          CONFIG__MODEL: openrouter/${{ vars.PR_REVIEW_MODEL }}
           CONFIG__FALLBACK_MODELS: '[]'
           CONFIG__RESPONSE_LANGUAGE: zh-CN
           CONFIG__REPO_CONTEXT_FILES: '["AGENTS.md","app/AGENTS.md","app/lib/AGENTS.md","packages/AGENTS.md",".github/pr-review-instructions.md","docs/ci-workflow-map.md","docs/architecture-principles.md","docs/adr/*.md","docs/architecture/*.md","docs/development-guide.md","docs/testing-guidelines.md","app/docs/source-injection.md","app/docs/ui-boundaries.md","app/docs/design-system.md"]'
@@ -75,14 +89,15 @@ jobs:
         env:
           CREDENTIALS_AVAILABLE: ${{ steps.credentials.outputs.available }}
           ACTION_OUTCOME: ${{ steps.pragent.outcome }}
+          PR_REVIEW_MODEL: ${{ vars.PR_REVIEW_MODEL }}
         run: |
           if [[ "$CREDENTIALS_AVAILABLE" != "true" ]]; then
-            echo "::notice::PR-Agent did not run because its OpenRouter credential was unavailable."
+            echo "::notice::PR-Agent did not run because its OpenRouter configuration was unavailable or invalid."
           elif [[ "$ACTION_OUTCOME" == "failure" ]]; then
             echo "::warning::PR-Agent could not complete; its review is advisory and blocks nothing."
             echo "PR-Agent failed. The review is advisory and does not block CI; inspect this job's logs for the provider or runtime error." >> "$GITHUB_STEP_SUMMARY"
           elif [[ "$ACTION_OUTCOME" == "success" ]]; then
-            echo 'PR-Agent completed its advisory review using `recursive/flint-v1.1:free`.' >> "$GITHUB_STEP_SUMMARY"
+            echo "PR-Agent completed its advisory review using $PR_REVIEW_MODEL." >> "$GITHUB_STEP_SUMMARY"
           else
             echo "::notice::PR-Agent did not produce a review (outcome: $ACTION_OUTCOME)."
           fi
