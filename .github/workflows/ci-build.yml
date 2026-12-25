@@ -55,6 +55,7 @@ jobs:
       matrix: ${{fromJson(needs.pubspec.outputs.matrix)}}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: needs.build_scope.outputs.run_builds == 'true'
         with:
           persist-credentials: false
 
@@ -210,6 +211,7 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: needs.build_scope.outputs.run_builds == 'true'
         with:
           persist-credentials: false
 
