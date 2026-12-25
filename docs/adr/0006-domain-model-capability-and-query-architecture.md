@@ -4,6 +4,7 @@
 - **日期**：2026-12-25
 - **证据基线**：`main`，commit `27eb9ed6ec8a6fec5688289c741651d3588dbe73`
 - **范围**：领域模型分类、技术能力、产品功能、发现/搜索/精确读取/集合查询、排序过滤分页、来源能力矩阵与 Repository 消费者关系。
+- **实施工单**：[#1340](https://github.com/liziq21/bili/issues/1340)（能力契约与消费者一致性调整）
 - **相关决策**：[ADR-0002](0002-source-architecture.md)、[ADR-0003](0003-user-configurable-source-features.md)、[ADR-0004](0004-aggregate-search-consumer.md)、[ADR-0005](0005-subscription-feed-sync-and-notification.md)、[ADR-0001](0001-source-module-localization.md)。
 
 ## 1. 背景
