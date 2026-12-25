@@ -210,6 +210,11 @@ jobs:
         run: |
           echo "Android APK builds did not run because this change is outside the runtime-build scope."
           echo "See the Determine Build Scope job for the classification result."
+          {
+            echo "### Not run by change scope"
+            echo "Android APK builds were intentionally not executed."
+            echo "See the Determine Build Scope job for the classification result."
+          } >> "$GITHUB_STEP_SUMMARY"
 
   build_webApp:
     name: Build Flutter App (web)
