@@ -139,6 +139,34 @@ void _expectFeatureAndFeedDisabled(
   );
 }
 
+Future<void> _expectConcurrentUpdatesLand(
+  FakePreferencesDataSource preferences,
+  DataSourceConfigStore firstStore,
+  DataSourceConfigStore secondStore,
+) async {
+  final gate = Completer<void>();
+  preferences.writeGate = gate;
+
+  final first = firstStore.update(
+    (config) => config.withSourceEnabled('bilibili', false),
+  );
+  final second = secondStore.update(
+    (config) => config.withFeatureEnabled(
+      sourceId: 'youtube',
+      feature: ProductFeature.videoView,
+      enabled: false,
+    ),
+  );
+
+  gate.complete();
+  expect(await first, isA<Success<DataSourceConfig, Exception>>());
+  expect(await second, isA<Success<DataSourceConfig, Exception>>());
+
+  final config = (await firstStore.load() as DataSourceConfigLoaded).config;
+  _expectSource(config, 'bilibili', false);
+  _expectFeature(config, ProductFeature.videoView, 'youtube', false);
+}
+
 const _expectedFeatureIds = {
   'video_search',
   'creator_search',
@@ -558,7 +586,7 @@ void main() {
       },
     );
 
-    test('future schema version is reported and never overwritten', () async {
+    test('future schema version is reported with its raw payload', () async {
       const raw = '{"version":2,"sources":{"bilibili":{"enabled":false}}}';
       preferences.seed(PreferencesKey.dataSourceConfig, raw);
 
@@ -567,25 +595,53 @@ void main() {
       final unsupported = result as DataSourceConfigUnsupportedVersion;
       expect(unsupported.version, 2);
       expect(unsupported.raw, raw);
+    });
 
-      final saveResult = await DataSourceConfig()
-          .withSourceEnabled('youtube', false)
-          .save(preferences);
-      expect(saveResult, isA<Error<void, Exception>>());
-      expect(preferences.storedValue('DATA_SOURCE_CONFIG'), raw);
+    test('type-invalid source fields are treated as corrupt', () async {
+      const payloads = [
+        '{"version":1,"sources":{"bilibili":{"enabled":"yes"}}}',
+        '{"version":1,"sources":{"bilibili":{"features":[]}}}',
+        '{"version":1,"sources":{"bilibili":{"features":{"video_view":1}}}}',
+        '{"version":1,"sources":{"bilibili":{"feeds":{"videos":[]}}}}',
+        '{"version":1,"sources":{"bilibili":{"feeds":{"videos":{"popular":"no"}}}}}',
+      ];
+      for (final payload in payloads) {
+        preferences.seed(PreferencesKey.dataSourceConfig, payload);
+        expect(
+          await DataSourceConfig.load(preferences),
+          isA<DataSourceConfigCorrupt>(),
+          reason: payload,
+        );
+      }
+    });
+
+    test('a preference read failure is not treated as corruption', () async {
+      preferences.failReads = true;
+
+      final loaded = await DataSourceConfig.load(preferences);
+      expect(loaded, isA<DataSourceConfigLoadFailed>());
+
+      final store = DataSourceConfigStore(preferences);
+      final result = await store.update(
+        (config) => config.withSourceEnabled('bilibili', false),
+      );
+      expect(result, isA<Error<DataSourceConfig, Exception>>());
+      expect(preferences.writes, isEmpty);
     });
 
     test('saved config round-trips through the preference store', () async {
-      final saved = await DataSourceConfig()
-          .withSourceEnabled('bilibili', false)
-          .save(preferences);
-      expect(saved, isA<Success<void, Exception>>());
+      final store = DataSourceConfigStore(preferences);
+      final saved = await store.update(
+        (config) => config.withSourceEnabled('bilibili', false),
+      );
+      expect(saved, isA<Success<DataSourceConfig, Exception>>());
 
       final loaded = await DataSourceConfig.load(preferences);
       expect(loaded, isA<DataSourceConfigLoaded>());
-      expect(
-        (loaded as DataSourceConfigLoaded).config.isSourceEnabled('bilibili'),
-        isFalse,
+      _expectSource(
+        (loaded as DataSourceConfigLoaded).config,
+        'bilibili',
+        false,
       );
     });
   });
@@ -603,33 +659,18 @@ void main() {
   }
 
   group('DataSourceConfigStore', () {
-    test('serializes concurrent updates without losing writes', () async {
+    test('serializes concurrent updates on one store', () async {
       final preferences = FakePreferencesDataSource();
       final store = DataSourceConfigStore(preferences);
-      final gate = Completer<void>();
-      preferences.writeGate = gate;
+      await _expectConcurrentUpdatesLand(preferences, store, store);
+    });
 
-      final first = store.update(
-        (config) => config.withSourceEnabled('bilibili', false),
-      );
-      final second = store.update(
-        (config) => config.withFeatureEnabled(
-          sourceId: 'youtube',
-          feature: ProductFeature.videoView,
-          enabled: false,
-        ),
-      );
-
-      gate.complete();
-      expect(await first, isA<Success<DataSourceConfig, Exception>>());
-      expect(await second, isA<Success<DataSourceConfig, Exception>>());
-
-      final loaded = await store.load();
-      final config = (loaded as DataSourceConfigLoaded).config;
-      _expectSource(config, 'bilibili', false);
-      expect(
-        config.isFeatureEnabled(ProductFeature.videoView, sourceId: 'youtube'),
-        isFalse,
+    test('serializes updates across stores sharing preferences', () async {
+      final preferences = FakePreferencesDataSource();
+      await _expectConcurrentUpdatesLand(
+        preferences,
+        DataSourceConfigStore(preferences),
+        DataSourceConfigStore(preferences),
       );
     });
 

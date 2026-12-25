@@ -36,35 +36,54 @@ final class SourceConfig({
       unknown = _freezeMap(unknown);
 
   factory fromJson(Map<String, Object?> json) {
-    final enabled = json['enabled'];
+    final rawEnabled = json['enabled'];
+    if (rawEnabled != null && rawEnabled is! bool) {
+      throw const FormatException('Source enabled must be a bool');
+    }
 
     final features = <String, bool>{};
     final rawFeatures = json['features'];
-    if (rawFeatures is Map) {
+    if (rawFeatures != null) {
+      if (rawFeatures is! Map) {
+        throw const FormatException('Source features must be an object');
+      }
       for (final entry in rawFeatures.entries) {
-        if (entry.key is String && entry.value is bool) {
-          features[entry.key as String] = entry.value as bool;
+        if (entry.key is! String || entry.value is! bool) {
+          throw const FormatException(
+            'Source feature entries must map string ids to bools',
+          );
         }
+        features[entry.key as String] = entry.value as bool;
       }
     }
 
     final feeds = <String, Map<String, bool>>{};
     final rawFeeds = json['feeds'];
-    if (rawFeeds is Map) {
+    if (rawFeeds != null) {
+      if (rawFeeds is! Map) {
+        throw const FormatException('Source feeds must be an object');
+      }
       for (final kindEntry in rawFeeds.entries) {
-        if (kindEntry.key is! String || kindEntry.value is! Map) continue;
+        if (kindEntry.key is! String || kindEntry.value is! Map) {
+          throw const FormatException(
+            'Source feed kinds must map string ids to objects',
+          );
+        }
         final kindFeeds = <String, bool>{};
         for (final feedEntry in (kindEntry.value as Map).entries) {
-          if (feedEntry.key is String && feedEntry.value is bool) {
-            kindFeeds[feedEntry.key as String] = feedEntry.value as bool;
+          if (feedEntry.key is! String || feedEntry.value is! bool) {
+            throw const FormatException(
+              'Source feed entries must map string ids to bools',
+            );
           }
+          kindFeeds[feedEntry.key as String] = feedEntry.value as bool;
         }
         feeds[kindEntry.key as String] = kindFeeds;
       }
     }
 
     return SourceConfig(
-      enabled: enabled is bool ? enabled : null,
+      enabled: rawEnabled as bool?,
       featureOverrides: features,
       feedOverrides: feeds,
       unknown: _unknownKeys(json, const {'enabled', 'features', 'feeds'}),
@@ -266,14 +285,15 @@ final class DataSourceConfig({
     final result = await preferences.get(PreferencesKey.dataSourceConfig);
     return switch (result) {
       Success(:final success) => _decode(success),
-      Error(:final error) => DataSourceConfigCorrupt(raw: '', error: error),
+      Error(:final error) => DataSourceConfigLoadFailed(error: error),
     };
   }
 
   /// Loads the configuration, falling back to defaults on any failure.
   ///
   /// Startup paths that must not fail use this; callers that need to surface
-  /// diagnostics or preserve an unreadable payload should use [load].
+  /// diagnostics or preserve an unreadable payload should use [load]. A failed
+  /// preference read is never persisted back as defaults.
   static Future<DataSourceConfig> loadOrDefault(
     PreferencesDataSource preferences,
   ) async {
@@ -281,7 +301,8 @@ final class DataSourceConfig({
     return switch (result) {
       DataSourceConfigLoaded(:final config) => config,
       DataSourceConfigUnsupportedVersion() ||
-      DataSourceConfigCorrupt() => DataSourceConfig(),
+      DataSourceConfigCorrupt() ||
+      DataSourceConfigLoadFailed() => DataSourceConfig(),
     };
   }
 
@@ -325,10 +346,11 @@ final class DataSourceConfig({
 
   /// Persists this configuration through the shared-preferences abstraction.
   ///
-  /// Refuses to overwrite a payload written by a newer schema version: that
-  /// configuration belongs to a future app and silently replacing it would
-  /// discard the user's newer choices.
-  Future<Result<void, Exception>> save(
+  /// Private so that every write goes through [DataSourceConfigStore], the
+  /// single serialized mutation entry point. Refuses to overwrite a payload
+  /// written by a newer schema version: that configuration belongs to a future
+  /// app and silently replacing it would discard the user's newer choices.
+  Future<Result<void, Exception>> _save(
     PreferencesDataSource preferences,
   ) async {
     final existing = await preferences.get(PreferencesKey.dataSourceConfig);
@@ -387,26 +409,36 @@ final class const DataSourceConfigCorrupt({
   required final Object error,
 }) extends DataSourceConfigLoadResult;
 
+/// Reading the preference itself failed. This is distinct from [corruption]:
+/// callers must not treat it as an empty configuration and overwrite the
+/// user's stored settings with defaults.
+final class const DataSourceConfigLoadFailed({required final Exception error})
+    extends DataSourceConfigLoadResult;
+
 /// Serialized read-modify-write entry point for the configuration.
 ///
 /// Persisting a whole JSON document means concurrent independent
 /// load-modify-save calls could clobber each other. Every mutation goes through
-/// [update], which chains calls so each one observes the previous write.
+/// [update], which chains calls so each one observes the previous write. The
+/// chain is shared by all stores created with the same [preferences] instance
+/// (keyed by identity), so constructing a second store does not break
+/// serialization.
 final class DataSourceConfigStore(final PreferencesDataSource preferences) {
-  Future<void> _tail = Future.value();
+  static final _tails = Expando<Future<void>>('DataSourceConfigStore.tail');
 
   Future<DataSourceConfigLoadResult> load() =>
       DataSourceConfig.load(preferences);
 
   /// Applies [mutate] to the current configuration and saves the result.
   ///
-  /// A corrupt payload recovers from defaults; an unsupported future version is
-  /// reported as an error and left untouched.
+  /// A corrupt payload recovers from defaults; an unsupported future version or
+  /// a failed preference read is reported as an error and left untouched.
   Future<Result<DataSourceConfig, Exception>> update(
     DataSourceConfig Function(DataSourceConfig current) mutate,
   ) {
-    final result = _tail.then((_) => _runUpdate(mutate));
-    _tail = result.then<void>((_) {}, onError: (Object _) {});
+    final tail = _tails[preferences] ?? Future<void>.value();
+    final result = tail.then((_) => _runUpdate(mutate));
+    _tails[preferences] = result.then<void>((_) {}, onError: (Object _) {});
     return result;
   }
 
@@ -414,22 +446,21 @@ final class DataSourceConfigStore(final PreferencesDataSource preferences) {
     DataSourceConfig Function(DataSourceConfig current) mutate,
   ) async {
     final loadResult = await DataSourceConfig.load(preferences);
-    final DataSourceConfig? current = switch (loadResult) {
-      DataSourceConfigLoaded(:final config) => config,
-      DataSourceConfigUnsupportedVersion() => null,
-      DataSourceConfigCorrupt() => DataSourceConfig(),
-    };
-    if (current == null) {
-      final version = switch (loadResult) {
-        DataSourceConfigUnsupportedVersion(:final version) => version,
-        _ => null,
-      };
-      return Result.error(
-        UnsupportedDataSourceConfigVersionException(
-          version ?? -1,
-          DataSourceConfig.currentVersion,
-        ),
-      );
+    final DataSourceConfig current;
+    switch (loadResult) {
+      case DataSourceConfigLoaded(:final config):
+        current = config;
+      case DataSourceConfigCorrupt():
+        current = DataSourceConfig();
+      case DataSourceConfigUnsupportedVersion(:final version):
+        return Result.error(
+          UnsupportedDataSourceConfigVersionException(
+            version,
+            DataSourceConfig.currentVersion,
+          ),
+        );
+      case DataSourceConfigLoadFailed(:final error):
+        return Result.error(error);
     }
 
     final DataSourceConfig next;
@@ -439,7 +470,7 @@ final class DataSourceConfigStore(final PreferencesDataSource preferences) {
       return Result.error(error is Exception ? error : Exception('$error'));
     }
 
-    final saveResult = await next.save(preferences);
+    final saveResult = await next._save(preferences);
     return switch (saveResult) {
       Success() => Result.success(next),
       Error(:final error) => Result.error(error),
