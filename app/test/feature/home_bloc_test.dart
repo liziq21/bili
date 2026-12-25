@@ -6,7 +6,10 @@ import 'package:app/feature/home/bloc/home_bloc.dart';
 import 'package:app/feature/home/home_config.dart';
 import 'package:app/feature/home/home_screen.dart';
 import 'package:app/data/repository/feed_repository.dart';
+import 'package:app/domain/data_source_config.dart';
+import 'package:app/domain/effective_source_capabilities.dart';
 import 'package:app/domain/feed_load_manager.dart';
+import 'package:app/domain/product_feature.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:app/providers/media_sources_provider.dart';
 import 'package:data/data.dart' hide Page;
@@ -304,6 +307,13 @@ String _fallbackName(MediaSource source) => switch (source.id) {
   _ => source.id,
 };
 
+EffectiveSourceCapabilities _effectiveOf(MediaSource source) =>
+    resolveEffectiveSourceCapabilities(
+      sourceId: source.id,
+      capabilities: source.capabilities,
+      config: DataSourceConfig(),
+    );
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -316,6 +326,38 @@ void main() {
     userDataRepository: mockUserDataRepository,
     preferences: preferences,
     source: mediaSources.first,
+    effective: _effectiveOf(mediaSources.first),
+  );
+
+  test(
+    'a disabled feed is not fetched even when HomeConfig lists it',
+    () async {
+      final feed = FakeVideoFeed(id: 'recommend', title: '推荐', pages: 1);
+      mediaSources = [
+        FakeMediaSource(id: 'bilibili', videoFeedDataSources: [feed]),
+      ];
+      final bloc = HomeBloc(
+        userDataRepository: mockUserDataRepository,
+        preferences: preferences,
+        source: mediaSources.first,
+        effective: resolveEffectiveSourceCapabilities(
+          sourceId: 'bilibili',
+          capabilities: mediaSources.first.capabilities,
+          config: DataSourceConfig().withFeedEnabled(
+            sourceId: 'bilibili',
+            kind: FeedKind.videos,
+            feedId: 'recommend',
+            enabled: false,
+          ),
+        ),
+      );
+      addTearDown(bloc.close);
+
+      await pumpEventQueue();
+
+      expect(feed.fetchCount, 0);
+      expect(bloc.state.videoSections, isEmpty);
+    },
   );
 
   Widget buildScreen(HomeBloc bloc, {VoidCallback? onDiscoverySettings}) =>
@@ -988,6 +1030,7 @@ void main() {
         userDataRepository: mockUserDataRepository,
         preferences: preferences,
         source: mediaSources.first,
+        effective: _effectiveOf(mediaSources.first),
         feedLoadManager: manager,
       );
       addTearDown(bloc.close);
@@ -1065,6 +1108,7 @@ void main() {
           userDataRepository: mockUserDataRepository,
           preferences: preferences,
           source: mediaSources.first,
+          effective: _effectiveOf(mediaSources.first),
           feedLoadManager: manager,
         );
         addTearDown(bloc.close);
@@ -1155,6 +1199,7 @@ void main() {
           userDataRepository: mockUserDataRepository,
           preferences: preferences,
           source: mediaSources.first,
+          effective: _effectiveOf(mediaSources.first),
           feedLoadManager: manager,
         );
         addTearDown(bloc.close);

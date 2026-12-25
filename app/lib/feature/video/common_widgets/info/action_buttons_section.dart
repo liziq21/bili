@@ -8,6 +8,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../datastore/preferences_data_source.dart';
 import '../../../../design/design.dart';
+import '../../../../domain/effective_source_capabilities.dart';
+import '../../../../domain/product_feature.dart';
 import '../../../../design/motion.dart';
 import '../../../../l10n/localization_file/app_localizations.dart';
 import '../../../../main.dart';
@@ -87,7 +89,10 @@ class _ActionButtonsSectionState()
     // 来源没有声明弹幕能力时（YouTube 就是这样）不渲染这个开关：没有弹幕
     // 可关，它只会翻转一个与渲染无关的值。
     final supportsDanmaku =
-        context.read<MediaSource?>()?.capabilities.video.danmaku != null;
+        context.read<EffectiveSourceCapabilities?>()?.allows(
+          ProductFeature.videoDanmaku,
+        ) ??
+        false;
     // ⚡ Bolt Optimization: Scoped selector for action metrics (likes, favorites, shares).
     // Rebuilds ONLY this action bar when like/favorite status changes, without rebuilding
     // the title, creator info, synopsis, or recommendation list.

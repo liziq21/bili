@@ -52,6 +52,7 @@ REPORT_REL = 'app/test/TEST_MATRIX.md'
 TEST_MATRIX = {
     'contract': [
         'app/test/architecture/feature_dependency_test.dart',
+        'app/test/architecture/raw_capability_access_test.dart',
         'app/test/architecture/shared_module_dependency_test.dart',
         'app/test/golden/golden_font_contract_test.dart',
         'app/test/golden/hardcoded_copy_test.dart',
@@ -194,6 +195,7 @@ TEST_MATRIX = {
         'app/test/player/danmaku_settings_test.dart',
         'app/test/data/repository/channel_videos_repository_test.dart',
         'app/test/data/repository/creator_profile_repository_test.dart',
+        'app/test/data/repository/danmaku_repository_test.dart',
         'app/test/data/repository/feed_repository_test.dart',
         'app/test/data/repository/playlist_content_repository_test.dart',
         'app/test/data/repository/video_comment_repository_test.dart',
@@ -209,6 +211,7 @@ TEST_MATRIX = {
         'app/test/datastore/media_history_settings_test.dart',
         'app/test/datastore/preferences_data_source_test.dart',
         'app/test/domain/data_source_config_test.dart',
+        'app/test/domain/effective_source_capabilities_test.dart',
         'app/test/domain/feed_load_manager_test.dart',
         'app/test/domain/get_recent_search_queries_use_case_test.dart',
         'app/test/domain/get_search_contents_use_case_test.dart',

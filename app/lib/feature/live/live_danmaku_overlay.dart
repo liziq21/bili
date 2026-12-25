@@ -4,6 +4,7 @@ import 'package:clock/clock.dart';
 import 'package:data/data.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/repository/danmaku_repository.dart';
@@ -13,6 +14,8 @@ import '../../player/media_playback_controller.dart';
 import '../../player/danmaku/danmaku_live_feed.dart';
 import '../../player/danmaku/danmaku_painter.dart';
 import '../../player/danmaku/danmaku_settings.dart';
+
+final _log = Logger('LiveDanmakuOverlay');
 
 /// 直播弹幕浮层。
 ///
@@ -188,32 +191,37 @@ class LiveDanmakuOverlayState()
     _danmakuSubscription?.cancel();
     final repository = context.read<DanmakuRepository?>();
     if (repository == null) return;
-    _danmakuSubscription = repository.liveDanmaku(widget.roomId).listen((
-      comment,
-    ) {
-      if (!mounted) return;
-      final stamped = DanmakuComment(
-        startTime: _nextStartTime(),
-        mode: comment.mode,
-        fontSize: comment.fontSize,
-        colorArgb: comment.colorArgb,
-        content: comment.content,
-        rowId: comment.rowId,
-      );
-      void applyComment() {
-        _feed.append(stamped);
-        _pruneExpired();
-      }
+    _danmakuSubscription = repository
+        .liveDanmaku(widget.roomId)
+        .listen(
+          (comment) {
+            if (!mounted) return;
+            final stamped = DanmakuComment(
+              startTime: _nextStartTime(),
+              mode: comment.mode,
+              fontSize: comment.fontSize,
+              colorArgb: comment.colorArgb,
+              content: comment.content,
+              rowId: comment.rowId,
+            );
+            void applyComment() {
+              _feed.append(stamped);
+              _pruneExpired();
+            }
 
-      // 页面被盖住或应用在后台时没有一帧是可见的，累积弹幕但不排帧；
-      // 下一次可见的 build 会带上这些弹幕。
-      if (_visible && _appActive) {
-        setState(applyComment);
-      } else {
-        applyComment();
-      }
-      _syncTicker();
-    });
+            // 页面被盖住或应用在后台时没有一帧是可见的，累积弹幕但不排帧；
+            // 下一次可见的 build 会带上这些弹幕。
+            if (_visible && _appActive) {
+              setState(applyComment);
+            } else {
+              applyComment();
+            }
+            _syncTicker();
+          },
+          onError: (Object error, StackTrace stackTrace) {
+            _log.warning('Live danmaku stream failed', error, stackTrace);
+          },
+        );
   }
 
   /// 新弹幕的开始时刻。

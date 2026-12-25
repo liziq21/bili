@@ -1,6 +1,9 @@
 import 'dart:async';
 
 import 'package:app/datastore/preferences_data_source.dart';
+import 'package:app/domain/data_source_config.dart';
+import 'package:app/domain/effective_source_capabilities.dart';
+import 'package:app/domain/product_feature.dart';
 import 'package:app/design/design.dart';
 import 'package:app/feature/video/bloc/video_bloc.dart';
 import 'package:app/feature/video/common_widgets/info/action_buttons_section.dart';
@@ -85,24 +88,33 @@ final _detail = VideoDetail(
 Widget _mount({
   PreferencesDataSource? preferences,
   MediaSource source = const _FakeSource(),
+  DataSourceConfig? config,
   double textScale = 1,
 }) {
+  final effective = resolveEffectiveSourceCapabilities(
+    sourceId: source.id,
+    capabilities: source.capabilities,
+    config: config ?? DataSourceConfig(),
+  );
   final tree = BlocProvider<VideoBloc>.value(
     value: _MockVideoBloc(VideoState(videoDetail: _detail)),
-    child: Provider<MediaSource>.value(
-      value: source,
-      child: MaterialApp(
-        localizationsDelegates: const [
-          ...AppLocalizations.localizationsDelegates,
-          ...GlobalMaterialLocalizations.delegates,
-        ],
-        supportedLocales: AppLocalizations.supportedLocales,
-        locale: const Locale('zh'),
-        home: Builder(
-          builder: (context) => MediaQuery(
-            data: MediaQuery.of(context)
-                .copyWith(textScaler: TextScaler.linear(textScale)),
-            child: const Scaffold(body: ActionButtonsSection()),
+    child: Provider<EffectiveSourceCapabilities>.value(
+      value: effective,
+      child: Provider<MediaSource>.value(
+        value: source,
+        child: MaterialApp(
+          localizationsDelegates: const [
+            ...AppLocalizations.localizationsDelegates,
+            ...GlobalMaterialLocalizations.delegates,
+          ],
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('zh'),
+          home: Builder(
+            builder: (context) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: TextScaler.linear(textScale)),
+              child: const Scaffold(body: ActionButtonsSection()),
+            ),
           ),
         ),
       ),
@@ -189,6 +201,28 @@ void main() {
       expect(find.text(l10n.danmakuStateOn), findsNothing);
     },
   );
+
+  testWidgets('hides the danmaku toggle when the user disabled it', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _mount(
+        source: const _DanmakuMediaSource(),
+        config: DataSourceConfig().withFeatureEnabled(
+          sourceId: 'bilibili',
+          feature: ProductFeature.videoDanmaku,
+          enabled: false,
+        ),
+      ),
+    );
+
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(ActionButtonsSection)),
+    )!;
+    expect(find.text(l10n.danmakuStateOn), findsNothing);
+    expect(find.text(l10n.danmakuStateOff), findsNothing);
+    expect(find.byIcon(AppIcons.share), findsOneWidget);
+  });
 
   group('copying the video link', () {
     Future<void> tapShare(WidgetTester tester) async {

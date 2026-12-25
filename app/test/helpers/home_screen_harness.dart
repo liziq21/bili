@@ -1,4 +1,6 @@
 import 'package:app/data/repository/user_data/user_data_repository.dart';
+import 'package:app/domain/data_source_config.dart';
+import 'package:app/domain/effective_source_capabilities.dart';
 import 'package:app/feature/home/bloc/home_bloc.dart';
 import 'package:app/feature/home/home_screen.dart';
 import 'package:app/providers/media_sources_provider.dart';
@@ -124,6 +126,11 @@ Widget homeScreenUnder({
             userDataRepository: FakeUserDataRepository(),
             preferences: null,
             source: source,
+            effective: resolveEffectiveSourceCapabilities(
+              sourceId: source.id,
+              capabilities: source.capabilities,
+              config: DataSourceConfig(),
+            ),
           ),
         ),
       ],

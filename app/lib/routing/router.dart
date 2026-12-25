@@ -15,6 +15,7 @@ import '../data/repository/search_suggest_repository.dart';
 import '../data/repository/video_detail_repository.dart';
 import '../datastore/preferences_data_source.dart';
 import '../domain/feed_load_manager.dart';
+import '../domain/effective_source_capabilities.dart';
 import '../domain/feed_update_notifier.dart';
 import '../feature/feed/feed_cubit.dart';
 import '../feature/feed/feed_entry_detail_cubit.dart';
@@ -412,6 +413,7 @@ Widget _buildHome(BuildContext context) {
         userDataRepository: context.read(),
         preferences: context.read<PreferencesDataSource?>(),
         source: context.read<MediaSource>(),
+        effective: context.read<EffectiveSourceCapabilities>(),
         // 数据源不支持频道投稿时不注入，HomeBloc 跳过订阅增量加载。
         feedLoadManager: context.read<FeedLoadManager?>(),
       ),

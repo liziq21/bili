@@ -3,6 +3,8 @@ import 'dart:ui' show SemanticsAction;
 import 'package:app/app_scaffold.dart';
 import 'package:app/datastore/preferences_data_source.dart';
 import 'package:app/design/design.dart';
+import 'package:app/domain/data_source_config.dart';
+import 'package:app/domain/effective_source_capabilities.dart';
 import 'package:app/feature/video/bloc/video_bloc.dart';
 import 'package:app/feature/video/common_widgets/video_description_text.dart';
 import 'package:app/feature/video/common_widgets/video_info_view.dart';
@@ -53,6 +55,20 @@ class MockVideoBloc(super.initialState)
 }
 
 class const _RateLimited() implements RateLimitedFailure;
+
+Widget _withSource(MediaSource source, Widget child) => MultiProvider(
+  providers: [
+    Provider<MediaSource>.value(value: source),
+    Provider<EffectiveSourceCapabilities>.value(
+      value: resolveEffectiveSourceCapabilities(
+        sourceId: source.id,
+        capabilities: source.capabilities,
+        config: DataSourceConfig(),
+      ),
+    ),
+  ],
+  child: child,
+);
 
 void main() {
   group('VideoInfoView Synopsis Micro-UX Tests', () {
@@ -694,9 +710,9 @@ void main() {
               body: BlocProvider<VideoBloc>.value(
                 value: mockBloc,
                 // 弹幕开关只在来源声明了弹幕能力时渲染。
-                child: Provider<MediaSource>.value(
-                  value: const _DanmakuMediaSource(),
-                  child: const VideoInfoView(),
+                child: _withSource(
+                  const _DanmakuMediaSource(),
+                  const VideoInfoView(),
                 ),
               ),
             ),
@@ -1392,9 +1408,9 @@ void main() {
           home: Scaffold(
             body: BlocProvider<VideoBloc>.value(
               value: mockBloc,
-              child: Provider<MediaSource>.value(
-                value: const _DanmakuMediaSource(),
-                child: VideoInfoView(onAddToPlaylist: onAddToPlaylist),
+              child: _withSource(
+                const _DanmakuMediaSource(),
+                VideoInfoView(onAddToPlaylist: onAddToPlaylist),
               ),
             ),
           ),
@@ -1481,9 +1497,7 @@ void main() {
           home: Scaffold(
             body: BlocProvider<VideoBloc>.value(
               value: mockBloc,
-              child: source == null
-                  ? view
-                  : Provider<MediaSource>.value(value: source, child: view),
+              child: source == null ? view : _withSource(source, view),
             ),
           ),
         ),
@@ -1568,9 +1582,9 @@ void main() {
             home: Scaffold(
               body: BlocProvider<VideoBloc>.value(
                 value: mockBloc,
-                child: Provider<MediaSource>.value(
-                  value: const _DanmakuMediaSource(),
-                  child: const VideoInfoView(),
+                child: _withSource(
+                  const _DanmakuMediaSource(),
+                  const VideoInfoView(),
                 ),
               ),
             ),

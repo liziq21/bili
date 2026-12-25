@@ -6,13 +6,13 @@
 
 | 分类 | 文件数 |
 |------|--------|
-| unit | 141 |
+| unit | 143 |
 | widget | 101 |
 | golden | 8 |
-| contract | 20 |
+| contract | 21 |
 | integration | 2 |
 | performance | 0 |
-| **合计** | **272** |
+| **合计** | **275** |
 
 ## 分类定义
 
@@ -24,12 +24,13 @@
 - **integration**：跨层组合（app 启动接线、全壳冒烟）
 - **performance**：帧率/耗时基准（当前无文件）
 
-## unit（141）
+## unit（143）
 
 - `app/test/data/local_library_repository_test.dart`
 - `app/test/player/danmaku_settings_test.dart`
 - `app/test/data/repository/channel_videos_repository_test.dart`
 - `app/test/data/repository/creator_profile_repository_test.dart`
+- `app/test/data/repository/danmaku_repository_test.dart`
 - `app/test/data/repository/feed_repository_test.dart`
 - `app/test/data/repository/playlist_content_repository_test.dart`
 - `app/test/data/repository/video_comment_repository_test.dart`
@@ -45,6 +46,7 @@
 - `app/test/datastore/media_history_settings_test.dart`
 - `app/test/datastore/preferences_data_source_test.dart`
 - `app/test/domain/data_source_config_test.dart`
+- `app/test/domain/effective_source_capabilities_test.dart`
 - `app/test/domain/feed_load_manager_test.dart`
 - `app/test/domain/get_recent_search_queries_use_case_test.dart`
 - `app/test/domain/get_search_contents_use_case_test.dart`
@@ -283,9 +285,10 @@
 - `app/test/golden/video_feed_section_golden_test.dart`
 - `app/test/golden/video_info_view_golden_test.dart`
 
-## contract（20）
+## contract（21）
 
 - `app/test/architecture/feature_dependency_test.dart`
+- `app/test/architecture/raw_capability_access_test.dart`
 - `app/test/architecture/shared_module_dependency_test.dart`
 - `app/test/golden/golden_font_contract_test.dart`
 - `app/test/golden/hardcoded_copy_test.dart`

@@ -5,8 +5,11 @@ import 'package:flutter/services.dart';
 import 'package:gap/gap.dart';
 import 'package:media_kit_video/media_kit_video.dart' hide VideoState;
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
 import '../../../design/design.dart';
+import '../../../domain/effective_source_capabilities.dart';
+import '../../../domain/product_feature.dart';
 import '../../../l10n/localization_file/app_localizations.dart';
 import '../../../main.dart';
 import '../../../player/danmaku/danmaku_settings_sheet.dart';
@@ -202,8 +205,12 @@ class _LivePlayerAreaState() extends State<LivePlayerArea> {
                   onRetry: widget.onRetry,
                 ),
               ),
-            // 直播弹幕浮层。
-            if (widget.roomId > 0)
+            // 直播弹幕浮层。来源不支持或用户关闭直播弹幕时不渲染。
+            if (widget.roomId > 0 &&
+                (context.read<EffectiveSourceCapabilities?>()?.allows(
+                      ProductFeature.liveDanmaku,
+                    ) ??
+                    true))
               LiveDanmakuOverlay(
                 controller: controller,
                 roomId: widget.roomId,

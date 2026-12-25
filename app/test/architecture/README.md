@@ -13,6 +13,14 @@ not import a platform source package (`package:bilibili`, `package:youtube`).
 The Feature guard only scans `app/lib/feature/`, so a
 `feature → shared → feature` edge would otherwise stay invisible.
 
+## Raw capability rule
+
+`raw_capability_access_test.dart` guards ADR-0003's effective-capability
+boundary: Feature and shared UI code under `app/lib/feature/` and
+`app/lib/ui/` must read `EffectiveSourceCapabilities`, not
+`MediaSource.capabilities`. A file that only enumerates source metadata can be
+allowlisted inside the test with a reason; a stale allowlist entry fails.
+
 ## Rules
 
 - A file under `app/lib/feature/<name>/` may import, export, or `part` another
@@ -42,4 +50,4 @@ cd app
 flutter test test/architecture/
 ```
 
-Both files are registered in the `contract` category in `tool/test_matrix.py` for the repository's classification inventory. Whenever the CI scope adapter selects App tests, the complete App suite runs and executes these guardrails.
+All guards are registered in the `contract` category in `tool/test_matrix.py` for the repository's classification inventory. Whenever the CI scope adapter selects App tests, the complete App suite runs and executes these guardrails.
