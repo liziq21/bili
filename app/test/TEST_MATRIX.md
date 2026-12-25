@@ -1,18 +1,18 @@
 # 测试分类矩阵
 
-每个 `*_test.dart` 按其**实际行为**（而非目录）归入六类。
+每个 App `*_test.dart` 按其**实际行为**（而非目录）归入六类。
 本文件由 `tool/test_matrix.py --report` 生成，勿手改；
 改分类请改脚本内的 `TEST_MATRIX` 映射后重新生成。
 
 | 分类 | 文件数 |
 |------|--------|
-| unit | 140 |
-| widget | 101 |
+| unit | 63 |
+| widget | 100 |
 | golden | 8 |
-| contract | 20 |
+| contract | 18 |
 | integration | 2 |
 | performance | 0 |
-| **合计** | **271** |
+| **合计** | **191** |
 
 ## 分类定义
 
@@ -24,7 +24,7 @@
 - **integration**：跨层组合（app 启动接线、全壳冒烟）
 - **performance**：帧率/耗时基准（当前无文件）
 
-## unit（140）
+## unit（63）
 
 - `app/test/data/local_library_repository_test.dart`
 - `app/test/player/danmaku_settings_test.dart`
@@ -89,85 +89,8 @@
 - `app/test/utils/command_test.dart`
 - `app/test/utils/platform_info_test.dart`
 - `app/test/utils/text_test.dart`
-- `packages/bilibili/bpi/test/api_interceptor_test.dart`
-- `packages/bilibili/bpi/test/api_result_test.dart`
-- `packages/bilibili/bpi/test/bangumi_play_url_test.dart`
-- `packages/bilibili/bpi/test/bangumi_play_url_v2_test.dart`
-- `packages/bilibili/bpi/test/bangumi_season_test.dart`
-- `packages/bilibili/bpi/test/bili_device_fingerprint_test.dart`
-- `packages/bilibili/bpi/test/bounded_zlib_test.dart`
-- `packages/bilibili/bpi/test/danmaku_test.dart`
-- `packages/bilibili/bpi/test/danmaku_ws/danmaku_frame_decoder_test.dart`
-- `packages/bilibili/bpi/test/danmaku_ws/danmaku_message_test.dart`
-- `packages/bilibili/bpi/test/danmaku_ws/live_danmaku_ws_client_test.dart`
-- `packages/bilibili/bpi/test/danmaku_ws/packet_test.dart`
-- `packages/bilibili/bpi/test/error_interceptor_test.dart`
-- `packages/bilibili/bpi/test/from_json_test.dart`
-- `packages/bilibili/bpi/test/home_feed_test.dart`
-- `packages/bilibili/bpi/test/live_danmaku_test.dart`
-- `packages/bilibili/bpi/test/live_recommended_rooms_test.dart`
-- `packages/bilibili/bpi/test/live_room_base_info_test.dart`
-- `packages/bilibili/bpi/test/live_room_detail_test.dart`
-- `packages/bilibili/bpi/test/live_room_play_info_test.dart`
-- `packages/bilibili/bpi/test/live_status_by_uids_test.dart`
-- `packages/bilibili/bpi/test/play_url_test.dart`
-- `packages/bilibili/bpi/test/player_v2_test.dart`
-- `packages/bilibili/bpi/test/playlist_content_test.dart`
-- `packages/bilibili/bpi/test/playlist_list_test.dart`
-- `packages/bilibili/bpi/test/popular_feed_test.dart`
-- `packages/bilibili/bpi/test/ranking_feed_test.dart`
-- `packages/bilibili/bpi/test/reply_pagination_test.dart`
-- `packages/bilibili/bpi/test/risk_control_interceptor_test.dart`
-- `packages/bilibili/bpi/test/search_risk_control_test.dart`
-- `packages/bilibili/bpi/test/series_archives_test.dart`
-- `packages/bilibili/bpi/test/support/fixtures_test.dart`
-- `packages/bilibili/bpi/test/token_manager_test.dart`
-- `packages/bilibili/bpi/test/user_articles_test.dart`
-- `packages/bilibili/bpi/test/user_card_test.dart`
-- `packages/bilibili/bpi/test/user_videos_risk_control_test.dart`
-- `packages/bilibili/bpi/test/video_data_models_test.dart`
-- `packages/bilibili/bpi/test/video_parts_test.dart`
-- `packages/bilibili/bpi/test/video_snapshot_test.dart`
-- `packages/bilibili/bpi/test/video_tags_test.dart`
-- `packages/bilibili/bpi/test/wbi_interceptor_test.dart`
-- `packages/bilibili/bpi/test/wbi_utils_test.dart`
-- `packages/bilibili/test/bili_channel_playlists_remote_data_source_test.dart`
-- `packages/bilibili/test/bili_creator_profile_remote_data_source_test.dart`
-- `packages/bilibili/test/bili_live_danmaku_remote_data_source_test.dart`
-- `packages/bilibili/test/bili_live_feed_test.dart`
-- `packages/bilibili/test/bili_live_room_detail_remote_data_source_test.dart`
-- `packages/bilibili/test/bili_live_room_stream_test.dart`
-- `packages/bilibili/test/bili_media_stream_test.dart`
-- `packages/bilibili/test/bili_playlist_content_remote_data_source_test.dart`
-- `packages/bilibili/test/bili_popular_feed_test.dart`
-- `packages/bilibili/test/bili_user_articles_remote_data_source_test.dart`
-- `packages/bilibili/test/bili_user_videos_remote_data_source_test.dart`
-- `packages/bilibili/test/bili_search_remote_data_sources_test.dart`
-- `packages/bilibili/test/bili_search_suggest_remote_data_source_test.dart`
-- `packages/bilibili/test/bili_url_normalization_test.dart`
-- `packages/bilibili/test/bili_video_data_sources_test.dart`
-- `packages/bilibili/test/l10n_test.dart`
-- `packages/bilibili/test/link/bili_link_resolver_test.dart`
-- `packages/bilibili/test/network/model/network_search_result_test.dart`
-- `packages/bilibili/test/network/model/network_search_suggest_test.dart`
-- `packages/bilibili/test/video_model_test.dart`
-- `packages/data/test/danmaku_test.dart`
-- `packages/data/test/filter_group_test.dart`
-- `packages/data/test/full_playlist_fetcher_test.dart`
-- `packages/data/test/link/source_link_test.dart`
-- `packages/data/test/search_query_test.dart`
-- `packages/data/test/source_capabilities_test.dart`
-- `packages/youtube/test/youtube_test.dart`
-- `packages/youtube/test/link/youtube_link_resolver_test.dart`
-- `packages/youtube/test/youtube_discovery_video_feed_test.dart`
-- `packages/youtube/test/youtube_remote_data_sources_test.dart`
-- `packages/youtube/test/youtube_search_pagination_test.dart`
-- `packages/youtube/ypi/test/from_json_test.dart`
-- `packages/youtube/ypi/test/youtube_extra_endpoints_test.dart`
-- `packages/youtube/ypi/test/youtube_service_test.dart`
-- `packages/youtube/ypi/test/youtube_search_params_test.dart`
 
-## widget（101）
+## widget（100）
 
 - `app/test/feature/appearance_settings_screen_test.dart`
 - `app/test/player/danmaku_settings_sheet_test.dart`
@@ -269,7 +192,6 @@
 - `app/test/ui/common/sliver_width_builder_test.dart`
 - `app/test/ui/video_actions_sheet_test.dart`
 - `app/test/ui/video_card_test.dart`
-- `packages/bilibili/test/widget_test.dart`
 
 ## golden（8）
 
@@ -282,7 +204,7 @@
 - `app/test/golden/video_feed_section_golden_test.dart`
 - `app/test/golden/video_info_view_golden_test.dart`
 
-## contract（20）
+## contract（18）
 
 - `app/test/architecture/feature_dependency_test.dart`
 - `app/test/architecture/shared_module_dependency_test.dart`
@@ -302,8 +224,6 @@
 - `app/test/routing/router_security_test.dart`
 - `app/test/routing/router_structure_test.dart`
 - `app/test/ui/ui_layer_imports_test.dart`
-- `packages/bilibili/bpi/test/doc_guardrail_test.dart`
-- `packages/youtube/ypi/test/doc_guardrail_test.dart`
 
 ## integration（2）
 
