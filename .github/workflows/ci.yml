@@ -38,6 +38,8 @@ jobs:
 
   golden_provenance:
     uses: ./.github/workflows/ci-golden-provenance.yml
+    with:
+      pr_number: ${{ inputs.pr_number }}
 
   tools:
     uses: ./.github/workflows/ci-tools.yml
