@@ -180,7 +180,8 @@ def classify_changes(
     app_paths = [path for path in paths if path.startswith("app/")]
     global_paths = [
         path for path in paths
-        if not path.startswith(("packages/", "app/")) and not _is_root_document(path)
+        if not path.startswith(("packages/", "app/"))
+        and path != ".repo_tool_config.yaml" and not _is_root_document(path)
     ]
 
     if package_paths:
