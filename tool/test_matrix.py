@@ -345,6 +345,44 @@ AREA_PREFIXES = {
     'ypi': 'packages/youtube/ypi/',
 }
 
+# Package-specific exceptions must explain why a package has no package-local
+# tests. This is a test-policy exception list, not a Package inventory.
+PACKAGE_TEST_EXCEPTIONS = {
+    'packages/model': (
+        'The package currently contains shared value/model declarations only; '
+        'workspace analysis covers it. Add package tests when behavioral logic is introduced.'
+    ),
+}
+
+
+def discover_package_roots(root: Path) -> list[str]:
+    """Discover nested workspace package candidates from tracked-layout manifests."""
+    packages_root = root / 'packages'
+    if not packages_root.exists():
+        return []
+    manifests = packages_root.rglob('pubspec.yaml')
+    return sorted(
+        manifest.parent.relative_to(root).as_posix()
+        for manifest in manifests
+        if not any(part in ('build', '.dart_tool') for part in manifest.parts)
+    )
+
+
+def check_package_test_coverage(root: Path) -> list[str]:
+    """Require each discovered Package to have tests or an explicit exception."""
+    problems = []
+    for package in discover_package_roots(root):
+        if package in PACKAGE_TEST_EXCEPTIONS:
+            continue
+        test_dir = root / package / 'test'
+        has_tests = test_dir.is_dir() and any(test_dir.rglob('*_test.dart'))
+        if not has_tests:
+            problems.append(
+                f'  Package has no test suite: {package}; add test/**/*.dart '
+                'or a reasoned PACKAGE_TEST_EXCEPTIONS entry'
+            )
+    return problems
+
 
 def discover_test_files(root: Path):
     """Find every *_test.dart under app/test and packages/*/test."""
@@ -374,7 +412,7 @@ def check_mapping(root: Path) -> int:
     discovered = set(discover_test_files(root))
     mapped = {path for paths in TEST_MATRIX.values() for path in paths}
 
-    problems = []
+    problems = check_package_test_coverage(root)
     for path in sorted(discovered - mapped):
         problems.append(f'  unclassified: {path}')
     for path in sorted(mapped - discovered):
@@ -395,7 +433,7 @@ def check_mapping(root: Path) -> int:
     print()
 
     if problems:
-        print('FAIL: mapping does not match the test tree:')
+        print('FAIL: test inventory or Package test policy is incomplete:')
         problems.append('')
         for problem in problems:
             print(problem)
