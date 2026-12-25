@@ -40,15 +40,11 @@ jobs:
   # 独立触发会在同一 commit 上另起 check suite，Actions 页面按 suite 分行显示，
   # 排查时要跨多个 run 对照。并入后所有 job 同属一个 run。
   #
-  # 注意：这不会消除 main run 上的红叉。实测 run 42955726241（166a458）与
-  # 43021874496（2b878e7）都是本 suite 内全部 check run `completed/success`
-  # （28/28、30/30，重跑后 60/60 亦全绿），suite 与 run 的 conclusion 仍是
-  # `failure`。该现象自 2026-10-30 引入 test_matrix_report 的 20 个矩阵 job
-  # 后开始，最后一个成功的 CI run 是 10-28 的 40629252954（当时仅 8 个 job）。
-  # 不要在 job / step 层找原因，也别为此再加 `if`：job 级 `if` 为假产生的
-  # skipped job 反而会把 run 判成 failure（PR #548 实测）。commit 级
-  # statusCheckRollup 始终是 SUCCESS，ruleset 的 required check 也始终通过，
-  # 合并不受影响。
+  # 历史记录：旧版 test_matrix_report 的 20 个矩阵 job 曾出现 suite/run
+  # conclusion 不一致的问题。该矩阵已由 #1328 的 Flutter 官方 Package
+  # runner 迁移替代；当前工作流保留 job 本身，并通过 step-level scope gates
+  # 将不相关任务变成成功的 no-op，避免 job-level skipped 影响 required checks。
+  # 旧 run 的结论不代表当前状态，必须以本次迁移后的 CI run 实际结果为准。
   format:
     uses: ./.github/workflows/ci-format.yml
 
