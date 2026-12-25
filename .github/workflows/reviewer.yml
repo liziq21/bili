@@ -58,8 +58,8 @@ jobs:
             echo "::error::PR_REVIEW_MODEL must be a non-empty raw model ID without whitespace."
             exit 1
           fi
-          if [[ "$model" == "$provider/"* ]]; then
-            echo "::error::PR_REVIEW_MODEL must not include the provider prefix; set only the provider's native model ID."
+          if [[ "$model" == "$provider/"* ]] && ! [[ "$provider" == "openrouter" && ( "$model" == "openrouter/free" || "$model" == "openrouter/auto" ) ]]; then
+            echo "::error::PR_REVIEW_MODEL must not include the LiteLLM provider prefix; set only the provider's native model ID."
             exit 1
           fi
 
