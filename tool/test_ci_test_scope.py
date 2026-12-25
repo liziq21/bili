@@ -103,7 +103,7 @@ class ClassifyChangesTest(unittest.TestCase):
         )
         self.assertEqual(scope.package_test_mode, "selective")
 
-    def test_repo_tool_config_runs_package_gates_without_runtime_build(self):
+    def test_repo_tool_config_skips_ci_gates_because_dart_test_does_not_read_it(self):
         scope = classify_changes([("M", ".repo_tool_config.yaml")])
         self.assertEqual(scope.package_test_mode, "skip")
         self.assertFalse(scope.run_app_tests)
