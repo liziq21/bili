@@ -151,6 +151,8 @@ class RequiredChecksContractTest(unittest.TestCase):
         test_workflow = CI_TEST.read_text(encoding='utf-8')
         build_workflow = CI_BUILD.read_text(encoding='utf-8')
         self.assertIn('Not run — static checks excluded by change scope', test_workflow)
+        self.assertIn('Flutter static checks were intentionally not executed.', test_workflow)
+        self.assertNotIn('Flutter setup/analyze or App tests were intentionally not executed.', test_workflow)
         self.assertIn('Not run — App tests excluded by change scope', test_workflow)
         self.assertIn('Not run — Android builds excluded by change scope', build_workflow)
         self.assertIn('Not run — Web build excluded by change scope', build_workflow)
