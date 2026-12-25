@@ -5,6 +5,10 @@
 # 分支名与 PR 正文都可以复制，因此都不作为凭据。
 on:
   workflow_call:
+    inputs:
+      pr_number:
+        required: false
+        type: string
 
 jobs:
   golden_provenance:
