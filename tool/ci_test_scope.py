@@ -240,8 +240,8 @@ def classify_changes(
         # This file configures flutter_plugin_tools' validate command. CI invokes
         # dart-test, which does not read it, so Package tests need not run.
         return TestScope(
-            "skip", False, True, False,
-            ".repo_tool_config.yaml configures validate, not the CI dart-test command",
+            "skip", False, False, False,
+            ".repo_tool_config.yaml configures validate, not any CI command",
         )
 
     if global_paths:
