@@ -5,7 +5,12 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from ci_test_scope import _discover_package_roots, _read_git_changes, classify_changes
+from ci_test_scope import (
+    _discover_package_roots,
+    _discover_package_roots_for_diff,
+    _read_git_changes,
+    classify_changes,
+)
 
 
 class ClassifyChangesTest(unittest.TestCase):
@@ -53,6 +58,45 @@ class ClassifyChangesTest(unittest.TestCase):
         self.assertTrue(scope.run_app_tests)
         self.assertTrue(scope.run_builds)
 
+
+
+    @patch("ci_test_scope.subprocess.run")
+    def test_base_and_head_package_roots_are_combined_for_changed_paths(self, run):
+        run.side_effect = [
+            SimpleNamespace(stdout="packages/existing/pubspec.yaml\\0"),
+            SimpleNamespace(stdout="packages/new_nested/api/pubspec.yaml\\0"),
+        ]
+        roots = _discover_package_roots_for_diff("release@vendor")
+        self.assertEqual(
+            roots,
+            ("packages/existing/", "packages/new_nested/api/"),
+        )
+        self.assertEqual(
+            run.call_args_list[0].args[0],
+            [
+                "git", "ls-tree", "-r", "-z", "--name-only", "--full-tree",
+                "--end-of-options", "release@vendor", "--", "packages",
+            ],
+        )
+        self.assertEqual(
+            run.call_args_list[1].args[0],
+            [
+                "git", "ls-tree", "-r", "-z", "--name-only", "--full-tree",
+                "--end-of-options", "HEAD", "--", "packages",
+            ],
+        )
+        scope = classify_changes(
+            [("M", "packages/new_nested/api/lib/client.dart")],
+            package_roots=roots,
+        )
+        self.assertEqual(scope.package_test_mode, "selective")
+
+    def test_repo_tool_config_runs_package_gates_without_runtime_build(self):
+        scope = classify_changes([("M", ".repo_tool_config.yaml")])
+        self.assertEqual(scope.package_test_mode, "full")
+        self.assertFalse(scope.run_app_tests)
+        self.assertFalse(scope.run_static_checks)
+        self.assertFalse(scope.run_builds)
 
     @patch("ci_test_scope.subprocess.run")
     def test_git_diff_nul_records_are_parsed_without_losing_deleted_paths(self, run):
