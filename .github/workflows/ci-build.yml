@@ -3,11 +3,8 @@
 # job 名与矩阵策略保持不变；矩阵版本变更会改变带版本后缀的 check 名，升级 SDK 时
 # 必须同步更新 ruleset 的 required check。Web 构建用 .fvmrc 的单一版本（同
 # ci-format.yml）：它只验证「能编译到 Web」，不需要每个 SDK 版本各跑一遍。
-# 拆分前 build 的 needs 含 flutter_test（test 失败时 build 跳过）。调用方
-# ci.yml 的 build job 独立运行、不设置 needs: [test]：ci-test 的
-# test_matrix_report/test_matrix_summary 只在 push 到 main 执行，PR 上是
-# skipped，needs 到 skipped job 会让 build 也被 skip，而 build 是 required
-# check（详见 ci.yml 的 build job 注释）。
+# 调用方 ci.yml 的 build job 与测试并行运行，不依赖测试 workflow 的结果；
+# 这样 Build check 能独立给出诊断，不会被测试 job 的失败或按变更跳过连带阻断。
 on:
   workflow_call:
 
