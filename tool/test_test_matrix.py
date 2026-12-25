@@ -50,6 +50,16 @@ class AreaOfTest(unittest.TestCase):
             self.assertEqual(test_matrix.area_of('packages/data/test/x.dart', root), 'data')
 
 
+class PrintFilesTest(unittest.TestCase):
+    def test_empty_area_selection_reports_nonzero(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            stderr = io.StringIO()
+            with redirect_stdout(io.StringIO()), redirect_stderr(stderr):
+                code = test_matrix.print_files('unit', 'bpi', None, Path(tmp))
+        self.assertEqual(code, 1)
+        self.assertIn('Package tests are managed by flutter_plugin_tools', stderr.getvalue())
+
+
 class MappingCheckTest(unittest.TestCase):
     def test_semantic_matrix_discovers_app_tests_not_package_tests(self):
         with tempfile.TemporaryDirectory() as tmp:
