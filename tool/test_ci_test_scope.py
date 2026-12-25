@@ -95,7 +95,7 @@ class ClassifyChangesTest(unittest.TestCase):
         scope = classify_changes([("M", ".repo_tool_config.yaml")])
         self.assertEqual(scope.package_test_mode, "full")
         self.assertFalse(scope.run_app_tests)
-        self.assertFalse(scope.run_static_checks)
+        self.assertTrue(scope.run_static_checks)
         self.assertFalse(scope.run_builds)
 
     @patch("ci_test_scope.subprocess.run")
