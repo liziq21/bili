@@ -17,7 +17,7 @@
 
 `reviewer.yml` 是该规则唯一的顶层例外，原因有两条：它提交 Native Pull Request Review 需要 `pull-requests: write`，超过 `ci.yml` 声明的调用权限上限（被调用 workflow 只能降级、不能提权）；它是 advisory 审查，不应与门禁共享取消语义。它必须用 `pull_request` 而不是 `pull_request_target`：后者把 PR 内容交给持有 LLM 凭据与可写 token 的第三方代码，而 `pull_request` 对 fork PR 自动不注入 secret、把 token 降为只读（改动前 1209 次运行全部 `startup_failure`，见 #1224）。残余边界尚未闭合：该 action 自己提交 review，没有结构化产物，因此处理 PR 内容的步骤仍与 `pull-requests: write` 同处一个 job，两阶段拆分见 #1280；不要把这个 workflow 当作「凭据已与不可信内容隔离」的先例。
 
-**测试矩阵迁移说明：** 旧版 `test_matrix_report` 的 20 个分类矩阵 job 已由单一 `Run Package Tests` job 替代。Package 测试改由 Flutter 官方 `flutter_plugin_tools` 发现和执行；App 测试仍保留 Flutter SDK 矩阵。历史 CI run 的结论异常不代表新 workflow 已修复，需以迁移 PR 的实际 CI run 验证。
+**测试矩阵迁移说明：** 旧版 `test_matrix_report` 包含 20 个分类 job，其中 15 个 Package job 由单一 `Run Package Tests` job 替代，5 个 App 分类 job 合并到现有 Flutter SDK 矩阵的 `Run Flutter Test` 中。Package 测试改由 Flutter 官方 `flutter_plugin_tools` 发现和执行；App 测试仍按变更范围选择。历史 CI run 的结论异常不代表新 workflow 已修复，需以迁移 PR 的实际 CI run 验证。
 
 
 
