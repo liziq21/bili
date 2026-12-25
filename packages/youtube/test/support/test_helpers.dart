@@ -29,3 +29,50 @@ http.Response jsonResponse(String body, {int statusCode = 200}) =>
 /// Builds a JSON HTTP response from a decoded object.
 http.Response jsonResponseFromObject(Object body, {int statusCode = 200}) =>
     jsonResponse(jsonEncode(body), statusCode: statusCode);
+
+/// Builds the InnerTube search envelope carrying at most one video result and
+/// one next-page token.
+///
+/// Search and discovery sessions read the same envelope shape, so the skeleton
+/// lives here while each test still asserts its own request and token
+/// expectations.
+Map<String, dynamic> searchResultsEnvelope({
+  String? videoId,
+  String? nextToken,
+}) => {
+  'contents': {
+    'twoColumnSearchResultsRenderer': {
+      'primaryContents': {
+        'sectionListRenderer': {
+          'contents': [
+            {
+              'itemSectionRenderer': {
+                'contents': [
+                  if (videoId != null)
+                    {
+                      'videoRenderer': {
+                        'videoId': videoId,
+                        'title': {
+                          'runs': [
+                            {'text': videoId},
+                          ],
+                        },
+                      },
+                    },
+                  if (nextToken != null)
+                    {
+                      'continuationItemRenderer': {
+                        'continuationEndpoint': {
+                          'continuationCommand': {'token': nextToken},
+                        },
+                      },
+                    },
+                ],
+              },
+            },
+          ],
+        },
+      },
+    },
+  },
+};

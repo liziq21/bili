@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:app/data/repository/search_contents_repository.dart';
+import 'package:app/domain/search_query_identity.dart';
 import 'package:app/datastore/preferences_data_source.dart';
 import 'package:app/design/design.dart';
 import 'package:app/feature/search/bloc/search_result_bloc.dart';
@@ -43,10 +44,14 @@ void main() {
     final videoBloc = SearchResultBloc<VideoModel>(
       searchContentsRepository: videoRepo,
       query: 'flutter',
+      sourceId: 'bilibili',
+      searchKind: SearchKind.video,
     );
     final liveBloc = SearchResultBloc<LiveRoomModel>(
       searchContentsRepository: liveRepo,
       query: 'flutter',
+      sourceId: 'bilibili',
+      searchKind: SearchKind.live,
     );
     addTearDown(videoBloc.close);
     addTearDown(liveBloc.close);
@@ -91,10 +96,14 @@ void main() {
     final videoBloc = SearchResultBloc<VideoModel>(
       searchContentsRepository: _VideoSearchRepository(),
       query: 'flutter',
+      sourceId: 'bilibili',
+      searchKind: SearchKind.video,
     );
     final liveBloc = SearchResultBloc<LiveRoomModel>(
       searchContentsRepository: _LiveSearchRepository(),
       query: 'flutter',
+      sourceId: 'bilibili',
+      searchKind: SearchKind.live,
     );
     addTearDown(videoBloc.close);
     addTearDown(liveBloc.close);
@@ -135,6 +144,8 @@ void main() {
     final videoBloc = SearchResultBloc<VideoModel>(
       searchContentsRepository: videoRepo,
       query: 'flutter',
+      sourceId: 'bilibili',
+      searchKind: SearchKind.video,
     );
     addTearDown(videoBloc.close);
 
@@ -186,6 +197,8 @@ void main() {
     final videoBloc = SearchResultBloc<VideoModel>(
       searchContentsRepository: videoRepo,
       query: 'flutter',
+      sourceId: 'bilibili',
+      searchKind: SearchKind.video,
     );
     addTearDown(videoBloc.close);
 

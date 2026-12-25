@@ -339,6 +339,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get refreshFailedRetry => '加载失败，重试';
 
   @override
+  String get searchStaleResultsRefreshing => '正在刷新，暂显示上次内容';
+
+  @override
+  String get searchStaleResultsFailed => '刷新失败，以下为上次内容';
+
+  @override
   String get nothingFound => '未找到内容';
 
   @override

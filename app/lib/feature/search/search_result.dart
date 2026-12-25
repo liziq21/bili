@@ -118,11 +118,12 @@ class _SearchResultState<T>() extends State<SearchResult<T>> {
           BlocSelector<
             SearchResultBloc<T>,
             SearchResultState<T>,
-            ({PagingState<int, T> pagingState, bool refreshing})
+            ({PagingState<int, T> pagingState, bool refreshing, bool stale})
           >(
             selector: (state) => (
               pagingState: state.pagingState,
               refreshing: state.pendingRefresh,
+              stale: state.isShowingStaleResults,
             ),
             builder: (context, data) {
               final state = data.pagingState;
@@ -134,7 +135,7 @@ class _SearchResultState<T>() extends State<SearchResult<T>> {
                     context,
                     itemWidth,
                   );
-                  return CustomScrollView(
+                  final scrollView = CustomScrollView(
                     slivers: [
                       PagedSliverGrid<int, T>(
                         state: state,
@@ -186,10 +187,81 @@ class _SearchResultState<T>() extends State<SearchResult<T>> {
                       ),
                     ],
                   );
+                  // 条件变了但新首屏还没回来时，屏幕上仍是上一个查询的结果。
+                  // 不加标识就等于把旧结果冒充成当前选择的结果。
+                  //
+                  // 提示条必须放在滚动视图之外：条件变化不会重置滚动位置，
+                  // 作为 sliver 会和旧结果一起滚出视口，用户继续浏览旧结果时
+                  // 反而看不到它。
+                  return Column(
+                    children: [
+                      if (data.stale)
+                        _StaleResultsNotice(failed: state.error != null),
+                      Expanded(child: scrollView),
+                    ],
+                  );
                 },
               );
             },
           ),
+    );
+  }
+}
+
+/// 状态条上图标的尺寸：比正文行高略小，和行内文字基线对齐。
+const double _noticeIconSize = 16;
+
+/// 旧结果标识条：说明屏幕上的条目属于上一个查询。
+///
+/// 刷新进行中与刷新失败必须区分：前者只是慢，后者需要用户决定是否重试
+/// （重试入口在列表 footer）。读屏用户靠实时区域得知旧结果已被替换。
+class const _StaleResultsNotice({required final bool failed})
+    extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final colorScheme = Theme.of(context).colorScheme;
+    final message = failed
+        ? l10n.searchStaleResultsFailed
+        : l10n.searchStaleResultsRefreshing;
+    return Container(
+      width: double.infinity,
+      color: colorScheme.surfaceContainerLow,
+      padding: EdgeInsets.symmetric(
+        horizontal: $styles.insets.sm,
+        vertical: $styles.insets.xs,
+      ),
+      child: Row(
+        children: [
+          if (failed)
+            Icon(
+              // 列表级错误视图用的是 AppIcons.error；这里只说明「现在看到的是
+              // 上一次结果」，重试入口仍在 footer，不要再叠加一个错误图标。
+              AppIcons.info,
+              size: _noticeIconSize,
+              color: colorScheme.onSurfaceVariant,
+            )
+          else
+            const SizedBox.square(
+              dimension: _noticeIconSize,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+          SizedBox(width: $styles.insets.xs),
+          Expanded(
+            child: Semantics(
+              container: true,
+              liveRegion: true,
+              label: message,
+              excludeSemantics: true,
+              child: Text(
+                message,
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: colorScheme.onSurfaceVariant),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

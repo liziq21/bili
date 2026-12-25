@@ -70,6 +70,8 @@ class const SearchRouteData({
                 create: (context) => SearchResultBloc<VideoModel>(
                   searchContentsRepository: searchContentsRepo,
                   query: keyword,
+                  sourceId: effectiveSource.id,
+                  searchKind: SearchKind.video,
                 ),
               ),
             if (context.read<CreatorProfileSearchRepository?>()
@@ -78,6 +80,8 @@ class const SearchRouteData({
                 create: (context) => SearchResultBloc<CreatorProfile>(
                   searchContentsRepository: searchContentsRepo,
                   query: keyword,
+                  sourceId: effectiveSource.id,
+                  searchKind: SearchKind.channel,
                 ),
               ),
             if (context.read<LiveRoomSearchRepository?>()
@@ -86,6 +90,8 @@ class const SearchRouteData({
                 create: (context) => SearchResultBloc<LiveRoomModel>(
                   searchContentsRepository: searchContentsRepo,
                   query: keyword,
+                  sourceId: effectiveSource.id,
+                  searchKind: SearchKind.live,
                 ),
               ),
           ];

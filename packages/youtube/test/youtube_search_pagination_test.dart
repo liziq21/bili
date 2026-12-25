@@ -9,48 +9,6 @@ import 'package:youtube/youtube.dart';
 
 import 'support/test_helpers.dart';
 
-/// A search response carrying at most one video and one next-page token.
-///
-/// The token alone is enough for creator search, which reads the same envelope
-/// for channel cards.
-Map<String, dynamic> _searchResponse({String? nextToken, String? videoId}) => {
-  'contents': {
-    'twoColumnSearchResultsRenderer': {
-      'primaryContents': {
-        'sectionListRenderer': {
-          'contents': [
-            {
-              'itemSectionRenderer': {
-                'contents': [
-                  if (videoId != null)
-                    {
-                      'videoRenderer': {
-                        'videoId': videoId,
-                        'title': {
-                          'runs': [
-                            {'text': videoId},
-                          ],
-                        },
-                      },
-                    },
-                  if (nextToken != null)
-                    {
-                      'continuationItemRenderer': {
-                        'continuationEndpoint': {
-                          'continuationCommand': {'token': nextToken},
-                        },
-                      },
-                    },
-                ],
-              },
-            },
-          ],
-        },
-      },
-    },
-  },
-};
-
 void main() {
   group('YouTube video search pagination', () {
     test(
@@ -63,12 +21,15 @@ void main() {
             continuations.add(body['continuation'] as String?);
             return switch (continuations.length) {
               1 => jsonResponseFromObject(
-                _searchResponse(nextToken: 'PAGE_2', videoId: 'firstVideo'),
+                searchResultsEnvelope(
+                  nextToken: 'PAGE_2',
+                  videoId: 'firstVideo',
+                ),
               ),
               2 => jsonResponseFromObject(
-                _searchResponse(videoId: 'secondVideo'),
+                searchResultsEnvelope(videoId: 'secondVideo'),
               ),
-              _ => jsonResponseFromObject(_searchResponse()),
+              _ => jsonResponseFromObject(searchResultsEnvelope()),
             };
           }),
         );
@@ -116,7 +77,7 @@ void main() {
       final firstInstance = YouTube(
         httpClient: MockClient(
           (_) async => jsonResponseFromObject(
-            _searchResponse(nextToken: 'FIRST_INSTANCE_PAGE_2'),
+            searchResultsEnvelope(nextToken: 'FIRST_INSTANCE_PAGE_2'),
           ),
         ),
       );
@@ -128,7 +89,7 @@ void main() {
       final secondInstance = YouTube(
         httpClient: MockClient((_) async {
           requests++;
-          return jsonResponseFromObject(_searchResponse());
+          return jsonResponseFromObject(searchResultsEnvelope());
         }),
       );
       final page = await secondInstance.capabilities.search.videos!.searchVideo(
@@ -155,12 +116,12 @@ void main() {
           continuations.add(body['continuation'] as String?);
           return switch (continuations.length) {
             1 => jsonResponseFromObject(
-              _searchResponse(nextToken: 'RELEVANCE_PAGE_2'),
+              searchResultsEnvelope(nextToken: 'RELEVANCE_PAGE_2'),
             ),
             2 => jsonResponseFromObject(
-              _searchResponse(nextToken: 'VIEW_COUNT_PAGE_2'),
+              searchResultsEnvelope(nextToken: 'VIEW_COUNT_PAGE_2'),
             ),
-            _ => jsonResponseFromObject(_searchResponse()),
+            _ => jsonResponseFromObject(searchResultsEnvelope()),
           };
         }),
       );
@@ -187,9 +148,13 @@ void main() {
           final body = jsonDecode(request.body) as Map<String, dynamic>;
           continuations.add(body['continuation'] as String?);
           return switch (continuations.length) {
-            1 => jsonResponseFromObject(_searchResponse(nextToken: 'PAGE_2')),
-            2 => jsonResponseFromObject(_searchResponse(nextToken: 'PAGE_3')),
-            _ => jsonResponseFromObject(_searchResponse()),
+            1 => jsonResponseFromObject(
+              searchResultsEnvelope(nextToken: 'PAGE_2'),
+            ),
+            2 => jsonResponseFromObject(
+              searchResultsEnvelope(nextToken: 'PAGE_3'),
+            ),
+            _ => jsonResponseFromObject(searchResultsEnvelope()),
           };
         }),
       );
@@ -224,18 +189,21 @@ void main() {
           continuations.add(continuation);
           if (continuation != null) {
             return jsonResponseFromObject(
-              _searchResponse(videoId: 'secondVideo'),
+              searchResultsEnvelope(videoId: 'secondVideo'),
             );
           }
           pageOneCalls++;
           if (pageOneCalls == 1) {
             await releaseStale.future;
             return jsonResponseFromObject(
-              _searchResponse(nextToken: 'STALE_2', videoId: 'firstVideo'),
+              searchResultsEnvelope(
+                nextToken: 'STALE_2',
+                videoId: 'firstVideo',
+              ),
             );
           }
           return jsonResponseFromObject(
-            _searchResponse(nextToken: 'FRESH_2', videoId: 'firstVideo'),
+            searchResultsEnvelope(nextToken: 'FRESH_2', videoId: 'firstVideo'),
           );
         }),
       );
@@ -264,7 +232,9 @@ void main() {
       final youtube = YouTube(
         httpClient: MockClient((_) async {
           requests++;
-          return jsonResponseFromObject(_searchResponse(nextToken: 'UNUSED'));
+          return jsonResponseFromObject(
+            searchResultsEnvelope(nextToken: 'UNUSED'),
+          );
         }),
       );
 
@@ -274,6 +244,67 @@ void main() {
 
       expect(result, isA<Error<Page<VideoModel>, Exception>>());
       expect(requests, 0);
+
+      await youtube.close();
+    });
+
+    test('keeps one token chain per keyword', () async {
+      final continuations = <String?>[];
+      final youtube = YouTube(
+        httpClient: MockClient((request) async {
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          continuations.add(body['continuation'] as String?);
+          return switch (continuations.length) {
+            1 => jsonResponseFromObject(
+              searchResultsEnvelope(nextToken: 'FLUTTER_PAGE_2'),
+            ),
+            2 => jsonResponseFromObject(
+              searchResultsEnvelope(nextToken: 'DART_PAGE_2'),
+            ),
+            _ => jsonResponseFromObject(searchResultsEnvelope()),
+          };
+        }),
+      );
+
+      final source = youtube.capabilities.search.videos!;
+      await source.searchVideo(const SearchQuery(query: 'flutter'));
+      await source.searchVideo(const SearchQuery(query: 'dart'));
+      // 两个关键词各有自己的链：第 2 页只能接自己关键词首屏的令牌。
+      await source.searchVideo(const SearchQuery(query: 'flutter', pageKey: 2));
+      await source.searchVideo(const SearchQuery(query: 'dart', pageKey: 2));
+
+      expect(continuations, [null, null, 'FLUTTER_PAGE_2', 'DART_PAGE_2']);
+
+      await youtube.close();
+    });
+
+    test('never shares a token with the creator search type', () async {
+      final requests = <String?>[];
+      final youtube = YouTube(
+        httpClient: MockClient((request) async {
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          requests.add(body['continuation'] as String?);
+          return jsonResponseFromObject(
+            searchResultsEnvelope(nextToken: 'VIDEO_PAGE_2'),
+          );
+        }),
+      );
+
+      await youtube.capabilities.search.videos!.searchVideo(
+        const SearchQuery(query: 'flutter'),
+      );
+      expect(requests, [null]);
+
+      // 视频搜索的令牌属于视频搜索链：创作者搜索的第 2 页既不能取用它，也
+      // 不能省略令牌再查一次首屏。
+      final creator = await youtube.capabilities.search.creatorProfiles!
+          .searchCreatorProfile('flutter', pageKey: 2);
+
+      expect(
+        (creator as Error<Page<CreatorProfile>, Exception>).error,
+        isA<PaginationChainBrokenFailure>(),
+      );
+      expect(requests, [null]);
 
       await youtube.close();
     });
@@ -289,8 +320,10 @@ void main() {
             final body = jsonDecode(request.body) as Map<String, dynamic>;
             continuations.add(body['continuation'] as String?);
             return switch (continuations.length) {
-              1 => jsonResponseFromObject(_searchResponse(nextToken: 'PAGE_2')),
-              _ => jsonResponseFromObject(_searchResponse()),
+              1 => jsonResponseFromObject(
+                searchResultsEnvelope(nextToken: 'PAGE_2'),
+              ),
+              _ => jsonResponseFromObject(searchResultsEnvelope()),
             };
           }),
         );
@@ -319,7 +352,7 @@ void main() {
       final firstInstance = YouTube(
         httpClient: MockClient(
           (_) async => jsonResponseFromObject(
-            _searchResponse(nextToken: 'FIRST_INSTANCE_PAGE_2'),
+            searchResultsEnvelope(nextToken: 'FIRST_INSTANCE_PAGE_2'),
           ),
         ),
       );
@@ -330,7 +363,7 @@ void main() {
       final secondInstance = YouTube(
         httpClient: MockClient((_) async {
           requests++;
-          return jsonResponseFromObject(_searchResponse());
+          return jsonResponseFromObject(searchResultsEnvelope());
         }),
       );
       final page = await secondInstance.capabilities.search.creatorProfiles!
@@ -353,7 +386,9 @@ void main() {
       final youtube = YouTube(
         httpClient: MockClient((_) async {
           requests++;
-          return jsonResponseFromObject(_searchResponse(nextToken: 'UNUSED'));
+          return jsonResponseFromObject(
+            searchResultsEnvelope(nextToken: 'UNUSED'),
+          );
         }),
       );
 

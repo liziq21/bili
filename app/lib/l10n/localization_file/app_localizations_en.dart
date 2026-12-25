@@ -355,6 +355,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get refreshFailedRetry => 'Failed to reload. Retry';
 
   @override
+  String get searchStaleResultsRefreshing =>
+      'Refreshing - showing the previous results';
+
+  @override
+  String get searchStaleResultsFailed =>
+      'Reload failed - showing the previous results';
+
+  @override
   String get nothingFound => 'Nothing found';
 
   @override

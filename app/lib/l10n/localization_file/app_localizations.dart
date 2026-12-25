@@ -713,6 +713,18 @@ abstract class AppLocalizations {
   /// **'Failed to reload. Retry'**
   String get refreshFailedRetry;
 
+  /// Search results - banner shown while a sort/filter change is reloading, with older pages still on screen
+  ///
+  /// In en, this message translates to:
+  /// **'Refreshing - showing the previous results'**
+  String get searchStaleResultsRefreshing;
+
+  /// Search results - banner shown when a sort/filter change failed, with older pages still on screen
+  ///
+  /// In en, this message translates to:
+  /// **'Reload failed - showing the previous results'**
+  String get searchStaleResultsFailed;
+
   /// Search - empty state when the query returns no results
   ///
   /// In en, this message translates to:

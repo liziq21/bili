@@ -15,8 +15,10 @@ import 'package:app/design/app_icons.dart';
 import 'package:app/domain/data_source_config.dart';
 import 'package:app/domain/get_recent_search_queries_use_case.dart';
 import 'package:app/domain/product_feature.dart';
+import 'package:app/domain/search_query_identity.dart';
 import 'package:app/feature/not_found/no_media_source_screen.dart';
 import 'package:app/feature/search/bloc/search_bloc.dart';
+import 'package:app/feature/search/bloc/search_result_bloc.dart';
 import 'package:app/feature/search/app_search_anchor.dart';
 import 'package:app/feature/search/search_result_screen.dart';
 import 'package:app/feature/search/search_screen.dart';
@@ -182,9 +184,8 @@ class LiveCapableMediaSource(final String _id) extends MediaSource {
   );
 }
 
-/// 空结果仓库：让搜索结果页建出视频结果 tab，而不触发网络。
-class _EmptyVideoSearchRepository()
-    implements SearchContentsRepository<VideoModel> {
+/// 空结果仓库：让搜索结果页建出对应的结果 tab，而不触发网络。
+class _EmptySearchRepository<T>() implements SearchContentsRepository<T> {
   @override
   List<FilterGroup> get filters => const [];
 
@@ -192,10 +193,8 @@ class _EmptyVideoSearchRepository()
   List<SortOption> get sortOptions => const [];
 
   @override
-  Future<PagedResult<VideoModel>> search(SearchQuery searchQuery) async =>
-      Result.success(
-        Page<VideoModel>(data: const [], number: 1, totalPages: 1),
-      );
+  Future<PagedResult<T>> search(SearchQuery searchQuery) async =>
+      Result.success(Page<T>(data: const [], number: 1, totalPages: 1));
 }
 
 class _RecordingSuggestDataSource(final String _sourceId)
@@ -646,7 +645,7 @@ void main() {
         MultiProvider(
           providers: [
             Provider<VideoSearchRepository>.value(
-              value: _EmptyVideoSearchRepository(),
+              value: _EmptySearchRepository<VideoModel>(),
             ),
           ],
           child: _RouterTestWrapper(
@@ -696,7 +695,7 @@ void main() {
         MultiProvider(
           providers: [
             Provider<VideoSearchRepository>.value(
-              value: _EmptyVideoSearchRepository(),
+              value: _EmptySearchRepository<VideoModel>(),
             ),
           ],
           child: _RouterTestWrapper(
@@ -714,6 +713,76 @@ void main() {
 
       expect(find.byType(SearchResultScreen), findsNothing);
       expect(find.text('search entry'), findsOneWidget);
+    });
+
+    testWidgets('each result tab gets its own source and search kind', (
+      tester,
+    ) async {
+      final appBloc = AppBloc(userDataRepository: FakeUserDataRepository());
+      final catalog = MediaSourceCatalog([
+        MediaSourceDefinition(
+          id: 'source_a',
+          fallbackName: 'A',
+          create: () => FakeMediaSource('source_a'),
+        ),
+      ]);
+      final testRouter = GoRouter(
+        initialLocation: '/search_entry',
+        routes: [
+          GoRoute(
+            path: '/search_entry',
+            builder: (context, _) => Scaffold(
+              body: Center(
+                child: TextButton(
+                  onPressed: () =>
+                      SearchRouteData(keyword: 'alpha').push(context),
+                  child: const Text('open results'),
+                ),
+              ),
+            ),
+          ),
+          $searchRouteData,
+        ],
+      );
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            Provider<VideoSearchRepository>.value(
+              value: _EmptySearchRepository<VideoModel>(),
+            ),
+            Provider<CreatorProfileSearchRepository>.value(
+              value: _EmptySearchRepository<CreatorProfile>(),
+            ),
+            Provider<LiveRoomSearchRepository>.value(
+              value: _EmptySearchRepository<LiveRoomModel>(),
+            ),
+          ],
+          child: _RouterTestWrapper(
+            appBloc: appBloc,
+            catalog: catalog,
+            router: testRouter,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('open results'));
+      await tester.pumpAndSettle();
+
+      // 组合点显式给出类别与来源：泛型 bloc 不得靠 runtimeType 猜是哪一类结果。
+      final context = tester.element(find.byType(SearchResultScreen));
+      final identities = [
+        (SearchKind.video, context.read<SearchResultBloc<VideoModel>>()),
+        (SearchKind.channel, context.read<SearchResultBloc<CreatorProfile>>()),
+        (SearchKind.live, context.read<SearchResultBloc<LiveRoomModel>>()),
+      ];
+      for (final (kind, bloc) in identities) {
+        expect(bloc.state.searchKind, kind);
+        expect(bloc.state.sourceId, 'source_a');
+        expect(bloc.state.desiredQueryIdentity.searchKind, kind);
+        expect(bloc.state.desiredQueryIdentity.sourceId, 'source_a');
+      }
     });
 
     testWidgets('refining a search replaces the results page', (tester) async {
@@ -748,7 +817,7 @@ void main() {
         MultiProvider(
           providers: [
             Provider<VideoSearchRepository>.value(
-              value: _EmptyVideoSearchRepository(),
+              value: _EmptySearchRepository<VideoModel>(),
             ),
           ],
           child: _RouterTestWrapper(
@@ -822,7 +891,7 @@ void main() {
           MultiProvider(
             providers: [
               Provider<VideoSearchRepository>.value(
-                value: _EmptyVideoSearchRepository(),
+                value: _EmptySearchRepository<VideoModel>(),
               ),
             ],
             child: _RouterTestWrapper(

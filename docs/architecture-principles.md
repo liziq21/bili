@@ -154,7 +154,10 @@ App Repository 与 Feature 依赖 `packages/data` 的 **capability interface**�
 - epoch 保护的是「刷新替换链」这一类竞态：只有当前 epoch 的响应可以改令牌表，其余响应只报告链断裂。同一 epoch 内的并发请求不由来源排序，消费方必须串行化同一分页会话的请求（仓库内四个消费者都如此），否则后完成的前页响应会裁掉后页刚写入的令牌。
 - 刷新首屏必须开启新的请求世代（`RequestGeneration`）；旧世代返回的结果无论成功还是失败都要丢弃，不能写进新条件的状态。
 - 会话身份必须包含来源与类型：同一个 `feedId` 在视频流与直播流之间是两条独立会话，不得只按 id 共享状态。
-- 共享实现位于 `app/lib/domain/paged_request.dart`，当前由首页（`HomeBloc`）与搜索（`SearchResultBloc`）两个消费者共用；来源专属的游标与续页令牌仍留在来源包内，不进入共享组件。
+- 搜索查询身份由 `app/lib/domain/search_query_identity.dart` 的 `SearchQueryIdentity` 定义，字段固定为 `sourceId + searchKind + normalizedQuery + sortValue + filterValues`：`pageKey` 是分页位置、continuation token 是来源游标，两者都不属于查询身份；关键词只做首尾空白处理，大小写折叠必须由来源契约证明；排序用稳定的 `SortOption.value`（无排序为 null）；筛选用 `FilterGroup.key` 与稳定 option/wire value，按 key 稳定排序，不使用 label、本地化文案、Map 插入顺序或 runtimeType。身份值不可变，构造时复制并规范化筛选值。
+- 搜索结果状态区分 `desiredQueryIdentity`（用户当前选择与下一次请求目标）与 `displayedQueryIdentity`（现有 pages 实际所属查询）。两者不等时可以暂时保留旧 pages，但界面必须标出「旧结果 / 刷新中」的可访问状态，不得把旧结果冒充成当前选择的结果；只有新查询首屏成功后才在同一状态里原子提交 pages 与 displayed 身份；首屏失败保留旧 pages 与旧 displayed 身份，错误归属 desired 身份。旧查询首屏或续页的迟到响应（成功或失败）都不得改写 pages、身份、错误或分页游标。
+- 续页令牌归来源包所有：YouTube 发现页 Feed 按 Feed 实例（live/gaming/podcasts）持有自己的令牌表与 epoch，搜索按「查询 + 参数」或「关键词 + 页码」再加实例隔离；令牌不进入 App 状态、App 查询身份、日志或通用分页协调器。切换 tab、刷新替换链、来源实例替换与旧响应晚到时，只有当前 epoch 的响应可以写回令牌。
+- 共享分页实现位于 `app/lib/domain/paged_request.dart`，由首页（`HomeBloc`）与搜索（`SearchResultBloc`）共用；搜索查询身份位于 `app/lib/domain/search_query_identity.dart`，只由搜索结果的 Bloc 与状态使用。搜索与 Feed 各自保留自己的 Bloc、状态与 UI，不引入通用 QueryBloc/PagingBloc，也不按来源 ID 或平台名称分支。来源专属的游标与续页令牌仍留在来源包内，不进入共享组件。
 
 ## 附录 A：术语
 
