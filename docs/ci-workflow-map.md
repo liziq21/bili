@@ -17,7 +17,7 @@
 
 **Ruleset 门禁：** Ruleset 应只要求稳定的 `CI / Required Checks`（GitHub Actions App integration ID `15368`），不要绑定带 Flutter SDK 版本的矩阵 Job 名。该 Job 通过 `needs` 汇总 format、test、build、golden provenance、tools、skills；`if: always()` 保证上游失败/取消/意外跳过时仍运行，且只有所有上游 workflow 结果均为 `success` 才成功。按变更范围跳过必须发生在子 workflow 的 step 层，不得跳过整个必需 workflow。
 
-**事件触发恢复：** GitHub 不会因由 `GITHUB_TOKEN` 触发的事件再次启动 Actions。若自动化创建/更新 PR 后没有 Actions run，维护者可在 Actions 页面选择 `CI`，选择该 PR 的 head 分支并执行 `workflow_dispatch`。不要为规避该限制改用 `pull_request_target` 执行 PR 代码。手动 dispatch 的结果会关联到所选分支提交；应核对其 SHA 与待合并 PR head 一致。
+**事件触发恢复：** GitHub 不会因由 `GITHUB_TOKEN` 触发的事件再次启动 Actions。该 `workflow_dispatch` 入口必须先合入默认分支才可用于后续 PR。若当前尚未合入默认分支，或当前 PR 的事件已被抑制，维护者需用 PAT/具备 Actions 触发能力的非 `GITHUB_TOKEN` 凭据向 PR 分支推送一个正常提交以触发既有 `pull_request` 流程；不要使用空提交绕过代码审查。入口合入默认分支后，维护者可在 Actions 页面选择 `CI`、选择 PR head 分支并填写 PR 编号手动补跑。工作流会校验所选 ref 与 PR 当前 head SHA 一致，并从 PR base checkout provenance 脚本。不要为规避该限制改用 `pull_request_target` 执行 PR 代码。
 
 `reviewer.yml` 是该规则唯一的顶层例外，原因有两条：它提交 Native Pull Request Review 需要 `pull-requests: write`，超过 `ci.yml` 声明的调用权限上限（被调用 workflow 只能降级、不能提权）；它是 advisory 审查，不应与门禁共享取消语义。它必须用 `pull_request` 而不是 `pull_request_target`：后者把 PR 内容交给持有 LLM 凭据与可写 token 的第三方代码，而 `pull_request` 对 fork PR 自动不注入 secret、把 token 降为只读（改动前 1209 次运行全部 `startup_failure`，见 #1224）。残余边界尚未闭合：该 action 自己提交 review，没有结构化产物，因此处理 PR 内容的步骤仍与 `pull-requests: write` 同处一个 job，两阶段拆分见 #1280；不要把这个 workflow 当作「凭据已与不可信内容隔离」的先例。
 
