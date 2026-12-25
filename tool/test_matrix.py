@@ -210,6 +210,7 @@ TEST_MATRIX = {
         'app/test/database/watch_later_dao_test.dart',
         'app/test/datastore/media_history_settings_test.dart',
         'app/test/datastore/preferences_data_source_test.dart',
+        'app/test/domain/data_source_config_test.dart',
         'app/test/domain/feed_load_manager_test.dart',
         'app/test/domain/get_recent_search_queries_use_case_test.dart',
         'app/test/domain/get_search_contents_use_case_test.dart',

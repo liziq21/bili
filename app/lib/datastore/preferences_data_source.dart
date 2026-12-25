@@ -286,6 +286,13 @@ class const PreferencesKey<T>._(final String name, final T defaultValue) {
     '{}',
   );
 
+  /// JSON-encoded user data-source configuration (ADR-0003). An empty object
+  /// decodes to "every source/feature/feed enabled".
+  static const dataSourceConfig = PreferencesKey<String>._(
+    'DATA_SOURCE_CONFIG',
+    '{}',
+  );
+
   static const useDynamicColor = PreferencesKey<bool>._(
     'USE_DYNAMIC_COLOR',
     true,
