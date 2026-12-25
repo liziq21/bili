@@ -252,6 +252,19 @@ def main() -> int:
             output_file.write(output)
     else:
         sys.stdout.write(output)
+
+    summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary_path:
+        with open(summary_path, "a", encoding="utf-8") as summary_file:
+            summary_file.write(
+                "## CI change scope\\n\\n"
+                "| Gate | Decision |\\n| --- | --- |\\n"
+                f"| Package tests | {scope.package_test_mode} |\\n"
+                f"| App tests | {str(scope.run_app_tests).lower()} |\\n"
+                f"| Flutter static checks | {str(scope.run_static_checks).lower()} |\\n"
+                f"| Android/Web runtime builds | {str(scope.run_builds).lower()} |\\n\\n"
+                f"**Reason:** {scope.reason}\\n"
+            )
     return 0
 
 
