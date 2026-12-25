@@ -116,7 +116,6 @@ class RequiredChecksContractTest(unittest.TestCase):
         self.assertIn('required_checks', job_names)
         child_jobs = job_names - {'required_checks', 'change_scope'}
         self.assertIn('change_scope', job_names)
-        self.assertNotIn('change_scope', block if 'block' in locals() else '')
         block = job_block(text, 'required_checks')
         needs_section = block.split('    needs:', 1)[1].split('    runs-on:', 1)[0]
         needs = set(re.findall(r"      - ([\w-]+)", needs_section))
