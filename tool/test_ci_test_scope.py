@@ -13,10 +13,10 @@ class ClassifyChangesTest(unittest.TestCase):
     @patch("ci_test_scope.subprocess.run")
     def test_git_diff_nul_records_are_parsed_without_losing_deleted_paths(self, run):
         run.side_effect = [
-            SimpleNamespace(stdout="base-sha\\n"),
+            SimpleNamespace(stdout="base-sha\n"),
             SimpleNamespace(
-                stdout="M\\0packages/bilibili/lib/client.dart\\0"
-                "D\\0packages/bilibili/bpi/pubspec.yaml\\0"
+                stdout="M\0packages/bilibili/lib/client.dart\0"
+                "D\0packages/bilibili/bpi/pubspec.yaml\0"
             ),
         ]
         self.assertEqual(
@@ -26,6 +26,7 @@ class ClassifyChangesTest(unittest.TestCase):
                 ("D", "packages/bilibili/bpi/pubspec.yaml"),
             ],
         )
+
     def test_main_push_runs_all_checks(self):
         scope = classify_changes([], is_main_push=True)
         self.assertEqual(scope.package_test_mode, "full")
