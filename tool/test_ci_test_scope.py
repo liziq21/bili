@@ -104,14 +104,16 @@ class ClassifyChangesTest(unittest.TestCase):
         self.assertEqual(scope.package_test_mode, "selective")
 
     def test_repo_tool_config_does_not_expand_package_test_selection(self):
+        package_test = [("M", "packages/bilibili/test/client_test.dart")]
+        baseline = classify_changes(package_test)
         scope = classify_changes([
             ("M", ".repo_tool_config.yaml"),
-            ("M", "packages/bilibili/test/client_test.dart"),
+            *package_test,
         ])
-        self.assertEqual(scope.package_test_mode, "selective")
-        self.assertFalse(scope.run_static_checks)
-        self.assertFalse(scope.run_app_tests)
-        self.assertFalse(scope.run_builds)
+        self.assertEqual(scope.package_test_mode, baseline.package_test_mode)
+        self.assertEqual(scope.run_static_checks, baseline.run_static_checks)
+        self.assertEqual(scope.run_app_tests, baseline.run_app_tests)
+        self.assertEqual(scope.run_builds, baseline.run_builds)
 
     def test_repo_tool_config_does_not_force_static_checks_in_mixed_changes(self):
         scope = classify_changes([
