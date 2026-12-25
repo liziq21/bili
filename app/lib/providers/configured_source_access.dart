@@ -31,7 +31,8 @@ final class ConfiguredSourceAccess({
         ConfiguredSourceUnavailableReason.unknownSource,
       );
     }
-    if (!config.isSourceEnabled(sourceId)) {
+    final canonicalId = definition.id;
+    if (!config.isSourceEnabled(canonicalId)) {
       return const ConfiguredSourceUnavailable(
         ConfiguredSourceUnavailableReason.disabled,
       );
@@ -40,11 +41,11 @@ final class ConfiguredSourceAccess({
     MediaSource? source;
     try {
       source = definition.create();
-      if (source.id != sourceId) {
+      if (source.id != canonicalId) {
         throw StateError('Source factory returned a mismatched ID');
       }
       final effective = resolveEffectiveSourceCapabilities(
-        sourceId: sourceId,
+        sourceId: canonicalId,
         capabilities: source.capabilities,
         config: config,
       );

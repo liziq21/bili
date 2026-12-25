@@ -776,4 +776,38 @@ void main() {
     // Then the created instance is closed instead of leaking.
     expect(closed, ['other']);
   });
+
+  test('ConfiguredSourceAccess normalizes IDs before config checks', () async {
+    // Given a disabled source and a caller that passes a non-canonical ID.
+    final closed = <String>[];
+    final access = ConfiguredSourceAccess(
+      catalog: MediaSourceCatalog([
+        definition('bilibili', const [], closed: closed),
+      ]),
+      config: configWith(sourceEnabled: false),
+    );
+
+    // When access is requested with surrounding spaces and upper case.
+    final opened = access.open(' BILIBILI ');
+
+    // Then the disabled policy still applies and no source is created.
+    expect(
+      (opened as ConfiguredSourceUnavailable).reason,
+      ConfiguredSourceUnavailableReason.disabled,
+    );
+    expect(closed, isEmpty);
+
+    // And an enabled lookup opens under the canonical ID.
+    final enabledAccess = ConfiguredSourceAccess(
+      catalog: MediaSourceCatalog([
+        definition('bilibili', const [], closed: closed),
+      ]),
+      config: DataSourceConfig(),
+    );
+    final session =
+        (enabledAccess.open(' BILIBILI ') as ConfiguredSourceOpened).session;
+    expect(session.sourceId, 'bilibili');
+    await session.close();
+    expect(closed, ['bilibili']);
+  });
 }
