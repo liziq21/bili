@@ -16,6 +16,13 @@ final class const SearchResultState<T>({
   /// 选择变了但结果还没回来」是可以表达的状态，而不是把旧结果冒充成新查询
   /// 的结果。
   final SearchQueryIdentity? displayedQueryIdentity,
+
+  /// 首屏请求仍在替换现有结果，或这次首屏刷新失败后等待重试。
+  ///
+  /// 不能由 [displayedQueryIdentity] 与 [desiredQueryIdentity] 推导：条件切回
+  /// 已显示的查询时两者会重新相等，但那次刷新（以及失败后的重试）依然要重查
+  /// 第 1 页。请求意图是事件事实，必须显式保存在状态里。
+  final bool pendingRefresh = false,
 }) extends Equatable {
   /// 用户当前选择，也是下一次请求的目标。
   SearchQueryIdentity get desiredQueryIdentity =>
@@ -27,26 +34,13 @@ final class const SearchResultState<T>({
         filters: filters,
       );
 
-  /// 首屏刷新是否还没提交：现有 pages 属于另一个查询。
-  ///
-  /// 首次加载成功前 [displayedQueryIdentity] 为空，那时没有旧结果，也就没有
-  /// 刷新语义。该值同时固定页码从第 1 页开始（见 [searchQuery]），所以刷新
-  /// 失败后的重试会重跑首屏，而不是接着旧结果翻页。
-  ///
-  /// 它表达的是「展示态」，不是「本次请求是不是刷新」：条件切回已显示的查询
-  /// 时它会重新变 false，所以条件变化触发的刷新由 Bloc 显式要求第 1 页。
-  bool get pendingRefresh {
-    final displayed = displayedQueryIdentity;
-    return displayed != null && displayed != desiredQueryIdentity;
-  }
-
-  /// 正在展示的 pages 属于旧查询：可以继续显示，但必须让用户知道它们不是
-  /// 当前选择的结果。
+  /// 现有 pages 不能代表最新一次首屏请求：可能属于旧查询，也可能是同一查询
+  /// 上一次刷新的结果。可以继续显示，但必须让用户知道它们不是最终结果。
   bool get isShowingStaleResults =>
       pagingState.pages.isNotEmpty && pendingRefresh;
 
-  /// 待刷新时固定回第一页：排序/筛选变化后即使首屏请求失败，重试也必须重跑
-  /// 第 1 页，而不是沿着旧结果翻到下一页。
+  /// 首屏刷新（含失败后的重试）固定回第一页：即使首屏请求失败，重试也必须
+  /// 重跑第 1 页，而不是沿着旧结果翻到下一页。
   SearchQuery get searchQuery => .new(
     query: query,
     sortOption: currentSort,
@@ -78,6 +72,7 @@ final class const SearchResultState<T>({
     currentSort,
     pagingState,
     displayedQueryIdentity,
+    pendingRefresh,
   ];
 
   SearchResultState<T> copyWith({
@@ -87,6 +82,7 @@ final class const SearchResultState<T>({
     Object? currentSort = _unset,
     PagingState<int, T>? pagingState,
     Object? displayedQueryIdentity = _unsetIdentity,
+    bool? pendingRefresh,
   }) => SearchResultState<T>(
     sourceId: sourceId,
     searchKind: searchKind,
@@ -100,5 +96,6 @@ final class const SearchResultState<T>({
     displayedQueryIdentity: identical(displayedQueryIdentity, _unsetIdentity)
         ? this.displayedQueryIdentity
         : displayedQueryIdentity as SearchQueryIdentity?,
+    pendingRefresh: pendingRefresh ?? this.pendingRefresh,
   );
 }

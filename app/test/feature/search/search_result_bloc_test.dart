@@ -797,6 +797,19 @@ void main() {
       expect(repository.queries.map((query) => query.pageKey), [1, 1, 1]);
       expect(repository.queries.last.sortOption, originalSort);
 
+      // 这次刷新失败：旧结果保留、标记仍在，重试不能接着翻第 2 页。
+      repository.completers.last.complete(
+        Result.error(_RateLimitedSearchFailure()),
+      );
+      await _settle();
+
+      expect(bloc.state.pendingRefresh, isTrue);
+      expect(bloc.state.pagingState.error, isNotNull);
+      expect(bloc.state.pagingState.pages.single.single.id, 'old');
+
+      await _fetchNext(bloc);
+
+      expect(repository.queries.map((query) => query.pageKey), [1, 1, 1, 1]);
       repository.completers.last.complete(
         Result.success(_videoPage(['fresh'], totalPages: 3)),
       );
@@ -809,6 +822,7 @@ void main() {
         bloc.state.desiredQueryIdentity,
       );
       expect(bloc.state.isShowingStaleResults, isFalse);
+      expect(bloc.state.pendingRefresh, isFalse);
     });
 
     test('re-ordering the same filters is not a new query', () async {

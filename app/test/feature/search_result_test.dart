@@ -174,7 +174,19 @@ void main() {
     // 滚到旧结果中间：改排序不会把列表带回顶部，提示条必须在视口内。
     await tester.drag(find.byType(CustomScrollView), const Offset(0, -400));
     await tester.pump();
-    expect(find.text('old-0'), findsNothing);
+
+    // 不能靠「首条已经不在树里」判断滚动：视口缓存会保留刚离屏的条目。
+    final scrollable = tester.state<ScrollableState>(
+      find.descendant(
+        of: find.byType(CustomScrollView),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    expect(
+      scrollable.position.pixels,
+      greaterThan(0),
+      reason: 'the old results must be scrolled before the notice is measured',
+    );
 
     bloc.add(
       ApplySearchOptions(

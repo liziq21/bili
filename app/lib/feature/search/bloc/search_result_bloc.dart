@@ -94,6 +94,7 @@ class SearchResultBloc<T>({
       state.copyWith(
         filters: filters,
         currentSort: event.sortOption,
+        pendingRefresh: true,
         pagingState: state.pagingState.copyWith(isLoading: true, error: null),
       ),
     );
@@ -123,13 +124,14 @@ class SearchResultBloc<T>({
             state.copyWith(
               filters: _desiredFilters ?? state.filters,
               currentSort: _desiredSort,
+              pendingRefresh: true,
               pagingState: state.pagingState.copyWith(
                 isLoading: true,
                 error: null,
               ),
             ),
           );
-          await _runSearch(emit, refresh: true);
+          await _runSearch(emit);
           continue;
         }
         if (_nextPageRequested) {
@@ -144,17 +146,10 @@ class SearchResultBloc<T>({
     }
   }
 
-  /// [refresh] 表示这次请求由排序/筛选变化触发，必须重查第 1 页。
-  ///
-  /// 不能只靠 [SearchResultState.pendingRefresh] 推断页码：条件切回已显示的
-  /// 查询时 desired 与 displayed 又相等，派生值会让刷新退化成续页请求。
-  Future<void> _runSearch(
-    Emitter<SearchResultState<T>> emit, {
-    bool refresh = false,
-  }) async {
-    final searchQuery = refresh
-        ? state.searchQuery.copyWith(pageKey: 1)
-        : state.searchQuery;
+  /// 页码由 [SearchResultState.searchQuery] 决定：首屏刷新（含失败后的重试）
+  /// 由状态里的 `pendingRefresh` 固定在第 1 页，续页沿用下一页令牌。
+  Future<void> _runSearch(Emitter<SearchResultState<T>> emit) async {
+    final searchQuery = state.searchQuery;
     final requestedIdentity = state.desiredQueryIdentity;
     // 第 1 页代表「这个查询的首屏」：成功后才能把结果显示成该查询的结果。
     final commitsIdentity = searchQuery.pageKey == 1;
@@ -177,6 +172,7 @@ class SearchResultBloc<T>({
             displayedQueryIdentity: commitsIdentity
                 ? requestedIdentity
                 : state.displayedQueryIdentity,
+            pendingRefresh: false,
             pagingState: state.pagingState.copyWith(
               pages: _dedupePages(
                 commitsIdentity
