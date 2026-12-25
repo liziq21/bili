@@ -1,4 +1,3 @@
-import 'package:data/data.dart';
 import 'package:logging/logging.dart';
 import 'package:model/model.dart' as model;
 
@@ -9,7 +8,7 @@ import '../datastore/preferences_data_source.dart';
 import '../domain/feed_load_manager.dart';
 import '../domain/feed_refresh_report.dart';
 import '../domain/feed_update_notifier.dart';
-import 'media_sources_provider.dart';
+import 'configured_source_access.dart';
 
 /// 逐个已注册来源加载订阅增量，并把每个来源的结果交给调用方。
 ///
@@ -22,8 +21,11 @@ import 'media_sources_provider.dart';
 /// [FeedRefreshReport.isTotalFailure] 决定。来源实例按需创建并在加载结束后
 /// 关闭：能力实例（分页 continuation、直播弹幕流等）只服务本次加载，不跨刷新
 /// 持有。共享的 HTTP client 由来源包注入，关闭来源不会关闭它。
+///
+/// 来源是否可创建、订阅视频/文章是否可请求都由 [ConfiguredSourceAccess] 按
+/// 用户配置决定：被禁用的来源不会创建实例，也不会被算作失败。
 final class CrossSourceFeedLoader({
-  required final MediaSourceCatalog catalog,
+  required final ConfiguredSourceAccess sourceAccess,
   required final FeedDao feedDao,
   required final SubscriptionsDao subscriptionsDao,
   required final FeedUpdateNotifier notifier,
@@ -36,8 +38,8 @@ final class CrossSourceFeedLoader({
   Future<FeedRefreshReport> refreshAll() async {
     final outcomes = <FeedSourceRefreshOutcome>[];
 
-    for (final definition in catalog.definitions) {
-      outcomes.add(await _refreshSource(definition));
+    for (final definition in sourceAccess.definitions) {
+      outcomes.add(await _refreshSource(definition.id));
     }
 
     final unreadCount = await _publishUnreadCount();
@@ -52,14 +54,13 @@ final class CrossSourceFeedLoader({
 
   @override
   Future<FeedSourceRefreshOutcome> refreshSource(String sourceId) async {
-    final definition = catalog.find(sourceId);
-    if (definition == null) {
+    if (!sourceAccess.contains(sourceId)) {
       return FeedSourceRefreshOutcome(
         sourceId: sourceId,
         status: FeedSourceRefreshStatus.failed,
       );
     }
-    final outcome = await _refreshSource(definition);
+    final outcome = await _refreshSource(sourceId);
     await _publishUnreadCount();
     // 单来源重试成功同样要落盘：否则重启后「上次更新」会退回更早的值，
     // 与全量刷新写下的时间戳不一致。
@@ -97,20 +98,33 @@ final class CrossSourceFeedLoader({
     }
   }
 
-  Future<FeedSourceRefreshOutcome> _refreshSource(
-    MediaSourceDefinition definition,
-  ) async {
-    final sourceId = definition.id;
-    MediaSource? source;
+  Future<FeedSourceRefreshOutcome> _refreshSource(String sourceId) async {
+    ConfiguredSourceSession? session;
     try {
-      source = definition.create();
-      final channel = source.capabilities.channel;
-      final videos = channel.videos;
-      final articles = channel.articles;
-      if (videos == null && articles == null) {
+      final opened = sourceAccess.open(sourceId);
+      if (opened is ConfiguredSourceUnavailable) {
+        return FeedSourceRefreshOutcome(
+          sourceId: sourceId,
+          status: opened.reason == ConfiguredSourceUnavailableReason.disabled
+              ? FeedSourceRefreshStatus.disabled
+              : FeedSourceRefreshStatus.failed,
+        );
+      }
+      // The loader owns this background-only instance and closes it once in
+      // the finally below; route scopes never share it.
+      session = (opened as ConfiguredSourceOpened).session;
+      if (!session.declaresSubscriptionChannel) {
         return FeedSourceRefreshOutcome(
           sourceId: sourceId,
           status: FeedSourceRefreshStatus.unsupported,
+        );
+      }
+      final videos = session.subscriptionVideos;
+      final articles = session.subscriptionArticles;
+      if (videos == null && articles == null) {
+        return FeedSourceRefreshOutcome(
+          sourceId: sourceId,
+          status: FeedSourceRefreshStatus.disabled,
         );
       }
 
@@ -168,7 +182,7 @@ final class CrossSourceFeedLoader({
       );
     } finally {
       try {
-        await source?.close();
+        await session?.close();
       } on Object catch (error, stackTrace) {
         _log.warning('Failed to close source $sourceId', error, stackTrace);
       }

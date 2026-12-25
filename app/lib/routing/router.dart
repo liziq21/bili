@@ -16,6 +16,7 @@ import '../data/repository/search_contents_repository.dart';
 import '../data/repository/search_suggest_repository.dart';
 import '../data/repository/video_detail_repository.dart';
 import '../datastore/preferences_data_source.dart';
+import '../domain/data_source_config.dart';
 import '../domain/feed_load_manager.dart';
 import '../domain/effective_source_capabilities.dart';
 import '../domain/feed_update_notifier.dart';
@@ -31,6 +32,7 @@ import '../feature/not_found/no_media_source_screen.dart';
 import '../feature/notification/feed_notification_listener.dart';
 import '../feature/search/bloc/search_bloc.dart';
 import '../feature/search/bloc/search_result_bloc.dart';
+import '../providers/configured_source_access.dart';
 import '../providers/cross_source_feed_loader.dart';
 import '../providers/feed_title_provider.dart';
 import '../providers/service_source_providers.dart';
@@ -454,7 +456,10 @@ Widget _buildFeed(BuildContext context) {
       // 刷新入口返回逐来源结果：页面据此区分有更新 / 无更新 / 部分失败，
       // 并单独重试失败的来源。
       refresher: CrossSourceFeedLoader(
-        catalog: catalog,
+        sourceAccess: ConfiguredSourceAccess(
+          catalog: catalog,
+          config: context.read<DataSourceConfig?>() ?? DataSourceConfig(),
+        ),
         feedDao: context.read(),
         subscriptionsDao: context.read(),
         notifier: context.read<FeedUpdateNotifier>(),

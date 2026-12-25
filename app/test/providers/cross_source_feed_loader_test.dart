@@ -2,6 +2,8 @@ import 'package:app/database/app_database.dart';
 import 'package:app/datastore/preferences_data_source.dart';
 import 'package:app/domain/feed_refresh_report.dart';
 import 'package:app/domain/feed_update_notifier.dart';
+import 'package:app/domain/data_source_config.dart';
+import 'package:app/providers/configured_source_access.dart';
 import 'package:app/providers/cross_source_feed_loader.dart';
 import 'package:app/providers/media_sources_provider.dart';
 import 'package:data/data.dart' hide Page;
@@ -89,6 +91,42 @@ final class _FailingVideos({@override required final String sourceId})
   }) async => Result.error(Exception('offline'));
 }
 
+final class _FakeArticles({
+  @override required final String sourceId,
+  required final List<String> articleIds,
+}) implements UserArticlesRemoteDataSource {
+  final requestedChannels = <String>[];
+
+  @override
+  Future<Result<data.Page<ArticleModel>, Exception>> fetchUserArticles({
+    required String channelId,
+    int page = 1,
+    int pageSize = 30,
+  }) async {
+    if (page == 1) requestedChannels.add(channelId);
+    if (page > 1) return Result.error(Exception('no more pages'));
+    return Result.success(
+      data.Page<ArticleModel>(
+        number: 1,
+        totalPages: 1,
+        data: [
+          for (final id in articleIds)
+            ArticleModel(id: id, title: id, url: 'https://example.test/$id'),
+        ],
+      ),
+    );
+  }
+}
+
+final class _Channels() {
+  final videos = _FakeVideos(sourceId: 'bilibili', videoIds: const ['v1']);
+  final articles = _FakeArticles(
+    sourceId: 'bilibili',
+    articleIds: const ['a1'],
+  );
+  final closed = <String>[];
+}
+
 final class _FakeSource(
   @override final String id,
   @override final SourceCapabilities capabilities, {
@@ -137,32 +175,88 @@ void main() {
     for (final outcome in report.failures) outcome.sourceId,
   ];
 
-  CrossSourceFeedLoader buildLoader(MediaSourceCatalog catalog) =>
-      CrossSourceFeedLoader(
-        catalog: catalog,
-        feedDao: db.feedDao,
-        subscriptionsDao: db.subscriptionsDao,
-        notifier: notifier,
-        preferences: preferences,
-      );
+  CrossSourceFeedLoader buildLoader(
+    MediaSourceCatalog catalog, {
+    DataSourceConfig? config,
+  }) => CrossSourceFeedLoader(
+    sourceAccess: ConfiguredSourceAccess(
+      catalog: catalog,
+      config: config ?? DataSourceConfig(),
+    ),
+    feedDao: db.feedDao,
+    subscriptionsDao: db.subscriptionsDao,
+    notifier: notifier,
+    preferences: preferences,
+  );
 
   MediaSourceDefinition definition(
     String id,
     List<String> videoIds, {
     List<String>? closed,
     UserVideosRemoteDataSource? videos,
+    UserArticlesRemoteDataSource? articles,
+    bool includeVideos = true,
+    void Function()? onCreate,
   }) => MediaSourceDefinition(
     id: id,
     fallbackName: id,
-    create: () => _FakeSource(
-      id,
-      SourceCapabilities(
-        channel: ChannelCapabilities(
-          videos: videos ?? _FakeVideos(sourceId: id, videoIds: videoIds),
+    create: () {
+      onCreate?.call();
+      return _FakeSource(
+        id,
+        SourceCapabilities(
+          channel: ChannelCapabilities(
+            videos: includeVideos
+                ? (videos ?? _FakeVideos(sourceId: id, videoIds: videoIds))
+                : null,
+            articles: articles,
+          ),
         ),
+        onClose: closed == null ? null : () => closed.add(id),
+      );
+    },
+  );
+
+  DataSourceConfig configWith({
+    bool sourceEnabled = true,
+    bool videos = true,
+    bool articles = true,
+  }) => DataSourceConfig(
+    sources: {
+      'bilibili': SourceConfig(
+        enabled: sourceEnabled ? null : false,
+        featureOverrides: {
+          if (!videos) 'subscription_videos': false,
+          if (!articles) 'subscription_articles': false,
+        },
       ),
-      onClose: closed == null ? null : () => closed.add(id),
-    ),
+    },
+  );
+
+  ConfiguredSourceAccess buildAccess({
+    List<String>? closed,
+    DataSourceConfig? config,
+  }) => ConfiguredSourceAccess(
+    catalog: MediaSourceCatalog([
+      definition('bilibili', const [], closed: closed),
+    ]),
+    config: config ?? DataSourceConfig(),
+  );
+
+  CrossSourceFeedLoader buildBothLoader(
+    _Channels channels, {
+    required DataSourceConfig config,
+  }) => buildLoader(
+    MediaSourceCatalog([
+      definition(
+        'bilibili',
+        const [],
+        videos: channels.videos,
+        articles: channels.articles,
+        closed: channels.closed,
+      ),
+    ]),
+    config: config,
   );
 
   test('loads every feed-capable source and merges the counts', () async {
@@ -476,5 +570,242 @@ void main() {
     expect(outcome.status, FeedSourceRefreshStatus.updated);
     expect(youtube.requestedChannels, ['y1']);
     expect(bilibili.requestedChannels, isEmpty);
+  });
+
+  test('does not create a disabled source or make remote calls', () async {
+    // Given a subscribed source the user turned off.
+    await subscribe('bilibili', 'b1');
+    var created = 0;
+    final closed = <String>[];
+    final videos = _FakeVideos(sourceId: 'bilibili', videoIds: const ['v1']);
+    final loader = buildLoader(
+      MediaSourceCatalog([
+        definition(
+          'bilibili',
+          const [],
+          videos: videos,
+          closed: closed,
+          onCreate: () => created++,
+        ),
+      ]),
+      config: configWith(sourceEnabled: false),
+    );
+
+    // When the unified feed refreshes.
+    final report = await loader.refreshAll();
+
+    // Then the factory never runs, so no request or close can happen, and the
+    // source is reported as skipped rather than failed.
+    expect(created, 0);
+    expect(closed, isEmpty);
+    expect(videos.requestedChannels, isEmpty);
+    expect(report.outcomes.single.status, FeedSourceRefreshStatus.disabled);
+    expect(report.failures, isEmpty);
+    expect(report.refreshedSourceCount, 0);
+    expect(await loader.lastSuccessAt(), isNull);
+  });
+
+  test('does not create a disabled source on a single-source retry', () async {
+    // Given a disabled source and a direct retry request.
+    await subscribe('bilibili', 'b1');
+    var created = 0;
+    final videos = _FakeVideos(sourceId: 'bilibili', videoIds: const ['v1']);
+    final loader = buildLoader(
+      MediaSourceCatalog([
+        definition(
+          'bilibili',
+          const [],
+          videos: videos,
+          onCreate: () => created++,
+        ),
+      ]),
+      config: configWith(sourceEnabled: false),
+    );
+
+    // When the source is retried.
+    final outcome = await loader.refreshSource('bilibili');
+
+    // Then the retry is skipped without a request.
+    expect(outcome.status, FeedSourceRefreshStatus.disabled);
+    expect(created, 0);
+    expect(videos.requestedChannels, isEmpty);
+    expect(await loader.lastSuccessAt(), isNull);
+  });
+
+  test('only videos enabled: article requests are not made', () async {
+    // Given a source with both channels but articles turned off.
+    await subscribe('bilibili', 'b1');
+    final channels = _Channels();
+    final loader = buildBothLoader(
+      channels,
+      config: configWith(articles: false),
+    );
+
+    // When the unified feed refreshes.
+    final report = await loader.refreshAll();
+
+    // Then only the video channel is requested and stored.
+    expect(report.outcomes.single.status, FeedSourceRefreshStatus.updated);
+    expect(channels.videos.requestedChannels, ['b1']);
+    expect(channels.articles.requestedChannels, isEmpty);
+    expect(report.newEntryCount, 1);
+  });
+
+  test('only articles enabled: video requests are not made', () async {
+    // Given a source with both channels but videos turned off.
+    await subscribe('bilibili', 'b1');
+    final channels = _Channels();
+    final loader = buildBothLoader(channels, config: configWith(videos: false));
+
+    // When the unified feed refreshes.
+    final report = await loader.refreshAll();
+
+    // Then only the article channel is requested and stored.
+    expect(report.outcomes.single.status, FeedSourceRefreshStatus.updated);
+    expect(channels.videos.requestedChannels, isEmpty);
+    expect(channels.articles.requestedChannels, ['b1']);
+    expect(report.newEntryCount, 1);
+  });
+
+  test('both subscription channels disabled: no request or failure', () async {
+    // Given a subscribed source whose subscription features are both off.
+    await subscribe('bilibili', 'b1');
+    final channels = _Channels();
+    final loader = buildBothLoader(
+      channels,
+      config: configWith(videos: false, articles: false),
+    );
+
+    // When the unified feed refreshes.
+    final report = await loader.refreshAll();
+
+    // Then the source is skipped, closed exactly once, and not a failure.
+    expect(report.outcomes.single.status, FeedSourceRefreshStatus.disabled);
+    expect(report.failures, isEmpty);
+    expect(report.refreshedSourceCount, 0);
+    expect(channels.videos.requestedChannels, isEmpty);
+    expect(channels.articles.requestedChannels, isEmpty);
+    expect(channels.closed, ['bilibili']);
+    expect(await loader.lastSuccessAt(), isNull);
+  });
+
+  test('closes a source exactly once when it has no subscriptions', () async {
+    // Given a subscribed-capable source with no subscription rows.
+    final closed = <String>[];
+    final loader = buildLoader(
+      MediaSourceCatalog([definition('bilibili', const [], closed: closed)]),
+    );
+
+    // When the unified feed refreshes.
+    final report = await loader.refreshAll();
+
+    // Then the background source is still closed once.
+    expect(
+      report.outcomes.single.status,
+      FeedSourceRefreshStatus.noSubscriptions,
+    );
+    expect(closed, ['bilibili']);
+  });
+
+  test('ConfiguredSourceAccess refuses a disabled source before create', () {
+    // Given a disabled source with a factory that would record creation.
+    var created = 0;
+    final access = ConfiguredSourceAccess(
+      catalog: MediaSourceCatalog([
+        definition('bilibili', const [], onCreate: () => created++),
+      ]),
+      config: configWith(sourceEnabled: false),
+    );
+
+    // When access is requested.
+    final opened = access.open('bilibili');
+
+    // Then it is rejected without running the factory.
+    expect(opened, isA<ConfiguredSourceUnavailable>());
+    expect(
+      (opened as ConfiguredSourceUnavailable).reason,
+      ConfiguredSourceUnavailableReason.disabled,
+    );
+    expect(created, 0);
+  });
+
+  test('ConfiguredSourceAccess reports an unknown source', () {
+    final access = ConfiguredSourceAccess(
+      catalog: MediaSourceCatalog([]),
+      config: DataSourceConfig(),
+    );
+
+    final opened = access.open('missing');
+
+    expect(
+      (opened as ConfiguredSourceUnavailable).reason,
+      ConfiguredSourceUnavailableReason.unknownSource,
+    );
+  });
+
+  test('ConfiguredSourceSession closes the source only once', () async {
+    // Given an open background session.
+    final closed = <String>[];
+    final access = buildAccess(closed: closed);
+    final session = (access.open('bilibili') as ConfiguredSourceOpened).session;
+
+    // When it is closed twice.
+    await session.close();
+    await session.close();
+
+    // Then the source sees exactly one close.
+    expect(closed, ['bilibili']);
+  });
+
+  test('ConfiguredSourceAccess closes a mismatched source and rethrows', () {
+    // Given a factory that returns a source with the wrong ID.
+    final closed = <String>[];
+    final access = ConfiguredSourceAccess(
+      catalog: MediaSourceCatalog([
+        MediaSourceDefinition(
+          id: 'bilibili',
+          fallbackName: 'bilibili',
+          create: () => _FakeSource(
+            'other',
+            const SourceCapabilities(),
+            onClose: () => closed.add('other'),
+          ),
+        ),
+      ]),
+      config: DataSourceConfig(),
+    );
+
+    // When access is requested.
+    expect(() => access.open('bilibili'), throwsStateError);
+
+    // Then the created instance is closed instead of leaking.
+    expect(closed, ['other']);
+  });
+
+  test('ConfiguredSourceAccess normalizes IDs before config checks', () async {
+    // Given a disabled source and a caller that passes a non-canonical ID.
+    final closed = <String>[];
+    final access = buildAccess(
+      closed: closed,
+      config: configWith(sourceEnabled: false),
+    );
+
+    // When access is requested with surrounding spaces and upper case.
+    final opened = access.open(' BILIBILI ');
+
+    // Then the disabled policy still applies and no source is created.
+    expect(
+      (opened as ConfiguredSourceUnavailable).reason,
+      ConfiguredSourceUnavailableReason.disabled,
+    );
+    expect(closed, isEmpty);
+
+    // And an enabled lookup opens under the canonical ID.
+    final enabledAccess = buildAccess(closed: closed);
+    final session =
+        (enabledAccess.open(' BILIBILI ') as ConfiguredSourceOpened).session;
+    expect(session.sourceId, 'bilibili');
+    await session.close();
+    expect(closed, ['bilibili']);
   });
 }

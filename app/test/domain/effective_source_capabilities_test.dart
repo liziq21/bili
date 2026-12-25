@@ -314,4 +314,28 @@ void main() {
     expect(effective.videoFeeds, isEmpty);
     expect(identical(effective.liveFeeds.single, live), isTrue);
   });
+
+  test('the same feed id under two sources is configured independently', () {
+    final feed = _VideoFeed('home');
+    final config = DataSourceConfig().withFeedEnabled(
+      sourceId: 'source_a',
+      kind: FeedKind.videos,
+      feedId: 'home',
+      enabled: false,
+    );
+
+    final disabled = resolveEffectiveSourceCapabilities(
+      sourceId: 'source_a',
+      capabilities: _capabilities(videoFeeds: [feed]),
+      config: config,
+    );
+    final enabled = resolveEffectiveSourceCapabilities(
+      sourceId: 'source_b',
+      capabilities: _capabilities(videoFeeds: [feed]),
+      config: config,
+    );
+
+    expect(disabled.videoFeeds, isEmpty);
+    expect(enabled.videoFeeds, [same(feed)]);
+  });
 }
