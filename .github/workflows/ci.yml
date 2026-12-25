@@ -4,28 +4,22 @@ on:
   push:
     branches:
       - main
-  # target 分支不限：rerecord-goldens.yml 在功能分支上录出的基线 PR 目标不是 main，
-  # 限定 [main] 会让这类 PR 跳过全部检查，可以无门禁合入。
-  # 不监听 labeled/unlabeled：标签变化不改变代码，没有条件逻辑依赖这两个事件。
   pull_request:
     types: [opened, synchronize, reopened]
-  # 由 GITHUB_TOKEN 创建/更新 PR 时，GitHub 不会再次触发 Actions 工作流。
-  # 维护者可从 Actions 页面选择 PR head 分支手动补跑；不得改用 pull_request_target
-  # 执行不可信 PR 代码。
+  # GITHUB_TOKEN 创建/更新 PR 不会再次触发 Actions。维护者可手动补跑，
+  # 但必须提供 PR 编号；golden provenance 会校验所选分支确为该 PR 的 head。
   workflow_dispatch:
+    inputs:
+      pr_number:
+        description: "需要补跑的开放 PR 编号（必须与所选 head 分支匹配）"
+        required: true
+        type: string
 
-# 并发只在调用方（本文件）声明——被调用的可复用 workflow 绝不能自带 concurrency：
-# 在 workflow_call 上下文里 github.workflow 解析成调用方名（CI），各子 workflow
-# 会落到同一个 group 字符串上互相 cancel，并连带把调用方 run 一起取消（实测三轮
-# 推送全部 cancelled，annotation「Canceling since a higher priority waiting request
-# for CI-refs/pull/N/merge exists」即此）。取消语义由这里的 cancel-in-progress 承担。
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
-# 调用方 workflow 的 permissions 是调用链的权限上限——被调用的可复用 workflow
-# 的 job 权限不能超过这里。各被调用 workflow 的 job 各自声明了所需权限，
-# 这里取并集作为上限（security-events/actions 仅 SARIF 上传需要）。
+# 调用方 workflow 的 permissions 是调用链权限上限。
 permissions:
   contents: read
   security-events: write
@@ -33,20 +27,15 @@ permissions:
   pull-requests: read
 
 jobs:
-  # 单次 push/PR 只触发这一个 workflow：一个 concurrency 组、一组 check-run，
-  # 不再是多个独立 workflow 各跑一遍。各 job 分别调用同目录下的可复用
-  # workflow（on: workflow_call），job 定义在各自文件里。
   format:
     uses: ./.github/workflows/ci-format.yml
 
   test:
     uses: ./.github/workflows/ci-test.yml
 
-  # Build 与测试并行执行，不建立 needs: [test] 依赖，保持独立诊断能力。
   build:
     uses: ./.github/workflows/ci-build.yml
 
-  # golden 基线来源校验：PR 改动的 golden PNG 必须能追溯到 rerecord-goldens run。
   golden_provenance:
     uses: ./.github/workflows/ci-golden-provenance.yml
 
@@ -57,9 +46,8 @@ jobs:
     uses: ./.github/workflows/ci-skills.yml
 
   # Ruleset 唯一绑定此稳定 check：CI / Required Checks。
-  # 必须 always() 执行，且只接受全部上游 workflow 结论为 success。
-  # 上游 failure/cancelled/skipped 都不能被误判为通过；正常的按变更范围 no-op
-  # 应由子 workflow 的 step-level 条件实现，而不能跳过整个上游 job。
+  # 上游 failure/cancelled/skipped 均不能被误判为通过；按变更范围跳过
+  # 必须发生在子 workflow 的 step 层，不得跳过整个必需 workflow。
   required_checks:
     name: Required Checks
     if: always()
