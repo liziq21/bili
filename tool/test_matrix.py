@@ -284,7 +284,8 @@ def check_package_test_coverage(root: Path) -> list[str]:
     packages = set(discover_package_roots(root))
     for package in sorted(packages):
         if package in PACKAGE_TEST_EXCEPTIONS:
-            if not PACKAGE_TEST_EXCEPTIONS[package].strip():
+            reason = PACKAGE_TEST_EXCEPTIONS[package]
+            if not isinstance(reason, str) or not reason.strip():
                 problems.append(f'  Package test exception has no reason: {package}')
             continue
         test_dir = root / package / 'test'
