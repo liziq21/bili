@@ -1,6 +1,8 @@
 import 'package:app/data/repository/app_search_suggest_repository.dart';
 import 'package:app/data/repository/channel_playlists_repository.dart';
 import 'package:app/data/repository/channel_videos_repository.dart';
+import 'package:app/data/repository/app_live_room_repository.dart';
+import 'package:app/data/repository/creator_profile_repository.dart';
 import 'package:app/data/repository/danmaku_repository.dart';
 import 'package:app/data/repository/playlist_content_repository.dart';
 import 'package:app/data/repository/search/app_creator_profile_search_repository.dart';
@@ -10,15 +12,19 @@ import 'package:app/data/repository/search_contents_repository.dart';
 import 'package:app/data/repository/search_suggest_repository.dart';
 import 'package:app/data/repository/video_comment_repository.dart';
 import 'package:app/data/repository/video_detail_repository.dart';
+import 'package:app/database/app_database.dart';
+import 'package:app/database/dao/creator_profile_dao.dart';
 import 'package:app/domain/data_source_config.dart';
 import 'package:app/domain/product_feature.dart';
 import 'package:app/providers/media_sources_provider.dart';
 import 'package:app/providers/service_source_providers.dart';
 import 'package:data/data.dart';
+import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide Page;
 import 'package:model/model.dart';
 import 'package:provider/provider.dart';
+import 'package:provider/single_child_widget.dart';
 
 import '../helpers/danmaku_fakes.dart';
 import '../helpers/source_clients.dart';
@@ -36,6 +42,69 @@ class _TrackingSource() extends MediaSource {
   Future<void> close() async {
     closed = true;
   }
+}
+
+class _LiveDetailSource() extends LiveRoomDetailRemoteDataSource {
+  @override
+  String get sourceId => 'fake';
+
+  @override
+  Future<Result<LiveRoomDetail, Exception>> getLiveRoomDetail(
+    int roomId,
+  ) async => Result.success(
+    LiveRoomDetail(
+      roomId: roomId,
+      title: 'Title',
+      anchorName: 'Anchor',
+      online: 0,
+      isLive: true,
+    ),
+  );
+}
+
+class _LiveStreamSource() extends LiveRoomStreamRemoteDataSource {
+  @override
+  String get sourceId => 'fake';
+
+  @override
+  Future<Result<MediaStream, Exception>> getLiveRoomStream(
+    int roomId, {
+    int? preferQn,
+  }) async => Result.success(
+    MediaStream(videoUrl: 'https://example.com/live.m3u8', streamId: preferQn),
+  );
+}
+
+class _CreatorProfileSource() extends CreatorProfileRemoteDataSource {
+  @override
+  String get sourceId => 'fake';
+
+  @override
+  Future<Result<CreatorProfile, Exception>> getProfile(String id) async =>
+      Result.success(CreatorProfile(id: id, name: 'direct'));
+}
+
+class _CreatorSearchSource() extends CreatorProfileSearchRemoteDataSource {
+  @override
+  String get sourceId => 'fake';
+
+  @override
+  List<FilterGroup> get filters => const [];
+
+  @override
+  List<SortOption> get sortOptions => const [];
+
+  @override
+  Future<Result<Page<CreatorProfile>, Exception>> searchCreatorProfile(
+    String query, {
+    int? pageKey,
+  }) async => Result.success(
+    Page<CreatorProfile>(
+      number: 1,
+      totalPages: 1,
+      data: [CreatorProfile(id: query, name: 'searched')],
+    ),
+  );
 }
 
 class _VideoDetailSource() extends VideoDetailRemoteDataSource {
@@ -85,6 +154,7 @@ void main() {
     WidgetTester tester,
     MediaSource source, {
     DataSourceConfig? config,
+    List<SingleChildWidget> extraProviders = const [],
   }) async {
     final found = <Type, Object?>{};
     await tester.pumpWidget(
@@ -100,6 +170,7 @@ void main() {
             ]),
           ),
           Provider<DataSourceConfig>.value(value: config ?? DataSourceConfig()),
+          ...extraProviders,
         ],
         child: MaterialApp(
           home: ServiceSourceProviders(
@@ -109,6 +180,12 @@ void main() {
                 found[DanmakuRepository] = context.read<DanmakuRepository?>();
                 found[VideoDetailRepository] = context
                     .read<VideoDetailRepository?>();
+                found[AppLiveRoomRepository] = context
+                    .read<AppLiveRoomRepository?>();
+                found[CreatorProfileRepository] = context
+                    .read<CreatorProfileRepository?>();
+                found[CreatorProfileSearchRepository] = context
+                    .read<CreatorProfileSearchRepository?>();
                 return const SizedBox.shrink();
               },
             ),
@@ -123,9 +200,19 @@ void main() {
     bool videoDanmaku = false,
     bool liveDanmaku = false,
     bool detail = false,
+    bool liveDetail = false,
+    bool liveStream = false,
+    bool creatorProfile = false,
+    bool creatorSearch = false,
   }) => _CapabilitySource(
     'fake',
     SourceCapabilities(
+      creator: CreatorCapabilities(
+        profile: creatorProfile ? _CreatorProfileSource() : null,
+      ),
+      search: SearchCapabilities(
+        creatorProfiles: creatorSearch ? _CreatorSearchSource() : null,
+      ),
       video: VideoCapabilities(
         detail: detail ? _VideoDetailSource() : null,
         danmaku: videoDanmaku
@@ -133,6 +220,8 @@ void main() {
             : null,
       ),
       live: LiveCapabilities(
+        detail: liveDetail ? _LiveDetailSource() : null,
+        stream: liveStream ? _LiveStreamSource() : null,
         danmaku: liveDanmaku
             ? const FakeLiveDanmakuRemoteDataSource(sourceId: 'fake')
             : null,
@@ -357,6 +446,125 @@ void main() {
     expect(created.closed, isTrue);
   });
 
+  group('creator profile capability split', () {
+    Future<Map<Type, Object?>> pumpCreator(
+      WidgetTester tester,
+      MediaSource source,
+    ) async {
+      final database = AppDatabase(NativeDatabase.memory());
+      addTearDown(database.close);
+      return pumpSource(
+        tester,
+        source,
+        extraProviders: [
+          Provider<CreatorProfileDao>.value(value: database.creatorProfileDao),
+        ],
+      );
+    }
+
+    Future<void> expectProfileRead(Map<Type, Object?> found) async {
+      final repository =
+          found[CreatorProfileRepository] as CreatorProfileRepository?;
+      expect(repository, isNotNull);
+      expect(
+        await repository!.getProfile('42'),
+        isA<Success<CreatorProfile, Exception>>(),
+      );
+    }
+
+    testWidgets(
+      'direct lookup without search registers and reads the profile',
+      (tester) async {
+        final found = await pumpCreator(
+          tester,
+          sourceWith(creatorProfile: true),
+        );
+
+        expect(found[CreatorProfileSearchRepository], isNull);
+        final repository =
+            found[CreatorProfileRepository] as CreatorProfileRepository?;
+        expect(repository, isNotNull);
+        expect(
+          await repository!.getProfile('42'),
+          isA<Success<CreatorProfile, Exception>>(),
+        );
+      },
+    );
+
+    testWidgets('search without direct lookup still answers, via fallback', (
+      tester,
+    ) async {
+      final found = await pumpCreator(tester, sourceWith(creatorSearch: true));
+
+      expect(
+        found[CreatorProfileSearchRepository],
+        isA<CreatorProfileSearchRepository>(),
+      );
+      await expectProfileRead(found);
+    });
+
+    testWidgets('neither capability registers no profile repository', (
+      tester,
+    ) async {
+      final found = await pumpCreator(tester, sourceWith());
+
+      expect(found[CreatorProfileRepository], isNull);
+      expect(found[CreatorProfileSearchRepository], isNull);
+    });
+  });
+
+  group('live view capability split', () {
+    testWidgets(
+      'detail-only registers a repository whose stream is unavailable',
+      (tester) async {
+        final found = await pumpSource(tester, sourceWith(liveDetail: true));
+        final repository = found[AppLiveRoomRepository];
+        expect(repository, isA<AppLiveRoomRepository>());
+        repository as AppLiveRoomRepository;
+
+        expect(await repository.getLiveRoomDetail(1), isA<Success>());
+        expect(await repository.getLiveRoomStream(1), isA<Error>());
+      },
+    );
+
+    testWidgets('detail and stream serve both requests', (tester) async {
+      final found = await pumpSource(
+        tester,
+        sourceWith(liveDetail: true, liveStream: true),
+      );
+      final repository = found[AppLiveRoomRepository];
+      expect(repository, isA<AppLiveRoomRepository>());
+      repository as AppLiveRoomRepository;
+
+      expect(await repository.getLiveRoomDetail(1), isA<Success>());
+      expect(await repository.getLiveRoomStream(1), isA<Success>());
+    });
+
+    testWidgets('stream without detail does not register a repository', (
+      tester,
+    ) async {
+      final found = await pumpSource(tester, sourceWith(liveStream: true));
+
+      expect(found[AppLiveRoomRepository], isNull);
+    });
+
+    testWidgets('disabling live view removes detail and stream', (
+      tester,
+    ) async {
+      final found = await pumpSource(
+        tester,
+        sourceWith(liveDetail: true, liveStream: true),
+        config: DataSourceConfig().withFeatureEnabled(
+          sourceId: 'fake',
+          feature: ProductFeature.liveView,
+          enabled: false,
+        ),
+      );
+
+      expect(found[AppLiveRoomRepository], isNull);
+    });
+  });
+
   group('danmaku capability matrix', () {
     testWidgets('video-only registers a repository that rejects live', (
       tester,
@@ -439,6 +647,7 @@ void main() {
 
       expect(found[DanmakuRepository], isNull);
       expect(found[VideoDetailRepository], isNull);
+      expect(found[AppLiveRoomRepository], isNull);
     });
 
     testWidgets('a failing capability read closes the source and rethrows', (

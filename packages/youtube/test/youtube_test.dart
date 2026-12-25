@@ -50,6 +50,10 @@ void main() {
 
       expect(videoDS.filters, isNotEmpty);
       expect(videoDS.filters.length, equals(3));
+      // Channel search takes only a query and page key, so it must not
+      // advertise sort/filter metadata it cannot apply.
+      expect(creatorDS.sortOptions, isEmpty);
+      expect(creatorDS.filters, isEmpty);
       expect(
         youtube.capabilities.feeds.videos.map((feed) => feed.id),
         equals(['live', 'gaming', 'podcasts']),

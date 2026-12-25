@@ -1,6 +1,8 @@
 import 'package:data/data.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 
+import '../../../domain/effective_source_capabilities.dart';
 import '../../../main.dart';
 import '../../../player/media_playback_controller.dart';
 import '../bloc/live_bloc.dart';
@@ -40,6 +42,9 @@ class const LiveScreenBody({
       controller: controller,
       stream: state.mediaStream,
       streamError: state.streamError,
+      streamAvailable:
+          context.read<EffectiveSourceCapabilities?>()?.liveStreamAvailable ??
+          true,
       roomId: roomId,
       fullscreen: fullscreen,
       surfaceBuilder: surfaceBuilder,

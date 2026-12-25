@@ -36,8 +36,10 @@ void main() {
 
       expect(capabilities.search.aggregate, isNull);
       expect(capabilities.search.videos, isNull);
+      expect(capabilities.creator.profile, isNull);
       expect(capabilities.video.detail, isNull);
       expect(capabilities.live.detail, isNull);
+      expect(capabilities.live.stream, isNull);
       expect(capabilities.channel.videos, isNull);
       expect(capabilities.playlist.content, isNull);
       expect(capabilities.feeds.videos, isEmpty);

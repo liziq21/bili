@@ -21,6 +21,7 @@ final class _Capability()
         VideoCommentRepliesRemoteDataSource,
         DanmakuRemoteDataSource,
         LiveRoomDetailRemoteDataSource,
+        LiveRoomStreamRemoteDataSource,
         LiveDanmakuRemoteDataSource,
         UserVideosRemoteDataSource,
         UserArticlesRemoteDataSource,
@@ -47,6 +48,7 @@ SourceCapabilities _capabilities({
   bool videoReplies = false,
   bool videoDanmaku = false,
   bool liveDetail = false,
+  bool liveStream = false,
   bool liveDanmaku = false,
   bool channelVideos = false,
   bool channelArticles = false,
@@ -58,10 +60,10 @@ SourceCapabilities _capabilities({
     search: SearchCapabilities(
       videos: videoSearch ? capability : null,
       creatorProfiles: creatorSearch ? capability : null,
-      creatorProfile: creatorProfile ? capability : null,
       liveRooms: liveRoomSearch ? capability : null,
       suggest: searchSuggest ? capability : null,
     ),
+    creator: CreatorCapabilities(profile: creatorProfile ? capability : null),
     video: VideoCapabilities(
       detail: videoDetail ? capability : null,
       stream: videoStream ? capability : null,
@@ -71,6 +73,7 @@ SourceCapabilities _capabilities({
     ),
     live: LiveCapabilities(
       detail: liveDetail ? capability : null,
+      stream: liveStream ? capability : null,
       danmaku: liveDanmaku ? capability : null,
     ),
     channel: ChannelCapabilities(

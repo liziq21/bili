@@ -10,6 +10,7 @@
 | 发现（Discovery） | 无需指定目标对象即可获取一组内容 | VideoFeed / LiveRoomFeed | 推荐、热门、趋势、排行榜、目录等来源定义入口；不是关键词搜索 |
 | 搜索（Search） | 由用户提供关键词定位结果 | VideoSearch、CreatorProfileSearch、LiveRoomSearch、AggregateSearch | query 是必要语义；来源可有独立 filters/sort |
 | 精确读取（Lookup） | 按已知来源 ID 获取对象 | CreatorProfile、VideoDetail、LiveRoomDetail | 不要求关键词，不应放进 Search 语义 |
+| 播放资源解析（Stream resolution） | 按已知媒体/房间 ID 获取时效播放地址 | MediaStream、LiveRoomStream | 目标对象必须存在，但读取独立于详情；失败只影响播放 |
 | 频道内容（Channel listing） | 指定频道/创作者 ID 获取其投稿 | UserVideos、UserArticles、ChannelPlaylists | 是归属对象内容列表，不是发现，也不是搜索 |
 | 播放列表内容（Collection listing） | 指定 playlist ID 获取内容 | PlaylistContent | 目标集合明确，分页属于集合内容 |
 | 订阅同步（Subscription sync） | 对本地订阅集合刷新动态 | FeedRepository + UserVideos/UserArticles + DB | App 本地工作流；不是来源 Discovery Feed，也不是普通频道页查询 |
@@ -44,7 +45,16 @@ class const SearchQuery({
 - `filters`：可选过滤条件；FilterGroup 由稳定 key 和稳定 option value 表达。
 - `parameters` 仅将排序和过滤映射为来源请求参数；来源实现仍负责参数解释与验证。
 
-当前 SearchRemoteDataSource 暴露 filters / sortOptions 元数据，但不同搜索能力并不保证消费所有 SearchQuery 字段。例如 AppCreatorProfileSearchRepository 当前转发 query 与 pageKey，不传 sortOption/filters。不得仅因共用 SearchContentsRepository<T> 就推断所有搜索类型有相同参数能力。
+当前 SearchRemoteDataSource 暴露 filters / sortOptions 元数据，但不同搜索能力并不保证消费所有 SearchQuery 字段。审查结果（#1340）：
+
+| 搜索能力 | filters / sortOptions | 实际消费的参数 |
+|---|---|---|
+| VideoSearch | 声明来源真实支持的排序与过滤 | query、pageKey、sortOption、filters |
+| CreatorProfileSearch | 均为空 | query、pageKey |
+| LiveRoomSearch | 均为空 | query、pageKey |
+| AggregateSearch | 均为空 | query、pageKey |
+
+`AppCreatorProfileSearchRepository` 与 `AppLiveRoomSearchRepository` 只转发 query 与 pageKey，与来源声明一致；空元数据表示“该能力不接受排序/过滤”，不是“尚未接线”。不得仅因共用 `SearchContentsRepository<T>` 就推断所有搜索类型有相同参数能力；新增搜索能力必须同时给出元数据与实际消费字段，并由来源级测试锁定。
 
 ## 4. 排序与过滤决策
 
@@ -75,7 +85,7 @@ class const SearchQuery({
 
 ## 6. 当前需跟踪的接口风险
 
-- SearchContentsRepository<T> 的统一 filters/sortOptions/search(SearchQuery) 表面契约，比部分搜索端点真实支持的参数更宽；需评估是按能力拆分参数契约，还是保证未支持字段不会暴露。
+- SearchContentsRepository<T> 的统一 filters/sortOptions/search(SearchQuery) 表面契约，比部分搜索端点真实支持的参数更宽。当前决定：保留共享接口，以“能力接口的元数据声明 + 只转发已声明字段”保证一致；不为每种搜索复制一套 Repository。改为按能力拆分参数契约需重新评估消费者与 UI。
 - SearchQuery 的 pageKey 名称/类型不能表达所有 continuation 协议，但 token 当前由来源实例管理；不要为“统一”把 token 上移 App。
 - LiveRoomFeed、VideoFeed、Search Page、本地 keyset cursor 不应被强行收敛成一个底层分页实现。
 - AggregateSearchPage 的聚合结果分页应单独审查，不能当成普通单类型 Page 的别名。

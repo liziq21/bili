@@ -22,7 +22,7 @@
 |---|---|---|---|
 | Search | AggregateSearch | query + page -> AggregateSearchPage | 独立综合搜索入口；不等于多个搜索并发 |
 | Search | CreatorProfileSearch | query + page -> Page<CreatorProfile> | 搜索列表 |
-| Search | CreatorProfile | creatorId -> CreatorProfile | 精确读取，不经过搜索端点；当前 bundle 归属待重整 |
+| Creator | CreatorProfile | creatorId -> CreatorProfile | 精确读取，不经过搜索端点；独立于 CreatorProfileSearch |
 | Search | LiveRoomSearch | query + page -> Page<LiveRoomModel> | 关键词搜索 |
 | Search | VideoSearch | SearchQuery -> Page<VideoModel> | 搜索参数由来源解释 |
 | Search | SearchSuggest | query -> suggestions | 联想，不等同搜索结果 |
@@ -31,7 +31,8 @@
 | Video | VideoComment | videoId + page -> comments | 根评论分页 |
 | Video | VideoCommentReplies | videoId + rootCommentId + page -> replies | 可独立缺失；依赖产品功能 video_comments |
 | Video | Danmaku | videoId + pageIndex? -> timed comments | 一次性/批量视频弹幕 |
-| Live | LiveRoomDetail | roomId -> detail + stream | 当前接口把详情与直播流方法放在同一接口，语义与错误边界待拆分评估 |
+| Live | LiveRoomDetail | roomId -> LiveRoomDetail | 只读取房间详情，不含播放地址 |
+| Live | LiveRoomStream | roomId + preferQn? -> MediaStream | 可选子能力；缺失时详情仍可用，仅播放不可用 |
 | Live | LiveDanmaku | roomId -> Stream<DanmakuComment> | 实时流生命周期独立 |
 | Channel | UserVideos | channelId + page -> videos | 频道投稿列表；也供订阅刷新消费 |
 | Channel | UserArticles | channelId + page -> articles | 频道文章列表；也供订阅刷新消费 |
@@ -46,14 +47,14 @@
 |---|---|---|
 | video_search | search.videos | 视频关键词搜索 |
 | creator_search | search.creatorProfiles | 创作者搜索 |
-| creator_profile | search.creatorProfile | 按 ID 读取资料；当前技术 bundle 名称不够准确 |
+| creator_profile | creator.profile | 按 ID 读取资料；与 creator_search 独立 |
 | live_room_search | search.liveRooms | 直播间关键词搜索 |
 | search_suggest | search.suggest | 联想 |
 | video_view | video.detail | 详情；stream 是可选子能力 |
 | video_comments | video.comments | 根评论 |
 | comment_replies | video.comments + video.replies | 回复功能依赖评论父功能 |
 | video_danmaku | video.danmaku | 视频弹幕 |
-| live_view | live.detail | 当前 live.detail 也包含直播流方法 |
+| live_view | live.detail + optional live.stream | 详情决定入口；流地址缺失时播放器显示不支持且不发流请求 |
 | live_danmaku | live.danmaku | 实时弹幕 |
 | channel_videos / channel_articles / channel_playlists | 对应 channel 能力 | 频道内容入口 |
 | playlist_content | playlist.content | 播放列表内容 |
@@ -68,8 +69,8 @@
 4. 频道投稿页面与订阅后台刷新可以共享 UserVideos/UserArticles 远端接口，但它们是不同消费者和产品开关。
 5. 播放列表目录与播放列表内容是不同能力。
 6. SearchSuggest 不等同搜索。
-7. CreatorProfile 按 ID 获取不是搜索。将其长期放在 SearchCapabilities 只是当前代码分组，不是领域语义决策；后续能力 bundle 调整应将其归入 Creator/Profile 语义域。
-8. LiveRoomDetailRemoteDataSource 当前包含 getLiveRoomStream；详情与流地址是不同请求和错误边界。新能力模型应允许独立注入直播流，不应因来源不支持直播流而丢失房间详情。具体拆分由实施工单确认兼容性与消费者，不在本次文档提交直接改接口。
+7. CreatorProfile 按 ID 获取不是搜索，已归入独立的 `CreatorCapabilities.profile`；`creator_profile` 产品功能只依赖该字段，不再借用 `search` bundle。
+8. 直播流地址已从详情接口拆出为 `LiveRoomStreamRemoteDataSource`（`live.stream`）。详情与流是不同请求和错误边界：来源不提供流能力时仍可提供 `live.detail`，详情页正常工作，`AppLiveRoomRepository.getLiveRoomStream` 返回明确失败。
 
 ## 5. 能力组合关系
 
@@ -78,6 +79,7 @@
 | required | comment_replies -> video_comments | 父功能关闭，子功能无效 |
 | optional sub-capability | video_view + video.stream | 无流时仍可浏览详情 |
 | shared technical capability | channel.videos -> channel page + subscription refresh | 多个消费者共享远端契约，但产品开关独立 |
+| optional sub-capability | live_view + live.stream | 无流地址时仍可浏览直播间详情 |
 | alternative/fallback | CreatorProfile direct lookup -> CreatorProfileSearch fallback | 优先直接读取；限流错误不退回搜索 |
 | independent | video.danmaku vs live.danmaku | 不互相推导可用性 |
 | stateful instance | FeedRemoteDataSource | 必须保留同一实例身份与分页令牌 |

@@ -66,6 +66,8 @@ CreatorProfile 描述平台公开资料；LocalSubscription 描述本地用户�
 
 LiveRoom 表示房间/频道身份，LiveRoomDetail 表示房间当前详情；一次直播场次（LiveSession）可能有独立开始/结束生命周期，但现有模型与消费者尚未证明需要该实体。暂不新增。
 
+直播播放地址是请求时效的 `MediaStream`，不是 LiveRoomDetail 的字段，也不缓存在房间身份上；它与详情是两次独立请求，分别由 `live.detail` 与 `live.stream` 能力提供。来源可以只有详情，此时页面仍展示房间信息，只有播放不可用。
+
 ### 4.6 ID 与来源命名空间
 
 Video/Creator/Playlist 多为 String ID，LiveRoomModel/LiveRoomDetail 使用 int。它们都是来源内 ID，不是全局 ID。数据库/缓存/路由等跨来源持久身份必须携带 sourceId。暂不进行全仓 ID 类型统一；任何改动必须先证明收益并覆盖序列化、数据库迁移、路由和来源 API 映射。

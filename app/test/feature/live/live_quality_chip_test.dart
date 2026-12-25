@@ -15,7 +15,8 @@ import 'package:app/design/design.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
 
 /// 直播房间数据源桩：记录调用、返回可播放流。
-class _FakeLiveRoomDataSource() implements LiveRoomDetailRemoteDataSource {
+class _FakeLiveRoomDataSource()
+    implements LiveRoomDetailRemoteDataSource, LiveRoomStreamRemoteDataSource {
   @override
   String get sourceId => 'fake';
 
@@ -55,7 +56,7 @@ class _FakeLiveRoomDataSource() implements LiveRoomDetailRemoteDataSource {
 /// 由测试控制的房间数据源：让 chip 停在「切换中」状态，直到测试放行。
 class _PendingLiveRoomStreamDataSource(
   final Future<Result<MediaStream, Exception>> pendingStream,
-) implements LiveRoomDetailRemoteDataSource {
+) implements LiveRoomDetailRemoteDataSource, LiveRoomStreamRemoteDataSource {
   @override
   String get sourceId => 'fake';
 
@@ -101,7 +102,9 @@ void main() {
           MediaQualityOption(streamId: 250, label: 'HD+'),
         ],
       );
-      final bloc = LiveBloc(repository: AppLiveRoomRepository(dataSource));
+      final bloc = LiveBloc(
+        repository: AppLiveRoomRepository(dataSource, dataSource),
+      );
       addTearDown(bloc.close);
 
       await tester.pumpWidget(
@@ -152,7 +155,10 @@ void main() {
       alternatives: [MediaQualityOption(streamId: 400, label: 'FHD')],
     );
     final bloc = LiveBloc(
-      repository: AppLiveRoomRepository(_FakeLiveRoomDataSource()),
+      repository: AppLiveRoomRepository(
+        _FakeLiveRoomDataSource(),
+        _FakeLiveRoomDataSource(),
+      ),
     );
     addTearDown(bloc.close);
 
@@ -192,7 +198,10 @@ void main() {
       alternatives: [MediaQualityOption(streamId: 400, label: 'FHD')],
     );
     final bloc = LiveBloc(
-      repository: AppLiveRoomRepository(_FakeLiveRoomDataSource()),
+      repository: AppLiveRoomRepository(
+        _FakeLiveRoomDataSource(),
+        _FakeLiveRoomDataSource(),
+      ),
     );
     addTearDown(bloc.close);
 
@@ -246,7 +255,10 @@ void main() {
       alternatives: [MediaQualityOption(streamId: 400, label: 'FHD')],
     );
     final bloc = LiveBloc(
-      repository: AppLiveRoomRepository(_FakeLiveRoomDataSource()),
+      repository: AppLiveRoomRepository(
+        _FakeLiveRoomDataSource(),
+        _FakeLiveRoomDataSource(),
+      ),
     );
     addTearDown(bloc.close);
 
@@ -292,6 +304,7 @@ void main() {
     );
     final bloc = LiveBloc(
       repository: AppLiveRoomRepository(
+        _PendingLiveRoomStreamDataSource(pending.future),
         _PendingLiveRoomStreamDataSource(pending.future),
       ),
     );

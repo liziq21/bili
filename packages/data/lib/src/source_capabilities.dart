@@ -14,6 +14,7 @@ import 'remote_data_source.dart';
 @immutable
 class const SourceCapabilities({
   final SearchCapabilities search = const SearchCapabilities(),
+  final CreatorCapabilities creator = const CreatorCapabilities(),
   final VideoCapabilities video = const VideoCapabilities(),
   final LiveCapabilities live = const LiveCapabilities(),
   final ChannelCapabilities channel = const ChannelCapabilities(),
@@ -26,10 +27,20 @@ class const SourceCapabilities({
 class const SearchCapabilities({
   final AggregateSearchRemoteDataSource? aggregate,
   final CreatorProfileSearchRemoteDataSource? creatorProfiles,
-  final CreatorProfileRemoteDataSource? creatorProfile,
   final LiveRoomSearchRemoteDataSource? liveRooms,
   final VideoSearchRemoteDataSource? videos,
   final SearchSuggestRemoteDataSource? suggest,
+});
+
+/// Creator-domain capabilities.
+///
+/// Direct lookup by creator ID is not a search operation: it uses no keyword
+/// and does not share the search endpoint's rate limit. It stays independent
+/// from [SearchCapabilities.creatorProfiles] so a source can offer either
+/// without the other.
+@immutable
+class const CreatorCapabilities({
+  final CreatorProfileRemoteDataSource? profile,
 });
 
 /// Video-domain capabilities.
@@ -46,6 +57,7 @@ class const VideoCapabilities({
 @immutable
 class const LiveCapabilities({
   final LiveRoomDetailRemoteDataSource? detail,
+  final LiveRoomStreamRemoteDataSource? stream,
   final LiveDanmakuRemoteDataSource? danmaku,
 });
 

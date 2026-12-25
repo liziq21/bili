@@ -1,7 +1,7 @@
 # 来源能力支持矩阵
 
 - 状态：Accepted（由 ADR-0006 决策）
-- 证据基线：仓库 main，commit `27eb9ed6ec8a6fec5688289c741651d3588dbe73`。
+- 证据基线：仓库 main，commit `27eb9ed6ec8a6fec5688289c741651d3588dbe73`；能力契约对齐代码见 commit `0ccfef86d6624c791be5a65d1b48a708a4ae8513`（#1340）。
 - “支持”指来源代码已装配对应中立能力；不代表每个能力都有 App 产品消费者，也不代表服务端永远可用。
 
 ## 1. 当前来源支持矩阵
@@ -10,7 +10,7 @@
 |---|---:|---:|---|
 | AggregateSearch | 是 | 否 | BiliAggregateSearchRemoteDataSource；YouTube capabilities 未装配 |
 | CreatorProfileSearch | 是 | 是 | 两侧独立搜索适配器 |
-| CreatorProfile direct lookup | 是 | 否 | BiliCreatorProfileRemoteDataSource |
+| CreatorProfile direct lookup | 是 | 否 | BiliCreatorProfileRemoteDataSource；装配在 `creator.profile` |
 | LiveRoomSearch | 是 | 否 | BiliLiveRoomSearchRemoteDataSource |
 | VideoSearch | 是 | 是 | 各自来源适配器 |
 | SearchSuggest | 是 | 是 | 各自来源适配器 |
@@ -19,7 +19,8 @@
 | VideoComment | 是 | 是 | YouTube 使用 continuation token |
 | VideoCommentReplies | 是 | 否 | 当前 YouTube 未装配 |
 | VideoDanmaku | 是 | 否 | Bilibili |
-| LiveRoomDetail | 是 | 否 | 当前接口同时含直播流方法 |
+| LiveRoomDetail | 是 | 否 | BiliLiveRoomDetailRemoteDataSource；只读详情 |
+| LiveRoomStream | 是 | 否 | BiliLiveRoomStreamRemoteDataSource；独立于详情 |
 | LiveDanmaku | 是 | 否 | Bilibili 实时流 |
 | UserVideos | 是 | 是 | 频道投稿/订阅刷新 |
 | UserArticles | 是 | 否 | Bilibili |
@@ -45,6 +46,8 @@ Feed 的稳定身份为 `(sourceId, feedKind, feedId)`。来源实现持有 cont
 
 - “否”表示当前代码未声明该能力，不是平台 API 永远不支持。
 - “是”表示能力对象装配，不保证请求在所有网络/账号/地区条件下成功。
+- LiveRoomDetail 与 LiveRoomStream 是两个单元格：来源可以实现详情而不提供播放地址，两者不再由同一接口推断。
+- 各搜索能力声明自己的 filters/sortOptions；CreatorProfileSearch 与 LiveRoomSearch 声明空元数据，与只消费 query/pageKey 的实现一致。
 - 频道文章支持与 channel_articles 页面已交付是两回事；当前仅部分订阅链消费。
 - AggregateSearch 已有底层能力不代表 App 当前暴露综合搜索入口。
 - ProductFeature 开关与 Feed 实例开关分别按 ADR-0003 执行。

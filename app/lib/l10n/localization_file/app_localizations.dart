@@ -2261,6 +2261,12 @@ abstract class AppLocalizations {
   /// **'Failed to load live stream'**
   String get liveStreamError;
 
+  /// player placeholder when the source has no live stream capability
+  ///
+  /// In en, this message translates to:
+  /// **'This source doesn\'t support live playback'**
+  String get liveStreamUnsupported;
+
   /// live room detail and stream
   ///
   /// In en, this message translates to:

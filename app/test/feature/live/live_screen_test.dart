@@ -21,7 +21,8 @@ import 'package:provider/provider.dart';
 
 import '../video/fake_platform_player.dart';
 
-class _FakeLiveDataSource() extends LiveRoomDetailRemoteDataSource {
+class _FakeLiveDataSource()
+    implements LiveRoomDetailRemoteDataSource, LiveRoomStreamRemoteDataSource {
   @override
   String get sourceId => 'fake';
 
@@ -49,6 +50,9 @@ class _FakeLiveDataSource() extends LiveRoomDetailRemoteDataSource {
   /// getLiveRoomDetail 被调用的次数，用于验证后台轮询的启停。
   int detailCalls = 0;
 
+  /// getLiveRoomStream 被调用的次数，用于验证能力缺失时不发请求。
+  int streamCalls = 0;
+
   @override
   Future<Result<LiveRoomDetail, Exception>> getLiveRoomDetail(
     int roomId,
@@ -75,6 +79,7 @@ class _FakeLiveDataSource() extends LiveRoomDetailRemoteDataSource {
     int roomId, {
     int? preferQn,
   }) async {
+    streamCalls++;
     final gate = streamGate;
     if (gate != null) await gate.future;
     if (!streamSucceeds) return Result.error(Exception('Stream unavailable'));
@@ -99,7 +104,7 @@ Widget _buildScreen(
   return MultiProvider(
     providers: [
       Provider<AppLiveRoomRepository>.value(
-        value: AppLiveRoomRepository(source),
+        value: AppLiveRoomRepository(source, source),
       ),
       if (effective != null)
         Provider<EffectiveSourceCapabilities>.value(value: effective),
@@ -143,6 +148,36 @@ void main() {
     expect(find.text('Retry'), findsOneWidget);
     expect(find.byType(FilledButton), findsOneWidget);
   });
+
+  testWidgets(
+    'a source without live stream shows unsupported state without retry',
+    (tester) async {
+      final source = _FakeLiveDataSource();
+      await tester.pumpWidget(
+        _buildScreen(
+          source,
+          effective: EffectiveSourceCapabilities(
+            sourceId: 'fake',
+            sourceEnabled: true,
+            features: const {ProductFeature.liveView},
+            videoFeeds: const [],
+            liveFeeds: const [],
+            videoStreamAvailable: false,
+            liveStreamAvailable: false,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text("This source doesn't support live playback"),
+        findsOneWidget,
+      );
+      expect(find.text('Retry'), findsNothing);
+      expect(find.text('Test Live Room'), findsOneWidget);
+      expect(source.streamCalls, 0);
+    },
+  );
 
   testWidgets('embedded controls expose play/pause and a fullscreen entry', (
     tester,
@@ -190,6 +225,7 @@ void main() {
           videoFeeds: const [],
           liveFeeds: const [],
           videoStreamAvailable: false,
+          liveStreamAvailable: true,
         ),
       ),
     );

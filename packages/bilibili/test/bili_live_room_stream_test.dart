@@ -108,8 +108,8 @@ MediaStream expectOk(Result<MediaStream, Exception> result) {
 }
 
 void main() {
-  BiliLiveRoomDetailRemoteDataSource sourceFor(MockLiveRoomNetwork network) =>
-      BiliLiveRoomDetailRemoteDataSource(
+  BiliLiveRoomStreamRemoteDataSource sourceFor(MockLiveRoomNetwork network) =>
+      BiliLiveRoomStreamRemoteDataSource(
         network: network,
         browserUserAgent: 'test-agent',
         // 探测不联网：默认全部可用，候选选择另由 fallback 组验证。
@@ -240,7 +240,7 @@ void main() {
 
     test('probes FLV before HLS and returns the FLV address', () async {
       final probed = <String>[];
-      final source = BiliLiveRoomDetailRemoteDataSource(
+      final source = BiliLiveRoomStreamRemoteDataSource(
         network: MockLiveRoomNetwork(playInfoJson: playInfoWithBoth()),
         browserUserAgent: 'test-agent',
         probe: (url, headers) async {
@@ -259,7 +259,7 @@ void main() {
 
     test('falls back to HLS when the FLV address never responds', () async {
       final probed = <String>[];
-      final source = BiliLiveRoomDetailRemoteDataSource(
+      final source = BiliLiveRoomStreamRemoteDataSource(
         network: MockLiveRoomNetwork(playInfoJson: playInfoWithBoth()),
         browserUserAgent: 'test-agent',
         probe: (url, headers) async {
@@ -278,7 +278,7 @@ void main() {
 
     test('tries the next CDN host when the first one is dead', () async {
       final probed = <String>[];
-      final source = BiliLiveRoomDetailRemoteDataSource(
+      final source = BiliLiveRoomStreamRemoteDataSource(
         network: MockLiveRoomNetwork(
           playInfoJson: playInfoWithBoth(
             flvHosts: const [
@@ -304,7 +304,7 @@ void main() {
     test(
       'reports every candidate as unavailable when all probes fail',
       () async {
-        final source = BiliLiveRoomDetailRemoteDataSource(
+        final source = BiliLiveRoomStreamRemoteDataSource(
           network: MockLiveRoomNetwork(playInfoJson: playInfoWithBoth()),
           browserUserAgent: 'test-agent',
           probe: (url, headers) async => false,
@@ -362,7 +362,7 @@ void main() {
             },
           },
         };
-        final source = BiliLiveRoomDetailRemoteDataSource(
+        final source = BiliLiveRoomStreamRemoteDataSource(
           network: MockLiveRoomNetwork(playInfoJson: playInfo),
           browserUserAgent: 'test-agent',
           probe: (url, headers) async {
@@ -477,7 +477,7 @@ void main() {
 
     test('probes the requested quality before the FLV default', () async {
       final probed = <String>[];
-      final source = BiliLiveRoomDetailRemoteDataSource(
+      final source = BiliLiveRoomStreamRemoteDataSource(
         network: MockLiveRoomNetwork(
           playInfoJson: playInfoJson([
             streamJson('http_stream', 'flv', [
@@ -507,7 +507,7 @@ void main() {
 
     test('honours the default quality when no qn is requested', () async {
       final probed = <String>[];
-      final source = BiliLiveRoomDetailRemoteDataSource(
+      final source = BiliLiveRoomStreamRemoteDataSource(
         network: MockLiveRoomNetwork(
           playInfoJson: playInfoJson([
             streamJson('http_stream', 'flv', [
@@ -537,7 +537,7 @@ void main() {
       'falls back to the highest available quality, not the first codec',
       () async {
         final probed = <String>[];
-        final source = BiliLiveRoomDetailRemoteDataSource(
+        final source = BiliLiveRoomStreamRemoteDataSource(
           network: MockLiveRoomNetwork(
             playInfoJson: playInfoJson([
               // FLV 排在协议前面，但只有 150；请求的原画只在 HLS 上给到 250。
@@ -566,7 +566,7 @@ void main() {
 
     test('probes HLS before FLV when the player runs in a browser', () async {
       final probed = <String>[];
-      final source = BiliLiveRoomDetailRemoteDataSource(
+      final source = BiliLiveRoomStreamRemoteDataSource(
         network: MockLiveRoomNetwork(
           playInfoJson: playInfoJson([
             streamJson('http_stream', 'flv', [
@@ -594,7 +594,7 @@ void main() {
 
     test('falls back to another codec of the same format', () async {
       final probed = <String>[];
-      final source = BiliLiveRoomDetailRemoteDataSource(
+      final source = BiliLiveRoomStreamRemoteDataSource(
         network: MockLiveRoomNetwork(
           playInfoJson: playInfoJson([
             streamJson('http_stream', 'flv', [
@@ -630,7 +630,7 @@ void main() {
 
     test('probes through the injected HTTP client', () async {
       final requested = <String>[];
-      final source = BiliLiveRoomDetailRemoteDataSource(
+      final source = BiliLiveRoomStreamRemoteDataSource(
         network: MockLiveRoomNetwork(
           playInfoJson: playInfoJson([
             streamJson('http_stream', 'flv', [
@@ -654,7 +654,7 @@ void main() {
 
     test('keeps probing when a probe itself throws', () async {
       final probed = <String>[];
-      final source = BiliLiveRoomDetailRemoteDataSource(
+      final source = BiliLiveRoomStreamRemoteDataSource(
         network: MockLiveRoomNetwork(
           playInfoJson: playInfoJson([
             streamJson('http_stream', 'flv', [

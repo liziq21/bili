@@ -107,7 +107,12 @@ EffectiveSourceCapabilities（不可变、按 source scope）
 - `videoFeeds` / `liveFeeds`：按 `(sourceId, feedKind, feedId)` 过滤后的原始 Feed
   实例，保持对象身份与分页状态；
 - `videoStreamAvailable`：`video_view` 有效且来源提供 `video.stream` 时才为真；
-  播放是 `video_view` 的可选子能力，不单独设用户开关。
+  播放是 `video_view` 的可选子能力，不单独设用户开关；
+- `liveStreamAvailable`：`live_view` 有效且来源提供 `live.stream` 时才为真。
+  直播流同样是可选子能力：只提供 `live.detail` 的来源仍可进入直播间，播放器显示
+  “不支持播放”而不是可重试的加载失败，且不发送流请求。
+
+`live_view` 的功能入口只由 `live.detail` 决定；`live.stream` 不单独设用户开关。
 
 解析器 `resolveEffectiveSourceCapabilities` 是纯函数：不创建来源、不做 I/O、不读
 偏好、不依赖 Flutter。`ServiceSourceProviders` 在创建 source scope 时计算一次，
@@ -134,13 +139,15 @@ EffectiveSourceCapabilities（不可变、按 source scope）
 产品功能                                   -> Repository
 video_search                               -> VideoSearchRepository
 creator_search                             -> CreatorProfileSearchRepository
-creator_search | creator_profile           -> CreatorProfileRepository（按功能分别传可选依赖）
+creator_profile                            -> CreatorProfileRepository（搜索 fallback 仅在 creator_search 有效时注入）
+creator_search（无 creator_profile）        -> CreatorProfileRepository（仅搜索 fallback）
+creator_profile + creator_search           -> CreatorProfileRepository（直接读取 + 搜索 fallback）
 search_suggest                             -> SearchSuggestRepository
 live_room_search                           -> LiveRoomSearchRepository
 video_view                                 -> VideoDetailRepository（stream 仅在 videoStreamAvailable 时注入）
 video_comments | comment_replies           -> VideoCommentRepository（按功能分别传可选依赖）
 video_danmaku | live_danmaku               -> DanmakuRepository（两侧独立，见下）
-live_view                                  -> AppLiveRoomRepository
+live_view                                  -> AppLiveRoomRepository（stream 仅在 liveStreamAvailable 时注入）
 playlist_content                           -> PlaylistContentRepository
 channel_playlists                          -> ChannelPlaylistsRepository
 channel_videos                             -> ChannelVideosRepository

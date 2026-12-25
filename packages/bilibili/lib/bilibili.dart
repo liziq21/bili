@@ -6,6 +6,7 @@ export 'src/bili.dart';
 export 'src/category.dart';
 export 'src/data/source/bili_media_stream_remote_data_source.dart';
 export 'src/data/source/bili_live_room_detail_remote_data_source.dart';
+export 'src/data/source/bili_live_room_stream_remote_data_source.dart';
 export 'src/data/source/bili_danmaku_remote_data_source.dart';
 export 'src/data/source/bili_live_danmaku_remote_data_source.dart';
 export 'src/data/source/bili_remote_data_source.dart';

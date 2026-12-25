@@ -132,15 +132,21 @@ abstract class const MediaStreamRemoteDataSource() extends RemoteDataSource {
   });
 }
 
-/// 直播间详情与直播流地址可选能力接口
+/// 直播间详情可选能力接口。
 ///
-/// 提供直播间详情（标题/主播/在线数）与直播流地址两项能力。
-/// 两者是两次不同的网络请求，失败语义不同：详情失败整页换错误态，
-/// 流地址失败只影响播放器区域。
+/// 只负责房间详情（标题/主播/在线数）。直播流地址是独立的
+/// [LiveRoomStreamRemoteDataSource]：两者是不同请求，失败语义不同——详情
+/// 失败整页换错误态，流地址失败只影响播放器区域。
 abstract class const LiveRoomDetailRemoteDataSource() extends RemoteDataSource {
   /// 获取直播间详情。
   Future<Result<LiveRoomDetail, Exception>> getLiveRoomDetail(int roomId);
+}
 
+/// 直播流地址可选能力接口。
+///
+/// 与 [LiveRoomDetailRemoteDataSource] 分离：来源可以只提供房间详情而无法
+/// 提供播放地址，此时详情页仍应正常工作，播放器显示明确的不可用状态。
+abstract class const LiveRoomStreamRemoteDataSource() extends RemoteDataSource {
   /// 获取直播间播放流地址（HLS/FLV）。
   ///
   /// [preferQn] 为记住的清晰度编号（B 站直播的 qn），源按它请求对应档的

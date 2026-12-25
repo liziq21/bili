@@ -17,7 +17,8 @@ import 'package:shared_preferences_platform_interface/shared_preferences_async_p
 import '../helpers/preferences_fakes.dart';
 
 /// 直播房间数据源桩：记录调用、返回可配置结果。
-class FakeLiveRoomDataSource() implements LiveRoomDetailRemoteDataSource {
+class FakeLiveRoomDataSource()
+    implements LiveRoomDetailRemoteDataSource, LiveRoomStreamRemoteDataSource {
   @override
   String get sourceId => 'fake';
 
@@ -100,6 +101,18 @@ Future<void> _pumpEventQueue(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+LiveBloc createBloc(
+  FakeLiveRoomDataSource dataSource, {
+  Duration? interval = const Duration(seconds: 5),
+}) {
+  final bloc = LiveBloc(
+    repository: AppLiveRoomRepository(dataSource, dataSource),
+    roomDetailRefreshInterval: interval,
+  );
+  addTearDown(bloc.close);
+  return bloc;
+}
+
 LiveRoomDetail _detail(int roomId, int online) => LiveRoomDetail(
   roomId: roomId,
   title: 'Title',
@@ -119,7 +132,9 @@ void main() {
       qualityLabel: 'FHD',
     );
     dataSource.streamResult = Result.success(newStream);
-    final bloc = LiveBloc(repository: AppLiveRoomRepository(dataSource));
+    final bloc = LiveBloc(
+      repository: AppLiveRoomRepository(dataSource, dataSource),
+    );
     addTearDown(bloc.close);
 
     bloc.add(SwitchLiveQuality(21144080, 250));
@@ -143,7 +158,7 @@ void main() {
     );
     final dataSource = FakeLiveRoomDataSource();
     final bloc = LiveBloc(
-      repository: AppLiveRoomRepository(dataSource),
+      repository: AppLiveRoomRepository(dataSource, dataSource),
       preferences: preferences,
     );
     addTearDown(bloc.close);
@@ -170,7 +185,7 @@ void main() {
         ),
       );
     final bloc = LiveBloc(
-      repository: AppLiveRoomRepository(dataSource),
+      repository: AppLiveRoomRepository(dataSource, dataSource),
       preferences: preferences,
     );
     addTearDown(bloc.close);
@@ -202,7 +217,7 @@ void main() {
       ..streamHandler = (roomId, preferQn) =>
           (pending[preferQn!] = Completer()).future;
     final bloc = LiveBloc(
-      repository: AppLiveRoomRepository(dataSource),
+      repository: AppLiveRoomRepository(dataSource, dataSource),
       preferences: preferences,
     );
     addTearDown(bloc.close);
@@ -261,7 +276,7 @@ void main() {
         ),
       );
     final bloc = LiveBloc(
-      repository: AppLiveRoomRepository(dataSource),
+      repository: AppLiveRoomRepository(dataSource, dataSource),
       preferences: preferences,
     );
     addTearDown(bloc.close);
@@ -291,7 +306,9 @@ void main() {
     );
     final dataSource = FakeLiveRoomDataSource();
     dataSource.streamResult = Result.success(oldStream);
-    final bloc = LiveBloc(repository: AppLiveRoomRepository(dataSource));
+    final bloc = LiveBloc(
+      repository: AppLiveRoomRepository(dataSource, dataSource),
+    );
     addTearDown(bloc.close);
 
     bloc.add(LoadLiveStream(21144080));
@@ -305,6 +322,50 @@ void main() {
     expect(bloc.state.mediaStream, oldStream);
     expect(bloc.state.streamError, isNull);
     expect(bloc.state.isSwitchingQuality, isFalse);
+  });
+
+  group('detail and stream failures stay independent', () {
+    testWidgets('a stream failure keeps the loaded detail and room state', (
+      tester,
+    ) async {
+      final dataSource = FakeLiveRoomDataSource();
+      final bloc = createBloc(dataSource, interval: null);
+
+      bloc.add(LoadLiveRoomDetail(21144080));
+      await _pumpEventQueue(tester);
+      expect(bloc.state.roomDetail?.online, 100);
+
+      dataSource.streamResult = Result.error(Exception('stream boom'));
+      bloc.add(LoadLiveStream(21144080));
+      await _pumpEventQueue(tester);
+
+      expect(bloc.state.streamError, isNotNull);
+      expect(bloc.state.mediaStream, isNull);
+      expect(bloc.state.roomDetail?.online, 100);
+      expect(bloc.state.roomError, isNull);
+      expect(bloc.state.isLoading, isFalse);
+    });
+
+    testWidgets('a detail failure leaves a working stream untouched', (
+      tester,
+    ) async {
+      final dataSource = FakeLiveRoomDataSource();
+      final bloc = createBloc(dataSource, interval: null);
+
+      bloc.add(LoadLiveStream(21144080));
+      await _pumpEventQueue(tester);
+      final stream = bloc.state.mediaStream;
+      expect(stream, isNotNull);
+
+      dataSource.detailHandler = (roomId) async =>
+          Result.error(Exception('detail boom'));
+      bloc.add(LoadLiveRoomDetail(21144080));
+      await _pumpEventQueue(tester);
+
+      expect(bloc.state.roomError, isNotNull);
+      expect(bloc.state.mediaStream, same(stream));
+      expect(bloc.state.streamError, isNull);
+    });
   });
 
   testWidgets('A late initial stream load cannot override a quality switch', (
@@ -325,7 +386,9 @@ void main() {
       ..streamHandler = (roomId, preferQn) => preferQn == null
           ? pendingLoad.future
           : Future.value(Result.success(switched));
-    final bloc = LiveBloc(repository: AppLiveRoomRepository(dataSource));
+    final bloc = LiveBloc(
+      repository: AppLiveRoomRepository(dataSource, dataSource),
+    );
     addTearDown(bloc.close);
 
     bloc.add(LoadLiveStream(21144080));
@@ -363,7 +426,9 @@ void main() {
       ..streamHandler = (roomId, preferQn) => preferQn == null
           ? Future.value(Result.success(loaded))
           : pendingSwitch.future;
-    final bloc = LiveBloc(repository: AppLiveRoomRepository(dataSource));
+    final bloc = LiveBloc(
+      repository: AppLiveRoomRepository(dataSource, dataSource),
+    );
     addTearDown(bloc.close);
 
     bloc.add(SwitchLiveQuality(21144080, 400));
@@ -391,18 +456,6 @@ void main() {
     // 刷新用 Timer 驱动，而 testWidgets 的 fake-async zone 在测试结束时
     // 会校验「没有待处理的 Timer」——周期 Timer 只要没被 close 取消就无法
     // 通过。这里用纯 fake_async zone，可以随意推进时钟，且不要求取消。
-    LiveBloc createBloc(
-      FakeLiveRoomDataSource dataSource, {
-      Duration? interval = const Duration(seconds: 5),
-    }) {
-      final bloc = LiveBloc(
-        repository: AppLiveRoomRepository(dataSource),
-        roomDetailRefreshInterval: interval,
-      );
-      addTearDown(bloc.close);
-      return bloc;
-    }
-
     void addAndFlush(FakeAsync async, LiveBloc bloc, LiveEvent event) {
       bloc.add(event);
       async.flushMicrotasks();
@@ -683,7 +736,7 @@ void main() {
     final slowWrite = Completer<void>();
     preferences.gates.add(slowWrite);
     final bloc = LiveBloc(
-      repository: AppLiveRoomRepository(dataSource),
+      repository: AppLiveRoomRepository(dataSource, dataSource),
       preferences: preferences,
     );
     addTearDown(bloc.close);
@@ -723,7 +776,7 @@ void main() {
           );
     final preferences = _GatedPreferencesDataSource();
     final bloc = LiveBloc(
-      repository: AppLiveRoomRepository(dataSource),
+      repository: AppLiveRoomRepository(dataSource, dataSource),
       preferences: preferences,
     );
     addTearDown(bloc.close);
@@ -765,7 +818,7 @@ void main() {
     final slowWrite = Completer<void>();
     preferences.gates.add(slowWrite);
     final bloc = LiveBloc(
-      repository: AppLiveRoomRepository(dataSource),
+      repository: AppLiveRoomRepository(dataSource, dataSource),
       preferences: preferences,
     );
     addTearDown(bloc.close);
@@ -802,7 +855,7 @@ void main() {
     final preferences = _GatedPreferencesDataSource();
     final slowWrite = Completer<void>();
     preferences.gates.add(slowWrite);
-    final repository = AppLiveRoomRepository(dataSource);
+    final repository = AppLiveRoomRepository(dataSource, dataSource);
     final first = LiveBloc(repository: repository, preferences: preferences);
     final second = LiveBloc(repository: repository, preferences: preferences);
     addTearDown(first.close);

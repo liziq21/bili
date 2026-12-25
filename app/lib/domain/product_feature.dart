@@ -47,7 +47,7 @@ enum ProductFeature(final String id) {
   bool isSupportedBy(SourceCapabilities capabilities) => switch (this) {
     ProductFeature.videoSearch => capabilities.search.videos != null,
     ProductFeature.creatorSearch => capabilities.search.creatorProfiles != null,
-    ProductFeature.creatorProfile => capabilities.search.creatorProfile != null,
+    ProductFeature.creatorProfile => capabilities.creator.profile != null,
     ProductFeature.liveRoomSearch => capabilities.search.liveRooms != null,
     ProductFeature.searchSuggest => capabilities.search.suggest != null,
     ProductFeature.videoView => capabilities.video.detail != null,

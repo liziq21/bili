@@ -1815,6 +1815,10 @@
   "@liveStreamError": {
     "description": "live room detail and stream"
   },
+  "liveStreamUnsupported": "This source doesn't support live playback",
+  "@liveStreamUnsupported": {
+    "description": "player placeholder when the source has no live stream capability"
+  },
   "liveViewers": "watching",
   "@liveViewers": {
     "description": "live room detail and stream"

@@ -1265,6 +1265,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get liveStreamError => 'Failed to load live stream';
 
   @override
+  String get liveStreamUnsupported =>
+      'This source doesn\'t support live playback';
+
+  @override
   String get liveViewers => 'watching';
 
   @override
