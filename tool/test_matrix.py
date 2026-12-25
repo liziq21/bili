@@ -278,13 +278,17 @@ def discover_package_roots(root: Path) -> list[str]:
     )
 
 
-def check_package_test_coverage(root: Path) -> list[str]:
+def check_package_test_coverage(
+    root: Path,
+    exceptions: dict[str, str] | None = None,
+) -> list[str]:
     """Require each discovered Package to have tests or an explicit exception."""
+    exceptions = PACKAGE_TEST_EXCEPTIONS if exceptions is None else exceptions
     problems = []
     packages = set(discover_package_roots(root))
     for package in sorted(packages):
-        if package in PACKAGE_TEST_EXCEPTIONS:
-            reason = PACKAGE_TEST_EXCEPTIONS[package]
+        if package in exceptions:
+            reason = exceptions[package]
             if not isinstance(reason, str) or not reason.strip():
                 problems.append(f'  Package test exception has no reason: {package}')
             continue
@@ -296,7 +300,7 @@ def check_package_test_coverage(root: Path) -> list[str]:
                 'or a reasoned PACKAGE_TEST_EXCEPTIONS entry'
             )
 
-    for stale in sorted(set(PACKAGE_TEST_EXCEPTIONS) - packages):
+    for stale in sorted(set(exceptions) - packages):
         problems.append(
             f'  Stale Package test exception: {stale}; remove the obsolete entry'
         )
@@ -335,12 +339,16 @@ def area_of(path: str) -> str:
     return area
 
 
-def check_mapping(root: Path) -> int:
+def check_mapping(
+    root: Path,
+    *,
+    package_test_exceptions: dict[str, str] | None = None,
+) -> int:
     """Verify the mapping covers exactly the discovered test files."""
     discovered = set(discover_test_files(root))
     mapped = {path for paths in TEST_MATRIX.values() for path in paths}
 
-    problems = check_package_test_coverage(root)
+    problems = check_package_test_coverage(root, package_test_exceptions)
     for path in sorted(discovered - mapped):
         problems.append(f'  unclassified: {path}')
     for path in sorted(mapped - discovered):
