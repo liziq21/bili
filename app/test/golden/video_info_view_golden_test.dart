@@ -14,6 +14,7 @@ import 'package:model/model.dart';
 import 'package:network_image_mock/network_image_mock.dart';
 import 'package:provider/provider.dart';
 
+import '../helpers/danmaku_fakes.dart';
 import '../helpers/source_localization.dart';
 import 'golden_font.dart';
 
@@ -120,11 +121,13 @@ Widget _infoView({required bool withCreator}) =>
           // 这样基线仍覆盖操作栏里的弹幕开关。
           child: MultiProvider(
             providers: [
-              Provider<MediaSource>.value(value: const _DanmakuMediaSource()),
+              Provider<MediaSource>.value(
+                value: const FakeDanmakuMediaSource(),
+              ),
               Provider<EffectiveSourceCapabilities>.value(
                 value: resolveEffectiveSourceCapabilities(
                   sourceId: 'bilibili',
-                  capabilities: const _DanmakuMediaSource().capabilities,
+                  capabilities: const FakeDanmakuMediaSource().capabilities,
                   config: DataSourceConfig(),
                 ),
               ),
@@ -157,27 +160,6 @@ class const _GoldenPlaybackController() implements MediaPlaybackController {
 
   @override
   dynamic noSuchMethod(Invocation invocation) {}
-}
-
-class const _DanmakuMediaSource() extends MediaSource {
-  @override
-  String get id => 'bilibili';
-
-  @override
-  SourceCapabilities get capabilities => const SourceCapabilities(
-    video: VideoCapabilities(danmaku: _DanmakuSource()),
-  );
-}
-
-class const _DanmakuSource() extends DanmakuRemoteDataSource {
-  @override
-  String get sourceId => 'bilibili';
-
-  @override
-  Future<Result<List<DanmakuComment>, Exception>> getDanmaku(
-    String videoId, {
-    int? pageIndex,
-  }) async => const Result.success(<DanmakuComment>[]);
 }
 
 class const _NoCreatorRepository() implements VideoDetailRepository {

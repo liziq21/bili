@@ -13,12 +13,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:model/model.dart' show Result;
 import 'package:provider/provider.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
 import '../../helpers/clipboard.dart';
+import '../../helpers/danmaku_fakes.dart';
 
 class _MockVideoBloc(super.initialState)
     extends Cubit<VideoState>
@@ -51,27 +51,6 @@ class const _FakeSource() extends MediaSource {
 
   @override
   SourceCapabilities get capabilities => const SourceCapabilities();
-}
-
-class const _DanmakuSource() extends DanmakuRemoteDataSource {
-  @override
-  String get sourceId => 'bilibili';
-
-  @override
-  Future<Result<List<DanmakuComment>, Exception>> getDanmaku(
-    String videoId, {
-    int? pageIndex,
-  }) async => const Result.success(<DanmakuComment>[]);
-}
-
-class const _DanmakuMediaSource() extends MediaSource {
-  @override
-  String get id => 'bilibili';
-
-  @override
-  SourceCapabilities get capabilities => const SourceCapabilities(
-    video: VideoCapabilities(danmaku: _DanmakuSource()),
-  );
 }
 
 final _detail = VideoDetail(
@@ -189,7 +168,10 @@ void main() {
 
       // When the action bar mounts and joins the existing stream.
       await tester.pumpWidget(
-        _mount(preferences: preferences, source: const _DanmakuMediaSource()),
+        _mount(
+          preferences: preferences,
+          source: const FakeDanmakuMediaSource(),
+        ),
       );
       await tester.pump();
 
@@ -207,7 +189,7 @@ void main() {
   ) async {
     await tester.pumpWidget(
       _mount(
-        source: const _DanmakuMediaSource(),
+        source: const FakeDanmakuMediaSource(),
         config: DataSourceConfig().withFeatureEnabled(
           sourceId: 'bilibili',
           feature: ProductFeature.videoDanmaku,
@@ -301,7 +283,7 @@ void main() {
     addTearDown(tester.view.reset);
 
     await tester.pumpWidget(
-      _mount(source: const _DanmakuMediaSource(), textScale: 2),
+      _mount(source: const FakeDanmakuMediaSource(), textScale: 2),
     );
     await tester.pump();
 
@@ -326,7 +308,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
-    await tester.pumpWidget(_mount(source: const _DanmakuMediaSource()));
+    await tester.pumpWidget(_mount(source: const FakeDanmakuMediaSource()));
     await tester.pump();
 
     final centers = [

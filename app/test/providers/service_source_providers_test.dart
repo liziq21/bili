@@ -20,6 +20,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:model/model.dart';
 import 'package:provider/provider.dart';
 
+import '../helpers/danmaku_fakes.dart';
 import '../helpers/source_clients.dart';
 
 class _TrackingSource() extends MediaSource {
@@ -35,25 +36,6 @@ class _TrackingSource() extends MediaSource {
   Future<void> close() async {
     closed = true;
   }
-}
-
-class _VideoDanmakuSource() extends DanmakuRemoteDataSource {
-  @override
-  String get sourceId => 'fake';
-
-  @override
-  Future<Result<List<DanmakuComment>, Exception>> getDanmaku(
-    String videoId, {
-    int? pageIndex,
-  }) async => const Result.success(<DanmakuComment>[]);
-}
-
-class _LiveDanmakuSource() extends LiveDanmakuRemoteDataSource {
-  @override
-  String get sourceId => 'fake';
-
-  @override
-  Stream<DanmakuComment> liveDanmaku(int roomId) => const Stream.empty();
 }
 
 class _VideoDetailSource() extends VideoDetailRemoteDataSource {
@@ -130,10 +112,14 @@ void main() {
     SourceCapabilities(
       video: VideoCapabilities(
         detail: detail ? _VideoDetailSource() : null,
-        danmaku: videoDanmaku ? _VideoDanmakuSource() : null,
+        danmaku: videoDanmaku
+            ? const FakeDanmakuRemoteDataSource(sourceId: 'fake')
+            : null,
       ),
       live: LiveCapabilities(
-        danmaku: liveDanmaku ? _LiveDanmakuSource() : null,
+        danmaku: liveDanmaku
+            ? const FakeLiveDanmakuRemoteDataSource(sourceId: 'fake')
+            : null,
       ),
     ),
   );
@@ -443,7 +429,9 @@ void main() {
       final source = _CapabilitySource(
         'fake',
         SourceCapabilities(
-          video: VideoCapabilities(danmaku: _VideoDanmakuSource()),
+          video: VideoCapabilities(
+            danmaku: const FakeDanmakuRemoteDataSource(sourceId: 'fake'),
+          ),
         ),
       );
       final found = await pumpSource(

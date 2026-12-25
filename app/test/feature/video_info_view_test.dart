@@ -23,6 +23,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
+import '../helpers/danmaku_fakes.dart';
 import '../helpers/media_source_fakes.dart';
 import '../helpers/source_localization.dart';
 
@@ -711,7 +712,7 @@ void main() {
                 value: mockBloc,
                 // 弹幕开关只在来源声明了弹幕能力时渲染。
                 child: _withSource(
-                  const _DanmakuMediaSource(),
+                  const FakeDanmakuMediaSource(),
                   const VideoInfoView(),
                 ),
               ),
@@ -1409,7 +1410,7 @@ void main() {
             body: BlocProvider<VideoBloc>.value(
               value: mockBloc,
               child: _withSource(
-                const _DanmakuMediaSource(),
+                const FakeDanmakuMediaSource(),
                 VideoInfoView(onAddToPlaylist: onAddToPlaylist),
               ),
             ),
@@ -1522,7 +1523,7 @@ void main() {
       tester,
     ) async {
       // given: 来源声明了弹幕能力
-      await pumpActions(tester, source: const _DanmakuMediaSource());
+      await pumpActions(tester, source: const FakeDanmakuMediaSource());
 
       // then: 开关保留
       expect(find.text('弹幕开'), findsOneWidget);
@@ -1583,7 +1584,7 @@ void main() {
               body: BlocProvider<VideoBloc>.value(
                 value: mockBloc,
                 child: _withSource(
-                  const _DanmakuMediaSource(),
+                  const FakeDanmakuMediaSource(),
                   const VideoInfoView(),
                 ),
               ),
@@ -1992,23 +1993,12 @@ class const _NoDanmakuMediaSource() extends MediaSource {
   SourceCapabilities get capabilities => const SourceCapabilities();
 }
 
-class const _DanmakuMediaSource() extends MediaSource {
+class const FakeDanmakuMediaSource() extends MediaSource {
   @override
   String get id => 'bilibili';
 
   @override
   SourceCapabilities get capabilities => const SourceCapabilities(
-    video: VideoCapabilities(danmaku: _DanmakuSource()),
+    video: VideoCapabilities(danmaku: FakeDanmakuRemoteDataSource()),
   );
-}
-
-class const _DanmakuSource() extends DanmakuRemoteDataSource {
-  @override
-  String get sourceId => 'bilibili';
-
-  @override
-  Future<Result<List<DanmakuComment>, Exception>> getDanmaku(
-    String videoId, {
-    int? pageIndex,
-  }) async => const Result.success(<DanmakuComment>[]);
 }
