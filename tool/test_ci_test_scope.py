@@ -26,6 +26,14 @@ class ClassifyChangesTest(unittest.TestCase):
                 ("D", "packages/bilibili/bpi/pubspec.yaml"),
             ],
         )
+        self.assertEqual(
+            run.call_args_list[0].args[0],
+            ["git", "merge-base", "--end-of-options", "main", "HEAD"],
+        )
+
+    def test_option_shaped_base_revision_is_rejected(self):
+        with self.assertRaises(ValueError):
+            _read_git_changes("--fork-point")
 
     def test_main_push_runs_all_checks(self):
         scope = classify_changes([], is_main_push=True)
@@ -150,6 +158,26 @@ class ClassifyChangesTest(unittest.TestCase):
         self.assertEqual(scope.package_test_mode, "full")
         self.assertTrue(scope.run_builds)
 
+    def test_added_nested_package_manifest_runs_full_matrix(self):
+        scope = classify_changes([("A", "packages/bilibili/new_api/pubspec.yaml")])
+        self.assertEqual(scope.package_test_mode, "full")
+        self.assertTrue(scope.run_app_tests)
+        self.assertTrue(scope.run_builds)
+
+    def test_top_level_github_markdown_is_documentation(self):
+        scope = classify_changes([("M", ".github/SECURITY.md")])
+        self.assertEqual(scope.package_test_mode, "skip")
+        self.assertFalse(scope.run_app_tests)
+        self.assertFalse(scope.run_static_checks)
+        self.assertFalse(scope.run_builds)
+
+    def test_github_config_is_global_but_not_runtime(self):
+        scope = classify_changes([("M", ".github/dependabot.yml")])
+        self.assertEqual(scope.package_test_mode, "full")
+        self.assertFalse(scope.run_app_tests)
+        self.assertFalse(scope.run_static_checks)
+        self.assertFalse(scope.run_builds)
+
     def test_mixed_app_runtime_and_package_change_runs_both(self):
         scope = classify_changes([
             ("M", "app/lib/main.dart"),
@@ -166,6 +194,26 @@ class ClassifyChangesTest(unittest.TestCase):
         ])
         self.assertEqual(scope.package_test_mode, "selective")
         self.assertTrue(scope.run_app_tests)
+        self.assertFalse(scope.run_builds)
+
+    def test_mixed_app_runtime_and_workflow_change_keeps_app_gates(self):
+        scope = classify_changes([
+            ("M", "app/lib/main.dart"),
+            ("M", ".github/workflows/ci-test.yml"),
+        ])
+        self.assertEqual(scope.package_test_mode, "full")
+        self.assertTrue(scope.run_app_tests)
+        self.assertTrue(scope.run_static_checks)
+        self.assertTrue(scope.run_builds)
+
+    def test_mixed_app_test_and_workflow_change_keeps_app_tests(self):
+        scope = classify_changes([
+            ("M", "app/test/widget_test.dart"),
+            ("M", ".github/workflows/ci-test.yml"),
+        ])
+        self.assertEqual(scope.package_test_mode, "full")
+        self.assertTrue(scope.run_app_tests)
+        self.assertTrue(scope.run_static_checks)
         self.assertFalse(scope.run_builds)
 
     def test_unknown_root_file_fails_safe(self):
