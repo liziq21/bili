@@ -334,17 +334,6 @@ TEST_MATRIX = {
     'performance': [],
 }
 
-# CI area name -> path prefix it owns. Used by --files --area and by the
-# summary mode to group per-area outputs.
-AREA_PREFIXES = {
-    'app': 'app/test/',
-    'bpi': 'packages/bilibili/bpi/',
-    'bilibili': 'packages/bilibili/',
-    'data': 'packages/data/',
-    'youtube': 'packages/youtube/',
-    'ypi': 'packages/youtube/ypi/',
-}
-
 # Package-specific exceptions must explain why a package has no package-local
 # tests. This is a test-policy exception list, not a Package inventory.
 PACKAGE_TEST_EXCEPTIONS = {
@@ -398,13 +387,22 @@ def discover_test_files(root: Path):
 
 
 def area_of(path: str) -> str:
-    """Area name owning a repo-relative test path."""
-    # Longest matching prefix wins (bpi before bilibili, ypi before youtube).
-    for area, prefix in sorted(AREA_PREFIXES.items(),
-                               key=lambda kv: -len(kv[1])):
-        if path.startswith(prefix):
-            return area
-    return 'unknown'
+    """Return the owning App or dynamically discovered Package area."""
+    if path.startswith('app/test/'):
+        return 'app'
+
+    root = Path(__file__).resolve().parent.parent
+    roots = discover_package_roots(root)
+    matches = [package for package in roots if path.startswith(package + '/')]
+    if not matches:
+        return 'unknown'
+
+    # Longest match wins for nested Packages (e.g. bpi before bilibili).
+    package = max(matches, key=len)
+    area = Path(package).name
+    if sum(Path(candidate).name == area for candidate in roots) > 1:
+        return package.replace('/', '-')
+    return area
 
 
 def check_mapping(root: Path) -> int:
