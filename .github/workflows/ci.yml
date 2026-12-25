@@ -23,14 +23,97 @@ permissions:
   pull-requests: read
 
 jobs:
+  # 变更范围只计算一次。失败/输出异常时由消费者使用完整 CI 默认值。
+  change_scope:
+    name: Determine CI Change Scope
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      package_test_mode: ${{ steps.validated.outputs.package_test_mode }}
+      run_app_tests: ${{ steps.validated.outputs.run_app_tests }}
+      run_static_checks: ${{ steps.validated.outputs.run_static_checks }}
+      run_builds: ${{ steps.validated.outputs.run_builds }}
+      reason: ${{ steps.validated.outputs.reason }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - id: scope
+        name: Classify changed files
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.sha || 'main' }}
+        run: python3 tool/ci_test_scope.py --base-ref "$BASE_REF"
+
+      # Never trust an absent or malformed classifier output to mean "skip".
+      # Invalid output is normalized to the complete CI scope before consumers
+      # receive it. A failed classifier step fails this job and callers also
+      # independently fall back to full-scope defaults.
+      - id: validated
+        name: Validate change-scope outputs
+        env:
+          PACKAGE_TEST_MODE: ${{ steps.scope.outputs.package_test_mode }}
+          RUN_APP_TESTS: ${{ steps.scope.outputs.run_app_tests }}
+          RUN_STATIC_CHECKS: ${{ steps.scope.outputs.run_static_checks }}
+          RUN_BUILDS: ${{ steps.scope.outputs.run_builds }}
+          SCOPE_REASON: ${{ steps.scope.outputs.reason }}
+        run: |
+          invalid=0
+          case "$PACKAGE_TEST_MODE" in
+            full|selective|skip) ;;
+            *) invalid=1 ;;
+          esac
+          for value in "$RUN_APP_TESTS" "$RUN_STATIC_CHECKS" "$RUN_BUILDS"; do
+            case "$value" in
+              true|false) ;;
+              *) invalid=1 ;;
+            esac
+          done
+          if [ -z "$SCOPE_REASON" ]; then
+            invalid=1
+          fi
+
+          if [ "$invalid" -ne 0 ]; then
+            echo "::warning::Change-scope outputs are missing or invalid; falling back to full CI."
+            {
+              echo "package_test_mode=full"
+              echo "run_app_tests=true"
+              echo "run_static_checks=true"
+              echo "run_builds=true"
+              echo "reason=classifier outputs missing or invalid; fail safe to full CI"
+            } >> "$GITHUB_OUTPUT"
+          else
+            {
+              printf 'package_test_mode=%s\n' "$PACKAGE_TEST_MODE"
+              printf 'run_app_tests=%s\n' "$RUN_APP_TESTS"
+              printf 'run_static_checks=%s\n' "$RUN_STATIC_CHECKS"
+              printf 'run_builds=%s\n' "$RUN_BUILDS"
+              printf 'reason=%s\n' "$SCOPE_REASON"
+            } >> "$GITHUB_OUTPUT"
+          fi
+
   format:
     uses: ./.github/workflows/ci-format.yml
 
   test:
+    needs: change_scope
+    if: always()
     uses: ./.github/workflows/ci-test.yml
+    with:
+      package_test_mode: ${{ needs.change_scope.result == 'success' && needs.change_scope.outputs.package_test_mode || 'full' }}
+      run_app_tests: ${{ needs.change_scope.result == 'success' && needs.change_scope.outputs.run_app_tests || 'true' }}
+      run_static_checks: ${{ needs.change_scope.result == 'success' && needs.change_scope.outputs.run_static_checks || 'true' }}
+      scope_reason: ${{ needs.change_scope.result == 'success' && needs.change_scope.outputs.reason || 'scope job failed or output missing; fail safe to full CI' }}
 
   build:
+    needs: change_scope
+    if: always()
     uses: ./.github/workflows/ci-build.yml
+    with:
+      run_builds: ${{ needs.change_scope.result == 'success' && needs.change_scope.outputs.run_builds || 'true' }}
+      scope_reason: ${{ needs.change_scope.result == 'success' && needs.change_scope.outputs.reason || 'scope job failed or output missing; fail safe to full CI' }}
 
   golden_provenance:
     uses: ./.github/workflows/ci-golden-provenance.yml

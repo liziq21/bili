@@ -95,7 +95,8 @@ class TriggerTest(unittest.TestCase):
 class BuildDependencyTest(unittest.TestCase):
     def test_build_job_does_not_need_test(self) -> None:
         block = job_block(CI.read_text(encoding='utf-8'), 'build')
-        self.assertNotIn('needs:', block)
+        self.assertIn('needs: change_scope', block)
+        self.assertNotIn('needs: test', block)
         self.assertIn('ci-build.yml', block)
 
     def test_build_header_comment_matches_reality(self) -> None:
@@ -113,7 +114,8 @@ class RequiredChecksContractTest(unittest.TestCase):
             if (match := _JOB_START.match(line))
         }
         self.assertIn('required_checks', job_names)
-        child_jobs = job_names - {'required_checks'}
+        child_jobs = job_names - {'required_checks', 'change_scope'}
+        self.assertIn('change_scope', job_names)
         block = job_block(text, 'required_checks')
         needs_section = block.split('    needs:', 1)[1].split('    runs-on:', 1)[0]
         needs = set(re.findall(r"      - ([\w-]+)", needs_section))
@@ -156,8 +158,72 @@ class RequiredChecksContractTest(unittest.TestCase):
         self.assertIn('Not run — App tests excluded by change scope', test_workflow)
         self.assertIn('Not run — Android builds excluded by change scope', build_workflow)
         self.assertIn('Not run — Web build excluded by change scope', build_workflow)
-        build_scope = job_block(build_workflow, 'build_scope')
-        self.assertIn('reason: ${{ steps.scope.outputs.reason }}', build_scope)
+        android_block = job_block(build_workflow, 'build_androidApp')
+        web_block = job_block(build_workflow, 'build_webApp')
+        for block in (android_block, web_block):
+            self.assertIn("if: always() && inputs.run_builds != 'true'", block)
+            self.assertIn('SCOPE_REASON: ${{ inputs.scope_reason }}', block)
+            self.assertIn('>> "$GITHUB_STEP_SUMMARY"', block)
+
+        test_inputs = test_workflow.split('jobs:', 1)[0]
+        build_inputs = build_workflow.split('jobs:', 1)[0]
+        for inputs_text, names in (
+            (test_inputs, ('run_app_tests', 'run_static_checks')),
+            (build_inputs, ('run_builds',)),
+        ):
+            lines = inputs_text.splitlines()
+            for name in names:
+                index = next(i for i, line in enumerate(lines) if line.strip() == f'{name}:')
+                input_block = lines[index + 1:index + 6]
+                self.assertTrue(any(line.strip() == "default: 'true'" for line in input_block))
+
+    def test_change_scope_is_computed_once_and_shared(self) -> None:
+        ci_text = CI.read_text(encoding='utf-8')
+        test_text = CI_TEST.read_text(encoding='utf-8')
+        build_text = CI_BUILD.read_text(encoding='utf-8')
+        self.assertEqual(ci_text.count('tool/ci_test_scope.py'), 1)
+        self.assertNotIn('test_scope:', test_text)
+        self.assertNotIn('build_scope:', build_text)
+        self.assertIn('needs: change_scope', job_block(ci_text, 'test'))
+        self.assertIn('needs: change_scope', job_block(ci_text, 'build'))
+        self.assertIn('if: always()', job_block(ci_text, 'test'))
+        self.assertIn('if: always()', job_block(ci_text, 'build'))
+
+    def test_scope_failure_falls_back_to_full_checks(self) -> None:
+        ci_text = CI.read_text(encoding='utf-8')
+        test_block = job_block(ci_text, 'test')
+        build_block = job_block(ci_text, 'build')
+        self.assertIn("needs.change_scope.outputs.package_test_mode || 'full'", test_block)
+        for name in ('run_app_tests', 'run_static_checks'):
+            self.assertIn(f"needs.change_scope.outputs.{name} || 'true'", test_block)
+        self.assertIn("needs.change_scope.outputs.run_builds || 'true'", build_block)
+
+    def test_invalid_scope_outputs_are_normalized_to_full_ci(self) -> None:
+        scope_block = job_block(CI.read_text(encoding='utf-8'), 'change_scope')
+        self.assertIn('steps.validated.outputs.package_test_mode', scope_block)
+        self.assertIn('name: Validate change-scope outputs', scope_block)
+        self.assertIn('full|selective|skip', scope_block)
+        self.assertIn('true|false', scope_block)
+        self.assertIn('package_test_mode=full', scope_block)
+        self.assertIn('run_app_tests=true', scope_block)
+        self.assertIn('run_static_checks=true', scope_block)
+        self.assertIn('run_builds=true', scope_block)
+
+    def test_reusable_package_mode_defaults_invalid_values_to_full(self) -> None:
+        package_test_block = job_block(CI_TEST.read_text(encoding='utf-8'), 'package_test')
+        self.assertIn('name: Validate Package Test Mode', package_test_block)
+        self.assertIn('full|selective|skip', package_test_block)
+        self.assertIn('mode=full', package_test_block)
+        self.assertIn('steps.package_scope.outputs.mode', package_test_block)
+
+    def test_package_skip_reason_is_passed_through_environment(self) -> None:
+        test_workflow = CI_TEST.read_text(encoding='utf-8')
+        block = test_workflow.split('      - name: Explain package test selection', 1)[1]
+        run_script = block.split('        run: |', 1)[1]
+        self.assertIn('SCOPE_REASON: ${{ inputs.scope_reason }}', block)
+        self.assertIn('echo "Reason: $SCOPE_REASON"', run_script)
+        self.assertIn('echo "**Scope reason:** $SCOPE_REASON"', run_script)
+        self.assertNotIn('${{ inputs.scope_reason }}', run_script)
 
 
 if __name__ == '__main__':
