@@ -213,3 +213,16 @@ App Repository ──✕──► 按 sourceId 或平台名称 switch 决定能�
 6. 为未知来源、未知 key、缺失翻译提供明确、可测试的 fallback。
 7. 更新相关 import 边界测试和本地化测试，确保共享 UI 仍不 import 具体来源包。
 8. 若引入新架构边界或改变 fallback 顺序，更新 [ADR-0001](adr/0001-source-module-localization.md) 或新增 ADR。
+
+
+## 8. 领域模型、能力与查询语义
+
+领域对象、技术能力、产品功能、查询入口与查询参数必须分层建模；不得将发现入口、搜索、排序、分页或 App 本地订阅同步混为一谈。该领域的已批准决策见 [ADR-0006](adr/0006-domain-model-capability-and-query-architecture.md)，五份配套事实矩阵位于 [docs/architecture](architecture/domain-model-map.md)：
+
+- [领域模型地图](architecture/domain-model-map.md)
+- [领域能力矩阵](architecture/domain-capability-matrix.md)
+- [查询模型矩阵](architecture/query-model-matrix.md)
+- [能力组合与消费者矩阵](architecture/capability-composition.md)
+- [来源能力支持矩阵](architecture/source-capability-matrix.md)
+
+上述文档分别拥有各自领域事实；本文件继续作为模块边界、依赖方向、能力优先和本地化原则的唯一长期事实源。若代码能力、消费者或分页语义变化，必须在同一 PR 更新对应矩阵、相关 ADR 和测试。ADR-0006 指定的能力接口拆分属于后续受控代码工单，不在文档提交中隐式实施。
