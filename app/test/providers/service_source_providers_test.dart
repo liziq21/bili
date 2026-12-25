@@ -24,6 +24,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide Page;
 import 'package:model/model.dart';
 import 'package:provider/provider.dart';
+import 'package:provider/single_child_widget.dart';
 
 import '../helpers/danmaku_fakes.dart';
 import '../helpers/source_clients.dart';
@@ -153,6 +154,7 @@ void main() {
     WidgetTester tester,
     MediaSource source, {
     DataSourceConfig? config,
+    List<SingleChildWidget> extraProviders = const [],
   }) async {
     final found = <Type, Object?>{};
     await tester.pumpWidget(
@@ -168,6 +170,7 @@ void main() {
             ]),
           ),
           Provider<DataSourceConfig>.value(value: config ?? DataSourceConfig()),
+          ...extraProviders,
         ],
         child: MaterialApp(
           home: ServiceSourceProviders(
@@ -179,6 +182,10 @@ void main() {
                     .read<VideoDetailRepository?>();
                 found[AppLiveRoomRepository] = context
                     .read<AppLiveRoomRepository?>();
+                found[CreatorProfileRepository] = context
+                    .read<CreatorProfileRepository?>();
+                found[CreatorProfileSearchRepository] = context
+                    .read<CreatorProfileSearchRepository?>();
                 return const SizedBox.shrink();
               },
             ),
@@ -446,40 +453,13 @@ void main() {
     ) async {
       final database = AppDatabase(NativeDatabase.memory());
       addTearDown(database.close);
-      final found = <Type, Object?>{};
-      await tester.pumpWidget(
-        MultiProvider(
-          providers: [
-            Provider<MediaSourceCatalog>.value(
-              value: MediaSourceCatalog([
-                MediaSourceDefinition(
-                  id: source.id,
-                  fallbackName: 'Fake',
-                  create: () => source,
-                ),
-              ]),
-            ),
-            Provider<CreatorProfileDao>.value(
-              value: database.creatorProfileDao,
-            ),
-          ],
-          child: MaterialApp(
-            home: ServiceSourceProviders(
-              source: source.id,
-              child: Builder(
-                builder: (context) {
-                  found[CreatorProfileRepository] = context
-                      .read<CreatorProfileRepository?>();
-                  found[CreatorProfileSearchRepository] = context
-                      .read<CreatorProfileSearchRepository?>();
-                  return const SizedBox.shrink();
-                },
-              ),
-            ),
-          ),
-        ),
+      return pumpSource(
+        tester,
+        source,
+        extraProviders: [
+          Provider<CreatorProfileDao>.value(value: database.creatorProfileDao),
+        ],
       );
-      return found;
     }
 
     testWidgets(

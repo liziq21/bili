@@ -101,6 +101,18 @@ Future<void> _pumpEventQueue(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+LiveBloc createBloc(
+  FakeLiveRoomDataSource dataSource, {
+  Duration? interval = const Duration(seconds: 5),
+}) {
+  final bloc = LiveBloc(
+    repository: AppLiveRoomRepository(dataSource, dataSource),
+    roomDetailRefreshInterval: interval,
+  );
+  addTearDown(bloc.close);
+  return bloc;
+}
+
 LiveRoomDetail _detail(int roomId, int online) => LiveRoomDetail(
   roomId: roomId,
   title: 'Title',
@@ -313,20 +325,11 @@ void main() {
   });
 
   group('detail and stream failures stay independent', () {
-    LiveBloc createBloc(FakeLiveRoomDataSource dataSource) {
-      final bloc = LiveBloc(
-        repository: AppLiveRoomRepository(dataSource, dataSource),
-        roomDetailRefreshInterval: null,
-      );
-      addTearDown(bloc.close);
-      return bloc;
-    }
-
     testWidgets('a stream failure keeps the loaded detail and room state', (
       tester,
     ) async {
       final dataSource = FakeLiveRoomDataSource();
-      final bloc = createBloc(dataSource);
+      final bloc = createBloc(dataSource, interval: null);
 
       bloc.add(LoadLiveRoomDetail(21144080));
       await _pumpEventQueue(tester);
@@ -452,18 +455,6 @@ void main() {
     // 刷新用 Timer 驱动，而 testWidgets 的 fake-async zone 在测试结束时
     // 会校验「没有待处理的 Timer」——周期 Timer 只要没被 close 取消就无法
     // 通过。这里用纯 fake_async zone，可以随意推进时钟，且不要求取消。
-    LiveBloc createBloc(
-      FakeLiveRoomDataSource dataSource, {
-      Duration? interval = const Duration(seconds: 5),
-    }) {
-      final bloc = LiveBloc(
-        repository: AppLiveRoomRepository(dataSource, dataSource),
-        roomDetailRefreshInterval: interval,
-      );
-      addTearDown(bloc.close);
-      return bloc;
-    }
-
     void addAndFlush(FakeAsync async, LiveBloc bloc, LiveEvent event) {
       bloc.add(event);
       async.flushMicrotasks();
