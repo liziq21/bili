@@ -213,69 +213,87 @@ jobs:
       contents: read
     timeout-minutes: 60
     steps:
+      # workflow_call inputs can be supplied by other callers; normalize malformed
+      # values here as well so no unknown value can create a green testless job.
+      - id: package_scope
+        name: Validate Package Test Mode
+        env:
+          PACKAGE_TEST_MODE: ${{ inputs.package_test_mode }}
+        run: |
+          case "$PACKAGE_TEST_MODE" in
+            full|selective|skip)
+              mode="$PACKAGE_TEST_MODE"
+              ;;
+            *)
+              echo "::warning::Invalid package_test_mode '$PACKAGE_TEST_MODE'; falling back to full package tests."
+              mode=full
+              ;;
+          esac
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        if: inputs.package_test_mode != 'skip'
+        if: steps.package_scope.outputs.mode != 'skip'
         with:
           fetch-depth: 0
           persist-credentials: false
 
       - name: Ensure the default branch is available for merge-base
-        if: github.ref != 'refs/heads/main' && inputs.package_test_mode != 'skip'
+        if: github.ref != 'refs/heads/main' && steps.package_scope.outputs.mode != 'skip'
         run: |
           git show-ref --verify --quiet refs/heads/main || git branch main origin/main
 
       - id: fvmrc
         name: Read Flutter version from .fvmrc
-        if: inputs.package_test_mode != 'skip'
+        if: steps.package_scope.outputs.mode != 'skip'
         run: |
           version=$(python3 -c "import json;print(json.load(open('.fvmrc'))['flutter'])")
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - uses: flutter-actions/setup-flutter@adb607ae976a9e00473569facfc69813c637a060 # v4.3
-        if: inputs.package_test_mode != 'skip'
+        if: steps.package_scope.outputs.mode != 'skip'
         with:
           version: ${{ steps.fvmrc.outputs.version }}
           channel: stable
           cache: true
 
       - name: Install pinned Flutter package tooling
-        if: inputs.package_test_mode != 'skip'
+        if: steps.package_scope.outputs.mode != 'skip'
         run: |
           dart pub global activate flutter_plugin_tools 0.14.4+1
           echo "$HOME/.pub-cache/bin" >> "$GITHUB_PATH"
 
       - name: Resolve workspace dependencies
-        if: inputs.package_test_mode != 'skip'
+        if: steps.package_scope.outputs.mode != 'skip'
         run: flutter pub get
 
       - name: Verify pinned tool supports changed-package selection
-        if: inputs.package_test_mode != 'skip' && github.event_name == 'pull_request'
+        if: steps.package_scope.outputs.mode != 'skip' && github.event_name == 'pull_request'
         env:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: dart pub global run flutter_plugin_tools dart-test --run-on-changed-packages --base-sha "$PR_BASE_SHA" --help
 
       - name: Run all package tests (PR base)
-        if: inputs.package_test_mode == 'full' && github.event_name == 'pull_request'
+        if: steps.package_scope.outputs.mode == 'full' && github.event_name == 'pull_request'
         env:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: dart pub global run flutter_plugin_tools dart-test --base-sha "$PR_BASE_SHA" --log-timing
 
       - name: Run all package tests
-        if: inputs.package_test_mode == 'full' && github.event_name != 'pull_request'
+        if: steps.package_scope.outputs.mode == 'full' && github.event_name != 'pull_request'
         run: dart pub global run flutter_plugin_tools dart-test --log-timing
 
       - name: Run changed package tests (PR base)
-        if: inputs.package_test_mode == 'selective' && github.event_name == 'pull_request'
+        if: steps.package_scope.outputs.mode == 'selective' && github.event_name == 'pull_request'
         env:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: dart pub global run flutter_plugin_tools dart-test --run-on-changed-packages --base-sha "$PR_BASE_SHA" --log-timing
 
       - name: Run changed package tests
-        if: inputs.package_test_mode == 'selective' && github.event_name != 'pull_request'
+        if: steps.package_scope.outputs.mode == 'selective' && github.event_name != 'pull_request'
         run: dart pub global run flutter_plugin_tools dart-test --run-on-changed-packages --log-timing
 
       - name: Explain package test selection
-        if: inputs.package_test_mode == 'skip'
+        if: steps.package_scope.outputs.mode == 'skip'
         env:
           SCOPE_REASON: ${{ inputs.scope_reason }}
         run: |
