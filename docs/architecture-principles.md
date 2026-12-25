@@ -217,7 +217,7 @@ App Repository ──✕──► 按 sourceId 或平台名称 switch 决定能�
 
 ## 8. 领域模型、能力与查询语义
 
-领域对象、技术能力、产品功能、查询入口与查询参数必须分层建模；不得将发现入口、搜索、排序、分页或 App 本地订阅同步混为一谈。该领域的已批准决策见 [ADR-0006](adr/0006-domain-model-capability-and-query-architecture.md)，五份配套事实矩阵位于 [docs/architecture](architecture/domain-model-map.md)：
+领域对象、技术能力、产品功能、查询入口与查询参数必须分层建模；不得将发现入口、搜索、排序、分页或 App 本地订阅同步混为一谈。该领域的已批准决策见 [ADR-0006](adr/0006-domain-model-capability-and-query-architecture.md)，五份配套事实文档位于以下链接：
 
 - [领域模型地图](architecture/domain-model-map.md)
 - [领域能力矩阵](architecture/domain-capability-matrix.md)
