@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -28,8 +29,7 @@ PACKAGE_DOCUMENT_NAMES = {"AGENTS.md", "README.md", "CONTRIBUTING.md", "CHANGELO
 ROOT_DOCUMENT_FILES = {
     "AUTHORS", "CONTRIBUTING.md", "LICENSE", "README.md",
     "SUGGESTED_REVIEWERS.md", "AGENTS.md",
-    ".github/PULL_REQUEST_TEMPLATE.md", ".github/dependabot.yml",
-    ".github/labeler.yml", ".github/post_merge_labeler.yml",
+    ".github/PULL_REQUEST_TEMPLATE.md",
 }
 
 
@@ -46,6 +46,8 @@ def _is_root_document(path: str) -> bool:
     if path in ROOT_DOCUMENT_FILES:
         return True
     if path.startswith(("docs/", ".agents/", ".github/ISSUE_TEMPLATE/")):
+        return True
+    if path.startswith(".github/") and path.count("/") == 1 and path.endswith(".md"):
         return True
     return path.endswith(".md") and "/" not in path
 
@@ -69,7 +71,7 @@ def _is_app_non_runtime(path: str) -> bool:
 def _is_non_runtime_global(path: str) -> bool:
     return (
         _is_root_document(path)
-        or path.startswith((".github/workflows/", ".github/actions/", "tool/"))
+        or path.startswith((".github/", "tool/"))
         or path == "analysis_options.yaml"
     )
 
@@ -135,13 +137,17 @@ def classify_changes(
             for path in package_paths for root in SHARED_PACKAGE_ROOTS
         )
         package_document_changes = any(_is_package_document(path) for path in package_paths)
+        added_package_manifest = any(
+            status == "A" and path.endswith("/pubspec.yaml") for status, path in entries
+        )
         deleted_package_manifest = any(
             status == "D" and path.endswith("/pubspec.yaml") for status, path in entries
         )
 
         if (
             unknown_package_paths or shared_package_runtime_changes
-            or package_document_changes or deleted_package_manifest or global_paths
+            or package_document_changes or added_package_manifest
+            or deleted_package_manifest or global_paths
         ):
             reasons = []
             if unknown_package_paths:
@@ -150,6 +156,8 @@ def classify_changes(
                 reasons.append("shared data/model package has downstream consumers")
             if package_document_changes:
                 reasons.append("package documentation has contract tests")
+            if added_package_manifest:
+                reasons.append("new package manifest was added")
             if deleted_package_manifest:
                 reasons.append("package manifest was deleted or moved")
             if global_paths:
@@ -177,9 +185,11 @@ def classify_changes(
         )
 
     if global_paths:
-        run_static_checks = any(_needs_static_checks(path) for path in global_paths)
-        run_builds = any(_requires_runtime_build(path) for path in global_paths)
-        run_app_tests = any(not _is_non_runtime_global(path) for path in global_paths)
+        run_static_checks = any(_needs_static_checks(path) for path in paths)
+        run_builds = any(_requires_runtime_build(path) for path in paths)
+        run_app_tests = bool(app_paths) or any(
+            not _is_non_runtime_global(path) for path in global_paths
+        )
         return TestScope(
             "full", run_app_tests, run_static_checks, run_builds,
             "repository-level or unclassified files changed; use the safe full Package matrix",
@@ -197,8 +207,15 @@ def classify_changes(
 
 
 def _read_git_changes(base_ref: str) -> list[tuple[str, str]]:
+    if (
+        not re.fullmatch(r"[A-Za-z0-9._/-]+", base_ref)
+        or base_ref.startswith("-")
+        or ".." in base_ref
+    ):
+        raise ValueError(f"Unsafe Git base revision: {base_ref!r}")
+
     merge_base = subprocess.run(
-        ["git", "merge-base", base_ref, "HEAD"],
+        ["git", "merge-base", "--end-of-options", base_ref, "HEAD"],
         check=True, text=True, capture_output=True,
     ).stdout.strip()
     output = subprocess.run(
@@ -224,7 +241,7 @@ def main() -> int:
             TestScope("full", True, True, True, "push to main always runs all checks and the full matrix")
             if is_main_push else classify_changes(_read_git_changes(args.base_ref))
         )
-    except (OSError, subprocess.CalledProcessError, RuntimeError) as error:
+    except (OSError, subprocess.CalledProcessError, RuntimeError, ValueError) as error:
         print(f"Unable to determine changed-file scope: {error}", file=sys.stderr)
         scope = TestScope(
             "full", True, True, True, "scope detection failed; fail safe to all tests and builds"
