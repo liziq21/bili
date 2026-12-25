@@ -204,6 +204,18 @@ jobs:
           name: apk-size-analysis-${{ matrix.release.flutter }}
           path: app/apk_size_analysis.txt
           if-no-files-found: ignore
+      - name: Not run — Android builds excluded by change scope
+        if: always() && needs.build_scope.outputs.run_builds != 'true'
+        env:
+          SCOPE_REASON: ${{ needs.build_scope.outputs.reason }}
+        run: |
+          echo "Android builds did not run because this change is outside the runtime-build scope."
+          echo "Scope reason: $SCOPE_REASON"
+          {
+            echo "### Not run by change scope"
+            echo "Android builds were intentionally not executed."
+            echo "**Scope reason:** $SCOPE_REASON"
+          } >> "$GITHUB_STEP_SUMMARY"
 
   build_webApp:
     name: Build Flutter App (web)
@@ -251,3 +263,15 @@ jobs:
           name: web-release-${{ steps.fvmrc.outputs.version }}
           path: app/build/web
           retention-days: 7
+      - name: Not run — Web build excluded by change scope
+        if: always() && needs.build_scope.outputs.run_builds != 'true'
+        env:
+          SCOPE_REASON: ${{ needs.build_scope.outputs.reason }}
+        run: |
+          echo "Web build did not run because this change is outside the runtime-build scope."
+          echo "Scope reason: $SCOPE_REASON"
+          {
+            echo "### Not run by change scope"
+            echo "Web build was intentionally not executed."
+            echo "**Scope reason:** $SCOPE_REASON"
+          } >> "$GITHUB_STEP_SUMMARY"
