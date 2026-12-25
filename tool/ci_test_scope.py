@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Choose a conservative CI test scope before invoking Flutter's package tooling.
+"""Choose conservative CI scopes before invoking Flutter's package tooling.
 
 Package discovery and package test execution remain owned by
-flutter_plugin_tools. This adapter only handles repository-specific boundaries:
+flutter_plugin_tools. This adapter handles repository-specific boundaries:
 the app lives outside packages/, shared packages have consumers, and package
 documentation has contract tests that the upstream tool intentionally ignores.
 """
@@ -37,6 +37,8 @@ ROOT_DOCUMENT_FILES = {
 class TestScope:
     package_test_mode: str
     run_app_tests: bool
+    run_static_checks: bool
+    run_builds: bool
     reason: str
 
 
@@ -48,21 +50,71 @@ def _is_root_document(path: str) -> bool:
     return path.endswith(".md") and "/" not in path
 
 
+def _is_package_document(path: str) -> bool:
+    return path == "packages/AGENTS.md" or PurePosixPath(path).name in PACKAGE_DOCUMENT_NAMES
+
+
+def _is_package_test_or_fixture(path: str) -> bool:
+    parts = path.split("/")
+    return _is_package_document(path) or "test" in parts or "testing" in parts
+
+
+def _is_app_non_runtime(path: str) -> bool:
+    return (
+        path.startswith(("app/test/", "app/docs/"))
+        or PurePosixPath(path).name in PACKAGE_DOCUMENT_NAMES
+    )
+
+
+def _is_non_runtime_global(path: str) -> bool:
+    return (
+        _is_root_document(path)
+        or path.startswith((".github/workflows/", ".github/actions/", "tool/"))
+        or path == "analysis_options.yaml"
+    )
+
+
+def _needs_static_checks(path: str) -> bool:
+    if path.startswith("app/"):
+        if _is_app_non_runtime(path):
+            return path.endswith(".dart")
+        return path.endswith((".dart", ".yaml", ".yml")) or path == "app/pubspec.yaml"
+    if path.startswith("packages/"):
+        if _is_package_document(path):
+            return False
+        return path.endswith((".dart", ".yaml", ".yml"))
+    if path.startswith("tool/"):
+        return path.endswith(".dart")
+    if _is_non_runtime_global(path) and not path == "analysis_options.yaml":
+        return False
+    return True
+
+
+def _requires_runtime_build(path: str) -> bool:
+    if path.startswith("app/"):
+        return not _is_app_non_runtime(path)
+    if path.startswith("packages/"):
+        return not _is_package_test_or_fixture(path)
+    return not _is_non_runtime_global(path)
+
+
 def classify_changes(
     changes: Iterable[tuple[str, str]], *, is_main_push: bool = False
 ) -> TestScope:
-    """Return full, selective, or skip package test mode.
+    """Return full, selective, or skip package test mode plus build/test gates.
 
     Each change is a (status, repository-relative path) pair. Git is invoked
     with --no-renames so a package move is represented by a deletion and an
     addition; deleting a package manifest forces the safe full matrix.
     """
     if is_main_push:
-        return TestScope("full", True, "push to main always runs the complete matrix")
+        return TestScope(
+            "full", True, True, True, "push to main always runs all checks and the full matrix"
+        )
 
     entries = list(changes)
     if not entries:
-        return TestScope("skip", False, "no changed files")
+        return TestScope("skip", False, False, False, "no changed files")
 
     paths = [path.replace("\\", "/") for _, path in entries]
     package_paths = [path for path in paths if path.startswith("packages/")]
@@ -75,26 +127,26 @@ def classify_changes(
     if package_paths:
         unknown_package_paths = [
             path for path in package_paths
-            if not any(path.startswith(root) for root in KNOWN_PACKAGE_ROOTS)
+            if path != "packages/AGENTS.md"
+            and not any(path.startswith(root) for root in KNOWN_PACKAGE_ROOTS)
         ]
-        shared_package_changes = any(
-            path.startswith(root) for path in package_paths for root in SHARED_PACKAGE_ROOTS
+        shared_package_runtime_changes = any(
+            path.startswith(root) and not _is_package_test_or_fixture(path)
+            for path in package_paths for root in SHARED_PACKAGE_ROOTS
         )
-        package_document_changes = any(
-            PurePosixPath(path).name in PACKAGE_DOCUMENT_NAMES for path in package_paths
-        )
+        package_document_changes = any(_is_package_document(path) for path in package_paths)
         deleted_package_manifest = any(
             status == "D" and path.endswith("/pubspec.yaml") for status, path in entries
         )
 
         if (
-            unknown_package_paths or shared_package_changes or package_document_changes
-            or deleted_package_manifest or global_paths
+            unknown_package_paths or shared_package_runtime_changes
+            or package_document_changes or deleted_package_manifest or global_paths
         ):
             reasons = []
             if unknown_package_paths:
                 reasons.append("new or unrecognized package path")
-            if shared_package_changes:
+            if shared_package_runtime_changes:
                 reasons.append("shared data/model package has downstream consumers")
             if package_document_changes:
                 reasons.append("package documentation has contract tests")
@@ -102,23 +154,46 @@ def classify_changes(
                 reasons.append("package manifest was deleted or moved")
             if global_paths:
                 reasons.append("repository-level configuration changed")
-            return TestScope("full", True, "; ".join(reasons))
+            package_mode = "full"
+            reason = "; ".join(reasons)
+        else:
+            package_mode = "selective"
+            reason = "package changes are selected by flutter_plugin_tools"
 
+        runtime_package_changes = any(
+            not _is_package_test_or_fixture(path) for path in package_paths
+        )
+        run_app_tests = bool(app_paths) or runtime_package_changes or any(
+            not _is_non_runtime_global(path) for path in global_paths
+        )
+        run_builds = any(_requires_runtime_build(path) for path in paths)
+        run_static_checks = any(_needs_static_checks(path) for path in paths)
+        if not run_app_tests:
+            reason += "; only package tests/docs changed, so App tests are unnecessary"
+        if not run_builds:
+            reason += "; no runtime build inputs changed"
         return TestScope(
-            "selective", True,
-            "package changes are selected by flutter_plugin_tools; app consumes workspace packages",
+            package_mode, run_app_tests, run_static_checks, run_builds, reason
         )
 
     if global_paths:
+        run_static_checks = any(_needs_static_checks(path) for path in global_paths)
+        run_builds = any(_requires_runtime_build(path) for path in global_paths)
+        run_app_tests = any(not _is_non_runtime_global(path) for path in global_paths)
         return TestScope(
-            "full", True,
-            "repository-level or unclassified files changed; use the safe full matrix",
+            "full", run_app_tests, run_static_checks, run_builds,
+            "repository-level or unclassified files changed; use the safe full Package matrix",
         )
 
     if app_paths:
-        return TestScope("skip", True, "only the app and documentation changed; run App tests only")
+        run_static_checks = any(_needs_static_checks(path) for path in app_paths)
+        run_builds = any(_requires_runtime_build(path) for path in app_paths)
+        return TestScope(
+            "skip", True, run_static_checks, run_builds,
+            "App changes require App tests; runtime builds only when App build inputs changed",
+        )
 
-    return TestScope("skip", False, "documentation-only change")
+    return TestScope("skip", False, False, False, "documentation-only change")
 
 
 def _read_git_changes(base_ref: str) -> list[tuple[str, str]]:
@@ -130,7 +205,7 @@ def _read_git_changes(base_ref: str) -> list[tuple[str, str]]:
         ["git", "diff", "--name-status", "--no-renames", "-z", merge_base, "HEAD"],
         check=True, text=True, capture_output=True,
     ).stdout
-    fields = output.split("\0")
+    fields = output.split("\\0")
     if fields and not fields[-1]:
         fields.pop()
     if len(fields) % 2:
@@ -149,21 +224,27 @@ def main() -> int:
     )
     try:
         scope = (
-            TestScope("full", True, "push to main always runs the complete matrix")
+            TestScope("full", True, True, True, "push to main always runs all checks and the full matrix")
             if is_main_push else classify_changes(_read_git_changes(args.base_ref))
         )
     except (OSError, subprocess.CalledProcessError, RuntimeError) as error:
         print(f"Unable to determine changed-file scope: {error}", file=sys.stderr)
-        scope = TestScope("full", True, "scope detection failed; fail safe to full tests")
+        scope = TestScope(
+            "full", True, True, True, "scope detection failed; fail safe to all tests and builds"
+        )
 
     print(f"Package test mode: {scope.package_test_mode}")
     print(f"Run App tests: {str(scope.run_app_tests).lower()}")
+    print(f"Run static checks: {str(scope.run_static_checks).lower()}")
+    print(f"Run runtime builds: {str(scope.run_builds).lower()}")
     print(f"Reason: {scope.reason}")
 
     output_path = os.environ.get("GITHUB_OUTPUT")
     output = (
         f"package_test_mode={scope.package_test_mode}\n"
         f"run_app_tests={str(scope.run_app_tests).lower()}\n"
+        f"run_static_checks={str(scope.run_static_checks).lower()}\n"
+        f"run_builds={str(scope.run_builds).lower()}\n"
         f"reason={scope.reason}\n"
     )
     if output_path:
