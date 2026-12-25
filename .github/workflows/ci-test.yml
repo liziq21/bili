@@ -124,6 +124,11 @@ jobs:
         run: |
           echo "Flutter setup/analyze did not run because this change is outside the static-check scope."
           echo "Scope reason: $SCOPE_REASON"
+          {
+            echo "### Not run by change scope"
+            echo "Flutter setup/analyze or App tests were intentionally not executed."
+            echo "**Scope reason:** $SCOPE_REASON"
+          } >> "$GITHUB_STEP_SUMMARY"
 
   # 主测试 job：仅跑 app 测试，保留 "Run Flutter Test" 名称供 ruleset 识别
   flutter_test:
