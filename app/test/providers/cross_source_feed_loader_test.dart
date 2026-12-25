@@ -233,6 +233,16 @@ void main() {
     },
   );
 
+  ConfiguredSourceAccess buildAccess({
+    List<String>? closed,
+    DataSourceConfig? config,
+  }) => ConfiguredSourceAccess(
+    catalog: MediaSourceCatalog([
+      definition('bilibili', const [], closed: closed),
+    ]),
+    config: config ?? DataSourceConfig(),
+  );
+
   CrossSourceFeedLoader buildBothLoader(
     _Channels channels, {
     required DataSourceConfig config,
@@ -736,12 +746,7 @@ void main() {
   test('ConfiguredSourceSession closes the source only once', () async {
     // Given an open background session.
     final closed = <String>[];
-    final access = ConfiguredSourceAccess(
-      catalog: MediaSourceCatalog([
-        definition('bilibili', const [], closed: closed),
-      ]),
-      config: DataSourceConfig(),
-    );
+    final access = buildAccess(closed: closed);
     final session = (access.open('bilibili') as ConfiguredSourceOpened).session;
 
     // When it is closed twice.
@@ -780,10 +785,8 @@ void main() {
   test('ConfiguredSourceAccess normalizes IDs before config checks', () async {
     // Given a disabled source and a caller that passes a non-canonical ID.
     final closed = <String>[];
-    final access = ConfiguredSourceAccess(
-      catalog: MediaSourceCatalog([
-        definition('bilibili', const [], closed: closed),
-      ]),
+    final access = buildAccess(
+      closed: closed,
       config: configWith(sourceEnabled: false),
     );
 
@@ -798,12 +801,7 @@ void main() {
     expect(closed, isEmpty);
 
     // And an enabled lookup opens under the canonical ID.
-    final enabledAccess = ConfiguredSourceAccess(
-      catalog: MediaSourceCatalog([
-        definition('bilibili', const [], closed: closed),
-      ]),
-      config: DataSourceConfig(),
-    );
+    final enabledAccess = buildAccess(closed: closed);
     final session =
         (enabledAccess.open(' BILIBILI ') as ConfiguredSourceOpened).session;
     expect(session.sourceId, 'bilibili');
