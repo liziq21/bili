@@ -130,6 +130,7 @@ jobs:
           persist-credentials: false
 
       - uses: flutter-actions/setup-flutter@adb607ae976a9e00473569facfc69813c637a060 # v4.3
+        if: needs.test_scope.outputs.run_app_tests == 'true'
         with:
           version: ${{ matrix.release.flutter }}
           channel: stable
