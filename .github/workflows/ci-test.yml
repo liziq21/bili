@@ -126,7 +126,7 @@ jobs:
           echo "Scope reason: $SCOPE_REASON"
           {
             echo "### Not run by change scope"
-            echo "Flutter setup/analyze or App tests were intentionally not executed."
+            echo "Flutter static checks were intentionally not executed."
             echo "**Scope reason:** $SCOPE_REASON"
           } >> "$GITHUB_STEP_SUMMARY"
 
