@@ -32,7 +32,7 @@
    (cd packages/model && dart analyze) # 当前没有 test/，不是测试通过
    ```
 
-   本地至少运行受影响包的检查；跨包改动需覆盖调用方。CI 中 Package 测试由固定版本 `flutter_plugin_tools 0.14.4+1` 执行。本地使用前先运行 `dart pub global activate flutter_plugin_tools 0.14.4+1`；完整矩阵命令为 `dart pub global run flutter_plugin_tools dart-test`，按变更选择的命令为 `dart pub global run flutter_plugin_tools dart-test --run-on-changed-packages`（后者由 CI 根据变更范围调用）。App 测试仍使用 `flutter test`，并与 Package 测试分开调度。仅测试代码变更不触发 App 测试或 Android/Web runtime build；App/Package 生产代码变更才触发相应 App 测试和构建。包类型与依赖边界见 [`packages/AGENTS.md`](packages/AGENTS.md#package-type-与命令)。新增包或测试目录时同步检查 CI 是否收录。
+   本地至少运行受影响包的检查；跨包改动需覆盖调用方。CI 中 Package 测试由固定版本 `flutter_plugin_tools 0.14.4+1` 执行。本地使用前先运行 `dart pub global activate flutter_plugin_tools 0.14.4+1`；完整矩阵命令为 `dart pub global run flutter_plugin_tools dart-test`，按变更选择的命令为 `dart pub global run flutter_plugin_tools dart-test --run-on-changed-packages`（后者由 CI 根据变更范围调用）。App 测试仍使用 `flutter test`，并与 Package 测试分开调度。仅测试代码变更不触发 App 测试或 Android/Web runtime build；App/Package 生产代码变更才触发相应 App 测试和构建。包类型与依赖边界见 [`packages/AGENTS.md`](packages/AGENTS.md#package-type-与命令)。普通新增 Package 只需遵循根 workspace、`pubspec.yaml` 和包测试约定，Package 路径由 Git tree 中的 manifest 动态发现，不需要修改 CI 白名单或 workflow；新增共享基础包或特殊平台/集成测试时，仍须明确消费者与专属验证策略。
 
 5. 用 `git diff --check` 和 `git diff` 排除无关格式、生成产物和临时文件。纯文档改动至少检查相对链接、引用的路径/命令和对应的文档门禁测试；不用为此重新生成代码或录制基线。
 
