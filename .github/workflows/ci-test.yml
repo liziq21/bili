@@ -284,3 +284,8 @@ jobs:
         run: |
           echo "Package tests were not needed for this change."
           echo "Reason: ${{ needs.test_scope.outputs.reason }}"
+          {
+            echo "### Not run by change scope"
+            echo "Package tests were intentionally not executed."
+            echo "**Scope reason:** ${{ needs.test_scope.outputs.reason }}"
+          } >> "$GITHUB_STEP_SUMMARY"
