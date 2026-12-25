@@ -95,7 +95,8 @@ class TriggerTest(unittest.TestCase):
 class BuildDependencyTest(unittest.TestCase):
     def test_build_job_does_not_need_test(self) -> None:
         block = job_block(CI.read_text(encoding='utf-8'), 'build')
-        self.assertNotIn('needs:', block)
+        self.assertIn('needs: change_scope', block)
+        self.assertNotIn('needs: test', block)
         self.assertIn('ci-build.yml', block)
 
     def test_build_header_comment_matches_reality(self) -> None:
@@ -113,7 +114,9 @@ class RequiredChecksContractTest(unittest.TestCase):
             if (match := _JOB_START.match(line))
         }
         self.assertIn('required_checks', job_names)
-        child_jobs = job_names - {'required_checks'}
+        child_jobs = job_names - {'required_checks', 'change_scope'}
+        self.assertIn('change_scope', job_names)
+        self.assertNotIn('change_scope', block if 'block' in locals() else '')
         block = job_block(text, 'required_checks')
         needs_section = block.split('    needs:', 1)[1].split('    runs-on:', 1)[0]
         needs = set(re.findall(r"      - ([\w-]+)", needs_section))
@@ -156,8 +159,29 @@ class RequiredChecksContractTest(unittest.TestCase):
         self.assertIn('Not run — App tests excluded by change scope', test_workflow)
         self.assertIn('Not run — Android builds excluded by change scope', build_workflow)
         self.assertIn('Not run — Web build excluded by change scope', build_workflow)
-        build_scope = job_block(build_workflow, 'build_scope')
-        self.assertIn('reason: ${{ steps.scope.outputs.reason }}', build_scope)
+        self.assertIn('scope_reason: ${{ inputs.scope_reason }}', build_workflow)
+        self.assertIn('default: \'true\'', build_workflow)
+        self.assertIn('default: \'true\'', test_workflow)
+
+    def test_change_scope_is_computed_once_and_shared(self) -> None:
+        ci_text = CI.read_text(encoding='utf-8')
+        test_text = CI_TEST.read_text(encoding='utf-8')
+        build_text = CI_BUILD.read_text(encoding='utf-8')
+        self.assertEqual(ci_text.count('tool/ci_test_scope.py'), 1)
+        self.assertNotIn('test_scope:', test_text)
+        self.assertNotIn('build_scope:', build_text)
+        self.assertIn('needs: change_scope', job_block(ci_text, 'test'))
+        self.assertIn('needs: change_scope', job_block(ci_text, 'build'))
+        self.assertIn('if: always()', job_block(ci_text, 'test'))
+        self.assertIn('if: always()', job_block(ci_text, 'build'))
+
+    def test_scope_failure_falls_back_to_full_checks(self) -> None:
+        ci_text = CI.read_text(encoding='utf-8')
+        test_block = job_block(ci_text, 'test')
+        build_block = job_block(ci_text, 'build')
+        self.assertIn("|| 'full'", test_block)
+        self.assertIn("|| 'true'", test_block)
+        self.assertIn("|| 'true'", build_block)
 
 
 if __name__ == '__main__':
