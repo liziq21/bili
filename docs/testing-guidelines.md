@@ -109,7 +109,7 @@ API 子包 endpoint 的 fixture、请求形状、解析和失败路径见 [packa
 ## 8. 组织、分类与执行
 
 - 文件以 `_test.dart` 结尾；按仓库现有目录组织，不机械要求 test 与 lib 一一镜像。
-- App 与 Package 测试的语义分类清单以 `tool/test_matrix.py` 中的 `TEST_MATRIX` 为事实源，`app/test/TEST_MATRIX.md` 是生成报告；它用于分类完整性检查和文档索引，不再负责 CI 的测试文件分片或执行调度。新增/移动/删除 `app/test` 或 `packages/**/test` 下的 `*_test.dart` 文件后，按测试实际行为更新映射，运行 `python3 tool/test_matrix.py --report` 和 `python3 tool/test_matrix.py --check`；不得手改生成矩阵或在其他文档写死数量。
+- App 与 Package 测试的语义分类清单以 `tool/test_matrix.py` 中的 `TEST_MATRIX` 为事实源，`app/test/TEST_MATRIX.md` 是生成报告；它用于分类完整性检查和文档索引，不再负责 CI 的测试文件分片或执行调度。新增/移动/删除 `app/test` 或 `packages/**/test` 下的 `*_test.dart` 文件后，按测试实际行为更新映射；从仓库根目录运行 `python3 tool/test_matrix.py --report` 和 `python3 tool/test_matrix.py --check`；不得手改生成矩阵或在其他文档写死数量。
 - CI Package 测试发现、变更包选择和执行由固定版本的 Flutter 官方 `flutter_plugin_tools` 负责；App 测试由独立 job 运行。Package 测试代码变更只运行受影响 Package 测试；Package 生产代码变更还运行 App 测试；共享 `data`/`model` 生产代码及全局配置触发完整矩阵。测试/文档/CI/工具变更不触发 Android/Web runtime build，纯文档变更还会跳过 Flutter SDK 静态检查。包级测试目录、共享依赖兜底和 CI 范围以 `packages/AGENTS.md`、`CONTRIBUTING.md`、workflow 为准。
 - App Golden 测试使用 Alchemist `goldenTest()`，分类以测试矩阵为准；基线只能由 `rerecord-goldens.yml` 生成，不可手改 PNG。
 - `app/test/flutter_test_config.dart` 已统一安装假 `path_provider`，并为每个测试文件配置独立临时根目录；除非测试明确覆盖该配置行为，不要在单个测试文件重复安装或重设。
