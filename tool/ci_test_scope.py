@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 """Choose conservative CI scopes before invoking Flutter's package tooling.
 
-Package discovery and package test execution remain owned by
-flutter_plugin_tools. This adapter handles repository-specific boundaries:
-the app lives outside packages/, shared packages have consumers, and package
-documentation has contract tests that the upstream tool intentionally ignores.
+flutter_plugin_tools owns Package test selection and execution. This adapter
+uses tracked pubspec manifests only to recognize Package paths on both PR base
+and head, then applies bili-specific App/shared-package/documentation rules.
 """
 
 from __future__ import annotations
@@ -126,7 +125,7 @@ def _discover_package_roots(revision: str) -> tuple[str, ...]:
         ],
         check=True, text=True, capture_output=True,
     ).stdout
-    paths = [path for path in output.split("\\0") if path]
+    paths = [path for path in output.split("\0") if path]
     return tuple(sorted({
         path.removesuffix("/pubspec.yaml") + "/"
         for path in paths
