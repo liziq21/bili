@@ -158,9 +158,24 @@ class RequiredChecksContractTest(unittest.TestCase):
         self.assertIn('Not run — App tests excluded by change scope', test_workflow)
         self.assertIn('Not run — Android builds excluded by change scope', build_workflow)
         self.assertIn('Not run — Web build excluded by change scope', build_workflow)
-        self.assertIn('SCOPE_REASON: ${{ inputs.scope_reason }}', build_workflow)
-        self.assertIn('default: \'true\'', build_workflow)
-        self.assertIn('default: \'true\'', test_workflow)
+        android_block = job_block(build_workflow, 'build_androidApp')
+        web_block = job_block(build_workflow, 'build_webApp')
+        for block in (android_block, web_block):
+            self.assertIn("if: always() && inputs.run_builds != 'true'", block)
+            self.assertIn('SCOPE_REASON: ${{ inputs.scope_reason }}', block)
+            self.assertIn('>> "$GITHUB_STEP_SUMMARY"', block)
+
+        test_inputs = test_workflow.split('jobs:', 1)[0]
+        build_inputs = build_workflow.split('jobs:', 1)[0]
+        for name in ('run_app_tests', 'run_static_checks'):
+            self.assertRegex(
+                test_inputs,
+                rf"{name}:\\n(?:[^\\n]*\\n){{0,4}}\\s+default: 'true'",
+            )
+        self.assertRegex(
+            build_inputs,
+            r"run_builds:\\n(?:[^\\n]*\\n){0,4}\\s+default: 'true'",
+        )
 
     def test_change_scope_is_computed_once_and_shared(self) -> None:
         ci_text = CI.read_text(encoding='utf-8')
@@ -178,9 +193,10 @@ class RequiredChecksContractTest(unittest.TestCase):
         ci_text = CI.read_text(encoding='utf-8')
         test_block = job_block(ci_text, 'test')
         build_block = job_block(ci_text, 'build')
-        self.assertIn("|| 'full'", test_block)
-        self.assertIn("|| 'true'", test_block)
-        self.assertIn("|| 'true'", build_block)
+        self.assertIn("needs.change_scope.outputs.package_test_mode || 'full'", test_block)
+        for name in ('run_app_tests', 'run_static_checks'):
+            self.assertIn(f"needs.change_scope.outputs.{name} || 'true'", test_block)
+        self.assertIn("needs.change_scope.outputs.run_builds || 'true'", build_block)
 
     def test_invalid_scope_outputs_are_normalized_to_full_ci(self) -> None:
         scope_block = job_block(CI.read_text(encoding='utf-8'), 'change_scope')
@@ -192,6 +208,13 @@ class RequiredChecksContractTest(unittest.TestCase):
         self.assertIn('run_app_tests=true', scope_block)
         self.assertIn('run_static_checks=true', scope_block)
         self.assertIn('run_builds=true', scope_block)
+
+    def test_reusable_package_mode_defaults_invalid_values_to_full(self) -> None:
+        package_test_block = job_block(CI_TEST.read_text(encoding='utf-8'), 'package_test')
+        self.assertIn('name: Validate Package Test Mode', package_test_block)
+        self.assertIn('full|selective|skip', package_test_block)
+        self.assertIn('mode=full', package_test_block)
+        self.assertIn('steps.package_scope.outputs.mode', package_test_block)
 
     def test_package_skip_reason_is_passed_through_environment(self) -> None:
         test_workflow = CI_TEST.read_text(encoding='utf-8')
