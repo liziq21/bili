@@ -33,19 +33,21 @@ def _json_events(events: list[dict]) -> str:
 
 
 class AreaOfTest(unittest.TestCase):
-    def test_longest_prefix_wins(self):
-        # bpi before bilibili, ypi before youtube.
-        self.assertEqual(test_matrix.area_of('packages/bilibili/bpi/test/x.dart'),
-                         'bpi')
-        self.assertEqual(test_matrix.area_of('packages/bilibili/test/x.dart'),
-                         'bilibili')
-        self.assertEqual(test_matrix.area_of('packages/youtube/ypi/test/x.dart'),
-                         'ypi')
-        self.assertEqual(test_matrix.area_of('packages/youtube/test/x.dart'),
-                         'youtube')
-        self.assertEqual(test_matrix.area_of('app/test/x.dart'), 'app')
-        self.assertEqual(test_matrix.area_of('packages/data/test/x.dart'),
-                         'data')
+    def test_longest_prefix_wins_uses_supplied_repository_root(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for package in (
+                'packages/bilibili', 'packages/bilibili/bpi',
+                'packages/youtube', 'packages/youtube/ypi', 'packages/data',
+            ):
+                _write(root / package / 'pubspec.yaml', 'name: fixture\\n')
+
+            self.assertEqual(test_matrix.area_of('packages/bilibili/bpi/test/x.dart', root), 'bpi')
+            self.assertEqual(test_matrix.area_of('packages/bilibili/test/x.dart', root), 'bilibili')
+            self.assertEqual(test_matrix.area_of('packages/youtube/ypi/test/x.dart', root), 'ypi')
+            self.assertEqual(test_matrix.area_of('packages/youtube/test/x.dart', root), 'youtube')
+            self.assertEqual(test_matrix.area_of('app/test/x.dart', root), 'app')
+            self.assertEqual(test_matrix.area_of('packages/data/test/x.dart', root), 'data')
 
 
 class MappingCheckTest(unittest.TestCase):
@@ -100,6 +102,7 @@ class MappingCheckTest(unittest.TestCase):
     def test_stale_exception_fails(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
+            _write(root / 'packages/model/pubspec.yaml', 'name: model\\n')
             with patch.dict(test_matrix.PACKAGE_TEST_EXCEPTIONS, {'packages/removed': 'old'}):
                 problems = test_matrix.check_package_test_coverage(root)
             self.assertIn('Stale Package test exception', problems[0])
