@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:app/domain/data_source_config.dart';
 import 'package:app/feature/search/search_label_resolver.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:app/providers/media_sources_provider.dart';
@@ -39,6 +40,15 @@ void main() {
             ?.id,
         'youtube',
       );
+    });
+
+    test('keeps metadata and link resolvers when the source is disabled', () {
+      final catalog = createDefaultMediaSourceCatalog(testSourceClients);
+      final config = DataSourceConfig().withSourceEnabled('bilibili', false);
+
+      expect(config.isSourceEnabled('bilibili'), isFalse);
+      expect(catalog.find('bilibili')?.id, 'bilibili');
+      expect(catalog.find('bilibili')?.linkResolver, isNotNull);
     });
 
     test('falls back to the first definition for stale persisted values', () {
