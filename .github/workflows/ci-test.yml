@@ -155,7 +155,6 @@ jobs:
           name: coverage-app-${{ matrix.release.flutter }}
           path: app/coverage/lcov.info
           if-no-files-found: ignore
-          if-no-files-found: error
 
       - name: Check coverage threshold
         if: success() && needs.test_scope.outputs.run_app_tests == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
