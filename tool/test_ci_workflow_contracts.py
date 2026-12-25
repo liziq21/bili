@@ -119,6 +119,12 @@ class RequiredChecksContractTest(unittest.TestCase):
         needs = set(re.findall(r"      - ([\w-]+)", needs_section))
         self.assertEqual(needs, child_jobs)
 
+        # Every dependency must be bound and checked, not merely listed in needs.
+        for name in child_jobs:
+            env_name = f'{name.upper()}_RESULT'
+            self.assertIn(env_name, block)
+            self.assertIn(f'\"{name}:${env_name}\"', block)
+
     def test_required_checks_runs_after_non_success_dependencies(self) -> None:
         block = job_block(CI.read_text(encoding='utf-8'), 'required_checks')
         self.assertIn('if: always()', block)
@@ -135,7 +141,24 @@ class RequiredChecksContractTest(unittest.TestCase):
     def test_ci_entrypoint_preserves_trigger_and_concurrency_constraints(self) -> None:
         text = CI.read_text(encoding='utf-8')
         self.assertIn('pull_request:', text)
-        self.assertNotIn('branches:', text[text.index('pull_request:'):text.index('concurrency:')])
+        pr_block = text[text.index('pull_request:'):text.index('concurrency:')]
+        pr_block = re.sub(r'(?m)#.*
+        self.assertIn('子 workflow', text)
+        self.assertIn('互相取消', text)
+
+    def test_scope_skips_are_explicitly_reported(self) -> None:
+        test_workflow = CI_TEST.read_text(encoding='utf-8')
+        build_workflow = CI_BUILD.read_text(encoding='utf-8')
+        self.assertIn('Not run — static checks excluded by change scope', test_workflow)
+        self.assertIn('Not run — App tests excluded by change scope', test_workflow)
+        self.assertIn('Not run — Android builds excluded by change scope', build_workflow)
+        self.assertIn('Not run — Web build excluded by change scope', build_workflow)
+
+
+if __name__ == '__main__':
+    unittest.main()
+, '', pr_block)
+        self.assertNotIn('branches:', pr_block)
         self.assertIn('子 workflow', text)
         self.assertIn('互相取消', text)
 
