@@ -2,7 +2,7 @@
 
 | Workflow | 触发条件 | 产出 check |
 |---|---|---|
-| `ci.yml` | push / PR | 唯一入口：调用下面各 `ci-*.yml` 可复用 workflow |
+| `ci.yml` | push / PR | 唯一入口：调用下面各 `ci-*.yml` 可复用 workflow，并产出稳定汇总门禁 `Required Checks` |
 | `ci-format.yml` | 由 `ci.yml` 调用 | Check Formatting |
 | `ci-test.yml` | 由 `ci.yml` 调用 | Run Flutter Test（App，Flutter SDK 矩阵）/ Run Package Tests（Flutter 官方工具，单一 pin SDK） |
 | `ci-build.yml` | 由 `ci.yml` 调用 | Build Flutter App (android) (矩阵) / Build Flutter App (web)（单版本，`.fvmrc`）；PR 仅 runtime 输入变更时执行，非运行时变更保留成功的 no-op check；push 到 `main` 始终构建 |
@@ -15,11 +15,17 @@
 
 **只有 `ci.yml` 是触发入口，其余 `ci-*.yml` 都是 `on: workflow_call` 的可复用 workflow。** 新增门禁请加进 `ci.yml`，不要新建监听 push/PR 的顶层 workflow：独立监听的 workflow 会在同一个 commit 上另起一个 check suite，Actions 页面按 suite 分行显示，排查时要跨多个 run 对照。
 
+**Ruleset 门禁：** Ruleset 应只要求稳定的 `Required Checks`（GitHub Actions App integration ID `15368`）。这是顶层 `ci.yml` 中 `required_checks` job 的 `name`，GitHub 不会自动添加 `CI /` 前缀。不要绑定带 Flutter SDK 版本的矩阵 Job 名。该 Job 通过 `needs` 汇总 format、test、build、golden provenance、tools、skills；`if: always()` 保证上游失败/取消/意外跳过时仍运行，且只有所有上游 workflow 结果均为 `success` 才成功。按变更范围跳过必须发生在子 workflow 的 step 层，不得跳过整个必需 workflow。
+
+**新增门禁的归属：** 新增门禁请加进 `ci.yml`，不要新建监听 push/PR 的顶层 workflow：独立监听的 workflow 会在同一个 commit 上另起一个 check suite，Actions 页面按 suite 分行显示，排查时要跨多个 run 对照。
+
 `reviewer.yml` 是该规则唯一的顶层例外，原因有两条：它提交 Native Pull Request Review 需要 `pull-requests: write`，超过 `ci.yml` 声明的调用权限上限（被调用 workflow 只能降级、不能提权）；它是 advisory 审查，不应与门禁共享取消语义。它必须用 `pull_request` 而不是 `pull_request_target`：后者把 PR 内容交给持有 LLM 凭据与可写 token 的第三方代码，而 `pull_request` 对 fork PR 自动不注入 secret、把 token 降为只读（改动前 1209 次运行全部 `startup_failure`，见 #1224）。残余边界尚未闭合：该 action 自己提交 review，没有结构化产物，因此处理 PR 内容的步骤仍与 `pull-requests: write` 同处一个 job，两阶段拆分见 #1280；不要把这个 workflow 当作「凭据已与不可信内容隔离」的先例。
 
-**测试矩阵迁移说明：** 旧版 `test_matrix_report` 包含 20 个分类 job，其中 15 个 Package job 由单一 `Run Package Tests` job 替代，5 个 App 分类 job 合并到现有 Flutter SDK 矩阵的 `Run Flutter Test` 中。Package 测试改由 Flutter 官方 `flutter_plugin_tools` 发现和执行；Package 根目录由 PR base/head Git tree 中的 `pubspec.yaml` 动态识别，不再维护静态路径白名单。新增、删除、移动 Package manifest，无法归属到已发现 Package 的路径，以及仓库级配置/未分类路径均触发完整 Package 矩阵；`.repo_tool_config.yaml` 还触发静态检查，但不触发 App 测试或 Android/Web runtime build；共享基础包生产代码和 Package 文档契约也有专门的完整矩阵兜底。bili 适配层仅保留 App、共享包消费者、文档契约和运行时构建范围判断。App 测试仍按变更范围选择。
+**测试矩阵迁移说明：** 旧版 `test_matrix_report` 包含 20 个分类 job，其中 15 个 Package job 由单一 `Run Package Tests` job 替代，5 个 App 分类 job 合并到现有 Flutter SDK 矩阵的 `Run Flutter Test` 中。Package 测试改由 Flutter 官方 `flutter_plugin_tools` 发现和执行；Package 根目录由 PR base/head Git tree 中的 `pubspec.yaml` 动态识别，不再维护静态路径白名单。新增、删除、移动 Package manifest，无法归属到已发现 Package 的路径，以及仓库级配置/未分类路径均触发完整 Package 矩阵；`.repo_tool_config.yaml` 仅供官方 `validate` 使用，当前 CI 不调用 `validate` 且 `dart-test` 不读取该文件，单独变化不触发 CI 门禁；共享基础包生产代码和 Package 文档契约也有专门的完整矩阵兜底。bili 适配层仅保留 App、共享包消费者、文档契约和运行时构建范围判断。App 测试仍按变更范围选择。
 
+**触发与并发约束：** `pull_request` 不得增加 `branches:` 过滤；golden 录制工作流会为功能分支创建基线 PR，限制目标分支会使这些 PR 完全跳过 CI。并发组只允许定义在调用方 `ci.yml`；被 `workflow_call` 调用的子 workflow 不得自行声明 `concurrency`，因为调用上下文中的 `github.workflow` 使用调用方名称，子 workflow 会共享并发组并互相取消，甚至取消调用方 run。
 
+**范围跳过的可见性：** Job 的步骤按变更范围被跳过时，GitHub 仍会把整个 Job 标记为 `success`。因此必须有显式的 scope/no-op 步骤说明“未执行”的原因；Job 的绿色状态只表示没有失败，不代表其内部所有测试或构建步骤都实际运行。
 
 ## Ownership
 
