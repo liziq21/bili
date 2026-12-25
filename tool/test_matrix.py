@@ -435,6 +435,13 @@ def print_files(category: str, area: str, rel: Path | None, root: Path) -> int:
         print(f'ERROR: unknown category: {category}', file=sys.stderr)
         return 2
     paths = [p for p in TEST_MATRIX[category] if area_of(p, root) == area]
+    if not paths:
+        print(
+            f'No App test matrix entries for category {category!r} in area {area!r}. '
+            'Package tests are managed by flutter_plugin_tools.',
+            file=sys.stderr,
+        )
+        return 1
     for path in paths:
         if rel is not None:
             path = Path(path)
