@@ -1074,6 +1074,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get liveSourceUnavailable => '直播所属的数据源不可用';
 
   @override
+  String get liveViewUnavailable => '直播观看不可用';
+
+  @override
   String get creatorSourceUnavailable => '创作者所属的数据源不可用';
 
   @override

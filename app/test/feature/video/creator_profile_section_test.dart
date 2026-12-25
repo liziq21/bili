@@ -17,46 +17,15 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../helpers/clipboard.dart';
+import '../../helpers/media_source_fakes.dart';
 import '../../helpers/source_localization.dart';
-
-class _MockVideoBloc(super.initialState)
-    extends Cubit<VideoState>
-    implements VideoBloc {
-  @override
-  final Duration detailTimeout = const Duration(seconds: 30);
-
-  @override
-  void add(VideoEvent event) {}
-
-  @override
-  void on<E extends VideoEvent>(
-    EventHandler<E, VideoState> handler, {
-    EventTransformer<E>? transformer,
-  }) {}
-
-  @override
-  void onDone(VideoEvent event, [Object? error, StackTrace? stackTrace]) {}
-
-  @override
-  void onEvent(VideoEvent event) {}
-
-  @override
-  void onTransition(Transition<VideoEvent, VideoState> transition) {}
-}
-
-class const _FakeSource() extends MediaSource {
-  @override
-  String get id => 'bilibili';
-
-  @override
-  SourceCapabilities get capabilities => const SourceCapabilities();
-}
+import '../../helpers/video_bloc_fakes.dart';
 
 final _catalog = MediaSourceCatalog([
   MediaSourceDefinition(
     id: 'bilibili',
     fallbackName: 'Bilibili',
-    create: _FakeSource.new,
+    create: TestMediaSource.new,
     linkResolver: const BiliLinkResolver(),
   ),
 ]);
@@ -111,7 +80,7 @@ void main() {
           path: '/',
           builder: (context, state) {
             final content = BlocProvider<VideoBloc>.value(
-              value: _MockVideoBloc(
+              value: FakeVideoBloc(
                 VideoState(
                   videoDetail: _detail(
                     profileUrl: profileUrl,
@@ -123,7 +92,7 @@ void main() {
               ),
               child: MultiProvider(
                 providers: [
-                  Provider<MediaSource>.value(value: const _FakeSource()),
+                  Provider<MediaSource>.value(value: const TestMediaSource()),
                   Provider<MediaSourceCatalog>.value(value: _catalog),
                   Provider<ExternalLinkLauncher>.value(value: launcher),
                 ],

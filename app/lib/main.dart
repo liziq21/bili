@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app.dart';
 import 'datastore/preferences_data_source.dart';
+import 'domain/data_source_config.dart';
 import 'design/design.dart';
 import 'feature/search/search_label_resolver.dart';
 import 'l10n/creator_audience_count_resolver.dart';
@@ -28,6 +29,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   initDebugOverlayBridge();
   final sourceClients = createSourceClients();
+  final dataSourceConfig = await _loadDataSourceConfig();
 
   // Resolve the platform palette before the first frame. Letting
   // `DynamicColorBuilder` fetch it later repaints the whole app from the brand
@@ -47,21 +49,24 @@ Future<void> main() async {
   );
 
   runApp(
-    MultiRepositoryProvider(
-      providers: repoProviders,
-      child: MultiBlocProvider(
-        providers: blocProviders,
-        child: Provider<MediaSourceCatalog>.value(
-          value: createDefaultMediaSourceCatalog(sourceClients),
-          child: Provider<ExternalLinkLauncher>.value(
-            value: const UrlLauncherExternalLinkLauncher(),
-            child: Provider<SearchLabelResolver>.value(
-              value: searchLabelResolver,
-              child: Provider<SourceNameResolver>.value(
-                value: sourceNameResolver,
-                child: Provider<CreatorAudienceCountResolver>.value(
-                  value: creatorAudienceCountResolver,
-                  child: App(dynamicSchemes: dynamicSchemes),
+    Provider<DataSourceConfig>.value(
+      value: dataSourceConfig,
+      child: MultiRepositoryProvider(
+        providers: repoProviders,
+        child: MultiBlocProvider(
+          providers: blocProviders,
+          child: Provider<MediaSourceCatalog>.value(
+            value: createDefaultMediaSourceCatalog(sourceClients),
+            child: Provider<ExternalLinkLauncher>.value(
+              value: const UrlLauncherExternalLinkLauncher(),
+              child: Provider<SearchLabelResolver>.value(
+                value: searchLabelResolver,
+                child: Provider<SourceNameResolver>.value(
+                  value: sourceNameResolver,
+                  child: Provider<CreatorAudienceCountResolver>.value(
+                    value: creatorAudienceCountResolver,
+                    child: App(dynamicSchemes: dynamicSchemes),
+                  ),
                 ),
               ),
             ),
@@ -73,6 +78,19 @@ Future<void> main() async {
 
   if (kIsWeb) {
     SemanticsBinding.instance.ensureSemantics();
+  }
+}
+
+/// Reads the persisted data-source configuration once at startup.
+///
+/// The composition root needs a synchronous snapshot to compute effective
+/// capabilities. Unreadable preferences keep the all-enabled defaults.
+Future<DataSourceConfig> _loadDataSourceConfig() async {
+  final preferences = PreferencesDataSource();
+  try {
+    return await DataSourceConfig.loadOrDefault(preferences);
+  } finally {
+    preferences.dispose();
   }
 }
 

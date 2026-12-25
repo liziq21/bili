@@ -1138,6 +1138,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'The live stream\'s source is unavailable';
 
   @override
+  String get liveViewUnavailable =>
+      'Live viewing is unavailable for this source';
+
+  @override
   String get creatorSourceUnavailable => 'The creator\'s source is unavailable';
 
   @override

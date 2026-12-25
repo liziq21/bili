@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:app/domain/data_source_config.dart';
 import 'package:app/feature/search/search_label_resolver.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:app/providers/media_sources_provider.dart';
 import 'package:app/providers/search_label_provider.dart';
+import 'package:app/routing/source_link_navigation.dart';
 import 'package:bilibili/bilibili.dart';
 import 'package:data/data.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -38,6 +40,24 @@ void main() {
             .find(' YouTube ')
             ?.id,
         'youtube',
+      );
+    });
+
+    test('keeps metadata and link routing when the source is disabled', () {
+      final catalog = createDefaultMediaSourceCatalog(testSourceClients);
+      final config = DataSourceConfig().withSourceEnabled('bilibili', false);
+
+      expect(config.isSourceEnabled('bilibili'), isFalse);
+      expect(catalog.find('bilibili')?.id, 'bilibili');
+      expect(catalog.find('bilibili')?.linkResolver, isNotNull);
+      expect(
+        SourceLinkRouter(catalog)
+            .resolve('https://www.bilibili.com/video/BV1xx411c7mD'),
+        isA<InAppSourceLinkDecision>().having(
+          (decision) => decision.sourceId,
+          'sourceId',
+          'bilibili',
+        ),
       );
     });
 

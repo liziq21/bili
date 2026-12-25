@@ -17,8 +17,10 @@
 - **能力（capability）**：`packages/data` 中的可选接口，例如
   `VideoSearchRemoteDataSource`、`VideoDetailRemoteDataSource` 和
   `VideoCommentRemoteDataSource`、`DanmakuRemoteDataSource`。
+- **有效能力（effective capability）**：来源技术能力、App 产品功能目录与用户配置
+  的不可变投影；业务与 UI 只读它，不读原始 `capabilities`。
 - **源作用域（source scope）**：由 `ServiceSourceProviders` 创建的子树。它拥有一个
-  源实例，并向子树注入由该实例能力派生的 Repository。
+  源实例，并向子树注入由该实例有效能力派生的 Repository。
 
 ## 2. 依赖边界
 
@@ -72,7 +74,7 @@
 - 该实例及其派生 Repository 只属于当前作用域；作用域销毁时必须调用源的 `close()`
   且只能调用一次。
 - 作用域不创建、不关闭 HTTP 客户端；客户端由应用根注入来源工厂。
-- 同一作用域中的所有 Repository 必须由同一个源实例的 `capabilities` bundle 创建。
+- 同一作用域中的所有 Repository 必须由同一个源实例的有效能力快照创建。
 - 源作用域不得嵌套：`ServiceSourceProviders` 在子树中检测到外层源实例时必须抛出 `StateError`，不得继承外层作用域的数据源能力或回退到外层 Repository。
 - Repository 不拥有也不关闭源实例。
 - 需要切换源时，作用域的 key 必须包含规范化 source ID，以便旧作用域先销毁、新
@@ -80,30 +82,92 @@
 - 未注册 source ID 必须在建树前以 `ArgumentError` 暴露；不能延迟为子树中的
   `ProviderNotFoundException`。
 
-## 5. 能力驱动注入
+## 5. 有效能力快照与能力驱动注入
 
-`ServiceSourceProviders` 必须依据 `source.capabilities` 中各业务域字段（`search`、
-`video`、`live`、`channel`、`playlist`、`feeds`）是否为非空来决定注入哪些 Repository，
-不得通过 source ID 的 `switch` 分支决定能力。映射规则如下（左侧为 bundle 字段的静态类型）：
+### 5.1 有效能力快照
+
+组合根把三样东西组合成唯一的运行时视图：
 
 ```text
-VideoSearchRemoteDataSource          -> VideoSearchRepository
-CreatorProfileSearchRemoteDataSource -> CreatorProfileSearchRepository
-SearchSuggestRemoteDataSource        -> SearchSuggestRepository
-LiveRoomSearchRemoteDataSource       -> LiveRoomSearchRepository
-VideoDetailRemoteDataSource           -> VideoDetailRepository
-VideoCommentRemoteDataSource          -> VideoCommentRepository
-VideoCommentRepliesRemoteDataSource   -> VideoCommentRepository
-DanmakuRemoteDataSource                -> DanmakuRepository
+SourceCapabilities（来源技术声明）
+        +
+ProductFeature 目录（App 产品功能与依赖）
+        +
+DataSourceConfig（用户来源 / 功能 / Feed 开关）
+        |
+        v
+EffectiveSourceCapabilities（不可变、按 source scope）
 ```
 
-- 一个领域能力一个 Repository；同一评论聚合下的评论列表与评论回复可以由同一个
-  `VideoCommentRepository` 承载，但不得为了复用实现而把两个不相关能力强行合并成
-  一个平台命名 Repository。
-- 缺少可选能力时省略对应 Provider，并由页面显示明确的不可用状态或隐藏该能力的
-  UI。不得用一个隐藏“不支持”行为的通用 Repository 伪装成已注入能力。
-- 页面级 Bloc 在 route data 或路由组装点创建，依赖由源作用域向下提供。Bloc 不得
-  自己创建具体服务源。
+`EffectiveSourceCapabilities`
+（`app/lib/domain/effective_source_capabilities.dart`）包含：
+
+- `sourceId` 与 `sourceEnabled`；
+- `features`：技术能力、来源开关、功能开关与依赖闭包都满足的产品功能集合；
+- `videoFeeds` / `liveFeeds`：按 `(sourceId, feedKind, feedId)` 过滤后的原始 Feed
+  实例，保持对象身份与分页状态；
+- `videoStreamAvailable`：`video_view` 有效且来源提供 `video.stream` 时才为真；
+  播放是 `video_view` 的可选子能力，不单独设用户开关。
+
+解析器 `resolveEffectiveSourceCapabilities` 是纯函数：不创建来源、不做 I/O、不读
+偏好、不依赖 Flutter。`ServiceSourceProviders` 在创建 source scope 时计算一次，
+并通过 `RepositoryProvider<EffectiveSourceCapabilities>` 向下提供。配置变更时的热
+更新由 #1203 负责重建 scope。
+
+### 5.2 谁能读原始能力
+
+- 只有组合根（`app/lib/providers/`）、诊断与支持信息展示可以读取
+  `MediaSource.capabilities`。
+- Feature、UI、Bloc 与 Repository 不得用原始能力做启用判断，只能读
+  `EffectiveSourceCapabilities` 或由它构建的 Repository。
+- 唯一登记的元数据枚举例外是 `HomeConfig`：它读取 Feed 元数据生成首页标签默认值，
+  不做运行时启用判断；Feed 是否可用由 `HomeBloc` 通过有效 Feed 列表执行。
+- `app/test/architecture/raw_capability_access_test.dart` 扫描 `lib/feature` 与
+  `lib/ui` 的 `.capabilities` 访问；例外必须登记理由，例外失效时测试失败。
+
+### 5.3 Repository 注册
+
+`ServiceSourceProviders` 必须依据有效能力注册 Repository，不得只看原始字段非空，
+也不得按 source ID 分支：
+
+```text
+产品功能                                   -> Repository
+video_search                               -> VideoSearchRepository
+creator_search                             -> CreatorProfileSearchRepository
+creator_search | creator_profile           -> CreatorProfileRepository（按功能分别传可选依赖）
+search_suggest                             -> SearchSuggestRepository
+live_room_search                           -> LiveRoomSearchRepository
+video_view                                 -> VideoDetailRepository（stream 仅在 videoStreamAvailable 时注入）
+video_comments | comment_replies           -> VideoCommentRepository（按功能分别传可选依赖）
+video_danmaku | live_danmaku               -> DanmakuRepository（两侧独立，见下）
+live_view                                  -> AppLiveRoomRepository
+playlist_content                           -> PlaylistContentRepository
+channel_playlists                          -> ChannelPlaylistsRepository
+channel_videos                             -> ChannelVideosRepository
+channel_articles                           -> 暂未接入（无 Repository / 消费者）
+subscription_videos | subscription_articles -> FeedRepository + FeedLoadManager（按功能分别传可选数据源）
+```
+
+`channel_articles` 在 V1 目录里保留，但频道页专栏 tab 尚未实现，也没有 Repository
+或 Bloc 消费它；因此当前它不注册任何 Provider，开关不会改变 UI。接入专栏 tab 时
+必须先建立 Repository 契约并让该 tab 依赖它，不能新增 raw capability 判断。
+
+- 视频弹幕与直播弹幕共享 `DanmakuRepository`，但必须独立判断：只支持直播弹幕的来源
+  仍要注册 Repository；一侧未启用或未实现时，该侧返回明确错误（视频返回
+  `Result.error`，直播返回 `Stream.error(UnsupportedError)`），不得用空实现伪装
+  成功。直播页面只在 `live_danmaku` 有效时渲染弹幕浮层。
+- 关闭来源时仍创建 source 实例（用于支持信息展示、`sourceId` 与生命周期），但不
+  注册任何远端 Repository，也不启动 Feed 拉取。
+- 关闭某个功能只移除该功能及其依赖的 Repository；其他功能不受影响。
+- 缺少可选能力时省略对应 Provider，由页面显示明确的不可用状态或隐藏该能力的 UI。
+
+### 5.4 启动与配置读取
+
+应用根在 `runApp` 前读取一次 `DataSourceConfig` 并提供
+`Provider<DataSourceConfig>`；读取失败按“全部启用”的默认配置继续启动。
+`ServiceSourceProviders` 在没有该 Provider 的环境（widget 测试、预览）使用默认
+配置。热更新与配置编辑 UI 由 #1203 完成，后台 `CrossSourceFeedLoader` 的配置化
+由 #1202 完成。
 
 ## 6. 站内链接解析注册
 
@@ -204,7 +268,12 @@ MediaSourceDefinition(
 - 嵌套源作用域被拒绝（`StateError`），不会继承外层能力；
 - 同一作用域的 Repository 来自同一源实例；
 - 作用域卸载时源实例被关闭一次；
-- 每个源只注入它实际实现的能力；
+- 每个源只注入它实际实现且用户启用的能力；
+- 有效能力解析：来源禁用、单功能开关、依赖闭包（关闭评论时回复无效）、
+  `video_view` 无 stream、视频/直播弹幕独立、Feed 实例身份与 kind 隔离；
+- 视频弹幕 / 直播弹幕的四种组合都注册正确的 `DanmakuRepository`，未实现的一侧
+  返回明确错误；
+- Feature/UI 不读取原始 `capabilities`（架构测试）；
 - `app/lib` 中 `providers/` 以外的文件不导入具体服务包；
 - 显式无效 source 不回退到其他源；
 - source 切换会使用包含 source ID 的 key 创建新作用域。

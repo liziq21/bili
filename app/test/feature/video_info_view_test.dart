@@ -3,6 +3,8 @@ import 'dart:ui' show SemanticsAction;
 import 'package:app/app_scaffold.dart';
 import 'package:app/datastore/preferences_data_source.dart';
 import 'package:app/design/design.dart';
+import 'package:app/domain/data_source_config.dart';
+import 'package:app/domain/effective_source_capabilities.dart';
 import 'package:app/feature/video/bloc/video_bloc.dart';
 import 'package:app/feature/video/common_widgets/video_description_text.dart';
 import 'package:app/feature/video/common_widgets/video_info_view.dart';
@@ -21,6 +23,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
+import '../helpers/danmaku_fakes.dart';
+import '../helpers/localized_app.dart';
 import '../helpers/media_source_fakes.dart';
 import '../helpers/source_localization.dart';
 
@@ -53,6 +57,46 @@ class MockVideoBloc(super.initialState)
 }
 
 class const _RateLimited() implements RateLimitedFailure;
+
+Widget _withSource(MediaSource source, Widget child) => MultiProvider(
+  providers: [
+    Provider<MediaSource>.value(value: source),
+    Provider<EffectiveSourceCapabilities>.value(
+      value: resolveEffectiveSourceCapabilities(
+        sourceId: source.id,
+        capabilities: source.capabilities,
+        config: DataSourceConfig(),
+      ),
+    ),
+  ],
+  child: child,
+);
+
+Widget _infoViewApp({
+  required VideoBloc bloc,
+  Widget view = const VideoInfoView(),
+  PreferencesDataSource? preferences,
+  ThemeData? theme,
+  ThemeData? darkTheme,
+  ThemeMode? themeMode,
+  double textScale = 1,
+  bool appScaffold = false,
+}) {
+  final content = BlocProvider<VideoBloc>.value(value: bloc, child: view);
+  final home = appScaffold
+      ? AppScaffold(child: Scaffold(body: content))
+      : Scaffold(body: content);
+  final app = localizedTestApp(
+    theme: theme,
+    darkTheme: darkTheme,
+    themeMode: themeMode,
+    textScale: textScale,
+    home: home,
+  );
+  return preferences == null
+      ? app
+      : Provider<PreferencesDataSource>.value(value: preferences, child: app);
+}
 
 void main() {
   group('VideoInfoView Synopsis Micro-UX Tests', () {
@@ -683,22 +727,12 @@ void main() {
         );
 
         await tester.pumpWidget(
-          MaterialApp(
-            localizationsDelegates: const [
-              ...AppLocalizations.localizationsDelegates,
-              ...GlobalMaterialLocalizations.delegates,
-            ],
-            supportedLocales: AppLocalizations.supportedLocales,
-            locale: const Locale('zh'),
-            home: Scaffold(
-              body: BlocProvider<VideoBloc>.value(
-                value: mockBloc,
-                // 弹幕开关只在来源声明了弹幕能力时渲染。
-                child: Provider<MediaSource>.value(
-                  value: const _DanmakuMediaSource(),
-                  child: const VideoInfoView(),
-                ),
-              ),
+          _infoViewApp(
+            bloc: mockBloc,
+            // 弹幕开关只在来源声明了弹幕能力时渲染。
+            view: _withSource(
+              const FakeDanmakuMediaSource(),
+              const VideoInfoView(),
             ),
           ),
         );
@@ -1382,21 +1416,11 @@ void main() {
       addTearDown(mockBloc.close);
 
       await tester.pumpWidget(
-        MaterialApp(
-          localizationsDelegates: const [
-            ...AppLocalizations.localizationsDelegates,
-            ...GlobalMaterialLocalizations.delegates,
-          ],
-          supportedLocales: AppLocalizations.supportedLocales,
-          locale: const Locale('zh'),
-          home: Scaffold(
-            body: BlocProvider<VideoBloc>.value(
-              value: mockBloc,
-              child: Provider<MediaSource>.value(
-                value: const _DanmakuMediaSource(),
-                child: VideoInfoView(onAddToPlaylist: onAddToPlaylist),
-              ),
-            ),
+        _infoViewApp(
+          bloc: mockBloc,
+          view: _withSource(
+            const FakeDanmakuMediaSource(),
+            VideoInfoView(onAddToPlaylist: onAddToPlaylist),
           ),
         ),
       );
@@ -1481,9 +1505,7 @@ void main() {
           home: Scaffold(
             body: BlocProvider<VideoBloc>.value(
               value: mockBloc,
-              child: source == null
-                  ? view
-                  : Provider<MediaSource>.value(value: source, child: view),
+              child: source == null ? view : _withSource(source, view),
             ),
           ),
         ),
@@ -1508,7 +1530,7 @@ void main() {
       tester,
     ) async {
       // given: 来源声明了弹幕能力
-      await pumpActions(tester, source: const _DanmakuMediaSource());
+      await pumpActions(tester, source: const FakeDanmakuMediaSource());
 
       // then: 开关保留
       expect(find.text('弹幕开'), findsOneWidget);
@@ -1556,24 +1578,12 @@ void main() {
       addTearDown(mockBloc.close);
 
       await tester.pumpWidget(
-        Provider<PreferencesDataSource>.value(
-          value: preferences,
-          child: MaterialApp(
-            localizationsDelegates: const [
-              ...AppLocalizations.localizationsDelegates,
-              ...GlobalMaterialLocalizations.delegates,
-            ],
-            supportedLocales: AppLocalizations.supportedLocales,
-            locale: const Locale('zh'),
-            home: Scaffold(
-              body: BlocProvider<VideoBloc>.value(
-                value: mockBloc,
-                child: Provider<MediaSource>.value(
-                  value: const _DanmakuMediaSource(),
-                  child: const VideoInfoView(),
-                ),
-              ),
-            ),
+        _infoViewApp(
+          bloc: mockBloc,
+          preferences: preferences,
+          view: _withSource(
+            const FakeDanmakuMediaSource(),
+            const VideoInfoView(),
           ),
         ),
       );
@@ -1740,30 +1750,13 @@ void main() {
       addTearDown(bloc.close);
 
       await tester.pumpWidget(
-        MaterialApp(
+        _infoViewApp(
+          bloc: bloc,
           theme: appThemeData(AppColors(BrandPalette.of(Brightness.light))),
           darkTheme: appThemeData(AppColors(BrandPalette.of(Brightness.dark))),
           themeMode: mode,
-          localizationsDelegates: const [
-            ...AppLocalizations.localizationsDelegates,
-            ...GlobalMaterialLocalizations.delegates,
-          ],
-          supportedLocales: AppLocalizations.supportedLocales,
-          locale: const Locale('zh'),
-          home: Builder(
-            builder: (context) => MediaQuery(
-              data: MediaQuery.of(context)
-                  .copyWith(textScaler: TextScaler.linear(textScale)),
-              child: AppScaffold(
-                child: Scaffold(
-                  body: BlocProvider<VideoBloc>.value(
-                    value: bloc,
-                    child: const VideoInfoView(),
-                  ),
-                ),
-              ),
-            ),
-          ),
+          textScale: textScale,
+          appScaffold: true,
         ),
       );
       await tester.pumpAndSettle();
@@ -1976,25 +1969,4 @@ class const _NoDanmakuMediaSource() extends MediaSource {
 
   @override
   SourceCapabilities get capabilities => const SourceCapabilities();
-}
-
-class const _DanmakuMediaSource() extends MediaSource {
-  @override
-  String get id => 'bilibili';
-
-  @override
-  SourceCapabilities get capabilities => const SourceCapabilities(
-    video: VideoCapabilities(danmaku: _DanmakuSource()),
-  );
-}
-
-class const _DanmakuSource() extends DanmakuRemoteDataSource {
-  @override
-  String get sourceId => 'bilibili';
-
-  @override
-  Future<Result<List<DanmakuComment>, Exception>> getDanmaku(
-    String videoId, {
-    int? pageIndex,
-  }) async => const Result.success(<DanmakuComment>[]);
 }

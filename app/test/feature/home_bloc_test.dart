@@ -6,7 +6,10 @@ import 'package:app/feature/home/bloc/home_bloc.dart';
 import 'package:app/feature/home/home_config.dart';
 import 'package:app/feature/home/home_screen.dart';
 import 'package:app/data/repository/feed_repository.dart';
+import 'package:app/domain/data_source_config.dart';
+import 'package:app/domain/effective_source_capabilities.dart';
 import 'package:app/domain/feed_load_manager.dart';
+import 'package:app/domain/product_feature.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:app/providers/media_sources_provider.dart';
 import 'package:data/data.dart' hide Page;
@@ -304,6 +307,13 @@ String _fallbackName(MediaSource source) => switch (source.id) {
   _ => source.id,
 };
 
+EffectiveSourceCapabilities _effectiveOf(MediaSource source) =>
+    resolveEffectiveSourceCapabilities(
+      sourceId: source.id,
+      capabilities: source.capabilities,
+      config: DataSourceConfig(),
+    );
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -312,10 +322,45 @@ void main() {
   late FakeVideoFeed biliVideoFeed;
   late List<MediaSource> mediaSources;
 
-  HomeBloc buildBloc() => HomeBloc(
+  HomeBloc buildBloc({
+    FeedLoadManager? feedLoadManager,
+    DataSourceConfig? config,
+  }) => HomeBloc(
     userDataRepository: mockUserDataRepository,
     preferences: preferences,
     source: mediaSources.first,
+    effective: config == null
+        ? _effectiveOf(mediaSources.first)
+        : resolveEffectiveSourceCapabilities(
+            sourceId: mediaSources.first.id,
+            capabilities: mediaSources.first.capabilities,
+            config: config,
+          ),
+    feedLoadManager: feedLoadManager,
+  );
+
+  test(
+    'a disabled feed is not fetched even when HomeConfig lists it',
+    () async {
+      final feed = FakeVideoFeed(id: 'recommend', title: '推荐', pages: 1);
+      mediaSources = [
+        FakeMediaSource(id: 'bilibili', videoFeedDataSources: [feed]),
+      ];
+      final bloc = buildBloc(
+        config: DataSourceConfig().withFeedEnabled(
+          sourceId: 'bilibili',
+          kind: FeedKind.videos,
+          feedId: 'recommend',
+          enabled: false,
+        ),
+      );
+      addTearDown(bloc.close);
+
+      await pumpEventQueue();
+
+      expect(feed.fetchCount, 0);
+      expect(bloc.state.videoSections, isEmpty);
+    },
   );
 
   Widget buildScreen(HomeBloc bloc, {VoidCallback? onDiscoverySettings}) =>
@@ -730,6 +775,25 @@ void main() {
       );
     });
 
+    test('a filtered-out video tab does not capture its live sibling', () {
+      final state = HomeState(
+        sourceId: 'test',
+        homeConfig: HomeConfig({
+          'test': HomeSourceConfig(const [
+            HomeTabConfig(id: 'shared', label: '视频', isVisible: false),
+            HomeTabConfig(id: 'shared:live', label: '直播', sortOrder: 1),
+          ]),
+        }),
+        liveSections: const [
+          FeedSectionState<LiveRoomModel>(id: 'shared', title: '直播'),
+        ],
+      );
+
+      expect(state.filters.single.id, HomeState.liveFilterId('shared'));
+      expect(state.filters.single.label, '直播');
+      expect(state.visibleLiveSections.single.id, 'shared');
+    });
+
     test('Consumes configured tab visibility, order, and main tab', () {
       final state = HomeState(
         sourceId: 'test',
@@ -984,12 +1048,7 @@ void main() {
         FakeMediaSource(id: 'bilibili', videoFeedDataSources: [first, second]),
       ];
       final manager = _GatedFeedLoadManager();
-      final bloc = HomeBloc(
-        userDataRepository: mockUserDataRepository,
-        preferences: preferences,
-        source: mediaSources.first,
-        feedLoadManager: manager,
-      );
+      final bloc = buildBloc(feedLoadManager: manager);
       addTearDown(bloc.close);
 
       while (manager.gates.isEmpty) {
@@ -1061,12 +1120,7 @@ void main() {
           ),
         ];
         final manager = _GatedFeedLoadManager();
-        final bloc = HomeBloc(
-          userDataRepository: mockUserDataRepository,
-          preferences: preferences,
-          source: mediaSources.first,
-          feedLoadManager: manager,
-        );
+        final bloc = buildBloc(feedLoadManager: manager);
         addTearDown(bloc.close);
 
         while (manager.gates.isEmpty) {
@@ -1151,12 +1205,7 @@ void main() {
           FakeMediaSource(id: 'bilibili', videoFeedDataSources: [feed]),
         ];
         final manager = _GatedFeedLoadManager();
-        final bloc = HomeBloc(
-          userDataRepository: mockUserDataRepository,
-          preferences: preferences,
-          source: mediaSources.first,
-          feedLoadManager: manager,
-        );
+        final bloc = buildBloc(feedLoadManager: manager);
         addTearDown(bloc.close);
 
         while (manager.gates.isEmpty) {

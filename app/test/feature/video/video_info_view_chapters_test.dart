@@ -13,33 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-class _MockVideoBloc(super.initialState)
-    extends Cubit<VideoState>
-    implements VideoBloc {
-  @override
-  final Duration detailTimeout = const Duration(seconds: 30);
-
-  @override
-  void add(VideoEvent event) {}
-
-  @override
-  void on<E extends VideoEvent>(
-    EventHandler<E, VideoState> handler, {
-    EventTransformer<E>? transformer,
-  }) {}
-
-  @override
-  void onDone(VideoEvent event, [Object? error, StackTrace? stackTrace]) {}
-
-  @override
-  void onEvent(VideoEvent event) {}
-
-  @override
-  void onTransition(Transition<VideoEvent, VideoState> transition) {}
-
-  /// 模拟 bloc 推新状态（例如章节随后端数据到达）。
-  void publish(VideoState state) => emit(state);
-}
+import '../../helpers/video_bloc_fakes.dart';
 
 class _RecordingPlaybackController([
   final Duration duration = const Duration(seconds: 300),
@@ -140,7 +114,7 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
     }
-    final mockBloc = _MockVideoBloc(
+    final mockBloc = FakeVideoBloc(
       VideoState(isLoading: false, videoDetail: videoDetail ?? detail),
     );
     addTearDown(mockBloc.close);
@@ -175,7 +149,7 @@ void main() {
   }
 
   testWidgets('renders chapters with Tooltip and Semantics', (tester) async {
-    final mockBloc = _MockVideoBloc(
+    final mockBloc = FakeVideoBloc(
       VideoState(isLoading: false, videoDetail: detail),
     );
     addTearDown(mockBloc.close);
@@ -219,7 +193,7 @@ void main() {
   });
 
   testWidgets('tapping chapter item triggers playback seek', (tester) async {
-    final mockBloc = _MockVideoBloc(
+    final mockBloc = FakeVideoBloc(
       VideoState(isLoading: false, videoDetail: detail),
     );
     addTearDown(mockBloc.close);
@@ -256,7 +230,7 @@ void main() {
     tester,
   ) async {
     final semantics = tester.ensureSemantics();
-    final mockBloc = _MockVideoBloc(
+    final mockBloc = FakeVideoBloc(
       VideoState(isLoading: false, videoDetail: detail),
     );
     addTearDown(mockBloc.close);
@@ -297,7 +271,7 @@ void main() {
     tester,
   ) async {
     final semantics = tester.ensureSemantics();
-    final mockBloc = _MockVideoBloc(
+    final mockBloc = FakeVideoBloc(
       VideoState(isLoading: false, videoDetail: detail),
     );
     addTearDown(mockBloc.close);
@@ -339,7 +313,7 @@ void main() {
     tester,
   ) async {
     final semantics = tester.ensureSemantics();
-    final mockBloc = _MockVideoBloc(
+    final mockBloc = FakeVideoBloc(
       VideoState(isLoading: false, videoDetail: detail),
     );
     addTearDown(mockBloc.close);
@@ -392,7 +366,7 @@ void main() {
 
   testWidgets('position ticks do not rebuild the chapter list', (tester) async {
     // Given chapters rendered with a known duration (so they are seekable).
-    final mockBloc = _MockVideoBloc(
+    final mockBloc = FakeVideoBloc(
       VideoState(isLoading: false, videoDetail: detail),
     );
     addTearDown(mockBloc.close);
@@ -513,7 +487,7 @@ void main() {
         VideoChapter(title: '长章节', startSeconds: 5025),
       ],
     );
-    final mockBloc = _MockVideoBloc(
+    final mockBloc = FakeVideoBloc(
       VideoState(isLoading: false, videoDetail: detail),
     );
     addTearDown(mockBloc.close);
@@ -558,7 +532,7 @@ void main() {
     tester,
   ) async {
     // Given a detail without chapters and no MediaPlaybackController in scope.
-    final bloc = _MockVideoBloc(
+    final bloc = FakeVideoBloc(
       VideoState(
         isLoading: false,
         videoDetail: VideoDetail(
@@ -599,7 +573,7 @@ void main() {
 
   group('duration stream lifetime', () {
     Widget mount({
-      required _MockVideoBloc bloc,
+      required FakeVideoBloc bloc,
       required MediaPlaybackController controller,
       Locale locale = const Locale('zh'),
     }) => MaterialApp(
@@ -638,7 +612,7 @@ void main() {
 
     testWidgets('a parent rebuild reuses the duration stream', (tester) async {
       // Given chapters rendered against one controller.
-      final bloc = _MockVideoBloc(
+      final bloc = FakeVideoBloc(
         VideoState(isLoading: false, videoDetail: detail),
       );
       addTearDown(bloc.close);
@@ -672,7 +646,7 @@ void main() {
       tester,
     ) async {
       // Given chapters that cannot seek because the player has no duration.
-      final bloc = _MockVideoBloc(
+      final bloc = FakeVideoBloc(
         VideoState(isLoading: false, videoDetail: detail),
       );
       addTearDown(bloc.close);

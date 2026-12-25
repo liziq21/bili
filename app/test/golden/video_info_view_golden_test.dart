@@ -1,5 +1,7 @@
 import 'package:alchemist/alchemist.dart';
 import 'package:app/data/repository/video_detail_repository.dart';
+import 'package:app/domain/data_source_config.dart';
+import 'package:app/domain/effective_source_capabilities.dart';
 import 'package:app/feature/video/bloc/video_bloc.dart';
 import 'package:app/feature/video/common_widgets/video_info_view.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
@@ -12,6 +14,7 @@ import 'package:model/model.dart';
 import 'package:network_image_mock/network_image_mock.dart';
 import 'package:provider/provider.dart';
 
+import '../helpers/danmaku_fakes.dart';
 import '../helpers/source_localization.dart';
 import 'golden_font.dart';
 
@@ -116,8 +119,19 @@ Widget _infoView({required bool withCreator}) =>
           },
           // 样本是 B 站视频（BV 号 + 弹幕数），来源按「有弹幕能力」构造，
           // 这样基线仍覆盖操作栏里的弹幕开关。
-          child: Provider<MediaSource>.value(
-            value: const _DanmakuMediaSource(),
+          child: MultiProvider(
+            providers: [
+              Provider<MediaSource>.value(
+                value: const FakeDanmakuMediaSource(),
+              ),
+              Provider<EffectiveSourceCapabilities>.value(
+                value: resolveEffectiveSourceCapabilities(
+                  sourceId: 'bilibili',
+                  capabilities: const FakeDanmakuMediaSource().capabilities,
+                  config: DataSourceConfig(),
+                ),
+              ),
+            ],
             child: Provider<MediaPlaybackController>.value(
               value: const _GoldenPlaybackController(),
               child: const VideoInfoView(),
@@ -146,27 +160,6 @@ class const _GoldenPlaybackController() implements MediaPlaybackController {
 
   @override
   dynamic noSuchMethod(Invocation invocation) {}
-}
-
-class const _DanmakuMediaSource() extends MediaSource {
-  @override
-  String get id => 'bilibili';
-
-  @override
-  SourceCapabilities get capabilities => const SourceCapabilities(
-    video: VideoCapabilities(danmaku: _DanmakuSource()),
-  );
-}
-
-class const _DanmakuSource() extends DanmakuRemoteDataSource {
-  @override
-  String get sourceId => 'bilibili';
-
-  @override
-  Future<Result<List<DanmakuComment>, Exception>> getDanmaku(
-    String videoId, {
-    int? pageIndex,
-  }) async => const Result.success(<DanmakuComment>[]);
 }
 
 class const _NoCreatorRepository() implements VideoDetailRepository {

@@ -1646,6 +1646,10 @@
   "@liveSourceUnavailable": {
     "description": "Live route - the live room's source is unavailable"
   },
+  "liveViewUnavailable": "Live viewing is unavailable for this source",
+  "@liveViewUnavailable": {
+    "description": "Live route - the source does not provide or the user disabled live viewing"
+  },
   "creatorSourceUnavailable": "The creator's source is unavailable",
   "@creatorSourceUnavailable": {
     "description": "Creator route - the creator's source is unavailable"

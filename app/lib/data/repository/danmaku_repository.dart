@@ -41,7 +41,10 @@ final class AppDanmakuRepository(
   Stream<DanmakuComment> liveDanmaku(int roomId) {
     final live = _liveDanmakuDataSource;
     if (live == null) {
-      return const Stream.empty();
+      // 空流会让调用方以为订阅成功但永远没有弹幕；明确报不支持。
+      return Stream.error(
+        UnsupportedError('Current source does not support live danmaku'),
+      );
     }
     return live.liveDanmaku(roomId);
   }

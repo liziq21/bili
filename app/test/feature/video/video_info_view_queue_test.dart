@@ -17,6 +17,8 @@ import 'package:model/model.dart';
 import 'package:provider/provider.dart';
 import 'package:app/design/design.dart';
 
+import '../../helpers/video_bloc_fakes.dart';
+
 /// 「加入播放队列」按钮路径的 widget 测试。
 ///
 /// 该路径在 65fc58d 落地但无测试覆盖：卡片按钮调用
@@ -24,31 +26,6 @@ import 'package:app/design/design.dart';
 /// videoId 解析为 [MediaStream] 再追加到 [MediaPlaybackController]。
 /// 此处覆盖解析成功 / 解析失败 / 无 QueueAddController 三条分支。
 /// 供本测试使用的假 bloc：构造即给出含 relatedVideos 的详情状态。
-class _MockVideoBloc(super.initialState)
-    extends Cubit<VideoState>
-    implements VideoBloc {
-  @override
-  final Duration detailTimeout = const Duration(seconds: 30);
-
-  @override
-  void add(VideoEvent event) {}
-
-  @override
-  void on<E extends VideoEvent>(
-    EventHandler<E, VideoState> handler, {
-    EventTransformer<E>? transformer,
-  }) {}
-
-  @override
-  void onDone(VideoEvent event, [Object? error, StackTrace? stackTrace]) {}
-
-  @override
-  void onEvent(VideoEvent event) {}
-
-  @override
-  void onTransition(Transition<VideoEvent, VideoState> transition) {}
-}
-
 void main() {
   // 操作栏的「加入本地播放列表」用 libraryAdd，关联卡片的「加入播放队列」
   // 用 queue；按卡片范围定位，避免把两个动作混在一起。
@@ -93,7 +70,7 @@ void main() {
     required _RecordingPlaybackController controller,
     AddVideoToQueue? addVideoToQueue,
   }) async {
-    final mockBloc = _MockVideoBloc(
+    final mockBloc = FakeVideoBloc(
       VideoState(isLoading: false, videoDetail: detail),
     );
     addTearDown(mockBloc.close);
@@ -357,7 +334,7 @@ void main() {
   testWidgets('the add button stays hidden without a QueueAddController', (
     tester,
   ) async {
-    final mockBloc = _MockVideoBloc(
+    final mockBloc = FakeVideoBloc(
       VideoState(isLoading: false, videoDetail: detail),
     );
     addTearDown(mockBloc.close);
@@ -388,7 +365,7 @@ void main() {
   testWidgets('the playlist action is a no-op without a MediaSource', (
     tester,
   ) async {
-    final mockBloc = _MockVideoBloc(
+    final mockBloc = FakeVideoBloc(
       VideoState(isLoading: false, videoDetail: detail),
     );
     addTearDown(mockBloc.close);
@@ -429,7 +406,7 @@ void main() {
   });
 
   testWidgets('tapping related video card triggers navigation', (tester) async {
-    final mockBloc = _MockVideoBloc(
+    final mockBloc = FakeVideoBloc(
       VideoState(isLoading: false, videoDetail: detail),
     );
     addTearDown(mockBloc.close);

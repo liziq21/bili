@@ -7,30 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-class MockVideoBloc(super.initialState)
-    extends Cubit<VideoState>
-    implements VideoBloc {
-  @override
-  final Duration detailTimeout = const Duration(seconds: 30);
-
-  @override
-  void add(VideoEvent event) {}
-
-  @override
-  void on<E extends VideoEvent>(
-    EventHandler<E, VideoState> handler, {
-    EventTransformer<E>? transformer,
-  }) {}
-
-  @override
-  void onDone(VideoEvent event, [Object? error, StackTrace? stackTrace]) {}
-
-  @override
-  void onEvent(VideoEvent event) {}
-
-  @override
-  void onTransition(Transition<VideoEvent, VideoState> transition) {}
-}
+import '../helpers/video_bloc_fakes.dart';
 
 class MockVideoCommentBloc(super.initialState)
     extends Cubit<VideoCommentState>
@@ -73,7 +50,7 @@ void main() {
       (tester) async {
         const sensitiveError =
             'DATABASE_EXPOSED_PATH /data/user/0/com.bili/app.db at Line 42';
-        final mockBloc = MockVideoBloc(const VideoState(error: sensitiveError));
+        final mockBloc = FakeVideoBloc(const VideoState(error: sensitiveError));
 
         await tester.pumpWidget(
           MaterialApp(

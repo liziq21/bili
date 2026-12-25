@@ -10,13 +10,17 @@ import 'package:app/data/repository/search_contents_repository.dart';
 import 'package:app/data/repository/search_suggest_repository.dart';
 import 'package:app/data/repository/video_comment_repository.dart';
 import 'package:app/data/repository/video_detail_repository.dart';
+import 'package:app/domain/data_source_config.dart';
+import 'package:app/domain/product_feature.dart';
 import 'package:app/providers/media_sources_provider.dart';
 import 'package:app/providers/service_source_providers.dart';
 import 'package:data/data.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Page;
+import 'package:model/model.dart';
 import 'package:provider/provider.dart';
 
+import '../helpers/danmaku_fakes.dart';
 import '../helpers/source_clients.dart';
 
 class _TrackingSource() extends MediaSource {
@@ -34,11 +38,134 @@ class _TrackingSource() extends MediaSource {
   }
 }
 
+class _VideoDetailSource() extends VideoDetailRemoteDataSource {
+  @override
+  String get sourceId => 'fake';
+
+  @override
+  Future<Result<VideoDetail, Exception>> getVideoDetail(
+    String id, {
+    int? pageIndex,
+  }) => throw UnimplementedError();
+}
+
+class _CapabilitySource(
+  @override final String id,
+  @override final SourceCapabilities capabilities,
+) extends MediaSource {
+  int closeCount = 0;
+
+  bool get closed => closeCount > 0;
+
+  @override
+  Future<void> close() async => closeCount++;
+}
+
+class _ThrowingCapabilitiesSource() extends MediaSource {
+  bool closed = false;
+
+  @override
+  String get id => 'fake';
+
+  @override
+  SourceCapabilities get capabilities =>
+      throw StateError('broken capabilities');
+
+  @override
+  Future<void> close() async => closed = true;
+}
+
 void main() {
   Widget buildWithCatalog(Widget child) => Provider<MediaSourceCatalog>.value(
     value: createDefaultMediaSourceCatalog(testSourceClients),
     child: MaterialApp(home: child),
   );
+
+  Future<Map<Type, Object?>> pumpSource(
+    WidgetTester tester,
+    MediaSource source, {
+    DataSourceConfig? config,
+  }) async {
+    final found = <Type, Object?>{};
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          Provider<MediaSourceCatalog>.value(
+            value: MediaSourceCatalog([
+              MediaSourceDefinition(
+                id: source.id,
+                fallbackName: 'Fake',
+                create: () => source,
+              ),
+            ]),
+          ),
+          Provider<DataSourceConfig>.value(value: config ?? DataSourceConfig()),
+        ],
+        child: MaterialApp(
+          home: ServiceSourceProviders(
+            source: source.id,
+            child: Builder(
+              builder: (context) {
+                found[DanmakuRepository] = context.read<DanmakuRepository?>();
+                found[VideoDetailRepository] = context
+                    .read<VideoDetailRepository?>();
+                return const SizedBox.shrink();
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+    return found;
+  }
+
+  MediaSource sourceWith({
+    bool videoDanmaku = false,
+    bool liveDanmaku = false,
+    bool detail = false,
+  }) => _CapabilitySource(
+    'fake',
+    SourceCapabilities(
+      video: VideoCapabilities(
+        detail: detail ? _VideoDetailSource() : null,
+        danmaku: videoDanmaku
+            ? const FakeDanmakuRemoteDataSource(sourceId: 'fake')
+            : null,
+      ),
+      live: LiveCapabilities(
+        danmaku: liveDanmaku
+            ? const FakeLiveDanmakuRemoteDataSource(sourceId: 'fake')
+            : null,
+      ),
+    ),
+  );
+
+  Future<void> expectDanmakuMatrix(
+    WidgetTester tester, {
+    required bool videoDanmaku,
+    required bool liveDanmaku,
+    required bool videoSupported,
+    required bool liveSupported,
+    DataSourceConfig? config,
+  }) async {
+    final found = await pumpSource(
+      tester,
+      sourceWith(videoDanmaku: videoDanmaku, liveDanmaku: liveDanmaku),
+      config: config,
+    );
+    final repository = found[DanmakuRepository] as DanmakuRepository?;
+    expect(repository, isNotNull);
+    expect(
+      await repository!.getDanmaku('v1'),
+      videoSupported
+          ? isA<Success<List<DanmakuComment>, Exception>>()
+          : isA<Error<List<DanmakuComment>, Exception>>(),
+    );
+    await expectLater(
+      repository.liveDanmaku(1),
+      liveSupported ? emitsDone : emitsError(isA<UnsupportedError>()),
+    );
+  }
 
   testWidgets('injects repositories from the selected source capabilities', (
     tester,
@@ -228,5 +355,145 @@ void main() {
     await tester.pump();
 
     expect(created.closed, isTrue);
+  });
+
+  group('danmaku capability matrix', () {
+    testWidgets('video-only registers a repository that rejects live', (
+      tester,
+    ) async {
+      await expectDanmakuMatrix(
+        tester,
+        videoDanmaku: true,
+        liveDanmaku: false,
+        videoSupported: true,
+        liveSupported: false,
+      );
+    });
+
+    testWidgets('live-only registers a repository that rejects video', (
+      tester,
+    ) async {
+      await expectDanmakuMatrix(
+        tester,
+        videoDanmaku: false,
+        liveDanmaku: true,
+        videoSupported: false,
+        liveSupported: true,
+      );
+    });
+
+    testWidgets('both capabilities share one repository', (tester) async {
+      await expectDanmakuMatrix(
+        tester,
+        videoDanmaku: true,
+        liveDanmaku: true,
+        videoSupported: true,
+        liveSupported: true,
+      );
+    });
+
+    testWidgets('neither capability registers no repository', (tester) async {
+      final found = await pumpSource(tester, sourceWith());
+
+      expect(found[DanmakuRepository], isNull);
+    });
+
+    testWidgets('disabling video danmaku keeps live danmaku', (tester) async {
+      await expectDanmakuMatrix(
+        tester,
+        videoDanmaku: true,
+        liveDanmaku: true,
+        videoSupported: false,
+        liveSupported: true,
+        config: DataSourceConfig().withFeatureEnabled(
+          sourceId: 'fake',
+          feature: ProductFeature.videoDanmaku,
+          enabled: false,
+        ),
+      );
+    });
+
+    testWidgets('disabling live danmaku keeps video danmaku', (tester) async {
+      await expectDanmakuMatrix(
+        tester,
+        videoDanmaku: true,
+        liveDanmaku: true,
+        videoSupported: true,
+        liveSupported: false,
+        config: DataSourceConfig().withFeatureEnabled(
+          sourceId: 'fake',
+          feature: ProductFeature.liveDanmaku,
+          enabled: false,
+        ),
+      );
+    });
+
+    testWidgets('a disabled source registers no capability repositories', (
+      tester,
+    ) async {
+      final found = await pumpSource(
+        tester,
+        sourceWith(videoDanmaku: true, liveDanmaku: true, detail: true),
+        config: DataSourceConfig().withSourceEnabled('fake', false),
+      );
+
+      expect(found[DanmakuRepository], isNull);
+      expect(found[VideoDetailRepository], isNull);
+    });
+
+    testWidgets('a failing capability read closes the source and rethrows', (
+      tester,
+    ) async {
+      final source = _ThrowingCapabilitiesSource();
+
+      await pumpSource(tester, source);
+
+      expect(tester.takeException(), isStateError);
+      expect(source.closed, isTrue);
+    });
+
+    testWidgets('a disabled source is still created and closed once', (
+      tester,
+    ) async {
+      final source = _CapabilitySource(
+        'fake',
+        SourceCapabilities(
+          video: VideoCapabilities(
+            danmaku: const FakeDanmakuRemoteDataSource(sourceId: 'fake'),
+          ),
+        ),
+      );
+      final found = await pumpSource(
+        tester,
+        source,
+        config: DataSourceConfig().withSourceEnabled('fake', false),
+      );
+
+      expect(found[DanmakuRepository], isNull);
+      expect(source.closed, isFalse);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+
+      expect(source.closed, isTrue);
+      expect(source.closeCount, 1);
+    });
+
+    testWidgets('disabling one feature leaves other repositories intact', (
+      tester,
+    ) async {
+      final found = await pumpSource(
+        tester,
+        sourceWith(videoDanmaku: true, detail: true),
+        config: DataSourceConfig().withFeatureEnabled(
+          sourceId: 'fake',
+          feature: ProductFeature.videoDanmaku,
+          enabled: false,
+        ),
+      );
+
+      expect(found[DanmakuRepository], isNull);
+      expect(found[VideoDetailRepository], isNotNull);
+    });
   });
 }

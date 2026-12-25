@@ -25,8 +25,11 @@ import 'media_sources_provider.dart';
 import '../database/dao/creator_profile_dao.dart';
 import '../database/dao/feed_dao.dart';
 import '../database/dao/subscriptions_dao.dart';
+import '../domain/data_source_config.dart';
+import '../domain/effective_source_capabilities.dart';
 import '../domain/feed_load_manager.dart';
 import '../domain/feed_update_notifier.dart';
+import '../domain/product_feature.dart';
 import '../datastore/preferences_data_source.dart';
 
 /// Injects one route-scoped [MediaSource] and the repositories for its
@@ -90,7 +93,8 @@ class _SourceScopeState() extends State<_SourceScope> {
       if (mediaSource.id != widget.definition.id) {
         throw StateError('Source factory returned a mismatched ID');
       }
-      _providers = _buildProviders(mediaSource);
+      final config = context.read<DataSourceConfig?>() ?? DataSourceConfig();
+      _providers = _buildProviders(mediaSource, config);
     } catch (_) {
       _closeSource();
       rethrow;
@@ -120,22 +124,90 @@ class _SourceScopeState() extends State<_SourceScope> {
     super.dispose();
   }
 
-  List<SingleChildWidget> _buildProviders(MediaSource source) {
+  List<SingleChildWidget> _buildProviders(
+    MediaSource source,
+    DataSourceConfig config,
+  ) {
     final capabilities = source.capabilities;
-    final creatorProfileSearchDataSource = capabilities.search.creatorProfiles;
-    final creatorProfileDataSource = capabilities.search.creatorProfile;
-    final videoCommentDataSource = capabilities.video.comments;
-    final repliesDataSource = capabilities.video.replies;
-    final mediaStreamDataSource = capabilities.video.stream;
-    final liveDanmakuDataSource = capabilities.live.danmaku;
-    final userVideosDataSource = capabilities.channel.videos;
-    final userArticlesDataSource = capabilities.channel.articles;
+    // The only runtime place that combines raw capabilities with user
+    // configuration. Providers below are registered from this snapshot, so a
+    // disabled or unsupported capability is not resolvable by descendants.
+    final effective = resolveEffectiveSourceCapabilities(
+      sourceId: source.id,
+      capabilities: capabilities,
+      config: config,
+    );
+
+    final videoSearchDataSource = effective.allows(ProductFeature.videoSearch)
+        ? capabilities.search.videos
+        : null;
+    final creatorProfileSearchDataSource =
+        effective.allows(ProductFeature.creatorSearch)
+        ? capabilities.search.creatorProfiles
+        : null;
+    final creatorProfileDataSource =
+        effective.allows(ProductFeature.creatorProfile)
+        ? capabilities.search.creatorProfile
+        : null;
+    final searchSuggestDataSource =
+        effective.allows(ProductFeature.searchSuggest)
+        ? capabilities.search.suggest
+        : null;
+    final liveRoomSearchDataSource =
+        effective.allows(ProductFeature.liveRoomSearch)
+        ? capabilities.search.liveRooms
+        : null;
+    final videoDetailDataSource = effective.allows(ProductFeature.videoView)
+        ? capabilities.video.detail
+        : null;
+    final mediaStreamDataSource = effective.videoStreamAvailable
+        ? capabilities.video.stream
+        : null;
+    final videoCommentDataSource =
+        effective.allows(ProductFeature.videoComments)
+        ? capabilities.video.comments
+        : null;
+    final repliesDataSource = effective.allows(ProductFeature.commentReplies)
+        ? capabilities.video.replies
+        : null;
+    final videoDanmakuDataSource = effective.allows(ProductFeature.videoDanmaku)
+        ? capabilities.video.danmaku
+        : null;
+    final liveDanmakuDataSource = effective.allows(ProductFeature.liveDanmaku)
+        ? capabilities.live.danmaku
+        : null;
+    final liveRoomDetailDataSource = effective.allows(ProductFeature.liveView)
+        ? capabilities.live.detail
+        : null;
+    final playlistContentDataSource =
+        effective.allows(ProductFeature.playlistContent)
+        ? capabilities.playlist.content
+        : null;
+    final channelPlaylistsDataSource =
+        effective.allows(ProductFeature.channelPlaylists)
+        ? capabilities.channel.playlists
+        : null;
+    final channelVideosDataSource =
+        effective.allows(ProductFeature.channelVideos)
+        ? capabilities.channel.videos
+        : null;
+    final subscriptionVideosDataSource =
+        effective.allows(ProductFeature.subscriptionVideos)
+        ? capabilities.channel.videos
+        : null;
+    final subscriptionArticlesDataSource =
+        effective.allows(ProductFeature.subscriptionArticles)
+        ? capabilities.channel.articles
+        : null;
 
     return [
       // State owns this instance even when no descendant reads the provider.
       RepositoryProvider<MediaSource>.value(value: source),
       RepositoryProvider<MediaSourceDefinition>.value(value: widget.definition),
-      if (capabilities.search.videos case final videoSearchDataSource?)
+      // Business and UI read this view; raw capabilities stay available to
+      // diagnostics and support display only.
+      RepositoryProvider<EffectiveSourceCapabilities>.value(value: effective),
+      if (videoSearchDataSource != null)
         RepositoryProvider<VideoSearchRepository>(
           create: (_) => AppVideoSearchRepository(videoSearchDataSource),
         ),
@@ -156,15 +228,15 @@ class _SourceScopeState() extends State<_SourceScope> {
             creatorProfileDataSource,
           ),
         ),
-      if (capabilities.search.suggest case final searchSuggestDataSource?)
+      if (searchSuggestDataSource != null)
         RepositoryProvider<SearchSuggestRepository>(
           create: (_) => AppSearchSuggestRepository(searchSuggestDataSource),
         ),
-      if (capabilities.search.liveRooms case final liveRoomSearchDataSource?)
+      if (liveRoomSearchDataSource != null)
         RepositoryProvider<LiveRoomSearchRepository>(
           create: (_) => AppLiveRoomSearchRepository(liveRoomSearchDataSource),
         ),
-      if (capabilities.video.detail case final videoDetailDataSource?)
+      if (videoDetailDataSource != null)
         RepositoryProvider<VideoDetailRepository>(
           create: (_) => AppVideoDetailRepository(
             videoDetailDataSource,
@@ -178,38 +250,43 @@ class _SourceScopeState() extends State<_SourceScope> {
             repliesDataSource,
           ),
         ),
-      if (capabilities.video.danmaku case final danmakuDataSource?)
+      // Video and live danmaku are independent: a live-only source must still
+      // get a repository, and disabling one must not remove the other.
+      if (videoDanmakuDataSource != null || liveDanmakuDataSource != null)
         RepositoryProvider<DanmakuRepository>(
-          create: (_) =>
-              AppDanmakuRepository(danmakuDataSource, liveDanmakuDataSource),
+          create: (_) => AppDanmakuRepository(
+            videoDanmakuDataSource,
+            liveDanmakuDataSource,
+          ),
         ),
-      if (capabilities.live.detail case final liveRoomDetailDataSource?)
+      if (liveRoomDetailDataSource != null)
         RepositoryProvider<AppLiveRoomRepository>(
           create: (_) => AppLiveRoomRepository(liveRoomDetailDataSource),
         ),
-      if (capabilities.playlist.content case final playlistContentDataSource?)
+      if (playlistContentDataSource != null)
         RepositoryProvider<PlaylistContentRepository>(
           create: (_) =>
               AppPlaylistContentRepository(playlistContentDataSource),
         ),
-      if (capabilities.channel.playlists case final channelPlaylistsDataSource?)
+      if (channelPlaylistsDataSource != null)
         RepositoryProvider<ChannelPlaylistsRepository>(
           create: (_) =>
               AppChannelPlaylistsRepository(channelPlaylistsDataSource),
         ),
-      if (userVideosDataSource != null)
+      if (channelVideosDataSource != null)
         RepositoryProvider<ChannelVideosRepository>(
-          create: (_) => AppChannelVideosRepository(userVideosDataSource),
+          create: (_) => AppChannelVideosRepository(channelVideosDataSource),
         ),
       // Feed 只要求两种频道分页能力之一：只提供视频或只提供专栏的来源都能
       // 建出自己的订阅流；两者都没有时不注册 Feed provider，页面走不支持分支。
-      if (userVideosDataSource != null || userArticlesDataSource != null) ...[
+      if (subscriptionVideosDataSource != null ||
+          subscriptionArticlesDataSource != null) ...[
         RepositoryProvider<FeedRepository>(
           create: (context) => FeedRepository(
             feedDao: context.read<FeedDao>(),
             subscriptionsDao: context.read<SubscriptionsDao>(),
-            videoDataSource: userVideosDataSource,
-            articleDataSource: userArticlesDataSource,
+            videoDataSource: subscriptionVideosDataSource,
+            articleDataSource: subscriptionArticlesDataSource,
           ),
         ),
         RepositoryProvider<FeedLoadManager>(

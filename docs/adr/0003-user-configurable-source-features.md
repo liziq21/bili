@@ -186,6 +186,12 @@ Feed 不是单个布尔能力。每个 Feed 实例独立开关；`feedId` 由来
 
 架构测试应防止 Feature/后台任务把原始能力当作用户许可，并检查所有来源创建路径均经过明确的配置策略。
 
+**实现状态（2026-12-25）**：#1201 已落地有效能力快照
+（`EffectiveSourceCapabilities` + 纯 resolver）、`ServiceSourceProviders` 的按功能
+注册、`HomeBloc` / 视频操作栏 / 直播弹幕浮层的迁移，以及
+`app/test/architecture/raw_capability_access_test.dart`。配置编辑 UI、运行时热更新
+与 `CrossSourceFeedLoader` 的配置化由 #1203 完成。
+
 ## 4. 明确不做
 
 - 不从 `MediaSourceCatalog` 删除禁用来源。

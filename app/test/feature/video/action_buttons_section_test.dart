@@ -1,6 +1,9 @@
 import 'dart:async';
 
 import 'package:app/datastore/preferences_data_source.dart';
+import 'package:app/domain/data_source_config.dart';
+import 'package:app/domain/effective_source_capabilities.dart';
+import 'package:app/domain/product_feature.dart';
 import 'package:app/design/design.dart';
 import 'package:app/feature/video/bloc/video_bloc.dart';
 import 'package:app/feature/video/common_widgets/info/action_buttons_section.dart';
@@ -10,66 +13,15 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:model/model.dart' show Result;
 import 'package:provider/provider.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
 import '../../helpers/clipboard.dart';
-
-class _MockVideoBloc(super.initialState)
-    extends Cubit<VideoState>
-    implements VideoBloc {
-  @override
-  final Duration detailTimeout = const Duration(seconds: 30);
-
-  @override
-  void add(VideoEvent event) {}
-
-  @override
-  void on<E extends VideoEvent>(
-    EventHandler<E, VideoState> handler, {
-    EventTransformer<E>? transformer,
-  }) {}
-
-  @override
-  void onDone(VideoEvent event, [Object? error, StackTrace? stackTrace]) {}
-
-  @override
-  void onEvent(VideoEvent event) {}
-
-  @override
-  void onTransition(Transition<VideoEvent, VideoState> transition) {}
-}
-
-class const _FakeSource() extends MediaSource {
-  @override
-  String get id => 'bilibili';
-
-  @override
-  SourceCapabilities get capabilities => const SourceCapabilities();
-}
-
-class const _DanmakuSource() extends DanmakuRemoteDataSource {
-  @override
-  String get sourceId => 'bilibili';
-
-  @override
-  Future<Result<List<DanmakuComment>, Exception>> getDanmaku(
-    String videoId, {
-    int? pageIndex,
-  }) async => const Result.success(<DanmakuComment>[]);
-}
-
-class const _DanmakuMediaSource() extends MediaSource {
-  @override
-  String get id => 'bilibili';
-
-  @override
-  SourceCapabilities get capabilities => const SourceCapabilities(
-    video: VideoCapabilities(danmaku: _DanmakuSource()),
-  );
-}
+import '../../helpers/danmaku_fakes.dart';
+import '../../helpers/localized_app.dart';
+import '../../helpers/media_source_fakes.dart';
+import '../../helpers/video_bloc_fakes.dart';
 
 final _detail = VideoDetail(
   video: const VideoModel(
@@ -84,26 +36,24 @@ final _detail = VideoDetail(
 
 Widget _mount({
   PreferencesDataSource? preferences,
-  MediaSource source = const _FakeSource(),
+  MediaSource source = const TestMediaSource(),
+  DataSourceConfig? config,
   double textScale = 1,
 }) {
+  final effective = resolveEffectiveSourceCapabilities(
+    sourceId: source.id,
+    capabilities: source.capabilities,
+    config: config ?? DataSourceConfig(),
+  );
   final tree = BlocProvider<VideoBloc>.value(
-    value: _MockVideoBloc(VideoState(videoDetail: _detail)),
-    child: Provider<MediaSource>.value(
-      value: source,
-      child: MaterialApp(
-        localizationsDelegates: const [
-          ...AppLocalizations.localizationsDelegates,
-          ...GlobalMaterialLocalizations.delegates,
-        ],
-        supportedLocales: AppLocalizations.supportedLocales,
-        locale: const Locale('zh'),
-        home: Builder(
-          builder: (context) => MediaQuery(
-            data: MediaQuery.of(context)
-                .copyWith(textScaler: TextScaler.linear(textScale)),
-            child: const Scaffold(body: ActionButtonsSection()),
-          ),
+    value: FakeVideoBloc(VideoState(videoDetail: _detail)),
+    child: Provider<EffectiveSourceCapabilities>.value(
+      value: effective,
+      child: Provider<MediaSource>.value(
+        value: source,
+        child: localizedTestApp(
+          textScale: textScale,
+          home: const Scaffold(body: ActionButtonsSection()),
         ),
       ),
     ),
@@ -177,7 +127,10 @@ void main() {
 
       // When the action bar mounts and joins the existing stream.
       await tester.pumpWidget(
-        _mount(preferences: preferences, source: const _DanmakuMediaSource()),
+        _mount(
+          preferences: preferences,
+          source: const FakeDanmakuMediaSource(),
+        ),
       );
       await tester.pump();
 
@@ -189,6 +142,28 @@ void main() {
       expect(find.text(l10n.danmakuStateOn), findsNothing);
     },
   );
+
+  testWidgets('hides the danmaku toggle when the user disabled it', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _mount(
+        source: const FakeDanmakuMediaSource(),
+        config: DataSourceConfig().withFeatureEnabled(
+          sourceId: 'bilibili',
+          feature: ProductFeature.videoDanmaku,
+          enabled: false,
+        ),
+      ),
+    );
+
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(ActionButtonsSection)),
+    )!;
+    expect(find.text(l10n.danmakuStateOn), findsNothing);
+    expect(find.text(l10n.danmakuStateOff), findsNothing);
+    expect(find.byIcon(AppIcons.share), findsOneWidget);
+  });
 
   group('copying the video link', () {
     Future<void> tapShare(WidgetTester tester) async {
@@ -267,7 +242,7 @@ void main() {
     addTearDown(tester.view.reset);
 
     await tester.pumpWidget(
-      _mount(source: const _DanmakuMediaSource(), textScale: 2),
+      _mount(source: const FakeDanmakuMediaSource(), textScale: 2),
     );
     await tester.pump();
 
@@ -292,7 +267,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
-    await tester.pumpWidget(_mount(source: const _DanmakuMediaSource()));
+    await tester.pumpWidget(_mount(source: const FakeDanmakuMediaSource()));
     await tester.pump();
 
     final centers = [

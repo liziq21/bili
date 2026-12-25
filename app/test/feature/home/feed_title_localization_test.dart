@@ -3,6 +3,8 @@ import 'dart:convert';
 
 import 'package:app/data/repository/user_data/user_data_repository.dart';
 import 'package:app/datastore/preferences_data_source.dart';
+import 'package:app/domain/data_source_config.dart';
+import 'package:app/domain/effective_source_capabilities.dart';
 import 'package:app/feature/home/bloc/home_bloc.dart';
 import 'package:app/feature/home/home_config_editor_screen.dart';
 import 'package:app/feature/home/home_screen.dart';
@@ -196,6 +198,11 @@ void main() {
       userDataRepository: userDataRepository,
       preferences: preferences,
       source: _bilibiliSource,
+      effective: resolveEffectiveSourceCapabilities(
+        sourceId: _bilibiliSource.id,
+        capabilities: _bilibiliSource.capabilities,
+        config: DataSourceConfig(),
+      ),
     );
     addTearDown(bloc.close);
     await tester.pumpWidget(

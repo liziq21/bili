@@ -9,6 +9,7 @@ import 'package:model/model.dart';
 
 import '../../../data/repository/user_data/user_data_repository.dart';
 import '../../../datastore/preferences_data_source.dart';
+import '../../../domain/effective_source_capabilities.dart';
 import '../../../domain/feed_load_manager.dart';
 import '../../../domain/paged_request.dart';
 import '../home_config.dart';
@@ -23,12 +24,14 @@ class HomeBloc({
   required final UserDataRepository userDataRepository,
   required final PreferencesDataSource? preferences,
   required final MediaSource source,
+  required final EffectiveSourceCapabilities effective,
   final FeedLoadManager? feedLoadManager,
 }) extends Bloc<HomeEvent, HomeState> {
   this
     : _userDataRepository = userDataRepository,
       _preferences = preferences,
       _source = source,
+      _effective = effective,
       _feedLoadManager = feedLoadManager,
       super(HomeState(sourceId: source.id, homeConfig: HomeConfig({}))) {
     on<ServiceSourceChanged>(_onServiceSourceChanged);
@@ -47,6 +50,7 @@ class HomeBloc({
   final UserDataRepository _userDataRepository;
   final PreferencesDataSource? _preferences;
   final MediaSource _source;
+  final EffectiveSourceCapabilities _effective;
   final FeedLoadManager? _feedLoadManager;
   final _log = Logger('HomeBloc');
 
@@ -105,8 +109,8 @@ class HomeBloc({
     };
     if (emit.isDone) return;
 
-    final videoFeeds = source.capabilities.feeds.videos;
-    final liveFeeds = source.capabilities.feeds.liveRooms;
+    final videoFeeds = _effective.videoFeeds;
+    final liveFeeds = _effective.liveFeeds;
     final previousVideo = {
       for (final section in state.videoSections) section.id: section,
     };
@@ -209,7 +213,7 @@ class HomeBloc({
 
     switch (filter.kind) {
       case HomeFilterKind.videoFeed:
-        final feed = source.capabilities.feeds.videos
+        final feed = _effective.videoFeeds
             .where((feed) => feed.id == filter.rawId)
             .firstOrNull;
         final section = state.videoSections
@@ -234,7 +238,7 @@ class HomeBloc({
         );
         await _fetchVideoPage(feed, emit, sourceId: source.id, pageKey: 1);
       case HomeFilterKind.liveFeed:
-        final feed = source.capabilities.feeds.liveRooms
+        final feed = _effective.liveFeeds
             .where((feed) => feed.id == filter.rawId)
             .firstOrNull;
         final section = state.liveSections
@@ -302,7 +306,7 @@ class HomeBloc({
       return;
     }
 
-    final feed = source.capabilities.feeds.videos
+    final feed = _effective.videoFeeds
         .where((feed) => feed.id == event.feedId)
         .firstOrNull;
     if (feed == null) return;
