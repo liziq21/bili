@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Test classification matrix for the bili repo.
 
-Maps every ``*_test.dart`` file to one of six categories and powers the
-workflows around it:
+Maps every ``*_test.dart`` file to one of six semantic categories. CI uses
+this mapping only as a completeness check and generated inventory; package
+selection and execution are delegated to Flutter's ``flutter_plugin_tools``.
 
   --check                  Fail if any discovered test file is unclassified,
                            any mapping entry points at a missing file, or the
@@ -10,12 +11,10 @@ workflows around it:
   --report [PATH]          Write the human-readable matrix document
                            (default: app/test/TEST_MATRIX.md).
   --files CATEGORY --area A --rel BASE
-                           Print the file list for one category/area with
-                           paths relative to BASE (used by CI to split test
-                           runs per category).
-  --summary MATRIX_DIR     Aggregate the per-category lcov + JSON reporter
-                           outputs produced by the CI matrix job into a
-                           summary table and summary.md.
+                           Print a local category file list (legacy utility;
+                           not used by CI execution).
+  --summary MATRIX_DIR     Aggregate legacy per-category lcov + JSON reports
+                           into a summary table and summary.md; not used by CI.
 
 Categories describe what the test actually does, not where it lives:
 
@@ -49,8 +48,7 @@ CATEGORIES = ['unit', 'widget', 'golden', 'contract', 'integration',
 REPORT_REL = 'app/test/TEST_MATRIX.md'
 
 # Repo-relative test file paths, grouped by category. Single source of
-# truth: TEST_MATRIX.md and the CI per-category file lists are generated
-# from this mapping.
+# truth for the generated inventory and classification completeness check.
 TEST_MATRIX = {
     'contract': [
         'app/test/architecture/feature_dependency_test.dart',
@@ -587,7 +585,7 @@ def summary(matrix_dir: Path) -> int:
     lines = [
         '# 测试分类报告',
         '',
-        '由 CI 的 `test_matrix_report` job 生成（`tool/test_matrix.py --summary`）。',
+        '由本地或归档的分类测试输出生成（`tool/test_matrix.py --summary`）；当前 CI 不再调用此汇总器。',
         '',
         '| 分类 | 文件数 | 通过 | 覆盖率（行） | 覆盖率（分支） |',
         '|------|--------|------|--------------|----------------|',
@@ -647,7 +645,7 @@ def main() -> int:
     parser.add_argument('--rel', metavar='BASE',
                         help='print paths relative to BASE for --files')
     parser.add_argument('--summary', metavar='DIR',
-                        help='aggregate CI matrix outputs in DIR')
+                        help='aggregate legacy per-category test outputs in DIR')
     args = parser.parse_args()
 
     root = Path(__file__).resolve().parent.parent

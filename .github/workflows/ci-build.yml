@@ -3,11 +3,8 @@
 # job 名与矩阵策略保持不变；矩阵版本变更会改变带版本后缀的 check 名，升级 SDK 时
 # 必须同步更新 ruleset 的 required check。Web 构建用 .fvmrc 的单一版本（同
 # ci-format.yml）：它只验证「能编译到 Web」，不需要每个 SDK 版本各跑一遍。
-# 拆分前 build 的 needs 含 flutter_test（test 失败时 build 跳过）。调用方
-# ci.yml 的 build job 独立运行、不设置 needs: [test]：ci-test 的
-# test_matrix_report/test_matrix_summary 只在 push 到 main 执行，PR 上是
-# skipped，needs 到 skipped job 会让 build 也被 skip，而 build 是 required
-# check（详见 ci.yml 的 build job 注释）。
+# 调用方 ci.yml 的 build job 与测试并行运行，不依赖测试 workflow 的结果；
+# 这样 Build check 能独立给出诊断，不会被测试 job 的失败或按变更跳过连带阻断。
 on:
   workflow_call:
 
@@ -25,9 +22,34 @@ jobs:
     outputs:
       matrix: ${{ steps.pubspec.outputs.matrix }}
 
+
+  build_scope:
+    name: Determine Build Scope
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      run_builds: ${{ steps.scope.outputs.run_builds }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Ensure the default branch is available for merge-base
+        if: github.ref != 'refs/heads/main'
+        run: |
+          git show-ref --verify --quiet refs/heads/main || git branch main origin/main
+
+      - id: scope
+        name: Classify runtime build inputs
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.sha || 'main' }}
+        run: python3 tool/ci_test_scope.py --base-ref "$BASE_REF"
+
   build_androidApp:
     name: Build Flutter App (android)
-    needs: [pubspec]
+    needs: [pubspec, build_scope]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -35,6 +57,7 @@ jobs:
       matrix: ${{fromJson(needs.pubspec.outputs.matrix)}}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: needs.build_scope.outputs.run_builds == 'true'
         with:
           persist-credentials: false
 
@@ -45,9 +68,11 @@ jobs:
       # per-version key keeps both caches warm, which cuts the Maven Central
       # downloads that hit the 429 limit (issue #1098).
       - name: Record Flutter version for the Gradle cache key
+        if: needs.build_scope.outputs.run_builds == 'true'
         run: echo "${{ matrix.release.flutter }}" > .gradle-cache-flutter-version
 
       - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6
+        if: needs.build_scope.outputs.run_builds == 'true'
         with:
           distribution: "zulu"
           java-version: "17"
@@ -58,15 +83,18 @@ jobs:
             app/android/**/gradle-wrapper.properties
 
       - uses: flutter-actions/setup-flutter@adb607ae976a9e00473569facfc69813c637a060 # v4.3
+        if: needs.build_scope.outputs.run_builds == 'true'
         with:
           version: ${{ matrix.release.flutter }}
           channel: stable
           cache: true
 
       - name: Get Packages
+        if: needs.build_scope.outputs.run_builds == 'true'
         run: flutter pub get
 
       - name: Run build_runner
+        if: needs.build_scope.outputs.run_builds == 'true'
         run: dart run build_runner build \
           --delete-conflicting-outputs \
           --verbose
@@ -83,6 +111,7 @@ jobs:
       # the Android versionCode ceiling is ever exceeded. CI artifacts are
       # verification-only, so the code need not match the release scheme.
       - name: Compute unique build number
+        if: needs.build_scope.outputs.run_builds == 'true'
         run: |
           set -euo pipefail
           attempt=${{ github.run_attempt }}
@@ -109,6 +138,7 @@ jobs:
       # attempt, so retries cannot hide a real breakage. See
       # tool/retry_transient_command.sh and issue #1098.
       - name: Build debug APK
+        if: needs.build_scope.outputs.run_builds == 'true'
         working-directory: app
         run: |
           "$GITHUB_WORKSPACE/tool/retry_transient_command.sh" 5 60 \
@@ -121,12 +151,14 @@ jobs:
           BILI_ALLOW_UNSIGNED_RELEASE: "1"
 
       - name: Upload debug APK as artifact
+        if: needs.build_scope.outputs.run_builds == 'true'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: app-arm64-v8a-debug-${{ matrix.release.flutter }}.apk
           path: app/build/app/outputs/flutter-apk/app-arm64-v8a-debug.apk
 
       - name: Build release APK (unsigned)
+        if: needs.build_scope.outputs.run_builds == 'true'
         working-directory: app
         run: |
           "$GITHUB_WORKSPACE/tool/retry_transient_command.sh" 5 60 \
@@ -135,13 +167,14 @@ jobs:
           BILI_ALLOW_UNSIGNED_RELEASE: "1"
 
       - name: Upload release APK as artifact
+        if: needs.build_scope.outputs.run_builds == 'true'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: app-arm64-v8a-release-unsigned-${{ matrix.release.flutter }}.apk
           path: app/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
 
       - name: Analyze APK size
-        if: always()
+        if: always() && needs.build_scope.outputs.run_builds == 'true'
         working-directory: app
         env:
           # This step builds the release variant too; without the flag the build
@@ -165,7 +198,7 @@ jobs:
           fi
 
       - name: Upload APK size analysis
-        if: always()
+        if: always() && needs.build_scope.outputs.run_builds == 'true'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: apk-size-analysis-${{ matrix.release.flutter }}
@@ -174,12 +207,13 @@ jobs:
 
   build_webApp:
     name: Build Flutter App (web)
-    needs: [pubspec]
+    needs: [pubspec, build_scope]
     runs-on: ubuntu-latest
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: needs.build_scope.outputs.run_builds == 'true'
         with:
           persist-credentials: false
 
@@ -187,26 +221,31 @@ jobs:
       # 稳定性无关，所以不需要矩阵；用 .fvmrc 与格式门禁、golden 录制同一个版本。
       - id: fvmrc
         name: Read pinned SDK version
+        if: needs.build_scope.outputs.run_builds == 'true'
         run: |
           version=$(python3 -c "import json;print(json.load(open('.fvmrc'))['flutter'])")
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - uses: flutter-actions/setup-flutter@adb607ae976a9e00473569facfc69813c637a060 # v4.3
+        if: needs.build_scope.outputs.run_builds == 'true'
         with:
           version: ${{ steps.fvmrc.outputs.version }}
           channel: stable
           cache: true
 
       - name: Get Packages
+        if: needs.build_scope.outputs.run_builds == 'true'
         run: flutter pub get
 
       # 播放器等插件在 Web 上只有 stub 实现，编译错误只在 dart2js 里出现，
       # `flutter analyze` 看不见（#1150 的第一层障碍就是这样漏掉的）。
       - name: Build web bundle
+        if: needs.build_scope.outputs.run_builds == 'true'
         working-directory: app
         run: flutter build web --release
 
       - name: Upload web bundle as artifact
+        if: needs.build_scope.outputs.run_builds == 'true'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: web-release-${{ steps.fvmrc.outputs.version }}

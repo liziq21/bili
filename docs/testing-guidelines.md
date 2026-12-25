@@ -109,14 +109,14 @@ API 子包 endpoint 的 fixture、请求形状、解析和失败路径见 [packa
 ## 8. 组织、分类与执行
 
 - 文件以 `_test.dart` 结尾；按仓库现有目录组织，不机械要求 test 与 lib 一一镜像。
-- App 与 package 测试分类以 `tool/test_matrix.py` 中的 `TEST_MATRIX` 映射为唯一事实源，`app/test/TEST_MATRIX.md` 是生成报告。新增/移动/删除 `app/test` 或 `packages/**/test` 下的 `*_test.dart` 文件后，先按测试实际行为更新脚本中的路径映射，再运行 `python3 tool/test_matrix.py --report` 生成报告，最后运行 `python3 tool/test_matrix.py --check`；不得手改生成矩阵或在其他文档写死数量。
-- 包级测试目录和 CI 范围以 `packages/AGENTS.md`、`CONTRIBUTING.md`、workflow 为准。
+- App 与 Package 测试的语义分类清单以 `tool/test_matrix.py` 中的 `TEST_MATRIX` 为事实源，`app/test/TEST_MATRIX.md` 是生成报告；它用于分类完整性检查和文档索引，不再负责 CI 的测试文件分片或执行调度。新增/移动/删除 `app/test` 或 `packages/**/test` 下的 `*_test.dart` 文件后，按测试实际行为更新映射；从仓库根目录运行 `python3 tool/test_matrix.py --report` 和 `python3 tool/test_matrix.py --check`；不得手改生成矩阵或在其他文档写死数量。
+- CI Package 测试发现、变更包选择和执行由固定版本的 Flutter 官方 `flutter_plugin_tools` 负责；App 测试由独立 job 运行。Package 测试代码变更只运行受影响 Package 测试；Package 生产代码变更还运行 App 测试；共享 `data`/`model` 生产代码及全局配置触发完整矩阵；仅修改共享包测试/fixture 时仍选择对应 Package。测试/文档/CI/工具变更不触发 Android/Web runtime build，纯文档变更还会跳过 Flutter SDK 静态检查。包级测试目录、共享依赖兜底和 CI 范围以 `packages/AGENTS.md`、`CONTRIBUTING.md`、workflow 为准。
 - App Golden 测试使用 Alchemist `goldenTest()`，分类以测试矩阵为准；基线只能由 `rerecord-goldens.yml` 生成，不可手改 PNG。
 - `app/test/flutter_test_config.dart` 已统一安装假 `path_provider`，并为每个测试文件配置独立临时根目录；除非测试明确覆盖该配置行为，不要在单个测试文件重复安装或重设。
 - 本地测试通过不等价于 CI 通过。Flutter 测试 runner 与 CI 的栅格化环境可能不同，Golden 的最终基线/结果以 CI 环境为准；本地结果只能作为额外反馈。
 - 执行 Dart/Flutter 命令前按根 AGENTS 核对 `.fvmrc`、`dart --version`、`flutter --version`。
 - 先跑最窄测试，再跑受影响 package 完整测试及适用的严格静态分析、格式、矩阵检查。格式化只针对本次修改的 Dart 文件。
-- PR 前本地执行受影响包测试；packages 的完整矩阵可能只在 push main 执行，不得误报 PR CI 已覆盖。
+- PR 前仍须本地执行受影响包测试；PR CI 会按变更选择受影响 Package，`main` push 执行完整矩阵。共享 `data`/`model` 生产代码、Package 文档契约、全局配置、未知仓库级/Package 根路径及新增/删除/移动 Package manifest 使用全量兜底；不能把未执行的本地验证记为通过。
 - 从 `app/` 运行 `LEAK_TRACKING=true flutter test` 检查 disposable 泄漏。
 - 未执行的测试、未复现行为和环境限制必须在 PR 中如实说明。
 

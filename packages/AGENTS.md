@@ -30,7 +30,7 @@
 
 从对应包目录运行命令。执行前先按根规范确认 SDK 与 `.fvmrc` 一致。根目录 workspace analyze 是全仓静态分析最终范围；包级命令用于缩小反馈范围。
 
-CI 测试范围以 [`.github/workflows/ci-test.yml`](../.github/workflows/ci-test.yml) 为准：PR 的 `Run Flutter Test` job 只跑 app 测试；包含 bilibili、bpi、youtube、ypi 和 data 的完整 `Test Matrix Report` 矩阵仅在 push 到 `main` 时运行。受影响包的测试必须在提交 PR 前本地运行（命令见 [`CONTRIBUTING.md`](../CONTRIBUTING.md)），不能依赖 PR CI 覆盖。model 当前没有 test 目录，但仍由 workspace analysis 覆盖。新增测试目录或 package 时，同步检查 CI 是否纳入。
+CI 测试范围以 [`.github/workflows/ci-test.yml`](../.github/workflows/ci-test.yml) 为准：Package 测试由固定版本 `flutter_plugin_tools 0.14.4+1` 的 `dart-test` 命令发现并执行，PR 使用 `--run-on-changed-packages` 选择受影响包，push 到 `main` 执行完整 Package 测试。`app/` 位于官方工具扫描的 `packages/` 目录之外，由独立的 `Run Flutter Test` job 运行。Package 生产代码变更会同时运行 App 测试；仅修改 Package 测试代码/测试夹具时只运行受影响 Package 测试；Package 文档契约文件变更运行完整 Package 矩阵，但不运行 App 测试或 runtime build。`data`、`model` 生产代码等共享包、根运行时配置、未知仓库级/Package 根路径，以及新增/删除/移动 Package manifest 会触发完整 Package 矩阵，并运行 App 测试。runtime build 只在 App/Package 生产代码或运行时依赖/SDK 配置变化时执行；测试、文档、CI 和工具脚本变更跳过 runtime build。纯文档变更跳过 Flutter 静态检查和测试，但保留轻量工具检查。model 当前没有 test 目录，官方工具会跳过其测试，但 workspace analysis 仍覆盖。新增测试目录或 package 时，同步检查 CI 是否纳入。
 
 API 子包必须保持纯 Dart：不得在 `pubspec.yaml` 中添加 Flutter SDK 环境约束或 Flutter 依赖。
 

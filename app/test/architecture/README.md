@@ -42,5 +42,4 @@ cd app
 flutter test test/architecture/
 ```
 
-Both files are registered in the `contract` category in `tool/test_matrix.py`,
-so the existing CI test matrix runs them with the other structural guardrails.
+Both files are registered in the `contract` category in `tool/test_matrix.py` for the repository's classification inventory. Whenever the CI scope adapter selects App tests, the complete App suite runs and executes these guardrails.

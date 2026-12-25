@@ -18,11 +18,42 @@ jobs:
     outputs:
       matrix: ${{ steps.pubspec.outputs.matrix }}
 
+
+  # Determine the minimal safe test scope. Package discovery and test execution
+  # are delegated to flutter_plugin_tools; this adapter handles App/shared-package
+  # dependencies and documentation paths outside the tool's package tree.
+  test_scope:
+    name: Determine Test Scope
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      package_test_mode: ${{ steps.scope.outputs.package_test_mode }}
+      run_app_tests: ${{ steps.scope.outputs.run_app_tests }}
+      run_static_checks: ${{ steps.scope.outputs.run_static_checks }}
+      reason: ${{ steps.scope.outputs.reason }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Ensure the default branch is available for merge-base
+        if: github.ref != 'refs/heads/main'
+        run: |
+          git show-ref --verify --quiet refs/heads/main || git branch main origin/main
+
+      - id: scope
+        name: Classify changed files
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.sha || 'main' }}
+        run: python3 tool/ci_test_scope.py --base-ref "$BASE_REF"
+
   # 共享准备步骤：iOS 校验、build_runner、analyze、SARIF
   # 每个 Flutter 版本跑一次，后续测试 job 依赖它
   flutter_test_setup:
     name: Flutter Test Setup
-    needs: pubspec
+    needs: [pubspec, test_scope]
     runs-on: ubuntu-latest
     strategy:
       matrix: ${{fromJson(needs.pubspec.outputs.matrix)}}
@@ -33,26 +64,32 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: needs.test_scope.outputs.run_static_checks == 'true'
         with:
           persist-credentials: false
 
       - uses: flutter-actions/setup-flutter@adb607ae976a9e00473569facfc69813c637a060 # v4.3
+        if: needs.test_scope.outputs.run_static_checks == 'true'
         with:
           version: ${{ matrix.release.flutter }}
           channel: stable
           cache: true
 
       - run: flutter pub get
+        if: needs.test_scope.outputs.run_static_checks == 'true'
 
       - name: Validate iOS project configuration
+        if: needs.test_scope.outputs.run_static_checks == 'true'
         run: python3 tool/validate_ios_config.py
 
       - name: Run build_runner
+        if: needs.test_scope.outputs.run_static_checks == 'true'
         run: dart run build_runner build \
           --delete-conflicting-outputs \
           --verbose
 
       - name: Run analyze
+        if: needs.test_scope.outputs.run_static_checks == 'true'
         # pipefail 必需：管道最后一段是 tee，默认退出码来自 tee，会把 analyze 的失败吞掉。
         run: |
           set -o pipefail
@@ -61,15 +98,18 @@ jobs:
       # 官方 BLoC 专项 lint（analysis_options.yaml 的 `bloc:` 段）。dart analyze
       # 不识别这些规则，所以单独跑；tool/bloc_lint.dart 调用官方 Linter。
       - name: Run bloc lint
+        if: needs.test_scope.outputs.run_static_checks == 'true'
         run: dart run tool/bloc_lint.dart
 
       - name: Dart Analyze to SARIF
+        if: needs.test_scope.outputs.run_static_checks == 'true'
         uses: advanced-security/dart-analyzer-sarif@63edda78ee1ce2b3b5bc5b8c0418ce3128887e23 # main
         with:
           input: flutter_analyze.txt
           output: flutter_analyze.sarif
 
       - name: Upload SARIF
+        if: always() && needs.test_scope.outputs.run_static_checks == 'true'
         uses: github/codeql-action/upload-sarif@1c5b675653bb5c22dbe9b12b556ec555138e09fd # v4
         with:
           sarif_file: flutter_analyze.sarif
@@ -80,7 +120,7 @@ jobs:
   # 主测试 job：仅跑 app 测试，保留 "Run Flutter Test" 名称供 ruleset 识别
   flutter_test:
     name: Run Flutter Test
-    needs: [pubspec, flutter_test_setup]
+    needs: [pubspec, flutter_test_setup, test_scope]
     runs-on: ubuntu-latest
     strategy:
       matrix: ${{fromJson(needs.pubspec.outputs.matrix)}}
@@ -90,38 +130,44 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: needs.test_scope.outputs.run_app_tests == 'true'
         with:
           persist-credentials: false
 
       - uses: flutter-actions/setup-flutter@adb607ae976a9e00473569facfc69813c637a060 # v4.3
+        if: needs.test_scope.outputs.run_app_tests == 'true'
         with:
           version: ${{ matrix.release.flutter }}
           channel: stable
           cache: true
 
-      - run: flutter pub get
+      - name: Resolve app dependencies
+        if: needs.test_scope.outputs.run_app_tests == 'true'
+        run: flutter pub get
 
       - name: Run test
+        id: app_tests
+        if: needs.test_scope.outputs.run_app_tests == 'true'
         run: flutter test --coverage --branch-coverage
         working-directory: app
 
       - name: Upload app coverage
-        if: always()
+        if: always() && needs.test_scope.outputs.run_app_tests == 'true' && steps.app_tests.outcome != 'skipped' && steps.app_tests.outcome != 'cancelled'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: coverage-app-${{ matrix.release.flutter }}
           path: app/coverage/lcov.info
-          if-no-files-found: error
+          if-no-files-found: ignore
 
       - name: Check coverage threshold
-        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: success() && needs.test_scope.outputs.run_app_tests == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: python3 tool/check_coverage.py app/coverage/lcov.info
         env:
           MIN_LINES: '60'
           MIN_BRANCHES: '50'
 
       - name: Upload golden failure diffs
-        if: always()
+        if: always() && needs.test_scope.outputs.run_app_tests == 'true'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: golden-failures-${{ github.run_id }}-${{ matrix.release.flutter }}
@@ -129,183 +175,91 @@ jobs:
           if-no-files-found: ignore
 
       - name: Notify golden fix hint
-        if: failure()
+        if: failure() && needs.test_scope.outputs.run_app_tests == 'true'
         run: |
           echo "::notice title=金丝雀测试失败修复指引:: 基线需由 CI 统一录制，请触发 rerecord-goldens.yml workflow 并指定 target_ref 为当前分支，详见 docs/runbook.md"
 
       - name: Upload current goldens for visual review
-        if: always()
+        if: always() && needs.test_scope.outputs.run_app_tests == 'true'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: goldens-review-${{ github.run_id }}-${{ matrix.release.flutter }}
           path: app/test/golden/goldens/ci/
 
-  test_matrix_report:
-    name: Test Matrix Report
+  # Official Flutter package test orchestration. App tests remain in the
+  # Flutter SDK matrix above; this job runs the package tree once on the
+  # repository-pinned SDK to avoid repeating identical package tests per SDK.
+  package_test:
+    name: Run Package Tests
+    needs: test_scope
     runs-on: ubuntu-latest
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    timeout-minutes: 30
     permissions:
       contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - area: app
-            cat: unit
-            dir: app
-            runner: flutter
-          - area: app
-            cat: widget
-            dir: app
-            runner: flutter
-          - area: app
-            cat: golden
-            dir: app
-            runner: flutter
-          - area: app
-            cat: contract
-            dir: app
-            runner: flutter
-          - area: app
-            cat: integration
-            dir: app
-            runner: flutter
-          - area: bilibili
-            cat: unit
-            dir: packages/bilibili
-            runner: flutter
-          - area: bilibili
-            cat: widget
-            dir: packages/bilibili
-            runner: flutter
-          - area: bilibili
-            cat: contract
-            dir: packages/bilibili
-            runner: flutter
-          - area: bpi
-            cat: unit
-            dir: packages/bilibili/bpi
-            runner: dart
-          - area: bpi
-            cat: widget
-            dir: packages/bilibili/bpi
-            runner: dart
-          - area: bpi
-            cat: contract
-            dir: packages/bilibili/bpi
-            runner: dart
-          - area: data
-            cat: unit
-            dir: packages/data
-            runner: dart
-          - area: data
-            cat: widget
-            dir: packages/data
-            runner: dart
-          - area: data
-            cat: contract
-            dir: packages/data
-            runner: dart
-          - area: youtube
-            cat: unit
-            dir: packages/youtube
-            runner: flutter
-          - area: youtube
-            cat: widget
-            dir: packages/youtube
-            runner: flutter
-          - area: youtube
-            cat: contract
-            dir: packages/youtube
-            runner: flutter
-          - area: ypi
-            cat: unit
-            dir: packages/youtube/ypi
-            runner: dart
-          - area: ypi
-            cat: widget
-            dir: packages/youtube/ypi
-            runner: dart
-          - area: ypi
-            cat: contract
-            dir: packages/youtube/ypi
-            runner: dart
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: needs.test_scope.outputs.package_test_mode != 'skip'
         with:
+          fetch-depth: 0
           persist-credentials: false
+
+      - name: Ensure the default branch is available for merge-base
+        if: github.ref != 'refs/heads/main' && needs.test_scope.outputs.package_test_mode != 'skip'
+        run: |
+          git show-ref --verify --quiet refs/heads/main || git branch main origin/main
 
       - id: fvmrc
         name: Read Flutter version from .fvmrc
-        # .fvmrc is multi-line JSON; `cat`ing it into $GITHUB_OUTPUT writes
-        # "Invalid format" lines and fails the job. Parse out the value first.
+        if: needs.test_scope.outputs.package_test_mode != 'skip'
         run: |
           version=$(python3 -c "import json;print(json.load(open('.fvmrc'))['flutter'])")
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - uses: flutter-actions/setup-flutter@adb607ae976a9e00473569facfc69813c637a060 # v4.3
+        if: needs.test_scope.outputs.package_test_mode != 'skip'
         with:
           version: ${{ steps.fvmrc.outputs.version }}
           channel: stable
           cache: true
 
-      - run: flutter pub get
-
-      - name: Run build_runner
-        run: dart run build_runner build --delete-conflicting-outputs
-
-      - name: Run ${{ matrix.area }}/${{ matrix.cat }} tests
+      - name: Install pinned Flutter package tooling
+        if: needs.test_scope.outputs.package_test_mode != 'skip'
         run: |
-          set -euo pipefail
-          mkdir -p "$GITHUB_WORKSPACE/test-matrix"
-          files=$(python3 "$GITHUB_WORKSPACE/tool/test_matrix.py" --files "${{ matrix.cat }}" --area "${{ matrix.area }}" --rel "${{ matrix.dir }}")
-          if [ -z "$files" ]; then
-            echo "No files for ${{ matrix.area }}/${{ matrix.cat }}, skipping"
-            exit 0
-          fi
-          if [ "${{ matrix.runner }}" = "flutter" ]; then
-            cd "$GITHUB_WORKSPACE/${{ matrix.dir }}" && flutter test $files --coverage --coverage-path="$GITHUB_WORKSPACE/test-matrix/${{ matrix.area }}-${{ matrix.cat }}.lcov" --reporter=json > "$GITHUB_WORKSPACE/test-matrix/${{ matrix.area }}-${{ matrix.cat }}.json"
-          else
-            cd "$GITHUB_WORKSPACE/${{ matrix.dir }}" && dart test $files --coverage-path="$GITHUB_WORKSPACE/test-matrix/${{ matrix.area }}-${{ matrix.cat }}.lcov" --reporter=json > "$GITHUB_WORKSPACE/test-matrix/${{ matrix.area }}-${{ matrix.cat }}.json"
-          fi
+          dart pub global activate flutter_plugin_tools 0.14.4+1
+          echo "$HOME/.pub-cache/bin" >> "$GITHUB_PATH"
 
-      - name: Upload category result
-        if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
-        with:
-          name: test-matrix-${{ matrix.area }}-${{ matrix.cat }}-${{ github.run_id }}
-          path: |
-            test-matrix/${{ matrix.area }}-${{ matrix.cat }}.json
-            test-matrix/${{ matrix.area }}-${{ matrix.cat }}.lcov
-          if-no-files-found: ignore
+      - name: Resolve workspace dependencies
+        if: needs.test_scope.outputs.package_test_mode != 'skip'
+        run: flutter pub get
 
-  test_matrix_summary:
-    name: Test Matrix Summary
-    runs-on: ubuntu-latest
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: test_matrix_report
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
+      - name: Verify pinned tool supports changed-package selection
+        if: needs.test_scope.outputs.package_test_mode != 'skip' && github.event_name == 'pull_request'
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: dart pub global run flutter_plugin_tools dart-test --run-on-changed-packages --base-sha "$PR_BASE_SHA" --help
 
-      - name: Download all category results
-        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5
-        with:
-          path: test-matrix
-          pattern: test-matrix-*-${{ github.run_id }}
-          merge-multiple: true
+      - name: Run all package tests (PR base)
+        if: needs.test_scope.outputs.package_test_mode == 'full' && github.event_name == 'pull_request'
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: dart pub global run flutter_plugin_tools dart-test --base-sha "$PR_BASE_SHA" --log-timing
 
-      - name: Generate category summary
-        run: python3 tool/test_matrix.py --summary test-matrix
+      - name: Run all package tests
+        if: needs.test_scope.outputs.package_test_mode == 'full' && github.event_name != 'pull_request'
+        run: dart pub global run flutter_plugin_tools dart-test --log-timing
 
-      - name: Upload summary report
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
-        with:
-          name: test-matrix-summary-${{ github.run_id }}
-          path: test-matrix/summary.md
-          if-no-files-found: error
+      - name: Run changed package tests (PR base)
+        if: needs.test_scope.outputs.package_test_mode == 'selective' && github.event_name == 'pull_request'
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: dart pub global run flutter_plugin_tools dart-test --run-on-changed-packages --base-sha "$PR_BASE_SHA" --log-timing
+
+      - name: Run changed package tests
+        if: needs.test_scope.outputs.package_test_mode == 'selective' && github.event_name != 'pull_request'
+        run: dart pub global run flutter_plugin_tools dart-test --run-on-changed-packages --log-timing
+
+      - name: Explain package test selection
+        if: needs.test_scope.outputs.package_test_mode == 'skip'
+        run: |
+          echo "Package tests were not needed for this change."
+          echo "Reason: ${{ needs.test_scope.outputs.reason }}"
