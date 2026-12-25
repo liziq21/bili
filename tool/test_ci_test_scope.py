@@ -63,8 +63,8 @@ class ClassifyChangesTest(unittest.TestCase):
     @patch("ci_test_scope.subprocess.run")
     def test_base_and_head_package_roots_are_combined_for_changed_paths(self, run):
         run.side_effect = [
-            SimpleNamespace(stdout="packages/existing/pubspec.yaml\\0"),
-            SimpleNamespace(stdout="packages/new_nested/api/pubspec.yaml\\0"),
+            SimpleNamespace(stdout="packages/existing/pubspec.yaml\0"),
+            SimpleNamespace(stdout="packages/new_nested/api/pubspec.yaml\0"),
         ]
         roots = _discover_package_roots_for_diff("release@vendor")
         self.assertEqual(
