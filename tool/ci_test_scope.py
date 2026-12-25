@@ -61,6 +61,18 @@ def _is_package_test_or_fixture(path: str) -> bool:
     return _is_package_document(path) or "test" in parts or "testing" in parts
 
 
+def _is_analyzer_config(path: str) -> bool:
+    return PurePosixPath(path).name == "analysis_options.yaml"
+
+
+def _requires_app_tests(path: str) -> bool:
+    if path.startswith("app/"):
+        return not _is_analyzer_config(path)
+    if path.startswith("packages/"):
+        return not _is_package_test_or_fixture(path) and not _is_analyzer_config(path)
+    return not _is_non_runtime_global(path)
+
+
 def _is_app_non_runtime(path: str) -> bool:
     return (
         path.startswith(("app/test/", "app/docs/"))
@@ -78,6 +90,8 @@ def _is_non_runtime_global(path: str) -> bool:
 
 def _needs_static_checks(path: str) -> bool:
     if path.startswith("app/"):
+        if _is_analyzer_config(path):
+            return True
         if _is_app_non_runtime(path):
             return path.endswith(".dart")
         return path.endswith((".dart", ".yaml", ".yml")) or path == "app/pubspec.yaml"
@@ -93,6 +107,8 @@ def _needs_static_checks(path: str) -> bool:
 
 
 def _requires_runtime_build(path: str) -> bool:
+    if _is_analyzer_config(path):
+        return False
     if path.startswith("app/"):
         return not _is_app_non_runtime(path)
     if path.startswith("packages/"):
@@ -169,11 +185,9 @@ def classify_changes(
             reason = "package changes are selected by flutter_plugin_tools"
 
         runtime_package_changes = any(
-            not _is_package_test_or_fixture(path) for path in package_paths
+            _requires_app_tests(path) for path in package_paths
         )
-        run_app_tests = bool(app_paths) or runtime_package_changes or any(
-            not _is_non_runtime_global(path) for path in global_paths
-        )
+        run_app_tests = any(_requires_app_tests(path) for path in paths)
         run_builds = any(_requires_runtime_build(path) for path in paths)
         run_static_checks = any(_needs_static_checks(path) for path in paths)
         if not run_app_tests:
@@ -187,9 +201,7 @@ def classify_changes(
     if global_paths:
         run_static_checks = any(_needs_static_checks(path) for path in paths)
         run_builds = any(_requires_runtime_build(path) for path in paths)
-        run_app_tests = bool(app_paths) or any(
-            not _is_non_runtime_global(path) for path in global_paths
-        )
+        run_app_tests = any(_requires_app_tests(path) for path in paths)
         return TestScope(
             "full", run_app_tests, run_static_checks, run_builds,
             "repository-level or unclassified files changed; use the safe full Package matrix",
@@ -200,7 +212,7 @@ def classify_changes(
         run_builds = any(_requires_runtime_build(path) for path in app_paths)
         return TestScope(
             "skip", True, run_static_checks, run_builds,
-            "App changes require App tests; runtime builds only when App build inputs changed",
+            "App changes require App tests unless only analyzer configuration changed; runtime builds only when App build inputs changed",
         )
 
     return TestScope("skip", False, False, False, "documentation-only change")
