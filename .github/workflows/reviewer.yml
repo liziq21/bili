@@ -58,9 +58,9 @@ jobs:
           CONFIG__MODEL: openrouter/recursive/flint-v1.1:free
           CONFIG__FALLBACK_MODELS: '[]'
           CONFIG__RESPONSE_LANGUAGE: zh-CN
-          CONFIG__REPO_CONTEXT_FILES: '[".github/pr-review-instructions.md","docs/adr/*.md","docs/architecture/*.md","docs/development-guide.md","docs/testing-guidelines.md"]'
+          CONFIG__REPO_CONTEXT_FILES: '["AGENTS.md","app/AGENTS.md","app/lib/AGENTS.md","packages/AGENTS.md",".github/pr-review-instructions.md","docs/ci-workflow-map.md","docs/architecture-principles.md","docs/adr/*.md","docs/architecture/*.md","docs/development-guide.md","docs/testing-guidelines.md","app/docs/source-injection.md","app/docs/ui-boundaries.md","app/docs/design-system.md"]'
           CONFIG__REPO_CONTEXT_FROM_DEFAULT_BRANCH: "true"
-          CONFIG__REPO_CONTEXT_MAX_LINES: "2700"
+          CONFIG__REPO_CONTEXT_MAX_LINES: "4000"
           CONFIG__REPO_CONTEXT_MAX_GLOB_MATCHES: "20"
           GITHUB_ACTION_CONFIG__AUTO_REVIEW: "true"
           GITHUB_ACTION_CONFIG__AUTO_DESCRIBE: "false"
@@ -82,7 +82,7 @@ jobs:
             echo "::warning::PR-Agent could not complete; its review is advisory and blocks nothing."
             echo "PR-Agent failed. The review is advisory and does not block CI; inspect this job's logs for the provider or runtime error." >> "$GITHUB_STEP_SUMMARY"
           elif [[ "$ACTION_OUTCOME" == "success" ]]; then
-            echo "PR-Agent completed its advisory review using `recursive/flint-v1.1:free`." >> "$GITHUB_STEP_SUMMARY"
+            echo 'PR-Agent completed its advisory review using `recursive/flint-v1.1:free`.' >> "$GITHUB_STEP_SUMMARY"
           else
             echo "::notice::PR-Agent did not produce a review (outcome: $ACTION_OUTCOME)."
           fi
