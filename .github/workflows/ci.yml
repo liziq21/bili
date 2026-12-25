@@ -6,6 +6,11 @@ on:
       - main
   pull_request:
     types: [opened, synchronize, reopened]
+# 目标分支不加过滤：golden 录制工作流会为功能分支创建基线 PR，
+# 限定 pull_request.branches: [main] 会让这些 PR 完全没有 CI 门禁。
+# concurrency 只放在调用方：workflow_call 子工作流中 github.workflow
+# 解析为调用方名称，若子工作流各自声明 concurrency，会共享 group 并互相取消，
+# 甚至取消调用方 run。该事故曾导致连续推送的多轮 CI 全部 cancelled。
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -36,7 +41,7 @@ jobs:
   skills:
     uses: ./.github/workflows/ci-skills.yml
 
-  # Ruleset 唯一绑定此稳定 check：CI / Required Checks。
+  # Ruleset 唯一绑定此稳定 check：Required Checks（注意：GitHub 不会给顶层 workflow job 自动加 CI / 前缀）。
   # 上游 failure/cancelled/skipped 均不能被误判为通过；按变更范围跳过
   # 必须发生在子 workflow 的 step 层，不得跳过整个必需 workflow。
   required_checks:
