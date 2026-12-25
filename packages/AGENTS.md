@@ -30,7 +30,7 @@
 
 从对应包目录运行命令。执行前先按根规范确认 SDK 与 `.fvmrc` 一致。根目录 workspace analyze 是全仓静态分析最终范围；包级命令用于缩小反馈范围。
 
-CI 测试范围以 [`.github/workflows/ci-test.yml`](../.github/workflows/ci-test.yml) 为准：PR 的 `Run Flutter Test` job 只跑 app 测试；包含 bilibili、bpi、youtube、ypi 和 data 的完整 `Test Matrix Report` 矩阵仅在 push 到 `main` 时运行。受影响包的测试必须在提交 PR 前本地运行（命令见 [`CONTRIBUTING.md`](../CONTRIBUTING.md)），不能依赖 PR CI 覆盖。model 当前没有 test 目录，但仍由 workspace analysis 覆盖。新增测试目录或 package 时，同步检查 CI 是否纳入。
+CI 测试范围以 [`.github/workflows/ci-test.yml`](../.github/workflows/ci-test.yml) 为准：Package 测试由 Flutter 官方 `flutter_plugin_tools` 的 `dart-test` 命令发现并执行，PR 使用 `--run-on-changed-packages` 选择受影响包，push 到 `main` 执行完整 Package 测试。`app/` 位于官方工具扫描的 `packages/` 目录之外，由独立的 `Run Flutter Test` job 运行；修改任一 workspace package 时也运行 App 测试，以验证组合根消费者。`data`、`model` 等共享包、package 文档契约文件、根配置、CI/工具文件、未知路径及 Package 删除/移动会触发完整 Package 矩阵。model 当前没有 test 目录，官方工具会跳过其测试，但 workspace analysis 仍覆盖。新增测试目录或 package 时，同步检查 CI 是否纳入。
 
 API 子包必须保持纯 Dart：不得在 `pubspec.yaml` 中添加 Flutter SDK 环境约束或 Flutter 依赖。
 
