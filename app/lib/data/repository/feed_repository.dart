@@ -88,6 +88,10 @@ class FeedRepository({
     var attemptedChannelCount = 0;
     var initialSyncChannelCount = 0;
     var succeededChannelCount = 0;
+    var capabilityRequestCount = 0;
+    var succeededCapabilityCount = 0;
+    var failedCapabilityCount = 0;
+    final failureKinds = <String>{};
     final failedChannelIds = <String>{};
     for (final subscription in subscriptions) {
       if (subscription.sourceId != sourceId) continue;
@@ -109,6 +113,10 @@ class FeedRepository({
           continue;
         }
         newEntryCount += result.added;
+        capabilityRequestCount += result.capabilityRequests;
+        succeededCapabilityCount += result.succeededCapabilities;
+        failedCapabilityCount += result.failedCapabilities;
+        failureKinds.addAll(result.failureKinds);
         if (result.succeeded) succeededChannelCount++;
         if (result.failed) failedChannelIds.add(subscription.originalId);
       } on Object catch (error, stackTrace) {
@@ -127,7 +135,12 @@ class FeedRepository({
       'channels=$attemptedChannelCount '
       'initial=${initialSyncChannelCount > 0} '
       'initialChannels=$initialSyncChannelCount '
-      'succeeded=$succeededChannelCount failed=${failedChannelIds.length} '
+      'capabilityRequests=$capabilityRequestCount '
+      'capabilitiesSucceeded=$succeededCapabilityCount '
+      'capabilitiesFailed=$failedCapabilityCount '
+      'failureKinds=${failureKinds.isEmpty ? 'none' : failureKinds.join('|')} '
+      'channelsSucceeded=$succeededChannelCount '
+      'channelsFailed=${failedChannelIds.length} '
       'new=$newEntryCount elapsedMs=${stopwatch.elapsedMilliseconds}',
     );
 
@@ -141,9 +154,20 @@ class FeedRepository({
     );
   }
 
-  /// 加载单个频道，返回新增条目数、是否有能力失败、是否有能力成功、是否
-  /// 因订阅世代失效而放弃。
-  Future<({int added, bool failed, bool succeeded, bool cancelled})>
+  /// 加载单个频道，返回新增条目数、能力请求与成功/失败计数、失败类别，以及
+  /// 是否因订阅世代失效而放弃（ADR-0005 D10）。
+  Future<
+    ({
+      int added,
+      bool failed,
+      bool succeeded,
+      bool cancelled,
+      int capabilityRequests,
+      int succeededCapabilities,
+      int failedCapabilities,
+      Set<String> failureKinds,
+    })
+  >
   _loadChannel({
     required String sourceId,
     required LocalSubscriptionEntity subscription,
@@ -164,7 +188,10 @@ class FeedRepository({
     var added = 0;
     var failed = false;
     var cancelled = false;
+    var capabilityRequestCount = 0;
     var succeededCapabilityCount = 0;
+    var failedCapabilityCount = 0;
+    final failureKinds = <String>{};
 
     Future<void> load<T>({
       required String capability,
@@ -176,7 +203,10 @@ class FeedRepository({
       try {
         final page = await _loadPaged<T>(
           subscription: subscription,
-          fetch: fetch,
+          fetch: (page) {
+            capabilityRequestCount++;
+            return fetch(page);
+          },
           idOf: idOf,
           companionOf: companionOf,
           maxPages: maxPages,
@@ -189,6 +219,8 @@ class FeedRepository({
         succeededCapabilityCount++;
       } on Object catch (error, stackTrace) {
         failed = true;
+        failedCapabilityCount++;
+        failureKinds.add(_failureKindOf(error));
         _log.warning(
           'Failed to load $capability for channel $channelId',
           error,
@@ -227,7 +259,16 @@ class FeedRepository({
     }
 
     if (cancelled) {
-      return (added: added, failed: false, succeeded: false, cancelled: true);
+      return (
+        added: added,
+        failed: false,
+        succeeded: false,
+        cancelled: true,
+        capabilityRequests: capabilityRequestCount,
+        succeededCapabilities: 0,
+        failedCapabilities: 0,
+        failureKinds: failureKinds,
+      );
     }
 
     // 首轮同步只有当前启用且实际注入的能力全部成功才完成；任何失败都保持
@@ -242,6 +283,10 @@ class FeedRepository({
       failed: failed,
       succeeded: succeededCapabilityCount > 0,
       cancelled: false,
+      capabilityRequests: capabilityRequestCount,
+      succeededCapabilities: succeededCapabilityCount,
+      failedCapabilities: failedCapabilityCount,
+      failureKinds: failureKinds,
     );
   }
 
@@ -383,6 +428,14 @@ class FeedRepository({
             incoming.publishedAt.present &&
             incoming.publishedAt.value != null);
   }
+
+  /// 失败类别：优先用 packages/data 的中立分类，其余只写异常类型名。异常
+  /// 消息可能带 URL 或用户内容，不进日志（ADR-0005 D10）。
+  String _failureKindOf(Object error) => switch (error) {
+    RateLimitedFailure() => 'rate_limited',
+    PaginationChainBrokenFailure() => 'pagination_broken',
+    _ => error.runtimeType.toString(),
+  };
 
   /// 摘要只保留平台给出的非空文本；空白摘要按「没有摘要」处理，避免卡片上
   /// 出现一条只剩空白的行。

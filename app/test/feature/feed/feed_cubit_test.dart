@@ -619,7 +619,14 @@ void main() {
       );
       await db.subscriptionsDao.removeSubscription('youtube', 'gone');
 
-      await waitForState(paged, (state) => state.groups.isNotEmpty);
+      // 等状态里确实不再包含已退订来源：只等「有分组」可能在退订写入可见
+      // 之前就成立，断言会落在旧状态上。
+      await waitForState(
+        paged,
+        (state) =>
+            state.groups.isNotEmpty &&
+            !state.availableSourceIds.contains('youtube'),
+      );
 
       // Then neither the timeline nor the menu mentions the dropped channel,
       // while its history stays in the local database (ADR-0005 D6).

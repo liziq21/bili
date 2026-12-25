@@ -157,6 +157,23 @@ final class _FakeUserArticlesDataSource({
   }
 }
 
+/// 平台限流的来源错误：仓库只把它归到 packages/data 的中立类别。
+final class const _RateLimited() implements RateLimitedFailure;
+
+/// 只回报限流的文章来源，用来核对同步日志的失败类别。
+final class _RateLimitedArticlesDataSource()
+    implements UserArticlesRemoteDataSource {
+  @override
+  String get sourceId => 'bilibili';
+
+  @override
+  Future<Result<data.Page<ArticleModel>, Exception>> fetchUserArticles({
+    required String channelId,
+    int page = 1,
+    int pageSize = 30,
+  }) async => Result.error(const _RateLimited());
+}
+
 void main() {
   late AppDatabase db;
   late FeedRepository repository;
@@ -1488,9 +1505,49 @@ void main() {
     expect(summaries, hasLength(2));
     expect(summaries.first, contains('initial=true'));
     expect(summaries.first, contains('channels=1'));
+    expect(summaries.first, contains('capabilityRequests=1'));
+    expect(summaries.first, contains('capabilitiesSucceeded=1'));
+    expect(summaries.first, contains('capabilitiesFailed=0'));
+    expect(summaries.first, contains('failureKinds=none'));
     expect(summaries.last, contains('initial=false'));
-    expect(summaries.last, contains('failed=0'));
+    expect(summaries.last, contains('channelsFailed=0'));
     expect(summaries.last, isNot(contains('http')));
+  });
+
+  test('logs the capability requests, failures and failure kind', () async {
+    // Given a channel whose videos succeed and whose articles are rate limited.
+    final logs = <LogRecord>[];
+    final listener = Logger.root.onRecord.listen(logs.add);
+    addTearDown(listener.cancel);
+    await subscribe('creator-1');
+    repository = FeedRepository(
+      feedDao: db.feedDao,
+      subscriptionsDao: db.subscriptionsDao,
+      videoDataSource: _FakeUserVideosDataSource(
+        pagesByChannel: {
+          'creator-1': [
+            ['v1'],
+          ],
+        },
+      ),
+      articleDataSource: _RateLimitedArticlesDataSource(),
+    );
+
+    // When the first sync runs.
+    await repository.loadIncremental(sourceId: 'bilibili');
+
+    // Then the summary separates channels from capabilities and names the
+    // neutral failure category (ADR-0005 D10).
+    final summary = [
+      for (final record in logs)
+        if (record.message.startsWith('Loaded subscription feed:'))
+          record.message,
+    ].single;
+    expect(summary, contains('capabilityRequests=2'));
+    expect(summary, contains('capabilitiesSucceeded=1'));
+    expect(summary, contains('capabilitiesFailed=1'));
+    expect(summary, contains('failureKinds=rate_limited'));
+    expect(summary, contains('channelsFailed=1'));
   });
 
   test('loads channels one request at a time', () async {

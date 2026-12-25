@@ -202,7 +202,7 @@ subscription_videos | subscription_articles -> FeedRepository + FeedLoadManager�
 订阅边界判定属于 App 侧：`FeedRepository` 用 `LocalSubscription.subscribedAt`
 与精度决定新条目初始已读状态，只有 `exact` 且严格晚于订阅时刻的条目进入未读与
 通知流程，并且不按 `sourceId` 分支。首次同步预算、订阅世代写入校验与未读聚合
-口径见 [ADR-0005](../docs/adr/0005-subscription-feed-sync-and-notification.md)。
+口径见 [ADR-0005](../../docs/adr/0005-subscription-feed-sync-and-notification.md)。
 
 ## 6. 站内链接解析注册
 
