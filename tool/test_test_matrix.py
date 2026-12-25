@@ -77,7 +77,7 @@ class MappingCheckTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             _write(root / 'packages/new_package/pubspec.yaml', 'name: new_package\\n')
-            problems = test_matrix.check_package_test_coverage(root)
+            problems = test_matrix.check_package_test_coverage(root, exceptions={})
             self.assertEqual(len(problems), 1)
             self.assertIn('packages/new_package', problems[0])
             self.assertIn('PACKAGE_TEST_EXCEPTIONS', problems[0])
@@ -87,7 +87,7 @@ class MappingCheckTest(unittest.TestCase):
             root = Path(tmp)
             _write(root / 'packages/new_package/pubspec.yaml', 'name: new_package\\n')
             _write(root / 'packages/new_package/test/smoke_test.dart', 'void main() {}\\n')
-            self.assertEqual(test_matrix.check_package_test_coverage(root), [])
+            self.assertEqual(test_matrix.check_package_test_coverage(root, exceptions={}), [])
 
     def test_empty_exception_reason_fails(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -124,7 +124,7 @@ class MappingCheckTest(unittest.TestCase):
                     _write(root / rel, 'void main() {}\n')
             _write(root / test_matrix.REPORT_REL, 'stale\n')
             with redirect_stdout(io.StringIO()):
-                code = test_matrix.check_mapping(root)
+                code = test_matrix.check_mapping(root, package_test_exceptions={})
             self.assertEqual(code, 1)
 
     def test_fresh_report_passes_the_check(self):
@@ -135,7 +135,7 @@ class MappingCheckTest(unittest.TestCase):
                     _write(root / rel, 'void main() {}\n')
             _write(root / test_matrix.REPORT_REL, test_matrix.render_report())
             with redirect_stdout(io.StringIO()):
-                code = test_matrix.check_mapping(root)
+                code = test_matrix.check_mapping(root, package_test_exceptions={})
             self.assertEqual(code, 0)
 
     def test_report_lists_every_mapped_file(self):
