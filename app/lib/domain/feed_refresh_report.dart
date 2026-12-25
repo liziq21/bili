@@ -3,7 +3,7 @@ import 'package:meta/meta.dart';
 
 /// 单个来源在一次前台刷新里的结果。
 ///
-/// 只有 [failed] 与 [partiallyFailed] 需要用户处理；其余三种都是「不需要
+/// 只有 [failed] 与 [partiallyFailed] 需要用户处理；其余状态都是「不需要
 /// 动作」的正常结果，但要分开记录：把「没有新条目」显示成失败会让人以为来源
 /// 坏了，把「没有订阅」当成成功又会让全部来源都没订时看起来像刷新成功。
 enum FeedSourceRefreshStatus() {
@@ -27,6 +27,9 @@ enum FeedSourceRefreshStatus() {
 
   /// 该来源不提供频道投稿能力，统一 Feed 不会从它取内容。
   unsupported,
+
+  /// 该来源或它的订阅功能被用户配置关闭，本次没有发出请求。
+  disabled,
 }
 
 /// 一个来源的刷新结果。
@@ -49,7 +52,8 @@ final class const FeedSourceRefreshOutcome({
 
   /// 本次是否真的向来源发过请求（成功或失败）。
   ///
-  /// 「没有订阅」和「不支持」都没发请求，不参与「上次成功更新」的判定。
+  /// 「没有订阅」「不支持」和被用户关闭的来源都没发请求，不参与
+  /// 「上次成功更新」的判定。
   bool get didRequest =>
       status == FeedSourceRefreshStatus.updated ||
       status == FeedSourceRefreshStatus.noUpdate ||

@@ -166,8 +166,22 @@ subscription_videos | subscription_articles -> FeedRepository + FeedLoadManager�
 应用根在 `runApp` 前读取一次 `DataSourceConfig` 并提供
 `Provider<DataSourceConfig>`；读取失败按“全部启用”的默认配置继续启动。
 `ServiceSourceProviders` 在没有该 Provider 的环境（widget 测试、预览）使用默认
-配置。热更新与配置编辑 UI 由 #1203 完成，后台 `CrossSourceFeedLoader` 的配置化
-由 #1202 完成。
+配置。热更新与配置编辑 UI 由 #1203 完成。
+
+### 5.5 后台跨来源刷新
+
+`CrossSourceFeedLoader` 不直接读取 raw catalog 或 `MediaSource.capabilities`，而是
+通过 `ConfiguredSourceAccess`（`app/lib/providers/configured_source_access.dart`）
+取得一次刷新专属的 `ConfiguredSourceSession`：
+
+- `open(sourceId)` 在来源被用户关闭时于 `create()` 之前返回
+  `ConfiguredSourceUnavailable`，因此禁用来源不会产生实例、请求或 `close()`；
+- 会话用 `EffectiveSourceCapabilities` 暴露 `subscriptionVideos` /
+  `subscriptionArticles`，两者独立；两个都关闭时刷新返回 `disabled`，不算失败；
+- 来源声明了频道但一个有效订阅能力都没有时返回 `unsupported`；没有订阅行时返回
+  `noSubscriptions`；两者都不发请求，也不推进“上次成功更新”；
+- `CrossSourceFeedLoader` 是后台实例的唯一 owner，`finally` 调用一次
+  `ConfiguredSourceSession.close()`；`close()` 自身幂等，路由作用域不共享该实例。
 
 ## 6. 站内链接解析注册
 
