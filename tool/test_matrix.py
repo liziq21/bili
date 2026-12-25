@@ -338,8 +338,9 @@ TEST_MATRIX = {
 # tests. This is a test-policy exception list, not a Package inventory.
 PACKAGE_TEST_EXCEPTIONS = {
     'packages/model': (
-        'The package currently contains shared value/model declarations only; '
-        'workspace analysis covers it. Add package tests when behavioral logic is introduced.'
+        'The package currently has no package-local test suite; root workspace '
+        'analysis still covers it. This is a transitional exception, not proof '
+        'of adequate behavioral test coverage; revisit when adding tests.'
     ),
 }
 
