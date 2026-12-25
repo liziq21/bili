@@ -585,7 +585,7 @@ def summary(matrix_dir: Path) -> int:
     lines = [
         '# 测试分类报告',
         '',
-        '由 CI 的 `test_matrix_report` job 生成（`tool/test_matrix.py --summary`）。',
+        '由本地或归档的分类测试输出生成（`tool/test_matrix.py --summary`）；当前 CI 不再调用此汇总器。',
         '',
         '| 分类 | 文件数 | 通过 | 覆盖率（行） | 覆盖率（分支） |',
         '|------|--------|------|--------------|----------------|',
@@ -645,7 +645,7 @@ def main() -> int:
     parser.add_argument('--rel', metavar='BASE',
                         help='print paths relative to BASE for --files')
     parser.add_argument('--summary', metavar='DIR',
-                        help='aggregate CI matrix outputs in DIR')
+                        help='aggregate legacy per-category test outputs in DIR')
     args = parser.parse_args()
 
     root = Path(__file__).resolve().parent.parent
