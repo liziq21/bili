@@ -14,9 +14,9 @@ class ClassifyChangesTest(unittest.TestCase):
     def test_package_roots_are_discovered_from_tracked_manifests(self, run):
         run.return_value = SimpleNamespace(
             stdout=(
-                "packages/bilibili/pubspec.yaml\\0"
-                "packages/bilibili/bpi/pubspec.yaml\\0"
-                "packages/new_nested/api/pubspec.yaml\\0"
+                "packages/bilibili/pubspec.yaml\0"
+                "packages/bilibili/bpi/pubspec.yaml\0"
+                "packages/new_nested/api/pubspec.yaml\0"
             )
         )
         self.assertEqual(
