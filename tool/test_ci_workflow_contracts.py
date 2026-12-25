@@ -116,7 +116,7 @@ class RequiredChecksContractTest(unittest.TestCase):
         child_jobs = job_names - {'required_checks'}
         block = job_block(text, 'required_checks')
         needs_section = block.split('    needs:', 1)[1].split('    runs-on:', 1)[0]
-        needs = set(re.findall(r"      - ([\\w-]+)", needs_section))
+        needs = set(re.findall(r"      - ([\w-]+)", needs_section))
         self.assertEqual(needs, child_jobs)
 
     def test_required_checks_runs_after_non_success_dependencies(self) -> None:
@@ -138,6 +138,15 @@ class RequiredChecksContractTest(unittest.TestCase):
         self.assertNotIn('branches:', text[text.index('pull_request:'):text.index('concurrency:')])
         self.assertIn('子 workflow', text)
         self.assertIn('互相取消', text)
+
+    def test_scope_skips_are_explicitly_reported(self) -> None:
+        test_workflow = CI_TEST.read_text(encoding='utf-8')
+        build_workflow = CI_BUILD.read_text(encoding='utf-8')
+        self.assertIn('Not run — static checks excluded by change scope', test_workflow)
+        self.assertIn('Not run — App tests excluded by change scope', test_workflow)
+        self.assertIn('Not run — Android builds excluded by change scope', build_workflow)
+        self.assertIn('Not run — Web build excluded by change scope', build_workflow)
+
 
 if __name__ == '__main__':
     unittest.main()
