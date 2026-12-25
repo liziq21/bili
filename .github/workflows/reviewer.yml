@@ -78,7 +78,7 @@ jobs:
           CONFIG__REPO_CONTEXT_MAX_GLOB_MATCHES: "20"
           GITHUB_ACTION_CONFIG__AUTO_REVIEW: "true"
           GITHUB_ACTION_CONFIG__AUTO_DESCRIBE: "false"
-          GITHUB_ACTION_CONFIG__PR_ACTIONS: '["opened","reopened","edited","ready_for_review"]'
+          GITHUB_ACTION_CONFIG__PR_ACTIONS: '["opened","reopened","edited","synchronize","ready_for_review"]'
           GITHUB_ACTION_CONFIG__HANDLE_PUSH_TRIGGER: "true"
           GITHUB_ACTION_CONFIG__PUSH_COMMANDS: '["/review"]'
           GITHUB_ACTION_CONFIG__FAIL_ON_COMMAND_ERRORS: "true"
