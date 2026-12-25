@@ -7,77 +7,153 @@ from ci_test_scope import classify_changes
 
 
 class ClassifyChangesTest(unittest.TestCase):
-    def test_main_push_runs_full_matrix(self):
+    def test_main_push_runs_all_checks(self):
         scope = classify_changes([], is_main_push=True)
         self.assertEqual(scope.package_test_mode, "full")
         self.assertTrue(scope.run_app_tests)
+        self.assertTrue(scope.run_static_checks)
+        self.assertTrue(scope.run_builds)
 
-    def test_single_source_package_uses_official_selective_selection(self):
+    def test_single_runtime_package_change_is_selective_and_builds(self):
         scope = classify_changes([("M", "packages/bilibili/lib/src/client.dart")])
         self.assertEqual(scope.package_test_mode, "selective")
         self.assertTrue(scope.run_app_tests)
+        self.assertTrue(scope.run_static_checks)
+        self.assertTrue(scope.run_builds)
 
-    def test_nested_api_package_uses_its_known_plugin_group(self):
+    def test_nested_api_runtime_change_uses_plugin_group(self):
         scope = classify_changes([("M", "packages/youtube/ypi/lib/client.dart")])
         self.assertEqual(scope.package_test_mode, "selective")
         self.assertTrue(scope.run_app_tests)
+        self.assertTrue(scope.run_builds)
 
-    def test_shared_data_package_runs_full_matrix_for_consumers(self):
+    def test_package_test_only_change_skips_app_and_runtime_build(self):
+        scope = classify_changes([("M", "packages/bilibili/bpi/test/client_test.dart")])
+        self.assertEqual(scope.package_test_mode, "selective")
+        self.assertFalse(scope.run_app_tests)
+        self.assertTrue(scope.run_static_checks)
+        self.assertFalse(scope.run_builds)
+
+    def test_shared_data_runtime_change_runs_full_matrix_and_consumers(self):
         scope = classify_changes([("M", "packages/data/lib/src/model.dart")])
         self.assertEqual(scope.package_test_mode, "full")
         self.assertTrue(scope.run_app_tests)
+        self.assertTrue(scope.run_builds)
 
-    def test_shared_model_package_runs_full_matrix_for_consumers(self):
+    def test_shared_model_runtime_change_runs_full_matrix_and_consumers(self):
         scope = classify_changes([("M", "packages/model/lib/model.dart")])
         self.assertEqual(scope.package_test_mode, "full")
+        self.assertTrue(scope.run_app_tests)
+        self.assertTrue(scope.run_builds)
 
-    def test_app_only_change_runs_app_without_package_matrix(self):
+    def test_shared_package_test_only_change_is_selective(self):
+        scope = classify_changes([("M", "packages/data/test/codec_test.dart")])
+        self.assertEqual(scope.package_test_mode, "selective")
+        self.assertFalse(scope.run_app_tests)
+        self.assertFalse(scope.run_builds)
+
+    def test_app_runtime_change_runs_tests_and_builds(self):
         scope = classify_changes([("M", "app/lib/main.dart")])
         self.assertEqual(scope.package_test_mode, "skip")
         self.assertTrue(scope.run_app_tests)
+        self.assertTrue(scope.run_static_checks)
+        self.assertTrue(scope.run_builds)
 
-    def test_root_documentation_only_skips_both_test_suites(self):
+    def test_app_test_change_runs_tests_without_runtime_build(self):
+        scope = classify_changes([("M", "app/test/widget_test.dart")])
+        self.assertEqual(scope.package_test_mode, "skip")
+        self.assertTrue(scope.run_app_tests)
+        self.assertTrue(scope.run_static_checks)
+        self.assertFalse(scope.run_builds)
+
+    def test_root_documentation_only_skips_all_flutter_work(self):
         scope = classify_changes([("M", "docs/testing-guidelines.md"), ("M", "README.md")])
         self.assertEqual(scope.package_test_mode, "skip")
         self.assertFalse(scope.run_app_tests)
+        self.assertFalse(scope.run_static_checks)
+        self.assertFalse(scope.run_builds)
 
-    def test_package_documentation_runs_full_matrix_for_doc_guardrails(self):
+    def test_package_documentation_runs_full_guardrails_without_build(self):
         scope = classify_changes([("M", "packages/bilibili/bpi/AGENTS.md")])
         self.assertEqual(scope.package_test_mode, "full")
+        self.assertFalse(scope.run_app_tests)
+        self.assertFalse(scope.run_builds)
+        self.assertFalse(scope.run_static_checks)
 
-    def test_workflow_change_runs_full_matrix(self):
+    def test_repository_package_guidance_runs_full_guardrails(self):
+        scope = classify_changes([("M", "packages/AGENTS.md")])
+        self.assertEqual(scope.package_test_mode, "full")
+        self.assertFalse(scope.run_app_tests)
+        self.assertFalse(scope.run_builds)
+
+    def test_workflow_change_runs_package_tests_but_not_runtime_builds(self):
         scope = classify_changes([("M", ".github/workflows/ci-test.yml")])
         self.assertEqual(scope.package_test_mode, "full")
-        self.assertTrue(scope.run_app_tests)
+        self.assertFalse(scope.run_app_tests)
+        self.assertFalse(scope.run_static_checks)
+        self.assertFalse(scope.run_builds)
 
-    def test_root_workspace_change_runs_full_matrix(self):
+    def test_python_tooling_change_runs_package_tests_without_flutter_analysis(self):
+        scope = classify_changes([("M", "tool/ci_test_scope.py")])
+        self.assertEqual(scope.package_test_mode, "full")
+        self.assertFalse(scope.run_app_tests)
+        self.assertFalse(scope.run_static_checks)
+        self.assertFalse(scope.run_builds)
+
+    def test_dart_tooling_change_runs_static_checks_without_runtime_build(self):
+        scope = classify_changes([("M", "tool/bloc_lint.dart")])
+        self.assertEqual(scope.package_test_mode, "full")
+        self.assertTrue(scope.run_static_checks)
+        self.assertFalse(scope.run_app_tests)
+        self.assertFalse(scope.run_builds)
+
+    def test_analysis_options_runs_analysis_without_app_build(self):
+        scope = classify_changes([("M", "analysis_options.yaml")])
+        self.assertEqual(scope.package_test_mode, "full")
+        self.assertTrue(scope.run_static_checks)
+        self.assertFalse(scope.run_app_tests)
+        self.assertFalse(scope.run_builds)
+
+    def test_root_workspace_change_runs_full_matrix_and_build(self):
         scope = classify_changes([("M", "pubspec.yaml")])
         self.assertEqual(scope.package_test_mode, "full")
+        self.assertTrue(scope.run_app_tests)
+        self.assertTrue(scope.run_builds)
 
-    def test_tooling_change_runs_full_matrix(self):
-        scope = classify_changes([("M", "tool/test_matrix.py")])
-        self.assertEqual(scope.package_test_mode, "full")
-
-    def test_new_unknown_package_runs_full_matrix(self):
+    def test_new_unknown_package_runs_full_matrix_and_build(self):
         scope = classify_changes([("A", "packages/new_source/pubspec.yaml")])
         self.assertEqual(scope.package_test_mode, "full")
+        self.assertTrue(scope.run_builds)
 
-    def test_deleted_package_manifest_runs_full_matrix(self):
+    def test_deleted_package_manifest_runs_full_matrix_and_build(self):
         scope = classify_changes([("D", "packages/bilibili/bpi/pubspec.yaml")])
         self.assertEqual(scope.package_test_mode, "full")
+        self.assertTrue(scope.run_builds)
 
-    def test_mixed_app_and_package_change_runs_both(self):
+    def test_mixed_app_runtime_and_package_change_runs_both(self):
         scope = classify_changes([
             ("M", "app/lib/main.dart"),
             ("M", "packages/youtube/lib/source.dart"),
         ])
         self.assertEqual(scope.package_test_mode, "selective")
         self.assertTrue(scope.run_app_tests)
+        self.assertTrue(scope.run_builds)
+
+    def test_mixed_app_test_and_package_test_skips_runtime_build(self):
+        scope = classify_changes([
+            ("M", "app/test/widget_test.dart"),
+            ("M", "packages/youtube/test/source_test.dart"),
+        ])
+        self.assertEqual(scope.package_test_mode, "selective")
+        self.assertTrue(scope.run_app_tests)
+        self.assertFalse(scope.run_builds)
 
     def test_unknown_root_file_fails_safe(self):
         scope = classify_changes([("M", ".unknown-config")])
         self.assertEqual(scope.package_test_mode, "full")
         self.assertTrue(scope.run_app_tests)
+        self.assertTrue(scope.run_static_checks)
+        self.assertTrue(scope.run_builds)
 
 
 if __name__ == "__main__":
