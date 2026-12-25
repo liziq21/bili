@@ -167,15 +167,15 @@ class RequiredChecksContractTest(unittest.TestCase):
 
         test_inputs = test_workflow.split('jobs:', 1)[0]
         build_inputs = build_workflow.split('jobs:', 1)[0]
-        for name in ('run_app_tests', 'run_static_checks'):
-            self.assertRegex(
-                test_inputs,
-                rf"{name}:\\n(?:[^\\n]*\\n){{0,4}}\\s+default: 'true'",
-            )
-        self.assertRegex(
-            build_inputs,
-            r"run_builds:\\n(?:[^\\n]*\\n){0,4}\\s+default: 'true'",
-        )
+        for inputs_text, names in (
+            (test_inputs, ('run_app_tests', 'run_static_checks')),
+            (build_inputs, ('run_builds',)),
+        ):
+            lines = inputs_text.splitlines()
+            for name in names:
+                index = next(i for i, line in enumerate(lines) if line.strip() == f'{name}:')
+                input_block = lines[index + 1:index + 6]
+                self.assertIn("default: 'true'", input_block)
 
     def test_change_scope_is_computed_once_and_shared(self) -> None:
         ci_text = CI.read_text(encoding='utf-8')
