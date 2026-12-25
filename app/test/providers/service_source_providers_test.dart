@@ -59,6 +59,20 @@ class _CapabilitySource(
   Future<void> close() async => closed = true;
 }
 
+class _ThrowingCapabilitiesSource() extends MediaSource {
+  bool closed = false;
+
+  @override
+  String get id => 'fake';
+
+  @override
+  SourceCapabilities get capabilities =>
+      throw StateError('broken capabilities');
+
+  @override
+  Future<void> close() async => closed = true;
+}
+
 void main() {
   Widget buildWithCatalog(Widget child) => Provider<MediaSourceCatalog>.value(
     value: createDefaultMediaSourceCatalog(testSourceClients),
@@ -421,6 +435,17 @@ void main() {
 
       expect(found[DanmakuRepository], isNull);
       expect(found[VideoDetailRepository], isNull);
+    });
+
+    testWidgets('a failing capability read closes the source and rethrows', (
+      tester,
+    ) async {
+      final source = _ThrowingCapabilitiesSource();
+
+      await pumpSource(tester, source);
+
+      expect(tester.takeException(), isStateError);
+      expect(source.closed, isTrue);
     });
 
     testWidgets('a disabled source is still created and closed once', (
