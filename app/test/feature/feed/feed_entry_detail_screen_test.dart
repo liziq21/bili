@@ -15,6 +15,9 @@ import 'package:drift/native.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../../helpers/feed_fixtures.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:network_image_mock/network_image_mock.dart';
 import 'package:provider/provider.dart';
@@ -95,16 +98,7 @@ void main() {
     String entryType = FeedEntry.typeArticle,
     bool isRead = false,
   }) => tester.runAsync(() async {
-    // 详情页读取的条目属于当前订阅的频道（ADR-0005 D6）。
-    if (!await db.subscriptionsDao.isSubscribed(sourceId, channelId)) {
-      await db.subscriptionsDao.saveSubscription(
-        LocalSubscriptionCompanion.insert(
-          sourceId: sourceId,
-          originalId: channelId,
-          name: channelId,
-        ),
-      );
-    }
+    await ensureFeedSubscription(db, sourceId: sourceId, channelId: channelId);
     await db.feedDao.upsertEntries([
       FeedEntryCompanion.insert(
         sourceId: sourceId,

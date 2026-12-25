@@ -1,6 +1,5 @@
 import 'package:bilibili/src/bili_utils.dart';
 import 'package:bilibili/src/data/model/video_model.dart';
-import 'package:bilibili/src/data/source/bili_ranking_video_feed_remote_data_source.dart';
 import 'package:bpi/bpi.dart';
 import 'package:data/data.dart' show PublishedAtPrecision;
 import 'package:flutter_test/flutter_test.dart';

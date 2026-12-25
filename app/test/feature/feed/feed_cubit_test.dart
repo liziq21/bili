@@ -11,6 +11,8 @@ import 'package:drift/drift.dart' hide isNotNull, isNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../helpers/feed_fixtures.dart';
+
 void main() {
   late AppDatabase db;
   late FeedCubit cubit;
@@ -49,9 +51,7 @@ void main() {
   }) async {
     // 时间线只包含当前订阅的频道（ADR-0005 D6）：夹具在频道还没有订阅时补
     // 一条，已有订阅则保持原样，避免覆盖用例自己设置的频道名。
-    if (!await db.subscriptionsDao.isSubscribed(sourceId, channelId)) {
-      await addSubscription(channelId, channelId, sourceId: sourceId);
-    }
+    await ensureFeedSubscription(db, sourceId: sourceId, channelId: channelId);
     await db.feedDao.upsertEntries([
       FeedEntryCompanion.insert(
         sourceId: sourceId,

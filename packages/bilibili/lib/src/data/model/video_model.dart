@@ -38,20 +38,55 @@ extension NetworkBiliUserResX on NetworkBiliUserRes {
   );
 }
 
+/// 排行榜与热门接口的 DTO 字段集合相同，映射也完全相同：只保留一份构造，
+/// 避免两处随时间漂移。
+VideoModel _rankedVideoModel({
+  required String bvid,
+  required String? title,
+  required String? pic,
+  required int? viewCount,
+  required int? pubdate,
+  required int? duration,
+  required String? ownerName,
+  required int? ownerMid,
+}) => VideoModel(
+  id: bvid,
+  title: title ?? bvid,
+  url: buildBiliWatchUrl(bvid),
+  thumbnailUrl: normalizeBiliUrl(pic),
+  viewCount: viewCount,
+  uploadDate: uploadDateFromEpochSeconds(pubdate),
+  publishedAtPrecision: biliUploadPrecision(
+    uploadDateFromEpochSeconds(pubdate),
+  ),
+  duration: duration,
+  creatorProfileName: ownerName,
+  creatorProfileId: ownerMid?.toString(),
+);
+
 extension NetworkBiliPopularVideoX on NetworkBiliPopularVideo {
-  VideoModel asModel() => VideoModel(
-    id: bvid,
-    title: title ?? bvid,
-    url: buildBiliWatchUrl(bvid),
-    thumbnailUrl: normalizeBiliUrl(pic),
+  VideoModel asModel() => _rankedVideoModel(
+    bvid: bvid,
+    title: title,
+    pic: pic,
     viewCount: stat?.view,
-    uploadDate: uploadDateFromEpochSeconds(pubdate),
-    publishedAtPrecision: biliUploadPrecision(
-      uploadDateFromEpochSeconds(pubdate),
-    ),
+    pubdate: pubdate,
     duration: duration,
-    creatorProfileName: owner?.name,
-    creatorProfileId: owner?.mid?.toString(),
+    ownerName: owner?.name,
+    ownerMid: owner?.mid,
+  );
+}
+
+extension NetworkBiliRankingVideoX on NetworkBiliRankingVideo {
+  VideoModel asModel() => _rankedVideoModel(
+    bvid: bvid,
+    title: title,
+    pic: pic,
+    viewCount: stat?.view,
+    pubdate: pubdate,
+    duration: duration,
+    ownerName: owner?.name,
+    ownerMid: owner?.mid,
   );
 }
 

@@ -2,7 +2,7 @@ import 'package:bpi/bpi.dart';
 import 'package:data/data.dart';
 import 'package:model/model.dart';
 
-import '../../bili_utils.dart';
+import '../model/video_model.dart';
 import 'bili_remote_data_source.dart';
 import 'bili_result.dart';
 
@@ -30,21 +30,4 @@ final class const BiliRankingVideoFeedRemoteDataSource({
         )
         .toBiliResult();
   }
-}
-
-extension NetworkBiliRankingVideoX on NetworkBiliRankingVideo {
-  VideoModel asModel() => VideoModel(
-    id: bvid,
-    title: title ?? bvid,
-    url: buildBiliWatchUrl(bvid),
-    thumbnailUrl: normalizeBiliUrl(pic),
-    viewCount: stat?.view,
-    uploadDate: uploadDateFromEpochSeconds(pubdate),
-    publishedAtPrecision: biliUploadPrecision(
-      uploadDateFromEpochSeconds(pubdate),
-    ),
-    duration: duration,
-    creatorProfileName: owner?.name,
-    creatorProfileId: owner?.mid?.toString(),
-  );
 }
