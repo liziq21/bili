@@ -212,6 +212,11 @@ jobs:
           echo "See the Determine Build Scope job for the classification result."
           {
             echo "### Not run by change scope"
+            echo "The Web build was intentionally not executed."
+            echo "See the Determine Build Scope job for the classification result."
+          } >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "### Not run by change scope"
             echo "Android APK builds were intentionally not executed."
             echo "See the Determine Build Scope job for the classification result."
           } >> "$GITHUB_STEP_SUMMARY"
