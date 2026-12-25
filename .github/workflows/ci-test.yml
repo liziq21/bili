@@ -206,6 +206,11 @@ jobs:
         run: |
           echo "Flutter App tests did not run because this change is outside the App-test scope."
           echo "Scope reason: $SCOPE_REASON"
+          {
+            echo "### Not run by change scope"
+            echo "Flutter App tests were intentionally not executed."
+            echo "**Scope reason:** $SCOPE_REASON"
+          } >> "$GITHUB_STEP_SUMMARY"
 
   # Official Flutter package test orchestration. App tests remain in the
   # Flutter SDK matrix above; this job runs the package tree once on the
