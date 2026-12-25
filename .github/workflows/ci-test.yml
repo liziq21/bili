@@ -30,6 +30,7 @@ jobs:
     outputs:
       package_test_mode: ${{ steps.scope.outputs.package_test_mode }}
       run_app_tests: ${{ steps.scope.outputs.run_app_tests }}
+      run_static_checks: ${{ steps.scope.outputs.run_static_checks }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -49,7 +50,7 @@ jobs:
   # 每个 Flutter 版本跑一次，后续测试 job 依赖它
   flutter_test_setup:
     name: Flutter Test Setup
-    needs: pubspec
+    needs: [pubspec, test_scope]
     runs-on: ubuntu-latest
     strategy:
       matrix: ${{fromJson(needs.pubspec.outputs.matrix)}}
@@ -64,22 +65,27 @@ jobs:
           persist-credentials: false
 
       - uses: flutter-actions/setup-flutter@adb607ae976a9e00473569facfc69813c637a060 # v4.3
+        if: needs.test_scope.outputs.run_static_checks == 'true'
         with:
           version: ${{ matrix.release.flutter }}
           channel: stable
           cache: true
 
       - run: flutter pub get
+        if: needs.test_scope.outputs.run_static_checks == 'true'
 
       - name: Validate iOS project configuration
+        if: needs.test_scope.outputs.run_static_checks == 'true'
         run: python3 tool/validate_ios_config.py
 
       - name: Run build_runner
+        if: needs.test_scope.outputs.run_static_checks == 'true'
         run: dart run build_runner build \
           --delete-conflicting-outputs \
           --verbose
 
       - name: Run analyze
+        if: needs.test_scope.outputs.run_static_checks == 'true'
         # pipefail 必需：管道最后一段是 tee，默认退出码来自 tee，会把 analyze 的失败吞掉。
         run: |
           set -o pipefail
@@ -88,15 +94,18 @@ jobs:
       # 官方 BLoC 专项 lint（analysis_options.yaml 的 `bloc:` 段）。dart analyze
       # 不识别这些规则，所以单独跑；tool/bloc_lint.dart 调用官方 Linter。
       - name: Run bloc lint
+        if: needs.test_scope.outputs.run_static_checks == 'true'
         run: dart run tool/bloc_lint.dart
 
       - name: Dart Analyze to SARIF
+        if: needs.test_scope.outputs.run_static_checks == 'true'
         uses: advanced-security/dart-analyzer-sarif@63edda78ee1ce2b3b5bc5b8c0418ce3128887e23 # main
         with:
           input: flutter_analyze.txt
           output: flutter_analyze.sarif
 
       - name: Upload SARIF
+        if: always() && needs.test_scope.outputs.run_static_checks == 'true'
         uses: github/codeql-action/upload-sarif@1c5b675653bb5c22dbe9b12b556ec555138e09fd # v4
         with:
           sarif_file: flutter_analyze.sarif
