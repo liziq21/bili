@@ -138,6 +138,33 @@ void main() {
     ),
   );
 
+  Future<void> expectDanmakuMatrix(
+    WidgetTester tester, {
+    required bool videoDanmaku,
+    required bool liveDanmaku,
+    required bool videoSupported,
+    required bool liveSupported,
+    DataSourceConfig? config,
+  }) async {
+    final found = await pumpSource(
+      tester,
+      sourceWith(videoDanmaku: videoDanmaku, liveDanmaku: liveDanmaku),
+      config: config,
+    );
+    final repository = found[DanmakuRepository] as DanmakuRepository?;
+    expect(repository, isNotNull);
+    expect(
+      await repository!.getDanmaku('v1'),
+      videoSupported
+          ? isA<Success<List<DanmakuComment>, Exception>>()
+          : isA<Error<List<DanmakuComment>, Exception>>(),
+    );
+    await expectLater(
+      repository.liveDanmaku(1),
+      liveSupported ? emitsDone : emitsError(isA<UnsupportedError>()),
+    );
+  }
+
   testWidgets('injects repositories from the selected source capabilities', (
     tester,
   ) async {
@@ -332,47 +359,35 @@ void main() {
     testWidgets('video-only registers a repository that rejects live', (
       tester,
     ) async {
-      final found = await pumpSource(tester, sourceWith(videoDanmaku: true));
-      final repository = found[DanmakuRepository] as DanmakuRepository?;
-
-      expect(repository, isNotNull);
-      expect(
-        await repository!.getDanmaku('v1'),
-        isA<Success<List<DanmakuComment>, Exception>>(),
-      );
-      await expectLater(
-        repository.liveDanmaku(1),
-        emitsError(isA<UnsupportedError>()),
+      await expectDanmakuMatrix(
+        tester,
+        videoDanmaku: true,
+        liveDanmaku: false,
+        videoSupported: true,
+        liveSupported: false,
       );
     });
 
     testWidgets('live-only registers a repository that rejects video', (
       tester,
     ) async {
-      final found = await pumpSource(tester, sourceWith(liveDanmaku: true));
-      final repository = found[DanmakuRepository] as DanmakuRepository?;
-
-      expect(repository, isNotNull);
-      expect(
-        await repository!.getDanmaku('v1'),
-        isA<Error<List<DanmakuComment>, Exception>>(),
+      await expectDanmakuMatrix(
+        tester,
+        videoDanmaku: false,
+        liveDanmaku: true,
+        videoSupported: false,
+        liveSupported: true,
       );
-      await expectLater(repository.liveDanmaku(1), emitsDone);
     });
 
     testWidgets('both capabilities share one repository', (tester) async {
-      final found = await pumpSource(
+      await expectDanmakuMatrix(
         tester,
-        sourceWith(videoDanmaku: true, liveDanmaku: true),
+        videoDanmaku: true,
+        liveDanmaku: true,
+        videoSupported: true,
+        liveSupported: true,
       );
-      final repository = found[DanmakuRepository] as DanmakuRepository?;
-
-      expect(repository, isNotNull);
-      expect(
-        await repository!.getDanmaku('v1'),
-        isA<Success<List<DanmakuComment>, Exception>>(),
-      );
-      await expectLater(repository.liveDanmaku(1), emitsDone);
     });
 
     testWidgets('neither capability registers no repository', (tester) async {
@@ -382,45 +397,32 @@ void main() {
     });
 
     testWidgets('disabling video danmaku keeps live danmaku', (tester) async {
-      final found = await pumpSource(
+      await expectDanmakuMatrix(
         tester,
-        sourceWith(videoDanmaku: true, liveDanmaku: true),
+        videoDanmaku: true,
+        liveDanmaku: true,
+        videoSupported: false,
+        liveSupported: true,
         config: DataSourceConfig().withFeatureEnabled(
           sourceId: 'fake',
           feature: ProductFeature.videoDanmaku,
           enabled: false,
         ),
       );
-      final repository = found[DanmakuRepository] as DanmakuRepository?;
-
-      expect(repository, isNotNull);
-      expect(
-        await repository!.getDanmaku('v1'),
-        isA<Error<List<DanmakuComment>, Exception>>(),
-      );
-      await expectLater(repository.liveDanmaku(1), emitsDone);
     });
 
     testWidgets('disabling live danmaku keeps video danmaku', (tester) async {
-      final found = await pumpSource(
+      await expectDanmakuMatrix(
         tester,
-        sourceWith(videoDanmaku: true, liveDanmaku: true),
+        videoDanmaku: true,
+        liveDanmaku: true,
+        videoSupported: true,
+        liveSupported: false,
         config: DataSourceConfig().withFeatureEnabled(
           sourceId: 'fake',
           feature: ProductFeature.liveDanmaku,
           enabled: false,
         ),
-      );
-      final repository = found[DanmakuRepository] as DanmakuRepository?;
-
-      expect(repository, isNotNull);
-      expect(
-        await repository!.getDanmaku('v1'),
-        isA<Success<List<DanmakuComment>, Exception>>(),
-      );
-      await expectLater(
-        repository.liveDanmaku(1),
-        emitsError(isA<UnsupportedError>()),
       );
     });
 

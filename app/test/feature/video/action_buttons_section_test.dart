@@ -19,39 +19,9 @@ import 'package:shared_preferences_platform_interface/shared_preferences_async_p
 
 import '../../helpers/clipboard.dart';
 import '../../helpers/danmaku_fakes.dart';
-
-class _MockVideoBloc(super.initialState)
-    extends Cubit<VideoState>
-    implements VideoBloc {
-  @override
-  final Duration detailTimeout = const Duration(seconds: 30);
-
-  @override
-  void add(VideoEvent event) {}
-
-  @override
-  void on<E extends VideoEvent>(
-    EventHandler<E, VideoState> handler, {
-    EventTransformer<E>? transformer,
-  }) {}
-
-  @override
-  void onDone(VideoEvent event, [Object? error, StackTrace? stackTrace]) {}
-
-  @override
-  void onEvent(VideoEvent event) {}
-
-  @override
-  void onTransition(Transition<VideoEvent, VideoState> transition) {}
-}
-
-class const _FakeSource() extends MediaSource {
-  @override
-  String get id => 'bilibili';
-
-  @override
-  SourceCapabilities get capabilities => const SourceCapabilities();
-}
+import '../../helpers/localized_app.dart';
+import '../../helpers/media_source_fakes.dart';
+import '../../helpers/video_bloc_fakes.dart';
 
 final _detail = VideoDetail(
   video: const VideoModel(
@@ -66,7 +36,7 @@ final _detail = VideoDetail(
 
 Widget _mount({
   PreferencesDataSource? preferences,
-  MediaSource source = const _FakeSource(),
+  MediaSource source = const TestMediaSource(),
   DataSourceConfig? config,
   double textScale = 1,
 }) {
@@ -76,25 +46,14 @@ Widget _mount({
     config: config ?? DataSourceConfig(),
   );
   final tree = BlocProvider<VideoBloc>.value(
-    value: _MockVideoBloc(VideoState(videoDetail: _detail)),
+    value: FakeVideoBloc(VideoState(videoDetail: _detail)),
     child: Provider<EffectiveSourceCapabilities>.value(
       value: effective,
       child: Provider<MediaSource>.value(
         value: source,
-        child: MaterialApp(
-          localizationsDelegates: const [
-            ...AppLocalizations.localizationsDelegates,
-            ...GlobalMaterialLocalizations.delegates,
-          ],
-          supportedLocales: AppLocalizations.supportedLocales,
-          locale: const Locale('zh'),
-          home: Builder(
-            builder: (context) => MediaQuery(
-              data: MediaQuery.of(context)
-                  .copyWith(textScaler: TextScaler.linear(textScale)),
-              child: const Scaffold(body: ActionButtonsSection()),
-            ),
-          ),
+        child: localizedTestApp(
+          textScale: textScale,
+          home: const Scaffold(body: ActionButtonsSection()),
         ),
       ),
     ),

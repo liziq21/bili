@@ -322,11 +322,21 @@ void main() {
   late FakeVideoFeed biliVideoFeed;
   late List<MediaSource> mediaSources;
 
-  HomeBloc buildBloc() => HomeBloc(
+  HomeBloc buildBloc({
+    FeedLoadManager? feedLoadManager,
+    DataSourceConfig? config,
+  }) => HomeBloc(
     userDataRepository: mockUserDataRepository,
     preferences: preferences,
     source: mediaSources.first,
-    effective: _effectiveOf(mediaSources.first),
+    effective: config == null
+        ? _effectiveOf(mediaSources.first)
+        : resolveEffectiveSourceCapabilities(
+            sourceId: mediaSources.first.id,
+            capabilities: mediaSources.first.capabilities,
+            config: config,
+          ),
+    feedLoadManager: feedLoadManager,
   );
 
   test(
@@ -336,19 +346,12 @@ void main() {
       mediaSources = [
         FakeMediaSource(id: 'bilibili', videoFeedDataSources: [feed]),
       ];
-      final bloc = HomeBloc(
-        userDataRepository: mockUserDataRepository,
-        preferences: preferences,
-        source: mediaSources.first,
-        effective: resolveEffectiveSourceCapabilities(
+      final bloc = buildBloc(
+        config: DataSourceConfig().withFeedEnabled(
           sourceId: 'bilibili',
-          capabilities: mediaSources.first.capabilities,
-          config: DataSourceConfig().withFeedEnabled(
-            sourceId: 'bilibili',
-            kind: FeedKind.videos,
-            feedId: 'recommend',
-            enabled: false,
-          ),
+          kind: FeedKind.videos,
+          feedId: 'recommend',
+          enabled: false,
         ),
       );
       addTearDown(bloc.close);
@@ -1026,13 +1029,7 @@ void main() {
         FakeMediaSource(id: 'bilibili', videoFeedDataSources: [first, second]),
       ];
       final manager = _GatedFeedLoadManager();
-      final bloc = HomeBloc(
-        userDataRepository: mockUserDataRepository,
-        preferences: preferences,
-        source: mediaSources.first,
-        effective: _effectiveOf(mediaSources.first),
-        feedLoadManager: manager,
-      );
+      final bloc = buildBloc(feedLoadManager: manager);
       addTearDown(bloc.close);
 
       while (manager.gates.isEmpty) {
@@ -1104,13 +1101,7 @@ void main() {
           ),
         ];
         final manager = _GatedFeedLoadManager();
-        final bloc = HomeBloc(
-          userDataRepository: mockUserDataRepository,
-          preferences: preferences,
-          source: mediaSources.first,
-          effective: _effectiveOf(mediaSources.first),
-          feedLoadManager: manager,
-        );
+        final bloc = buildBloc(feedLoadManager: manager);
         addTearDown(bloc.close);
 
         while (manager.gates.isEmpty) {
@@ -1195,13 +1186,7 @@ void main() {
           FakeMediaSource(id: 'bilibili', videoFeedDataSources: [feed]),
         ];
         final manager = _GatedFeedLoadManager();
-        final bloc = HomeBloc(
-          userDataRepository: mockUserDataRepository,
-          preferences: preferences,
-          source: mediaSources.first,
-          effective: _effectiveOf(mediaSources.first),
-          feedLoadManager: manager,
-        );
+        final bloc = buildBloc(feedLoadManager: manager);
         addTearDown(bloc.close);
 
         while (manager.gates.isEmpty) {

@@ -130,6 +130,26 @@ EffectiveSourceCapabilities _resolve(
   config: config ?? DataSourceConfig(),
 );
 
+EffectiveSourceCapabilities _withFeatureDisabled(
+  ProductFeature feature, {
+  bool comments = false,
+  bool replies = false,
+  bool videoDanmaku = false,
+  bool liveDanmaku = false,
+}) => _resolve(
+  _capabilities(
+    comments: comments,
+    replies: replies,
+    videoDanmaku: videoDanmaku,
+    liveDanmaku: liveDanmaku,
+  ),
+  DataSourceConfig().withFeatureEnabled(
+    sourceId: _sourceId,
+    feature: feature,
+    enabled: false,
+  ),
+);
+
 void main() {
   test('a disabled source yields no effective capabilities', () {
     final effective = _resolve(
@@ -151,13 +171,10 @@ void main() {
   });
 
   test('a feature switch removes only that feature', () {
-    final effective = _resolve(
-      _capabilities(videoDanmaku: true, liveDanmaku: true),
-      DataSourceConfig().withFeatureEnabled(
-        sourceId: _sourceId,
-        feature: ProductFeature.videoDanmaku,
-        enabled: false,
-      ),
+    final effective = _withFeatureDisabled(
+      ProductFeature.videoDanmaku,
+      videoDanmaku: true,
+      liveDanmaku: true,
     );
 
     expect(effective.allows(ProductFeature.videoView), isTrue);
@@ -174,24 +191,18 @@ void main() {
   });
 
   test('comment replies cannot bypass disabled comments', () {
-    final commentsDisabled = _resolve(
-      _capabilities(comments: true, replies: true),
-      DataSourceConfig().withFeatureEnabled(
-        sourceId: _sourceId,
-        feature: ProductFeature.videoComments,
-        enabled: false,
-      ),
+    final commentsDisabled = _withFeatureDisabled(
+      ProductFeature.videoComments,
+      comments: true,
+      replies: true,
     );
     expect(commentsDisabled.allows(ProductFeature.videoComments), isFalse);
     expect(commentsDisabled.allows(ProductFeature.commentReplies), isFalse);
 
-    final repliesDisabled = _resolve(
-      _capabilities(comments: true, replies: true),
-      DataSourceConfig().withFeatureEnabled(
-        sourceId: _sourceId,
-        feature: ProductFeature.commentReplies,
-        enabled: false,
-      ),
+    final repliesDisabled = _withFeatureDisabled(
+      ProductFeature.commentReplies,
+      comments: true,
+      replies: true,
     );
     expect(repliesDisabled.allows(ProductFeature.videoComments), isTrue);
     expect(repliesDisabled.allows(ProductFeature.commentReplies), isFalse);
@@ -208,24 +219,18 @@ void main() {
   });
 
   test('video and live danmaku switch independently', () {
-    final noVideo = _resolve(
-      _capabilities(videoDanmaku: true, liveDanmaku: true),
-      DataSourceConfig().withFeatureEnabled(
-        sourceId: _sourceId,
-        feature: ProductFeature.videoDanmaku,
-        enabled: false,
-      ),
+    final noVideo = _withFeatureDisabled(
+      ProductFeature.videoDanmaku,
+      videoDanmaku: true,
+      liveDanmaku: true,
     );
     expect(noVideo.allows(ProductFeature.videoDanmaku), isFalse);
     expect(noVideo.allows(ProductFeature.liveDanmaku), isTrue);
 
-    final noLive = _resolve(
-      _capabilities(videoDanmaku: true, liveDanmaku: true),
-      DataSourceConfig().withFeatureEnabled(
-        sourceId: _sourceId,
-        feature: ProductFeature.liveDanmaku,
-        enabled: false,
-      ),
+    final noLive = _withFeatureDisabled(
+      ProductFeature.liveDanmaku,
+      videoDanmaku: true,
+      liveDanmaku: true,
     );
     expect(noLive.allows(ProductFeature.videoDanmaku), isTrue);
     expect(noLive.allows(ProductFeature.liveDanmaku), isFalse);

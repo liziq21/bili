@@ -14,6 +14,8 @@ import 'package:material_ui/material_ui.dart' hide Page;
 import 'package:model/model.dart';
 import 'package:network_image_mock/network_image_mock.dart';
 
+import '../helpers/video_bloc_fakes.dart';
+
 class _FakeVideoCommentRepository() implements VideoCommentRepository {
   @override
   bool get supportsReplies => true;
@@ -1685,7 +1687,7 @@ final class const _SquareTextScaler() extends TextScaler {
 }
 
 /// 只提供 [VideoState]，让评论区头部读取 `commentCount`。
-_MockVideoBloc _dualPaneVideoBloc({int? commentCount}) => _MockVideoBloc(
+FakeVideoBloc _dualPaneVideoBloc({int? commentCount}) => FakeVideoBloc(
   VideoState(
     videoDetail: VideoDetail(
       video: const VideoModel(
@@ -1697,28 +1699,3 @@ _MockVideoBloc _dualPaneVideoBloc({int? commentCount}) => _MockVideoBloc(
     ),
   ),
 );
-
-class _MockVideoBloc(super.initialState)
-    extends Cubit<VideoState>
-    implements VideoBloc {
-  @override
-  final Duration detailTimeout = const Duration(seconds: 30);
-
-  @override
-  void add(VideoEvent event) {}
-
-  @override
-  void on<E extends VideoEvent>(
-    EventHandler<E, VideoState> handler, {
-    EventTransformer<E>? transformer,
-  }) {}
-
-  @override
-  void onDone(VideoEvent event, [Object? error, StackTrace? stackTrace]) {}
-
-  @override
-  void onEvent(VideoEvent event) {}
-
-  @override
-  void onTransition(Transition<VideoEvent, VideoState> transition) {}
-}
