@@ -156,6 +156,8 @@ class RequiredChecksContractTest(unittest.TestCase):
         self.assertIn('Not run — App tests excluded by change scope', test_workflow)
         self.assertIn('Not run — Android builds excluded by change scope', build_workflow)
         self.assertIn('Not run — Web build excluded by change scope', build_workflow)
+        build_scope = job_block(build_workflow, 'build_scope')
+        self.assertIn('reason: ${{ steps.scope.outputs.reason }}', build_scope)
 
 
 if __name__ == '__main__':
