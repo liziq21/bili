@@ -129,7 +129,7 @@ class SearchResultBloc<T>({
               ),
             ),
           );
-          await _runSearch(emit);
+          await _runSearch(emit, refresh: true);
           continue;
         }
         if (_nextPageRequested) {
@@ -144,8 +144,17 @@ class SearchResultBloc<T>({
     }
   }
 
-  Future<void> _runSearch(Emitter<SearchResultState<T>> emit) async {
-    final searchQuery = state.searchQuery;
+  /// [refresh] 表示这次请求由排序/筛选变化触发，必须重查第 1 页。
+  ///
+  /// 不能只靠 [SearchResultState.pendingRefresh] 推断页码：条件切回已显示的
+  /// 查询时 desired 与 displayed 又相等，派生值会让刷新退化成续页请求。
+  Future<void> _runSearch(
+    Emitter<SearchResultState<T>> emit, {
+    bool refresh = false,
+  }) async {
+    final searchQuery = refresh
+        ? state.searchQuery.copyWith(pageKey: 1)
+        : state.searchQuery;
     final requestedIdentity = state.desiredQueryIdentity;
     // 第 1 页代表「这个查询的首屏」：成功后才能把结果显示成该查询的结果。
     final commitsIdentity = searchQuery.pageKey == 1;

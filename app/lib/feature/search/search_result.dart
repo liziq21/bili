@@ -135,16 +135,8 @@ class _SearchResultState<T>() extends State<SearchResult<T>> {
                     context,
                     itemWidth,
                   );
-                  return CustomScrollView(
+                  final scrollView = CustomScrollView(
                     slivers: [
-                      // 条件变了但新首屏还没回来时，屏幕上仍是上一个查询的结果。
-                      // 不加标识就等于把旧结果冒充成当前选择的结果。
-                      if (data.stale)
-                        SliverToBoxAdapter(
-                          child: _StaleResultsNotice(
-                            failed: state.error != null,
-                          ),
-                        ),
                       PagedSliverGrid<int, T>(
                         state: state,
                         fetchNextPage: () => context
@@ -193,6 +185,19 @@ class _SearchResultState<T>() extends State<SearchResult<T>> {
                           childAspectRatio: widget.itemAspectRatio,
                         ),
                       ),
+                    ],
+                  );
+                  // 条件变了但新首屏还没回来时，屏幕上仍是上一个查询的结果。
+                  // 不加标识就等于把旧结果冒充成当前选择的结果。
+                  //
+                  // 提示条必须放在滚动视图之外：条件变化不会重置滚动位置，
+                  // 作为 sliver 会和旧结果一起滚出视口，用户继续浏览旧结果时
+                  // 反而看不到它。
+                  return Column(
+                    children: [
+                      if (data.stale)
+                        _StaleResultsNotice(failed: state.error != null),
+                      Expanded(child: scrollView),
                     ],
                   );
                 },

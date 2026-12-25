@@ -47,9 +47,14 @@ void main() {
       final duration = _duration(selection: TestFilterOption.long);
       final date = _date();
 
+      final ordered = _identity(filters: [duration, date]);
+      final reordered = _identity(filters: [date, duration]);
+
+      expect(ordered, reordered);
       expect(
-        _identity(filters: [duration, date]),
-        _identity(filters: [date, duration]),
+        ordered.hashCode,
+        reordered.hashCode,
+        reason: 'filter content decides the hash, not the insertion order',
       );
     });
 
@@ -100,38 +105,24 @@ void main() {
       () {
         final filters = [_duration(selection: TestFilterOption.long)];
         final identity = _identity(filters: filters);
+        final sameSelection = _identity(
+          filters: [_duration(selection: TestFilterOption.long)],
+        );
+
+        expect(
+          () => identity.filterValues['duration'] = 'short',
+          throwsUnsupportedError,
+          reason: 'identity values stay frozen for every caller',
+        );
 
         filters
           ..clear()
           ..add(_duration(selection: TestFilterOption.short));
 
-        expect(
-          identity,
-          _identity(filters: [_duration(selection: TestFilterOption.long)]),
-        );
+        expect(identity, sameSelection);
         expect(identity, isNot(_identity(filters: filters)));
       },
     );
-
-    test('compares filter maps by content, not by insertion order', () {
-      // 身份也可能由序列化/缓存路径直接构造，因此自身相等性与哈希都不能依赖
-      // 传入 Map 的迭代顺序。
-      const left = SearchQueryIdentity(
-        sourceId: 'bilibili',
-        searchKind: SearchKind.video,
-        query: 'flutter',
-        filterValues: {'duration': 'long', 'date': 'week'},
-      );
-      const right = SearchQueryIdentity(
-        sourceId: 'bilibili',
-        searchKind: SearchKind.video,
-        query: 'flutter',
-        filterValues: {'date': 'week', 'duration': 'long'},
-      );
-
-      expect(left, right);
-      expect(left.hashCode, right.hashCode);
-    });
   });
 }
 

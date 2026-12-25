@@ -32,6 +32,9 @@ final class const SearchResultState<T>({
   /// 首次加载成功前 [displayedQueryIdentity] 为空，那时没有旧结果，也就没有
   /// 刷新语义。该值同时固定页码从第 1 页开始（见 [searchQuery]），所以刷新
   /// 失败后的重试会重跑首屏，而不是接着旧结果翻页。
+  ///
+  /// 它表达的是「展示态」，不是「本次请求是不是刷新」：条件切回已显示的查询
+  /// 时它会重新变 false，所以条件变化触发的刷新由 Bloc 显式要求第 1 页。
   bool get pendingRefresh {
     final displayed = displayedQueryIdentity;
     return displayed != null && displayed != desiredQueryIdentity;

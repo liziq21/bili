@@ -404,6 +404,7 @@ void main() {
     final bloc = _bloc<CreatorProfile>(
       repository,
       query: 'lofi',
+      sourceId: 'youtube',
       searchKind: SearchKind.channel,
     );
     addTearDown(bloc.close);
@@ -759,6 +760,57 @@ void main() {
       },
     );
 
+    test('selecting the displayed query back still reloads page one', () async {
+      final repository = _DelayedSearchContentsRepository();
+      final bloc = _bloc(repository);
+      addTearDown(bloc.close);
+
+      await _fetchNext(bloc);
+      repository.completers.single.complete(
+        Result.success(_videoPage(['old'], totalPages: 3)),
+      );
+      await _settle();
+      final originalFilters = bloc.state.filters;
+      final originalSort = bloc.state.currentSort;
+
+      // 切到另一个查询，首屏还没回来时又切回原查询。
+      await _applyOptions(
+        bloc,
+        filters: const [VideoDurationFilter()],
+        sortOption: PhotoOrVideoSearchSort.pubdate,
+      );
+      expect(repository.completers, hasLength(2));
+      await _applyOptions(
+        bloc,
+        filters: originalFilters,
+        sortOption: originalSort,
+      );
+
+      repository.completers[1].complete(
+        Result.success(_videoPage(['abandoned'])),
+      );
+      await _settle();
+
+      // 切回原条件是新的条件变化，即便 desired 与 displayed 又相等；
+      // 刷新必须重查第 1 页，不能退化成旧结果的续页请求。
+      expect(repository.completers, hasLength(3));
+      expect(repository.queries.map((query) => query.pageKey), [1, 1, 1]);
+      expect(repository.queries.last.sortOption, originalSort);
+
+      repository.completers.last.complete(
+        Result.success(_videoPage(['fresh'], totalPages: 3)),
+      );
+      await _settle();
+
+      expect(bloc.state.pagingState.pages.single.single.id, 'fresh');
+      expect(bloc.state.pagingState.keys, [1]);
+      expect(
+        bloc.state.displayedQueryIdentity,
+        bloc.state.desiredQueryIdentity,
+      );
+      expect(bloc.state.isShowingStaleResults, isFalse);
+    });
+
     test('re-ordering the same filters is not a new query', () async {
       final repository = _RecordingSearchContentsRepository();
       final bloc = _bloc(repository);
@@ -908,16 +960,7 @@ Future<void> _fetchNext(SearchResultBloc<VideoModel> bloc) async {
   await _settle();
 }
 
-class _RecordingSearchContentsRepository()
-    implements SearchContentsRepository<VideoModel> {
-  final List<SearchQuery> queries = [];
-
-  @override
-  List<FilterGroup> get filters => const [VideoDurationFilter()];
-
-  @override
-  List<SortOption> get sortOptions => PhotoOrVideoSearchSort.values;
-
+class _RecordingSearchContentsRepository() extends _VideoSearchRepositoryBase {
   @override
   Future<PagedResult<VideoModel>> search(SearchQuery searchQuery) async {
     queries.add(searchQuery);
@@ -927,16 +970,8 @@ class _RecordingSearchContentsRepository()
   }
 }
 
-class _DelayedSearchContentsRepository()
-    implements SearchContentsRepository<VideoModel> {
-  final List<SearchQuery> queries = [];
+class _DelayedSearchContentsRepository() extends _VideoSearchRepositoryBase {
   final List<Completer<PagedResult<VideoModel>>> completers = [];
-
-  @override
-  List<FilterGroup> get filters => const [VideoDurationFilter()];
-
-  @override
-  List<SortOption> get sortOptions => PhotoOrVideoSearchSort.values;
 
   @override
   Future<PagedResult<VideoModel>> search(SearchQuery searchQuery) {
@@ -949,15 +984,8 @@ class _DelayedSearchContentsRepository()
 
 /// 第一次成功，刷新被拒，重试再次成功。
 class _FailingRefreshSearchContentsRepository()
-    implements SearchContentsRepository<VideoModel> {
-  final List<SearchQuery> queries = [];
+    extends _VideoSearchRepositoryBase {
   int calls = 0;
-
-  @override
-  List<FilterGroup> get filters => const [VideoDurationFilter()];
-
-  @override
-  List<SortOption> get sortOptions => PhotoOrVideoSearchSort.values;
 
   @override
   Future<PagedResult<VideoModel>> search(SearchQuery searchQuery) async {
@@ -1006,16 +1034,7 @@ class _PagedCreatorRepository()
 
 class const _RateLimitedSearchFailure() implements RateLimitedFailure;
 
-class _ChainBrokenOnNextPageRepository()
-    implements SearchContentsRepository<VideoModel> {
-  final List<SearchQuery> queries = [];
-
-  @override
-  List<FilterGroup> get filters => const [VideoDurationFilter()];
-
-  @override
-  List<SortOption> get sortOptions => PhotoOrVideoSearchSort.values;
-
+class _ChainBrokenOnNextPageRepository() extends _VideoSearchRepositoryBase {
   @override
   Future<PagedResult<VideoModel>> search(SearchQuery searchQuery) async {
     queries.add(searchQuery);

@@ -15,7 +15,10 @@ enum SearchKind() {
 /// 身份只描述「查什么」，不描述「查到哪」：页码、请求世代与续页令牌都不属于
 /// 查询身份。搜索状态用它比较「用户当前选择」与「现有 pages 所属的查询」，
 /// 从而区分旧结果与当前结果（见 docs/architecture-principles.md §10）。
-final class const SearchQueryIdentity({
+///
+/// 构造入口只有 [SearchQueryIdentity.fromSelection]：规范化（trim、筛选排序与
+/// 冻结）必须发生在所有路径上，不能留一个接受原始值的公开构造函数。
+final class SearchQueryIdentity._({
   required final String sourceId,
   required final SearchKind searchKind,
   required final String query,
@@ -42,7 +45,7 @@ final class const SearchQueryIdentity({
       final value = _canonicalFilterValue(group);
       if (value != null) values[group.key] = value;
     }
-    return SearchQueryIdentity(
+    return SearchQueryIdentity._(
       sourceId: sourceId,
       searchKind: searchKind,
       query: query.trim(),
