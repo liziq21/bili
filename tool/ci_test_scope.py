@@ -59,7 +59,13 @@ def _is_analyzer_config(path: str) -> bool:
 
 def _requires_app_tests(path: str) -> bool:
     if path.startswith("app/"):
-        return not _is_analyzer_config(path)
+        if _is_analyzer_config(path):
+            return False
+        if _is_app_non_runtime(path):
+            # App test sources and non-Markdown fixtures affect test results;
+            # generated inventories and other Markdown documentation do not.
+            return path.startswith("app/test/") and not path.endswith(".md")
+        return True
     if path.startswith("packages/"):
         return not _is_package_test_or_fixture(path) and not _is_analyzer_config(path)
     return not _is_non_runtime_global(path)
