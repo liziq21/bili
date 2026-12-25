@@ -288,17 +288,22 @@ def check_package_test_coverage(
     problems = []
     packages = set(discover_package_roots(root))
     for package in sorted(packages):
-        if package in exceptions:
-            reason = exceptions[package]
-            if not isinstance(reason, str) or not reason.strip():
-                problems.append(f'  Package test exception has no reason: {package}')
-            continue
         test_dir = root / package / 'test'
         has_tests = test_dir.is_dir() and any(
             path.is_file()
             and not any(part in ('build', '.dart_tool') for part in path.parts)
             for path in test_dir.rglob('*_test.dart')
         )
+        if package in exceptions:
+            if has_tests:
+                problems.append(
+                    f'  Obsolete Package test exception: {package}; remove it because the package now has tests'
+                )
+                continue
+            reason = exceptions[package]
+            if not isinstance(reason, str) or not reason.strip():
+                problems.append(f'  Package test exception has no reason: {package}')
+            continue
         if not has_tests:
             problems.append(
                 f'  Package has no test suite: {package}; add test/**/*.dart '
