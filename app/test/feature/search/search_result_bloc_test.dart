@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:app/data/repository/search_contents_repository.dart';
+import 'package:app/domain/search_query_identity.dart';
 import 'package:app/feature/search/bloc/search_result_bloc.dart';
 import 'package:bilibili/bilibili.dart';
 import 'package:bloc_test/bloc_test.dart';
@@ -11,10 +12,7 @@ import 'package:model/model.dart';
 void main() {
   test('initial state carries the source filters and first sort', () {
     final repository = _RecordingSearchContentsRepository();
-    final bloc = SearchResultBloc<VideoModel>(
-      searchContentsRepository: repository,
-      query: 'flutter',
-    );
+    final bloc = _bloc(repository);
     addTearDown(bloc.close);
 
     expect(bloc.state.filters, repository.filters);
@@ -24,10 +22,7 @@ void main() {
 
   test('applying filters and sort restarts from page one', () async {
     final repository = _RecordingSearchContentsRepository();
-    final bloc = SearchResultBloc<VideoModel>(
-      searchContentsRepository: repository,
-      query: 'flutter',
-    );
+    final bloc = _bloc(repository);
     addTearDown(bloc.close);
 
     bloc.add(const FetchNextPage());
@@ -63,10 +58,7 @@ void main() {
 
   test('serializes a filter change behind the in-flight request', () async {
     final repository = _DelayedSearchContentsRepository();
-    final bloc = SearchResultBloc<VideoModel>(
-      searchContentsRepository: repository,
-      query: 'flutter',
-    );
+    final bloc = _bloc(repository);
     addTearDown(bloc.close);
 
     bloc.add(const FetchNextPage());
@@ -119,10 +111,7 @@ void main() {
 
   test('drops a late success that belongs to the previous query', () async {
     final repository = _DelayedSearchContentsRepository();
-    final bloc = SearchResultBloc<VideoModel>(
-      searchContentsRepository: repository,
-      query: 'flutter',
-    );
+    final bloc = _bloc(repository);
     addTearDown(bloc.close);
 
     bloc.add(const FetchNextPage());
@@ -172,10 +161,7 @@ void main() {
 
   test('drops a late failure that belongs to the previous query', () async {
     final repository = _DelayedSearchContentsRepository();
-    final bloc = SearchResultBloc<VideoModel>(
-      searchContentsRepository: repository,
-      query: 'flutter',
-    );
+    final bloc = _bloc(repository);
     addTearDown(bloc.close);
 
     bloc.add(const FetchNextPage());
@@ -216,10 +202,7 @@ void main() {
   test('keeps results and the chosen sort when a refresh is rejected, '
       'and retry re-runs page one', () async {
     final repository = _FailingRefreshSearchContentsRepository();
-    final bloc = SearchResultBloc<VideoModel>(
-      searchContentsRepository: repository,
-      query: 'flutter',
-    );
+    final bloc = _bloc(repository);
     addTearDown(bloc.close);
 
     bloc.add(const FetchNextPage());
@@ -252,10 +235,7 @@ void main() {
 
   test('re-applying the same selection does not re-query', () async {
     final repository = _RecordingSearchContentsRepository();
-    final bloc = SearchResultBloc<VideoModel>(
-      searchContentsRepository: repository,
-      query: 'flutter',
-    );
+    final bloc = _bloc(repository);
     addTearDown(bloc.close);
 
     bloc.add(const FetchNextPage());
@@ -277,10 +257,7 @@ void main() {
     'coalesces sort changes that arrive during an in-flight request',
     () async {
       final repository = _DelayedSearchContentsRepository();
-      final bloc = SearchResultBloc<VideoModel>(
-        searchContentsRepository: repository,
-        query: 'flutter',
-      );
+      final bloc = _bloc(repository);
       addTearDown(bloc.close);
 
       bloc.add(const FetchNextPage());
@@ -323,6 +300,30 @@ void main() {
       expect(repository.completers, hasLength(2));
       expect(repository.queries.last.sortOption, PhotoOrVideoSearchSort.scores);
       expect(repository.queries.last.pageKey, 1);
+
+      repository.completers.last.complete(
+        Result.success(
+          Page<VideoModel>(
+            data: const [
+              VideoModel(id: 'latest', title: 'latest', url: 'https://latest'),
+            ],
+            number: 1,
+            totalPages: 1,
+          ),
+        ),
+      );
+      await _settle();
+
+      // 只有最后一次选择能成为 displayed 身份。
+      expect(
+        bloc.state.displayedQueryIdentity!.sortValue,
+        PhotoOrVideoSearchSort.scores.value,
+      );
+      expect(
+        bloc.state.displayedQueryIdentity,
+        bloc.state.desiredQueryIdentity,
+      );
+      expect(bloc.state.pagingState.pages.single.single.id, 'latest');
     },
   );
 
@@ -330,10 +331,7 @@ void main() {
     'drops a duplicate next-page request while a request is in flight',
     () async {
       final repository = _DelayedSearchContentsRepository();
-      final bloc = SearchResultBloc<VideoModel>(
-        searchContentsRepository: repository,
-        query: 'flutter',
-      );
+      final bloc = _bloc(repository);
       addTearDown(bloc.close);
 
       bloc.add(const FetchNextPage());
@@ -365,10 +363,7 @@ void main() {
     // 成功分支必须清掉 error，否则错误视图的「成功 → 清零冷却」监听器看不到
     // 成功状态，且旧的错误标记会残留在已加载的列表上。
     final repository = _FailThenSucceedSearchContentsRepository();
-    final bloc = SearchResultBloc<VideoModel>(
-      searchContentsRepository: repository,
-      query: 'flutter',
-    );
+    final bloc = _bloc(repository);
     addTearDown(bloc.close);
 
     bloc.add(const FetchNextPage());
@@ -386,10 +381,7 @@ void main() {
     // 续页令牌不可达是永久状态：同一页重试永远不会成功，所以不能留下错误
     // 视图和重试入口，只能结束这条链；重查首屏会重建分页链。
     final repository = _ChainBrokenOnNextPageRepository();
-    final bloc = SearchResultBloc<VideoModel>(
-      searchContentsRepository: repository,
-      query: 'flutter',
-    );
+    final bloc = _bloc(repository);
     addTearDown(bloc.close);
 
     bloc.add(const FetchNextPage());
@@ -409,9 +401,10 @@ void main() {
     // YouTube channel search can return the same channel twice; without
     // dedupe the grid shows identical cards (#867).
     final repository = _PagedCreatorRepository();
-    final bloc = SearchResultBloc<CreatorProfile>(
-      searchContentsRepository: repository,
+    final bloc = _bloc<CreatorProfile>(
+      repository,
       query: 'lofi',
+      searchKind: SearchKind.channel,
     );
     addTearDown(bloc.close);
 
@@ -587,8 +580,321 @@ void main() {
         (bloc.state.filters.single as SingleFilterGroup).selection,
         VideoDurationFilterOption.above60Minutes,
       );
+      expect(
+        bloc.state.displayedQueryIdentity,
+        bloc.state.desiredQueryIdentity,
+        reason: 'the committed identity must be the last applied selection',
+      );
     },
   );
+
+  group('query identity', () {
+    test('starts with a desired identity and nothing displayed', () {
+      final bloc = _bloc(_RecordingSearchContentsRepository());
+      addTearDown(bloc.close);
+
+      expect(
+        bloc.state.desiredQueryIdentity,
+        SearchQueryIdentity.fromSelection(
+          sourceId: 'bilibili',
+          searchKind: SearchKind.video,
+          query: 'flutter',
+          sortOption: PhotoOrVideoSearchSort.totalrank,
+          filters: const [VideoDurationFilter()],
+        ),
+      );
+      expect(bloc.state.displayedQueryIdentity, isNull);
+      expect(bloc.state.pendingRefresh, isFalse);
+      expect(bloc.state.isShowingStaleResults, isFalse);
+    });
+
+    test(
+      'commits the displayed identity when the first page succeeds',
+      () async {
+        final repository = _RecordingSearchContentsRepository();
+        final bloc = _bloc(repository);
+        addTearDown(bloc.close);
+
+        await _fetchNext(bloc);
+
+        expect(
+          bloc.state.displayedQueryIdentity,
+          bloc.state.desiredQueryIdentity,
+        );
+        expect(bloc.state.pendingRefresh, isFalse);
+        expect(bloc.state.isShowingStaleResults, isFalse);
+      },
+    );
+
+    test(
+      'keeps the old pages flagged until the new first page lands',
+      () async {
+        final repository = _DelayedSearchContentsRepository();
+        final bloc = _bloc(repository);
+        addTearDown(bloc.close);
+
+        await _fetchNext(bloc);
+        repository.completers.single.complete(
+          Result.success(_videoPage(['old'], totalPages: 3)),
+        );
+        await _settle();
+        final oldIdentity = bloc.state.displayedQueryIdentity;
+        expect(oldIdentity, isNotNull);
+
+        bloc.add(
+          ApplySearchOptions(
+            filters: const [VideoDurationFilter()],
+            sortOption: PhotoOrVideoSearchSort.pubdate,
+          ),
+        );
+        await _settle();
+
+        // 新首屏还没回来：旧条目继续显示，但必须标成「不是当前选择的结果」。
+        expect(bloc.state.pagingState.pages.single.single.id, 'old');
+        expect(bloc.state.displayedQueryIdentity, oldIdentity);
+        expect(bloc.state.desiredQueryIdentity, isNot(oldIdentity));
+        expect(bloc.state.isShowingStaleResults, isTrue);
+        expect(bloc.state.pendingRefresh, isTrue);
+
+        repository.completers.last.complete(
+          Result.success(_videoPage(['fresh'], totalPages: 1)),
+        );
+        await _settle();
+
+        // 首屏成功后原子提交：pages 与 displayed 身份一起换到新查询。
+        expect(bloc.state.pagingState.pages.single.single.id, 'fresh');
+        expect(
+          bloc.state.displayedQueryIdentity,
+          bloc.state.desiredQueryIdentity,
+        );
+        expect(bloc.state.isShowingStaleResults, isFalse);
+      },
+    );
+
+    test('a failed first page keeps the old pages and identity', () async {
+      final repository = _FailingRefreshSearchContentsRepository();
+      final bloc = _bloc(repository);
+      addTearDown(bloc.close);
+
+      await _fetchNext(bloc);
+      final oldIdentity = bloc.state.displayedQueryIdentity;
+
+      bloc.add(
+        ApplySearchOptions(
+          filters: const [VideoDurationFilter()],
+          sortOption: PhotoOrVideoSearchSort.pubdate,
+        ),
+      );
+      await _settle();
+
+      expect(bloc.state.pagingState.pages.single.single.id, 'old');
+      expect(bloc.state.displayedQueryIdentity, oldIdentity);
+      expect(bloc.state.pagingState.error, isNotNull);
+      expect(bloc.state.isShowingStaleResults, isTrue);
+
+      // 重试重跑新选择的第 1 页，成功后旧结果才被替换。
+      await _fetchNext(bloc);
+      expect(repository.queries.last.pageKey, 1);
+      expect(
+        repository.queries.last.sortOption?.value,
+        PhotoOrVideoSearchSort.pubdate.value,
+      );
+      expect(
+        bloc.state.displayedQueryIdentity!.sortValue,
+        PhotoOrVideoSearchSort.pubdate.value,
+      );
+      expect(bloc.state.pagingState.pages.single.single.id, 'fresh');
+    });
+
+    test(
+      'a late next page of the replaced query cannot touch the state',
+      () async {
+        final repository = _DelayedSearchContentsRepository();
+        final bloc = _bloc(repository);
+        addTearDown(bloc.close);
+
+        await _fetchNext(bloc);
+        repository.completers[0].complete(
+          Result.success(_videoPage(['old'], totalPages: 3)),
+        );
+        await _settle();
+        final oldIdentity = bloc.state.displayedQueryIdentity;
+
+        // 第 2 页在途时切换条件：它属于即将被替换的分页链。
+        await _fetchNext(bloc);
+        expect(repository.queries.last.pageKey, 2);
+        expect(repository.completers, hasLength(2));
+
+        bloc.add(
+          ApplySearchOptions(
+            filters: const [VideoDurationFilter()],
+            sortOption: PhotoOrVideoSearchSort.pubdate,
+          ),
+        );
+        await _settle();
+
+        repository.completers[1].complete(
+          Result.success(_videoPage(['stale'], number: 2, totalPages: 3)),
+        );
+        await _settle();
+
+        expect(
+          bloc.state.pagingState.pages
+              .expand((page) => page)
+              .map((item) => item.id),
+          ['old'],
+          reason: 'a page of the replaced chain must not be appended',
+        );
+        expect(bloc.state.pagingState.keys, [1]);
+        expect(bloc.state.displayedQueryIdentity, oldIdentity);
+        expect(bloc.state.isShowingStaleResults, isTrue);
+
+        repository.completers.last.complete(
+          Result.success(_videoPage(['fresh'], totalPages: 1)),
+        );
+        await _settle();
+
+        expect(bloc.state.pagingState.pages.single.single.id, 'fresh');
+        expect(bloc.state.isShowingStaleResults, isFalse);
+      },
+    );
+
+    test('re-ordering the same filters is not a new query', () async {
+      final repository = _RecordingSearchContentsRepository();
+      final bloc = _bloc(repository);
+      addTearDown(bloc.close);
+      final selection = bloc.state.filters;
+      final extra = _orderFilter(selection: _OrderOption.hot);
+
+      await _applyOptions(
+        bloc,
+        filters: [...selection, extra],
+        sortOption: bloc.state.currentSort,
+      );
+      expect(repository.queries, hasLength(1));
+
+      // 同样的筛选换一个插入顺序：身份相同，不必重发请求。
+      await _applyOptions(
+        bloc,
+        filters: [extra, ...selection],
+        sortOption: bloc.state.currentSort,
+      );
+      expect(repository.queries, hasLength(1));
+
+      await _applyOptions(
+        bloc,
+        filters: [
+          _orderFilter(selection: _OrderOption.newest),
+          ...selection,
+        ],
+        sortOption: bloc.state.currentSort,
+      );
+      expect(repository.queries, hasLength(2));
+    });
+
+    test('trims the keyword identity without folding case', () async {
+      final repository = _RecordingSearchContentsRepository();
+      final trimmed = _bloc(repository, query: '  flutter  ');
+      final plain = _bloc(repository, query: 'flutter');
+      final cased = _bloc(repository, query: 'Flutter');
+      addTearDown(trimmed.close);
+      addTearDown(plain.close);
+      addTearDown(cased.close);
+
+      expect(
+        trimmed.state.desiredQueryIdentity,
+        plain.state.desiredQueryIdentity,
+      );
+      expect(
+        cased.state.desiredQueryIdentity,
+        isNot(plain.state.desiredQueryIdentity),
+        reason: 'case is only equivalent when the source contract says so',
+      );
+    });
+
+    test(
+      'sessions with different sources keep their own pages and identity',
+      () async {
+        final repository = _DelayedSearchContentsRepository();
+        final bili = _bloc(repository);
+        final youtube = _bloc(repository, sourceId: 'youtube');
+        addTearDown(bili.close);
+        addTearDown(youtube.close);
+
+        await _fetchNext(bili);
+        await _fetchNext(youtube);
+        expect(
+          bili.state.desiredQueryIdentity,
+          isNot(youtube.state.desiredQueryIdentity),
+        );
+
+        // 倒序完成：后发的请求先回来也不能写进另一个会话。
+        repository.completers[1].complete(
+          Result.success(_videoPage(['youtube'])),
+        );
+        await _settle();
+        expect(youtube.state.pagingState.pages.single.single.id, 'youtube');
+        expect(bili.state.pagingState.pages, isEmpty);
+        expect(bili.state.displayedQueryIdentity, isNull);
+
+        repository.completers[0].complete(
+          Result.success(_videoPage(['bilibili'])),
+        );
+        await _settle();
+        expect(bili.state.pagingState.pages.single.single.id, 'bilibili');
+        expect(bili.state.displayedQueryIdentity!.sourceId, 'bilibili');
+        expect(youtube.state.displayedQueryIdentity!.sourceId, 'youtube');
+      },
+    );
+
+    test(
+      'a refresh in one session does not invalidate another session',
+      () async {
+        final repository = _DelayedSearchContentsRepository();
+        final video = _bloc(repository);
+        final channel = _bloc(repository, searchKind: SearchKind.channel);
+        addTearDown(video.close);
+        addTearDown(channel.close);
+
+        await _fetchNext(video);
+        await _fetchNext(channel);
+        expect(repository.completers, hasLength(2));
+
+        // 另一个会话刷新只推进自己的请求世代。
+        channel.add(
+          ApplySearchOptions(
+            filters: const [VideoDurationFilter()],
+            sortOption: PhotoOrVideoSearchSort.pubdate,
+          ),
+        );
+        await _settle();
+
+        repository.completers[0].complete(
+          Result.success(_videoPage(['video'])),
+        );
+        await _settle();
+        expect(
+          video.state.pagingState.pages.single.single.id,
+          'video',
+          reason: 'the other session must not drop this in-flight first page',
+        );
+
+        // channel 的旧首屏被自己的刷新作废，刷新后的首屏随后返回。
+        repository.completers[1].complete(
+          Result.success(_videoPage(['stale'])),
+        );
+        await _settle();
+        repository.completers.last.complete(
+          Result.success(_videoPage(['channel'])),
+        );
+        await _settle();
+
+        expect(channel.state.pagingState.pages.single.single.id, 'channel');
+        expect(channel.state.isShowingStaleResults, isFalse);
+        expect(video.state.pagingState.pages.single.single.id, 'video');
+      },
+    );
+  });
 }
 
 Future<void> _settle() async {
@@ -784,9 +1090,17 @@ Page<VideoModel> _videoPage(
   totalPages: totalPages,
 );
 
-SearchResultBloc<VideoModel> _bloc(
-  SearchContentsRepository<VideoModel> repository,
-) => SearchResultBloc(searchContentsRepository: repository, query: 'flutter');
+SearchResultBloc<T> _bloc<T>(
+  SearchContentsRepository<T> repository, {
+  String query = 'flutter',
+  String sourceId = 'bilibili',
+  SearchKind searchKind = SearchKind.video,
+}) => SearchResultBloc<T>(
+  searchContentsRepository: repository,
+  query: query,
+  sourceId: sourceId,
+  searchKind: searchKind,
+);
 
 Future<void> _applyOptions(
   SearchResultBloc<VideoModel> bloc, {
@@ -827,6 +1141,21 @@ Matcher _state({
     );
 
 const _anyHasNextPage = Object();
+
+enum _OrderOption(@override final String label) implements FilterOption {
+  hot('Hot'),
+  newest('Newest');
+
+  @override
+  String get value => name;
+}
+
+SingleFilterGroup _orderFilter({_OrderOption? selection}) => SingleFilterGroup(
+  key: 'order',
+  label: 'Order',
+  options: _OrderOption.values,
+  selection: selection,
+);
 
 class _FailSecondPageThenSucceedRepository()
     extends _VideoSearchRepositoryBase {

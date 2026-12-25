@@ -381,5 +381,185 @@ void main() {
       expect(result, isA<Error<Page<VideoModel>, Exception>>());
       await youtube.close();
     });
+
+    test('keeps one token chain per discovery tab', () async {
+      final requests = <({String? browseId, String? continuation})>[];
+      final youtube = YouTube(
+        httpClient: MockClient((request) async {
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          final browseId = body['browseId'] as String?;
+          final continuation = body['continuation'] as String?;
+          requests.add((browseId: browseId, continuation: continuation));
+          if (continuation != null) {
+            return jsonResponse(
+              jsonEncode(_discoveryBody(videoId: 'next-$continuation')),
+            );
+          }
+          final token = switch (browseId) {
+            'UC4R8DWoMoI7CAwX8_LjQHig' => 'LIVE_2',
+            'UCOpNcN46UbXVtpKMrmU4Abg' => 'GAMING_2',
+            'FEpodcasts_destination' => 'PODCASTS_2',
+            _ => throw StateError('unexpected browseId: $browseId'),
+          };
+          return jsonResponse(
+            jsonEncode(_discoveryBody(videoId: 'first-$token', token: token)),
+          );
+        }),
+      );
+
+      final feeds = youtube.capabilities.feeds.videos;
+      final live = feeds.singleWhere((feed) => feed.id == 'live');
+      final gaming = feeds.singleWhere((feed) => feed.id == 'gaming');
+      final podcasts = feeds.singleWhere((feed) => feed.id == 'podcasts');
+
+      // 交错取首屏：三个 tab 各自记住自己那页的令牌。
+      await live.fetchFeed(pageKey: 1);
+      await gaming.fetchFeed(pageKey: 1);
+      await podcasts.fetchFeed(pageKey: 1);
+      requests.clear();
+
+      // 交错续页：每个 tab 只能用自己上一页返回的令牌，切换 tab 不能清掉
+      // 另一个 tab 还在用的链。
+      expect(
+        _pageOf(await live.fetchFeed(pageKey: 2)).data.single.id,
+        'next-LIVE_2',
+      );
+      expect(
+        _pageOf(await gaming.fetchFeed(pageKey: 2)).data.single.id,
+        'next-GAMING_2',
+      );
+      expect(
+        _pageOf(await podcasts.fetchFeed(pageKey: 2)).data.single.id,
+        'next-PODCASTS_2',
+      );
+      expect(requests.map((request) => request.continuation), [
+        'LIVE_2',
+        'GAMING_2',
+        'PODCASTS_2',
+      ]);
+      expect(
+        requests.every((request) => request.browseId == null),
+        isTrue,
+        reason: 'a continuation request pages by token only',
+      );
+
+      // 第 2 页没有返回令牌：第 3 页必须断链，既不能退回首屏，也不能借用
+      // 其他 tab 的令牌。
+      final third = _chainOf(await live.fetchFeed(pageKey: 3));
+      expect(third.resource, 'youtube.discovery-feed');
+      expect(third.page, 3);
+      expect(requests, hasLength(3));
+
+      await youtube.close();
+    });
+
+    test('another source instance cannot continue a discovery chain', () async {
+      var requests = 0;
+      MockClient client() => MockClient((request) async {
+        requests++;
+        return jsonResponse(
+          jsonEncode(_discoveryBody(videoId: 'first', token: 'PAGE_2')),
+        );
+      });
+
+      final first = YouTube(httpClient: client());
+      final second = YouTube(httpClient: client());
+      addTearDown(first.close);
+      addTearDown(second.close);
+
+      await first.capabilities.feeds.videos
+          .singleWhere((feed) => feed.id == 'live')
+          .fetchFeed(pageKey: 1);
+      expect(requests, 1);
+
+      final foreign = _chainOf(
+        await second.capabilities.feeds.videos
+            .singleWhere((feed) => feed.id == 'live')
+            .fetchFeed(pageKey: 2),
+      );
+      expect(foreign.resource, 'youtube.discovery-feed');
+      expect(foreign.page, 2);
+      expect(requests, 1, reason: 'no token, so no request');
+    });
+
+    test(
+      'a search refresh does not invalidate a feed page in flight',
+      () async {
+        final releasePageTwo = Completer<void>();
+        final searchContinuations = <String?>[];
+        final youtube = YouTube(
+          httpClient: MockClient((request) async {
+            final body = jsonDecode(request.body) as Map<String, dynamic>;
+            final continuation = body['continuation'] as String?;
+            if (continuation == 'FEED_2') {
+              await releasePageTwo.future;
+              return jsonResponse(
+                jsonEncode(_discoveryBody(videoId: 'feedSecond')),
+              );
+            }
+            if (body['browseId'] != null) {
+              return jsonResponse(
+                jsonEncode(
+                  _discoveryBody(videoId: 'feedFirst', token: 'FEED_2'),
+                ),
+              );
+            }
+            searchContinuations.add(continuation);
+            return jsonResponse(
+              jsonEncode(
+                searchResultsEnvelope(
+                  videoId: 'searchVideo',
+                  nextToken: 'SEARCH_2',
+                ),
+              ),
+            );
+          }),
+        );
+        addTearDown(youtube.close);
+
+        final live = youtube.capabilities.feeds.videos.singleWhere(
+          (feed) => feed.id == 'live',
+        );
+        final search = youtube.capabilities.search.videos!;
+
+        await live.fetchFeed(pageKey: 1);
+        final feedPageTwo = live.fetchFeed(pageKey: 2);
+
+        // 搜索侧刷新只推进自己的分页链，Feed 在途的这一页必须照常落地。
+        await search.searchVideo(const SearchQuery(query: 'flutter'));
+        releasePageTwo.complete();
+
+        expect(_pageOf(await feedPageTwo).data.single.id, 'feedSecond');
+
+        // 搜索自己那条链也必须还在：第 2 页仍用它自己的令牌。
+        final searchPageTwo = _pageOf(
+          await search.searchVideo(
+            const SearchQuery(query: 'flutter', pageKey: 2),
+          ),
+        );
+        expect(searchPageTwo.data.single.id, 'searchVideo');
+        expect(searchContinuations, [null, 'SEARCH_2']);
+      },
+    );
   });
 }
+
+Map<String, dynamic> _discoveryBody({required String videoId, String? token}) =>
+    {
+      'contents': {
+        'videoRenderer': {
+          'videoId': videoId,
+          'title': {
+            'runs': [
+              {'text': videoId},
+            ],
+          },
+        },
+        if (token != null)
+          'continuationItemRenderer': {
+            'continuationEndpoint': {
+              'continuationCommand': {'token': token},
+            },
+          },
+      },
+    };

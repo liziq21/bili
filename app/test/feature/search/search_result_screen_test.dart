@@ -1,4 +1,5 @@
 import 'package:app/data/model/recent_search_query.dart';
+import 'package:app/domain/search_query_identity.dart';
 import 'package:app/data/repository/local_library_repository.dart';
 import 'package:app/data/repository/recent_search_query/recent_search_query_repository.dart';
 import 'package:app/data/repository/search_contents_repository.dart';
@@ -255,10 +256,14 @@ void main() {
       final videoBloc = SearchResultBloc<VideoModel>(
         searchContentsRepository: videoRepo,
         query: 'keyword',
+        sourceId: 'bilibili',
+        searchKind: SearchKind.video,
       );
       final creatorBloc = SearchResultBloc<CreatorProfile>(
         searchContentsRepository: creatorRepo,
         query: 'keyword',
+        sourceId: 'bilibili',
+        searchKind: SearchKind.channel,
       );
 
       addTearDown(videoBloc.close);
@@ -308,10 +313,14 @@ void main() {
       final videoBloc = SearchResultBloc<VideoModel>(
         searchContentsRepository: videoRepo,
         query: 'keyword',
+        sourceId: 'bilibili',
+        searchKind: SearchKind.video,
       );
       final creatorBloc = SearchResultBloc<CreatorProfile>(
         searchContentsRepository: creatorRepo,
         query: 'keyword',
+        sourceId: 'bilibili',
+        searchKind: SearchKind.channel,
       );
 
       addTearDown(videoBloc.close);
@@ -358,10 +367,14 @@ void main() {
       final videoBloc = SearchResultBloc<VideoModel>(
         searchContentsRepository: videoRepo,
         query: 'keyword',
+        sourceId: 'bilibili',
+        searchKind: SearchKind.video,
       );
       final creatorBloc = SearchResultBloc<CreatorProfile>(
         searchContentsRepository: creatorRepo,
         query: 'keyword',
+        sourceId: 'bilibili',
+        searchKind: SearchKind.channel,
       );
 
       addTearDown(videoBloc.close);
@@ -422,10 +435,14 @@ void main() {
       final videoBloc = SearchResultBloc<VideoModel>(
         searchContentsRepository: videoRepo,
         query: 'keyword',
+        sourceId: 'bilibili',
+        searchKind: SearchKind.video,
       );
       final creatorBloc = SearchResultBloc<CreatorProfile>(
         searchContentsRepository: creatorRepo,
         query: 'keyword',
+        sourceId: 'bilibili',
+        searchKind: SearchKind.channel,
       );
 
       addTearDown(videoBloc.close);
@@ -484,10 +501,14 @@ void main() {
       final videoBloc = SearchResultBloc<VideoModel>(
         searchContentsRepository: videoRepo,
         query: 'keyword',
+        sourceId: 'bilibili',
+        searchKind: SearchKind.video,
       );
       final creatorBloc = SearchResultBloc<CreatorProfile>(
         searchContentsRepository: creatorRepo,
         query: 'keyword',
+        sourceId: 'bilibili',
+        searchKind: SearchKind.channel,
       );
 
       addTearDown(videoBloc.close);
@@ -547,10 +568,14 @@ void main() {
       final videoBloc = SearchResultBloc<VideoModel>(
         searchContentsRepository: videoRepo,
         query: 'keyword',
+        sourceId: 'bilibili',
+        searchKind: SearchKind.video,
       );
       final creatorBloc = SearchResultBloc<CreatorProfile>(
         searchContentsRepository: creatorRepo,
         query: 'keyword',
+        sourceId: 'bilibili',
+        searchKind: SearchKind.channel,
       );
 
       addTearDown(videoBloc.close);
@@ -598,10 +623,14 @@ void main() {
       final videoBloc = SearchResultBloc<VideoModel>(
         searchContentsRepository: videoRepo,
         query: 'keyword',
+        sourceId: 'bilibili',
+        searchKind: SearchKind.video,
       );
       final creatorBloc = SearchResultBloc<CreatorProfile>(
         searchContentsRepository: creatorRepo,
         query: 'keyword',
+        sourceId: 'bilibili',
+        searchKind: SearchKind.channel,
       );
 
       addTearDown(videoBloc.close);
@@ -658,6 +687,8 @@ void main() {
     final videoBloc = SearchResultBloc<VideoModel>(
       searchContentsRepository: const FakeVideoSearchRepository(items: [video]),
       query: 'keyword',
+      sourceId: 'bilibili',
+      searchKind: SearchKind.video,
     );
     addTearDown(videoBloc.close);
 
@@ -726,6 +757,8 @@ void main() {
     final creatorBloc = SearchResultBloc<CreatorProfile>(
       searchContentsRepository: creatorRepo,
       query: 'keyword',
+      sourceId: 'bilibili',
+      searchKind: SearchKind.channel,
     );
     addTearDown(creatorBloc.close);
 
@@ -801,6 +834,8 @@ void main() {
         ],
       ),
       query: 'live',
+      sourceId: 'bilibili',
+      searchKind: SearchKind.live,
     );
     addTearDown(liveBloc.close);
     liveBloc.add(const FetchNextPage());
@@ -855,6 +890,8 @@ void main() {
         ],
       ),
       query: 'live',
+      sourceId: 'bilibili',
+      searchKind: SearchKind.live,
     );
     addTearDown(liveBloc.close);
     liveBloc.add(const FetchNextPage());
@@ -900,6 +937,8 @@ void main() {
     final videoBloc = SearchResultBloc<VideoModel>(
       searchContentsRepository: videoRepo,
       query: 'keyword',
+      sourceId: 'bilibili',
+      searchKind: SearchKind.video,
     );
     addTearDown(videoBloc.close);
     videoBloc.add(const FetchNextPage());
@@ -962,6 +1001,8 @@ void main() {
     final videoBloc = SearchResultBloc<VideoModel>(
       searchContentsRepository: FakeVideoSearchRepository(items: videos),
       query: 'keyword',
+      sourceId: 'bilibili',
+      searchKind: SearchKind.video,
     );
     addTearDown(videoBloc.close);
 
@@ -1016,6 +1057,8 @@ void main() {
     final videoBloc = SearchResultBloc<VideoModel>(
       searchContentsRepository: FakeVideoSearchRepository(items: [video]),
       query: 'keyword',
+      sourceId: 'bilibili',
+      searchKind: SearchKind.video,
     );
     addTearDown(videoBloc.close);
 
@@ -1061,6 +1104,8 @@ void main() {
     final videoBloc = SearchResultBloc<VideoModel>(
       searchContentsRepository: const FakeVideoSearchRepository(),
       query: 'keyword',
+      sourceId: 'bilibili',
+      searchKind: SearchKind.video,
     );
     addTearDown(videoBloc.close);
 
@@ -1094,6 +1139,8 @@ void main() {
     final videoBloc = SearchResultBloc<VideoModel>(
       searchContentsRepository: const FakeVideoSearchRepository(),
       query: 'keyword',
+      sourceId: 'bilibili',
+      searchKind: SearchKind.video,
     );
     addTearDown(videoBloc.close);
 
@@ -1144,6 +1191,8 @@ void main() {
     final bloc = SearchResultBloc<VideoModel>(
       searchContentsRepository: const FakeVideoSearchRepository(),
       query: 'alpha',
+      sourceId: 'bilibili',
+      searchKind: SearchKind.video,
     );
     addTearDown(bloc.close);
     final replaced = <(String, String?)>[];
@@ -1183,6 +1232,8 @@ void main() {
     final bloc = SearchResultBloc<VideoModel>(
       searchContentsRepository: const FakeVideoSearchRepository(),
       query: '  bilibilitoy  ',
+      sourceId: 'bilibili',
+      searchKind: SearchKind.video,
     );
     addTearDown(bloc.close);
 
@@ -1215,6 +1266,8 @@ void main() {
     final bloc = SearchResultBloc<VideoModel>(
       searchContentsRepository: const FakeVideoSearchRepository(),
       query: 'keyword',
+      sourceId: 'bilibili',
+      searchKind: SearchKind.video,
     );
     addTearDown(bloc.close);
     bloc.add(const FetchNextPage());
@@ -1255,6 +1308,8 @@ void main() {
         items: [creator],
       ),
       query: 'keyword',
+      sourceId: 'bilibili',
+      searchKind: SearchKind.channel,
     );
     addTearDown(creatorBloc.close);
 
@@ -1322,6 +1377,8 @@ void main() {
     final bloc = SearchResultBloc<VideoModel>(
       searchContentsRepository: const FakeVideoSearchRepository(),
       query: 'alpha',
+      sourceId: 'bilibili',
+      searchKind: SearchKind.video,
     );
     addTearDown(bloc.close);
 
@@ -1399,6 +1456,8 @@ void main() {
       final videoBloc = SearchResultBloc<VideoModel>(
         searchContentsRepository: const FakeVideoSearchRepository(),
         query: 'keyword',
+        sourceId: 'bilibili',
+        searchKind: SearchKind.video,
       );
       addTearDown(videoBloc.close);
 
@@ -1451,6 +1510,8 @@ void main() {
     final videoBloc = SearchResultBloc<VideoModel>(
       searchContentsRepository: FakeVideoSearchRepository(items: [video]),
       query: 'keyword',
+      sourceId: 'bilibili',
+      searchKind: SearchKind.video,
     );
     addTearDown(videoBloc.close);
 
@@ -1505,6 +1566,8 @@ void main() {
         items: [creator],
       ),
       query: 'keyword',
+      sourceId: 'bilibili',
+      searchKind: SearchKind.channel,
     );
     addTearDown(creatorBloc.close);
 
@@ -1560,6 +1623,8 @@ void main() {
     final videoBloc = SearchResultBloc<VideoModel>(
       searchContentsRepository: FakeVideoSearchRepository(items: [video]),
       query: 'keyword',
+      sourceId: 'bilibili',
+      searchKind: SearchKind.video,
     );
     addTearDown(videoBloc.close);
 

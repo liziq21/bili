@@ -500,6 +500,14 @@
   "@refreshFailedRetry": {
     "description": "Search results - footer shown when re-searching after a sort or filter change failed"
   },
+  "searchStaleResultsRefreshing": "Refreshing - showing the previous results",
+  "@searchStaleResultsRefreshing": {
+    "description": "Search results - banner shown while a sort/filter change is reloading, with older pages still on screen"
+  },
+  "searchStaleResultsFailed": "Reload failed - showing the previous results",
+  "@searchStaleResultsFailed": {
+    "description": "Search results - banner shown when a sort/filter change failed, with older pages still on screen"
+  },
   "nothingFound": "Nothing found",
   "@nothingFound": {
     "description": "Search - empty state when the query returns no results"

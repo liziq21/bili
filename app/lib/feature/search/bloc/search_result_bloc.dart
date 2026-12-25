@@ -8,6 +8,7 @@ import 'package:model/model.dart';
 
 import '../../../data/repository/search_contents_repository.dart';
 import '../../../domain/paged_request.dart';
+import '../../../domain/search_query_identity.dart';
 
 part 'search_result_event.dart';
 part 'search_result_state.dart';
@@ -15,10 +16,14 @@ part 'search_result_state.dart';
 class SearchResultBloc<T>({
   required final SearchContentsRepository<T> searchContentsRepository,
   required final String query,
+  required final String sourceId,
+  required final SearchKind searchKind,
 }) extends Bloc<SearchResultEvent, SearchResultState<T>> {
   this
     : super(
         SearchResultState(
+          sourceId: sourceId,
+          searchKind: searchKind,
           query: query,
           filters: searchContentsRepository.filters,
           sortOption: searchContentsRepository.sortOptions,
@@ -63,9 +68,18 @@ class SearchResultBloc<T>({
     Emitter<SearchResultState<T>> emit,
   ) async {
     final filters = List<FilterGroup>.unmodifiable(event.filters);
-    if (!state.pendingRefresh &&
-        _sameFilters(state.filters, filters) &&
-        state.currentSort?.value == event.sortOption?.value) {
+    // 用与状态相同的身份定义判断「选择没变」：筛选顺序、空分组和多余空白都
+    // 不构成新查询，不必为它们重发请求。
+    final selectionChanged =
+        SearchQueryIdentity.fromSelection(
+          sourceId: state.sourceId,
+          searchKind: state.searchKind,
+          query: state.query,
+          sortOption: event.sortOption,
+          filters: filters,
+        ) !=
+        state.desiredQueryIdentity;
+    if (!state.pendingRefresh && !selectionChanged) {
       return;
     }
 
@@ -80,7 +94,6 @@ class SearchResultBloc<T>({
       state.copyWith(
         filters: filters,
         currentSort: event.sortOption,
-        pendingRefresh: true,
         pagingState: state.pagingState.copyWith(isLoading: true, error: null),
       ),
     );
@@ -110,7 +123,6 @@ class SearchResultBloc<T>({
             state.copyWith(
               filters: _desiredFilters ?? state.filters,
               currentSort: _desiredSort,
-              pendingRefresh: true,
               pagingState: state.pagingState.copyWith(
                 isLoading: true,
                 error: null,
@@ -133,8 +145,10 @@ class SearchResultBloc<T>({
   }
 
   Future<void> _runSearch(Emitter<SearchResultState<T>> emit) async {
-    final pendingRefresh = state.pendingRefresh;
     final searchQuery = state.searchQuery;
+    final requestedIdentity = state.desiredQueryIdentity;
+    // 第 1 页代表「这个查询的首屏」：成功后才能把结果显示成该查询的结果。
+    final commitsIdentity = searchQuery.pageKey == 1;
     final generation = _generation.begin();
 
     emit(
@@ -150,14 +164,17 @@ class SearchResultBloc<T>({
       case Success(:final success):
         emit(
           state.copyWith(
-            pendingRefresh: false,
+            // 首屏成功才提交 displayed 身份；续页成功沿用现有身份。
+            displayedQueryIdentity: commitsIdentity
+                ? requestedIdentity
+                : state.displayedQueryIdentity,
             pagingState: state.pagingState.copyWith(
               pages: _dedupePages(
-                pendingRefresh
+                commitsIdentity
                     ? [success.data]
                     : [...state.pagingState.pages, success.data],
               ),
-              keys: pendingRefresh
+              keys: commitsIdentity
                   ? [searchQuery.pageKey]
                   : [...state.pagingState.keys, searchQuery.pageKey],
               hasNextPage: hasNextSourcePage(
@@ -174,6 +191,7 @@ class SearchResultBloc<T>({
         if (error is PaginationChainBrokenFailure) {
           // 续页令牌已不可达：同一页重试永远不会成功，所以不给重试入口，
           // 直接结束这条链。重查首屏（下拉刷新或改条件）会重建分页链。
+          // displayed 身份保持不变：已加载的页仍属于原来的查询。
           emit(
             state.copyWith(
               pagingState: state.pagingState.copyWith(
@@ -187,7 +205,7 @@ class SearchResultBloc<T>({
         }
         emit(
           state.copyWith(
-            // pendingRefresh 保持不变：刷新失败后重试仍要重跑第 1 页。
+            // 失败不提交 displayed 身份：旧 pages 保留，错误归当前 desired。
             pagingState: state.pagingState.copyWith(
               error: error,
               isLoading: false,
@@ -221,14 +239,3 @@ Object? _itemId<T>(T item) => switch (item) {
   LiveRoomModel() => (LiveRoomModel, item.id),
   _ => item,
 };
-
-bool _sameFilters(List<FilterGroup> left, List<FilterGroup> right) {
-  if (left.length != right.length) return false;
-  for (var i = 0; i < left.length; i++) {
-    if (left[i].toQueryParams().toString() !=
-        right[i].toQueryParams().toString()) {
-      return false;
-    }
-  }
-  return true;
-}

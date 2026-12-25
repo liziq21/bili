@@ -500,6 +500,14 @@
   "@refreshFailedRetry": {
     "description": "Search results - footer shown when re-searching after a sort or filter change failed"
   },
+  "searchStaleResultsRefreshing": "正在刷新，暂显示上次内容",
+  "@searchStaleResultsRefreshing": {
+    "description": "Search results - banner shown while a sort/filter change is reloading, with older pages still on screen"
+  },
+  "searchStaleResultsFailed": "刷新失败，以下为上次内容",
+  "@searchStaleResultsFailed": {
+    "description": "Search results - banner shown when a sort/filter change failed, with older pages still on screen"
+  },
   "nothingFound": "未找到内容",
   "@nothingFound": {
     "description": "Search - empty state when the query returns no results"

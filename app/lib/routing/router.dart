@@ -20,6 +20,7 @@ import '../domain/data_source_config.dart';
 import '../domain/feed_load_manager.dart';
 import '../domain/effective_source_capabilities.dart';
 import '../domain/feed_update_notifier.dart';
+import '../domain/search_query_identity.dart';
 import '../feature/feed/feed_cubit.dart';
 import '../feature/feed/feed_entry_detail_cubit.dart';
 import '../feature/feed/feed_entry_detail_screen.dart';
