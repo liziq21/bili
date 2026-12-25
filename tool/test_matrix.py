@@ -320,12 +320,12 @@ def discover_test_files(root: Path):
     return sorted(files)
 
 
-def area_of(path: str) -> str:
+def area_of(path: str, root: Path | None = None) -> str:
     """Return the owning App or dynamically discovered Package area."""
     if path.startswith('app/test/'):
         return 'app'
 
-    root = Path(__file__).resolve().parent.parent
+    root = root or Path(__file__).resolve().parent.parent
     roots = discover_package_roots(root)
     matches = [package for package in roots if path.startswith(package + '/')]
     if not matches:
@@ -383,7 +383,7 @@ def render_report() -> str:
     lines = [
         '# 测试分类矩阵',
         '',
-        '每个 `*_test.dart` 按其**实际行为**（而非目录）归入六类。',
+        '每个 App `*_test.dart` 按其**实际行为**（而非目录）归入六类。',
         '本文件由 `tool/test_matrix.py --report` 生成，勿手改；',
         '改分类请改脚本内的 `TEST_MATRIX` 映射后重新生成。',
         '',
@@ -430,11 +430,11 @@ def write_report(root: Path, path: Path) -> int:
     return 0
 
 
-def print_files(category: str, area: str, rel: Path | None) -> int:
+def print_files(category: str, area: str, rel: Path | None, root: Path) -> int:
     if category not in TEST_MATRIX:
         print(f'ERROR: unknown category: {category}', file=sys.stderr)
         return 2
-    paths = [p for p in TEST_MATRIX[category] if area_of(p) == area]
+    paths = [p for p in TEST_MATRIX[category] if area_of(p, root) == area]
     for path in paths:
         if rel is not None:
             path = Path(path)
@@ -632,7 +632,7 @@ def main() -> int:
         return write_report(root, path)
     if args.files:
         rel = Path(args.rel) if args.rel else None
-        return print_files(args.files, args.area, rel)
+        return print_files(args.files, args.area, rel, root)
     if args.summary:
         return summary(Path(args.summary))
     parser.print_help()
