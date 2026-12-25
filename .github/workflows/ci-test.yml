@@ -143,16 +143,18 @@ jobs:
         run: flutter pub get
 
       - name: Run test
+        id: app_tests
         if: needs.test_scope.outputs.run_app_tests == 'true'
         run: flutter test --coverage --branch-coverage
         working-directory: app
 
       - name: Upload app coverage
-        if: always() && needs.test_scope.outputs.run_app_tests == 'true'
+        if: always() && needs.test_scope.outputs.run_app_tests == 'true' && steps.app_tests.outcome != 'skipped' && steps.app_tests.outcome != 'cancelled'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: coverage-app-${{ matrix.release.flutter }}
           path: app/coverage/lcov.info
+          if-no-files-found: ignore
           if-no-files-found: error
 
       - name: Check coverage threshold
