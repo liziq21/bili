@@ -175,7 +175,7 @@ class RequiredChecksContractTest(unittest.TestCase):
             for name in names:
                 index = next(i for i, line in enumerate(lines) if line.strip() == f'{name}:')
                 input_block = lines[index + 1:index + 6]
-                self.assertIn("default: 'true'", input_block)
+                self.assertTrue(any(line.strip() == "default: 'true'" for line in input_block))
 
     def test_change_scope_is_computed_once_and_shared(self) -> None:
         ci_text = CI.read_text(encoding='utf-8')
