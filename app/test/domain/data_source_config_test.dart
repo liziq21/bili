@@ -84,6 +84,61 @@ SourceCapabilities _capabilities({
   );
 }
 
+void _expectSource(DataSourceConfig config, String sourceId, bool enabled) =>
+    expect(config.isSourceEnabled(sourceId), enabled, reason: sourceId);
+
+void _expectFeature(
+  DataSourceConfig config,
+  ProductFeature feature,
+  String sourceId,
+  bool enabled,
+) => expect(
+  config.isFeatureEnabled(feature, sourceId: sourceId),
+  enabled,
+  reason: '${feature.id}@$sourceId',
+);
+
+void _expectFeed(
+  DataSourceConfig config, {
+  required String sourceId,
+  required FeedKind kind,
+  required String feedId,
+  required bool enabled,
+}) => expect(
+  config.isFeedEnabled(sourceId: sourceId, kind: kind, feedId: feedId),
+  enabled,
+  reason: '$sourceId/${kind.id}/$feedId',
+);
+
+DataSourceConfig _disabledFeatureAndFeed(
+  ProductFeature feature,
+  FeedKind kind,
+  String feedId,
+) => DataSourceConfig()
+    .withFeatureEnabled(sourceId: 'bilibili', feature: feature, enabled: false)
+    .withFeedEnabled(
+      sourceId: 'bilibili',
+      kind: kind,
+      feedId: feedId,
+      enabled: false,
+    );
+
+void _expectFeatureAndFeedDisabled(
+  DataSourceConfig config,
+  ProductFeature feature,
+  FeedKind kind,
+  String feedId,
+) {
+  _expectFeature(config, feature, 'bilibili', false);
+  _expectFeed(
+    config,
+    sourceId: 'bilibili',
+    kind: kind,
+    feedId: feedId,
+    enabled: false,
+  );
+}
+
 const _expectedFeatureIds = {
   'video_search',
   'creator_search',
@@ -231,93 +286,52 @@ void main() {
   group('resolution defaults and overrides', () {
     test('absent config enables every source, feature and feed', () {
       final config = DataSourceConfig();
-      expect(config.isSourceEnabled('bilibili'), isTrue);
+      _expectSource(config, 'bilibili', true);
       expect(
         config.isFeatureEnabled(ProductFeature.videoView, sourceId: 'bilibili'),
         isTrue,
       );
-      expect(
-        config.isFeatureEnabled(
-          ProductFeature.commentReplies,
-          sourceId: 'bilibili',
-        ),
-        isTrue,
-      );
-      expect(
-        config.isFeedEnabled(
-          sourceId: 'bilibili',
-          kind: FeedKind.videos,
-          feedId: 'popular',
-        ),
-        isTrue,
+      _expectFeature(config, ProductFeature.commentReplies, 'bilibili', true);
+      _expectFeed(
+        config,
+        sourceId: 'bilibili',
+        kind: FeedKind.videos,
+        feedId: 'popular',
+        enabled: true,
       );
     });
 
     test('explicit false disables a source, feature and feed', () {
-      final config = DataSourceConfig()
-          .withSourceEnabled('bilibili', false)
-          .withFeatureEnabled(
-            sourceId: 'bilibili',
-            feature: ProductFeature.videoDanmaku,
-            enabled: false,
-          )
-          .withFeedEnabled(
-            sourceId: 'bilibili',
-            kind: FeedKind.liveRooms,
-            feedId: 'live',
-            enabled: false,
-          );
+      final config = _disabledFeatureAndFeed(
+        ProductFeature.videoDanmaku,
+        FeedKind.liveRooms,
+        'live',
+      ).withSourceEnabled('bilibili', false);
 
-      expect(config.isSourceEnabled('bilibili'), isFalse);
-      expect(
-        config.isFeatureEnabled(
-          ProductFeature.videoDanmaku,
-          sourceId: 'bilibili',
-        ),
-        isFalse,
-      );
-      expect(
-        config.isFeedEnabled(
-          sourceId: 'bilibili',
-          kind: FeedKind.liveRooms,
-          feedId: 'live',
-        ),
-        isFalse,
+      _expectSource(config, 'bilibili', false);
+      _expectFeatureAndFeedDisabled(
+        config,
+        ProductFeature.videoDanmaku,
+        FeedKind.liveRooms,
+        'live',
       );
     });
 
     test('disabling a source keeps child overrides for re-enable', () {
-      final disabled = DataSourceConfig()
-          .withFeatureEnabled(
-            sourceId: 'bilibili',
-            feature: ProductFeature.videoDanmaku,
-            enabled: false,
-          )
-          .withFeedEnabled(
-            sourceId: 'bilibili',
-            kind: FeedKind.videos,
-            feedId: 'popular',
-            enabled: false,
-          )
-          .withSourceEnabled('bilibili', false);
+      final disabled = _disabledFeatureAndFeed(
+        ProductFeature.videoDanmaku,
+        FeedKind.videos,
+        'popular',
+      ).withSourceEnabled('bilibili', false);
 
       final reenabled = disabled.withSourceEnabled('bilibili', true);
 
-      expect(reenabled.isSourceEnabled('bilibili'), isTrue);
-      expect(
-        reenabled.isFeatureEnabled(
-          ProductFeature.videoDanmaku,
-          sourceId: 'bilibili',
-        ),
-        isFalse,
-      );
-      expect(
-        reenabled.isFeedEnabled(
-          sourceId: 'bilibili',
-          kind: FeedKind.videos,
-          feedId: 'popular',
-        ),
-        isFalse,
+      _expectSource(reenabled, 'bilibili', true);
+      _expectFeatureAndFeedDisabled(
+        reenabled,
+        ProductFeature.videoDanmaku,
+        FeedKind.videos,
+        'popular',
       );
     });
 
@@ -328,20 +342,8 @@ void main() {
         enabled: false,
       );
 
-      expect(
-        config.isFeatureEnabled(
-          ProductFeature.videoComments,
-          sourceId: 'bilibili',
-        ),
-        isFalse,
-      );
-      expect(
-        config.isFeatureEnabled(
-          ProductFeature.commentReplies,
-          sourceId: 'bilibili',
-        ),
-        isFalse,
-      );
+      _expectFeature(config, ProductFeature.videoComments, 'bilibili', false);
+      _expectFeature(config, ProductFeature.commentReplies, 'bilibili', false);
     });
 
     test('comment_replies keeps its own value across a parent toggle', () {
@@ -361,12 +363,11 @@ void main() {
         enabled: true,
       );
 
-      expect(
-        commentsBack.isFeatureEnabled(
-          ProductFeature.commentReplies,
-          sourceId: 'bilibili',
-        ),
-        isFalse,
+      _expectFeature(
+        commentsBack,
+        ProductFeature.commentReplies,
+        'bilibili',
+        false,
       );
     });
 
@@ -391,29 +392,26 @@ void main() {
             enabled: true,
           );
 
-      expect(
-        config.isFeedEnabled(
-          sourceId: 'bilibili',
-          kind: FeedKind.videos,
-          feedId: 'shared',
-        ),
-        isFalse,
+      _expectFeed(
+        config,
+        sourceId: 'bilibili',
+        kind: FeedKind.videos,
+        feedId: 'shared',
+        enabled: false,
       );
-      expect(
-        config.isFeedEnabled(
-          sourceId: 'bilibili',
-          kind: FeedKind.liveRooms,
-          feedId: 'shared',
-        ),
-        isTrue,
+      _expectFeed(
+        config,
+        sourceId: 'bilibili',
+        kind: FeedKind.liveRooms,
+        feedId: 'shared',
+        enabled: true,
       );
-      expect(
-        config.isFeedEnabled(
-          sourceId: 'youtube',
-          kind: FeedKind.videos,
-          feedId: 'shared',
-        ),
-        isTrue,
+      _expectFeed(
+        config,
+        sourceId: 'youtube',
+        kind: FeedKind.videos,
+        feedId: 'shared',
+        enabled: true,
       );
     });
   });
@@ -422,43 +420,26 @@ void main() {
     test('absent config decodes to enabled defaults', () {
       final config = DataSourceConfig.fromJson(const {});
       expect(config.version, DataSourceConfig.currentVersion);
-      expect(config.isSourceEnabled('bilibili'), isTrue);
+      _expectSource(config, 'bilibili', true);
     });
 
     test('explicit false round-trips through JSON', () {
-      final original = DataSourceConfig()
-          .withSourceEnabled('bilibili', false)
-          .withFeatureEnabled(
-            sourceId: 'bilibili',
-            feature: ProductFeature.videoComments,
-            enabled: false,
-          )
-          .withFeedEnabled(
-            sourceId: 'bilibili',
-            kind: FeedKind.videos,
-            feedId: 'popular',
-            enabled: false,
-          );
+      final original = _disabledFeatureAndFeed(
+        ProductFeature.videoComments,
+        FeedKind.videos,
+        'popular',
+      ).withSourceEnabled('bilibili', false);
 
       final restored = DataSourceConfig.fromJson(
         jsonDecode(jsonEncode(original.toJson())) as Map<String, Object?>,
       );
 
-      expect(restored.isSourceEnabled('bilibili'), isFalse);
-      expect(
-        restored.isFeatureEnabled(
-          ProductFeature.videoComments,
-          sourceId: 'bilibili',
-        ),
-        isFalse,
-      );
-      expect(
-        restored.isFeedEnabled(
-          sourceId: 'bilibili',
-          kind: FeedKind.videos,
-          feedId: 'popular',
-        ),
-        isFalse,
+      _expectSource(restored, 'bilibili', false);
+      _expectFeatureAndFeedDisabled(
+        restored,
+        ProductFeature.videoComments,
+        FeedKind.videos,
+        'popular',
       );
     });
 
@@ -527,7 +508,7 @@ void main() {
         },
       });
       expect(config.version, DataSourceConfig.currentVersion);
-      expect(config.isSourceEnabled('bilibili'), isFalse);
+      _expectSource(config, 'bilibili', false);
     });
   });
 
@@ -542,7 +523,7 @@ void main() {
       final result = await DataSourceConfig.load(preferences);
       expect(result, isA<DataSourceConfigLoaded>());
       final config = (result as DataSourceConfigLoaded).config;
-      expect(config.isSourceEnabled('bilibili'), isTrue);
+      _expectSource(config, 'bilibili', true);
     });
 
     test(
@@ -573,7 +554,7 @@ void main() {
         );
 
         final fallback = await DataSourceConfig.loadOrDefault(preferences);
-        expect(fallback.isSourceEnabled('bilibili'), isTrue);
+        _expectSource(fallback, 'bilibili', true);
       },
     );
 
@@ -609,6 +590,18 @@ void main() {
     });
   });
 
+  ({
+    FakePreferencesDataSource preferences,
+    Future<Result<DataSourceConfig, Exception>> result,
+  })
+  seededStoreUpdate(String raw) {
+    final preferences = FakePreferencesDataSource()
+      ..seed(PreferencesKey.dataSourceConfig, raw);
+    final result = DataSourceConfigStore(preferences)
+        .update((config) => config.withSourceEnabled('bilibili', false));
+    return (preferences: preferences, result: result);
+  }
+
   group('DataSourceConfigStore', () {
     test('serializes concurrent updates without losing writes', () async {
       final preferences = FakePreferencesDataSource();
@@ -633,7 +626,7 @@ void main() {
 
       final loaded = await store.load();
       final config = (loaded as DataSourceConfigLoaded).config;
-      expect(config.isSourceEnabled('bilibili'), isFalse);
+      _expectSource(config, 'bilibili', false);
       expect(
         config.isFeatureEnabled(ProductFeature.videoView, sourceId: 'youtube'),
         isFalse,
@@ -641,30 +634,18 @@ void main() {
     });
 
     test('recovers from a corrupt payload by writing valid defaults', () async {
-      final preferences = FakePreferencesDataSource()
-        ..seed(PreferencesKey.dataSourceConfig, 'broken');
+      final (:preferences, :result) = seededStoreUpdate('broken');
 
-      final store = DataSourceConfigStore(preferences);
-      final result = await store.update(
-        (config) => config.withSourceEnabled('bilibili', false),
-      );
-
-      expect(result, isA<Success<DataSourceConfig, Exception>>());
+      expect(await result, isA<Success<DataSourceConfig, Exception>>());
       final stored = preferences.storedValue('DATA_SOURCE_CONFIG') as String;
       expect(jsonDecode(stored), isA<Map<String, dynamic>>());
     });
 
     test('refuses to mutate an unsupported future version', () async {
       const raw = '{"version":2,"sources":{}}';
-      final preferences = FakePreferencesDataSource()
-        ..seed(PreferencesKey.dataSourceConfig, raw);
+      final (:preferences, :result) = seededStoreUpdate(raw);
 
-      final store = DataSourceConfigStore(preferences);
-      final result = await store.update(
-        (config) => config.withSourceEnabled('bilibili', false),
-      );
-
-      expect(result, isA<Error<DataSourceConfig, Exception>>());
+      expect(await result, isA<Error<DataSourceConfig, Exception>>());
       expect(preferences.storedValue('DATA_SOURCE_CONFIG'), raw);
     });
   });
