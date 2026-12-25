@@ -48,6 +48,39 @@ class AreaOfTest(unittest.TestCase):
 
 
 class MappingCheckTest(unittest.TestCase):
+    def test_discovers_nested_package_manifests(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            parent = root / 'packages' / 'source'
+            nested = parent / 'api'
+            _write(parent / 'pubspec.yaml', 'name: source\\n')
+            _write(nested / 'pubspec.yaml', 'name: api\\n')
+            self.assertEqual(
+                test_matrix.discover_package_roots(root),
+                ['packages/source', 'packages/source/api'],
+            )
+
+    def test_new_package_without_tests_requires_an_exception(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write(root / 'packages/new_package/pubspec.yaml', 'name: new_package\\n')
+            problems = test_matrix.check_package_test_coverage(root)
+            self.assertEqual(len(problems), 1)
+            self.assertIn('packages/new_package', problems[0])
+            self.assertIn('PACKAGE_TEST_EXCEPTIONS', problems[0])
+
+    def test_new_package_with_tests_passes_test_policy(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write(root / 'packages/new_package/pubspec.yaml', 'name: new_package\\n')
+            _write(root / 'packages/new_package/test/smoke_test.dart', 'void main() {}\\n')
+            self.assertEqual(test_matrix.check_package_test_coverage(root), [])
+
+    def test_model_no_test_exception_has_a_reason(self):
+        self.assertTrue(
+            test_matrix.PACKAGE_TEST_EXCEPTIONS['packages/model'].strip()
+        )
+
     def test_mapping_covers_all_discovered_files(self):
         """The real mapping must match the real test tree exactly."""
         with redirect_stdout(io.StringIO()):
