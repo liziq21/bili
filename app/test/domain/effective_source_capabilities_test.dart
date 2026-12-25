@@ -272,6 +272,30 @@ void main() {
     expect(filtered.liveFeeds, isEmpty);
   });
 
+  test('the snapshot copies and freezes caller-owned collections', () {
+    final features = <ProductFeature>{ProductFeature.videoView};
+    final videos = <VideoFeedRemoteDataSource>[_VideoFeed('popular')];
+    final effective = EffectiveSourceCapabilities(
+      sourceId: _sourceId,
+      sourceEnabled: true,
+      features: features,
+      videoFeeds: videos,
+      liveFeeds: const [],
+      videoStreamAvailable: false,
+    );
+
+    features.add(ProductFeature.videoDanmaku);
+    videos.clear();
+
+    expect(effective.allows(ProductFeature.videoDanmaku), isFalse);
+    expect(effective.videoFeeds, hasLength(1));
+    expect(
+      () => effective.features.add(ProductFeature.videoDanmaku),
+      throwsUnsupportedError,
+    );
+    expect(() => effective.videoFeeds.clear(), throwsUnsupportedError);
+  });
+
   test('the same feed id under different kinds is filtered independently', () {
     final video = _VideoFeed('home');
     final live = _LiveFeed('home');

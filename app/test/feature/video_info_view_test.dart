@@ -1970,13 +1970,3 @@ class const _NoDanmakuMediaSource() extends MediaSource {
   @override
   SourceCapabilities get capabilities => const SourceCapabilities();
 }
-
-class const FakeDanmakuMediaSource() extends MediaSource {
-  @override
-  String get id => 'bilibili';
-
-  @override
-  SourceCapabilities get capabilities => const SourceCapabilities(
-    video: VideoCapabilities(danmaku: FakeDanmakuRemoteDataSource()),
-  );
-}

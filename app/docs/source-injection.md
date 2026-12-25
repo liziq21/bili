@@ -106,7 +106,8 @@ EffectiveSourceCapabilities（不可变、按 source scope）
 - `features`：技术能力、来源开关、功能开关与依赖闭包都满足的产品功能集合；
 - `videoFeeds` / `liveFeeds`：按 `(sourceId, feedKind, feedId)` 过滤后的原始 Feed
   实例，保持对象身份与分页状态；
-- `videoStreamAvailable`：`video_view` 下的可选播放子能力，不单独设用户开关。
+- `videoStreamAvailable`：`video_view` 有效且来源提供 `video.stream` 时才为真；
+  播放是 `video_view` 的可选子能力，不单独设用户开关。
 
 解析器 `resolveEffectiveSourceCapabilities` 是纯函数：不创建来源、不做 I/O、不读
 偏好、不依赖 Flutter。`ServiceSourceProviders` 在创建 source scope 时计算一次，
@@ -117,12 +118,12 @@ EffectiveSourceCapabilities（不可变、按 source scope）
 
 - 只有组合根（`app/lib/providers/`）、诊断与支持信息展示可以读取
   `MediaSource.capabilities`。
-- Feature、UI、Bloc 与 Repository 只能读 `EffectiveSourceCapabilities` 或由它构建
-  的 Repository。
+- Feature、UI、Bloc 与 Repository 不得用原始能力做启用判断，只能读
+  `EffectiveSourceCapabilities` 或由它构建的 Repository。
+- 唯一登记的元数据枚举例外是 `HomeConfig`：它读取 Feed 元数据生成首页标签默认值，
+  不做运行时启用判断；Feed 是否可用由 `HomeBloc` 通过有效 Feed 列表执行。
 - `app/test/architecture/raw_capability_access_test.dart` 扫描 `lib/feature` 与
   `lib/ui` 的 `.capabilities` 访问；例外必须登记理由，例外失效时测试失败。
-- `HomeConfig` 读取 Feed 元数据用于首页标签默认值，不做运行时启用判断；Feed 是否
-  可用由 `HomeBloc` 通过有效 Feed 列表执行。
 
 ### 5.3 Repository 注册
 
@@ -143,8 +144,13 @@ live_view                                  -> AppLiveRoomRepository
 playlist_content                           -> PlaylistContentRepository
 channel_playlists                          -> ChannelPlaylistsRepository
 channel_videos                             -> ChannelVideosRepository
+channel_articles                           -> 暂未接入（无 Repository / 消费者）
 subscription_videos | subscription_articles -> FeedRepository + FeedLoadManager（按功能分别传可选数据源）
 ```
+
+`channel_articles` 在 V1 目录里保留，但频道页专栏 tab 尚未实现，也没有 Repository
+或 Bloc 消费它；因此当前它不注册任何 Provider，开关不会改变 UI。接入专栏 tab 时
+必须先建立 Repository 契约并让该 tab 依赖它，不能新增 raw capability 判断。
 
 - 视频弹幕与直播弹幕共享 `DanmakuRepository`，但必须独立判断：只支持直播弹幕的来源
   仍要注册 Repository；一侧未启用或未实现时，该侧返回明确错误（视频返回
@@ -160,7 +166,8 @@ subscription_videos | subscription_articles -> FeedRepository + FeedLoadManager�
 应用根在 `runApp` 前读取一次 `DataSourceConfig` 并提供
 `Provider<DataSourceConfig>`；读取失败按“全部启用”的默认配置继续启动。
 `ServiceSourceProviders` 在没有该 Provider 的环境（widget 测试、预览）使用默认
-配置。热更新、配置编辑 UI 与后台 `CrossSourceFeedLoader` 的配置化由 #1203 完成。
+配置。热更新与配置编辑 UI 由 #1203 完成，后台 `CrossSourceFeedLoader` 的配置化
+由 #1202 完成。
 
 ## 6. 站内链接解析注册
 

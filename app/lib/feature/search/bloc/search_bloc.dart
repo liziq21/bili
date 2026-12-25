@@ -17,7 +17,7 @@ part 'search_event.dart';
 class SearchBloc({
   required final GetRecentSearchQueriesUseCase _getRentSearchQueriesUseCase,
   required final RecentSearchQueryRepository _recentSearchQueryRepository,
-  required final SearchSuggestRepository _searchSuggestRepository,
+  required final SearchSuggestRepository? _searchSuggestRepository,
   required final PreferencesDataSource _preferences,
   String initQuery = '',
 }) extends Bloc<SearchEvent, SearchState> {
@@ -104,11 +104,18 @@ class SearchBloc({
       return;
     }
 
+    final suggestRepository = _searchSuggestRepository;
+    if (suggestRepository == null) {
+      // 联想是可选能力；本地搜索历史仍由本 bloc 维护。
+      emit(state.copyWith(suggests: [], currentQuery: query));
+      return;
+    }
+
     _log.fine('Load suggests for: $query');
     _inFlightSuggests++;
     Result<List<String>, Exception> result;
     try {
-      result = await _searchSuggestRepository.getSuggests(query);
+      result = await suggestRepository.getSuggests(query);
     } finally {
       _inFlightSuggests--;
       if (_inFlightSuggests == 0) {

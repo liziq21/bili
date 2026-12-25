@@ -5,10 +5,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
+import 'package:provider/single_child_widget.dart';
 
 import '../l10n/localization_file/app_localizations.dart';
 import '../app_bloc.dart';
 import '../app_scaffold.dart';
+import '../data/repository/app_live_room_repository.dart';
 import '../data/repository/local_library_repository.dart';
 import '../data/repository/search_contents_repository.dart';
 import '../data/repository/search_suggest_repository.dart';
@@ -474,18 +476,16 @@ Widget _buildFeed(BuildContext context) {
   );
 }
 
-/// 首页搜索入口复用 [SearchBloc] 提供联想建议；数据源没有建议能力时直接返回
-/// 原 child，让 AppBar 隐藏搜索入口，而不是在缺少 bloc 时崩溃。
+/// 首页与搜索入口共用 [SearchBloc]。
 ///
-/// 必须在 [ServiceSourceProviders] 之下调用，否则读不到它注入的
-/// [SearchSuggestRepository]。
+/// 联想是可选能力，本地搜索历史不是：即使数据源没有 `search_suggest`，也要
+/// 建 bloc 让历史列表与删除操作照常工作。必须在 [ServiceSourceProviders] 之下
+/// 调用，否则读不到它注入的可选 [SearchSuggestRepository]。
 Widget _withSearchBloc(BuildContext context, Widget child) {
-  if (context.read<SearchSuggestRepository?>() == null) return child;
-
   return BlocProvider<SearchBloc>(
     create: (context) =>
         SearchBloc(
-            searchSuggestRepository: context.read(),
+            searchSuggestRepository: context.read<SearchSuggestRepository?>(),
             recentSearchQueryRepository: context.read(),
             getRentSearchQueriesUseCase: context.read(),
             preferences: context.read<PreferencesDataSource>(),
@@ -504,9 +504,8 @@ Widget _buildSearchEntry(BuildContext context) {
   return _ScopedSourceBuilder(
     keyPrefix: 'search',
     builder: (context) {
-      // 建议能力依赖 SearchSuggestRepository。数据源不支持时（provider 未
-      // 注入）不建 SearchBloc：它的构造器要三个必填依赖，硬建会拿到 null
-      // 并在首次搜索时崩。
+      // 建议能力依赖可选的 SearchSuggestRepository；SearchBloc 自己处理缺失，
+      // 本地历史仍然可用。
       return _withSearchBloc(
         context,
         SearchScreen(

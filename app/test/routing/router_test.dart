@@ -12,7 +12,9 @@ import 'package:app/datastore/preferences_data_source.dart';
 import 'package:app/datastore/preferences_key_set.dart';
 import 'package:app/data/repository/app_search_suggest_repository.dart';
 import 'package:app/design/app_icons.dart';
+import 'package:app/domain/data_source_config.dart';
 import 'package:app/domain/get_recent_search_queries_use_case.dart';
+import 'package:app/domain/product_feature.dart';
 import 'package:app/feature/not_found/no_media_source_screen.dart';
 import 'package:app/feature/search/bloc/search_bloc.dart';
 import 'package:app/feature/search/app_search_anchor.dart';
@@ -154,6 +156,32 @@ class SuggestCapableMediaSource(final String _id) extends MediaSource {
       SourceCapabilities(search: SearchCapabilities(suggest: _suggest));
 }
 
+class _StubLiveDetailSource() extends LiveRoomDetailRemoteDataSource {
+  @override
+  String get sourceId => 'live';
+
+  @override
+  Future<Result<LiveRoomDetail, Exception>> getLiveRoomDetail(int roomId) =>
+      throw UnimplementedError();
+
+  @override
+  Future<Result<MediaStream, Exception>> getLiveRoomStream(
+    int roomId, {
+    int? preferQn,
+  }) => throw UnimplementedError();
+}
+
+/// 提供直播能力的 [MediaSource]，用于直播路由的能力降级测试。
+class LiveCapableMediaSource(final String _id) extends MediaSource {
+  @override
+  String get id => _id;
+
+  @override
+  SourceCapabilities get capabilities => SourceCapabilities(
+    live: LiveCapabilities(detail: _StubLiveDetailSource()),
+  );
+}
+
 /// 空结果仓库：让搜索结果页建出视频结果 tab，而不触发网络。
 class _EmptyVideoSearchRepository()
     implements SearchContentsRepository<VideoModel> {
@@ -183,13 +211,16 @@ class _RecordingSuggestDataSource(final String _sourceId)
 /// 记录 [getRecentSearchQueries] 被订阅的次数，用于验证 `MonitorRecentSearches`
 /// 是否被下发。
 ///
-/// 用单订阅 [StreamController] 避免 teardown 时的 broadcast double-close 问题。
+/// 用 broadcast 模拟真实 DAO 的 watch：首页和搜索入口各有一个 [SearchBloc]，
+/// 会同时订阅同一仓库。
 class RecordingRecentSearchRepository() implements RecentSearchQueryRepository {
   this {
-    _controller.onListen = () => _controller.add(const []);
+    _controller.onListen = () {
+      if (!_controller.isClosed) _controller.add(const []);
+    };
   }
 
-  final _controller = StreamController<List<RecentSearchQuery>>();
+  final _controller = StreamController<List<RecentSearchQuery>>.broadcast();
   int watchCount = 0;
 
   @override
@@ -249,13 +280,12 @@ class const TestScopedSource({
   }
 }
 
-/// 与 router.dart 私有 `_withSearchBloc` 语义相同：无 suggest 能力时直接返回
-/// child，有则建 [SearchBloc] 并下发 [MonitorRecentSearches]。
+/// 与 router.dart 私有 `_withSearchBloc` 语义相同：联想可选，本地历史始终
+/// 可用，因此即使没有 suggest 能力也建 [SearchBloc]。
 Widget testWithSearchBloc(BuildContext context, Widget child) {
-  if (context.read<SearchSuggestRepository?>() == null) return child;
   return BlocProvider<SearchBloc>(
     create: (context) => SearchBloc(
-      searchSuggestRepository: context.read(),
+      searchSuggestRepository: context.read<SearchSuggestRepository?>(),
       recentSearchQueryRepository: context.read(),
       getRentSearchQueriesUseCase: context.read(),
       preferences: context.read(),
@@ -326,11 +356,24 @@ class const _TestWrapper({
 }
 
 class _TestWrapperState() extends State<_TestWrapper> {
+  late final RecordingRecentSearchRepository _recent;
+  late final _FakePreferencesDataSource _preferences;
+
+  @override
+  void initState() {
+    super.initState();
+    // 与组合根一致：搜索历史与偏好是全局 provider，搜索入口无论来源是否
+    // 支持联想都要读它们。
+    _recent = RecordingRecentSearchRepository();
+    _preferences = _FakePreferencesDataSource();
+  }
+
   @override
   void dispose() {
     // 按 LIFO：先关 bloc（内部 emit.forEach 订阅），再关 repository
     widget.appBloc.close();
     widget.repository.dispose();
+    _recent.dispose();
     super.dispose();
   }
 
@@ -341,6 +384,13 @@ class _TestWrapperState() extends State<_TestWrapper> {
       child: MultiProvider(
         providers: [
           Provider<MediaSourceCatalog>.value(value: widget.catalog),
+          RepositoryProvider<RecentSearchQueryRepository>.value(value: _recent),
+          Provider<GetRecentSearchQueriesUseCase>.value(
+            value: GetRecentSearchQueriesUseCase(
+              recentSearchQueryRepository: _recent,
+            ),
+          ),
+          Provider<PreferencesDataSource>.value(value: _preferences),
           ...widget.extraProviders,
         ],
         child: MaterialApp(
@@ -362,6 +412,7 @@ class const _RouterTestWrapper({
   required final AppBloc appBloc,
   required final MediaSourceCatalog catalog,
   required final GoRouter router,
+  final List<SingleChildWidget> extraProviders = const [],
   final Locale locale = const Locale('en'),
 }) extends StatefulWidget {
   @override
@@ -369,10 +420,23 @@ class const _RouterTestWrapper({
 }
 
 class _RouterTestWrapperState() extends State<_RouterTestWrapper> {
+  late final RecordingRecentSearchRepository _recent;
+  late final _FakePreferencesDataSource _preferences;
+
+  @override
+  void initState() {
+    super.initState();
+    // 与组合根一致：搜索历史与偏好是全局 provider，结果页即使没有联想能力
+    // 也要能建 SearchBloc 读取本地历史。
+    _recent = RecordingRecentSearchRepository();
+    _preferences = _FakePreferencesDataSource();
+  }
+
   @override
   void dispose() {
     widget.appBloc.close();
     widget.router.dispose();
+    _recent.dispose();
     super.dispose();
   }
 
@@ -381,7 +445,17 @@ class _RouterTestWrapperState() extends State<_RouterTestWrapper> {
     return MultiBlocProvider(
       providers: [BlocProvider<AppBloc>.value(value: widget.appBloc)],
       child: MultiProvider(
-        providers: [Provider<MediaSourceCatalog>.value(value: widget.catalog)],
+        providers: [
+          Provider<MediaSourceCatalog>.value(value: widget.catalog),
+          RepositoryProvider<RecentSearchQueryRepository>.value(value: _recent),
+          Provider<GetRecentSearchQueriesUseCase>.value(
+            value: GetRecentSearchQueriesUseCase(
+              recentSearchQueryRepository: _recent,
+            ),
+          ),
+          Provider<PreferencesDataSource>.value(value: _preferences),
+          ...widget.extraProviders,
+        ],
         child: MaterialApp.router(
           routerConfig: widget.router,
           localizationsDelegates: const [
@@ -791,6 +865,35 @@ void main() {
     );
   });
 
+  testWidgets('results render when the source has no search capability', (
+    tester,
+  ) async {
+    final appBloc = AppBloc(userDataRepository: FakeUserDataRepository());
+    final catalog = MediaSourceCatalog([
+      MediaSourceDefinition(
+        id: 'plain',
+        fallbackName: 'Plain',
+        create: () => FakeMediaSource('plain'),
+      ),
+    ]);
+    final router = GoRouter(
+      initialLocation: '/search?keyword=alpha',
+      routes: [$searchRouteData],
+    );
+
+    await tester.pumpWidget(
+      _RouterTestWrapper(appBloc: appBloc, catalog: catalog, router: router),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(SearchResultScreen), findsOneWidget);
+    expect(
+      find.byWidgetPredicate((widget) => widget is BlocProvider<SearchBloc>),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   // -------------------------------------------------------------------------
   // 无可用数据源 → NoMediaSourceScreen
   // -------------------------------------------------------------------------
@@ -939,7 +1042,7 @@ void main() {
   // 搜索建议能力降级
   // -------------------------------------------------------------------------
   group('search suggest capability degradation', () {
-    testWidgets('no SearchBloc is provided without suggest capability', (
+    testWidgets('local history survives without suggest capability', (
       tester,
     ) async {
       final repository = FakeUserDataRepository();
@@ -951,12 +1054,27 @@ void main() {
           create: () => FakeMediaSource('no_suggest'),
         ),
       ]);
+      final recent = RecordingRecentSearchRepository();
+      addTearDown(recent.dispose);
 
       await tester.pumpWidget(
         _TestWrapper(
           repository: repository,
           appBloc: appBloc,
           catalog: catalog,
+          extraProviders: [
+            RepositoryProvider<RecentSearchQueryRepository>.value(
+              value: recent,
+            ),
+            Provider<GetRecentSearchQueriesUseCase>.value(
+              value: GetRecentSearchQueriesUseCase(
+                recentSearchQueryRepository: recent,
+              ),
+            ),
+            Provider<PreferencesDataSource>.value(
+              value: _FakePreferencesDataSource(),
+            ),
+          ],
           child: const TestScopedSource(
             keyPrefix: 'search',
             builder: _probeBuilder,
@@ -966,7 +1084,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('hasSearchBloc=false'), findsOneWidget);
-      expect(find.text('innerHasSearchBloc=false'), findsOneWidget);
+      expect(find.text('innerHasSearchBloc=true'), findsOneWidget);
+      expect(recent.watchCount, greaterThan(0));
       expect(find.byType(SearchScreen), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
@@ -1019,6 +1138,53 @@ void main() {
 
       expect(find.text('innerHasSearchBloc=true'), findsOneWidget);
       expect(recent.watchCount, greaterThan(0));
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // 直播能力降级
+  // -------------------------------------------------------------------------
+  group('live capability degradation', () {
+    testWidgets('live route degrades when live view is disabled', (
+      tester,
+    ) async {
+      final appBloc = AppBloc(userDataRepository: FakeUserDataRepository());
+      final catalog = MediaSourceCatalog([
+        MediaSourceDefinition(
+          id: 'live',
+          fallbackName: 'Live',
+          create: () => LiveCapableMediaSource('live'),
+        ),
+      ]);
+      final router = GoRouter(
+        initialLocation: '/live/1',
+        routes: [$liveRouteData],
+      );
+
+      await tester.pumpWidget(
+        _RouterTestWrapper(
+          appBloc: appBloc,
+          catalog: catalog,
+          router: router,
+          extraProviders: [
+            Provider<DataSourceConfig>.value(
+              value: DataSourceConfig().withFeatureEnabled(
+                sourceId: 'live',
+                feature: ProductFeature.liveView,
+                enabled: false,
+              ),
+            ),
+          ],
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(NoMediaSourceScreen), findsOneWidget);
+      expect(
+        find.text('Live viewing is unavailable for this source'),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
     });
   });

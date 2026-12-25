@@ -37,18 +37,33 @@ class const SearchRouteData({
       key: ValueKey('search-result:${effectiveSource.id}'),
       source: effectiveSource.id,
       child: Builder(
-        builder: (context) => MultiBlocProvider(
-          providers: [
-            if (context.read<SearchSuggestRepository?>() != null)
-              BlocProvider<SearchBloc>(
-                create: (context) => SearchBloc(
-                  searchSuggestRepository: context.read(),
-                  recentSearchQueryRepository: context.read(),
-                  getRentSearchQueriesUseCase: context.read(),
-                  preferences: context.read<PreferencesDataSource>(),
-                  initQuery: keyword,
-                ),
+        builder: (context) {
+          final screen = SearchResultScreen(
+            query: keyword,
+            // 深链冷启动时结果页就是栈底，`pop` 无处可退（#1196）。回到搜索
+            // 入口分支，与 [FeedEntryDetailRouteData] 的栈底处理一致。
+            onBackClick: () => popOrGo(context, Routes.searchEntry),
+            source: effectiveSource.id,
+            onVideo: context.defaultNavigateToVideo,
+            onSpace: context.defaultNavigateToSpace,
+            onLive: context.defaultNavigateToLive,
+            onReplaceSearch: (query, {source}) =>
+                context.replaceSearchResult(query, source: source),
+          );
+          final providers = <SingleChildWidget>[
+            // 联想是可选能力，本地搜索历史不是：没有 SearchSuggestRepository
+            // 时仍建 bloc，结果页的输入浮层照常显示历史与删除操作。
+            BlocProvider<SearchBloc>(
+              lazy: false,
+              create: (context) => SearchBloc(
+                searchSuggestRepository: context
+                    .read<SearchSuggestRepository?>(),
+                recentSearchQueryRepository: context.read(),
+                getRentSearchQueriesUseCase: context.read(),
+                preferences: context.read<PreferencesDataSource>(),
+                initQuery: keyword,
               ),
+            ),
             if (context.read<VideoSearchRepository?>()
                 case final searchContentsRepo?)
               BlocProvider<SearchResultBloc<VideoModel>>(
@@ -73,20 +88,9 @@ class const SearchRouteData({
                   query: keyword,
                 ),
               ),
-          ],
-          child: SearchResultScreen(
-            query: keyword,
-            // 深链冷启动时结果页就是栈底，`pop` 无处可退（#1196）。回到搜索
-            // 入口分支，与 [FeedEntryDetailRouteData] 的栈底处理一致。
-            onBackClick: () => popOrGo(context, Routes.searchEntry),
-            source: effectiveSource.id,
-            onVideo: context.defaultNavigateToVideo,
-            onSpace: context.defaultNavigateToSpace,
-            onLive: context.defaultNavigateToLive,
-            onReplaceSearch: (query, {source}) =>
-                context.replaceSearchResult(query, source: source),
-          ),
-        ),
+          ];
+          return MultiBlocProvider(providers: providers, child: screen);
+        },
       ),
     );
   }

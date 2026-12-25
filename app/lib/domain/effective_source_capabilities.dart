@@ -15,7 +15,7 @@ import 'product_feature.dart';
 /// feed instances, not copies: feed objects are stateful (they carry the next
 /// page continuation token), so filtering must keep the same references.
 @immutable
-final class const EffectiveSourceCapabilities({
+final class const EffectiveSourceCapabilities._({
   required final String sourceId,
   required final bool sourceEnabled,
   required final Set<ProductFeature> features,
@@ -23,6 +23,25 @@ final class const EffectiveSourceCapabilities({
   required final List<LiveRoomFeedRemoteDataSource> liveFeeds,
   required final bool videoStreamAvailable,
 }) {
+  /// Wraps the supplied collections so callers cannot mutate the snapshot.
+  // 工厂需要先做不可变拷贝，不能写成 primary constructor。
+  // ignore: unnecessary_type_name_in_constructor
+  factory EffectiveSourceCapabilities({
+    required String sourceId,
+    required bool sourceEnabled,
+    required Iterable<ProductFeature> features,
+    required Iterable<VideoFeedRemoteDataSource> videoFeeds,
+    required Iterable<LiveRoomFeedRemoteDataSource> liveFeeds,
+    required bool videoStreamAvailable,
+  }) => EffectiveSourceCapabilities._(
+    sourceId: sourceId,
+    sourceEnabled: sourceEnabled,
+    features: Set.unmodifiable(features),
+    videoFeeds: List.unmodifiable(videoFeeds),
+    liveFeeds: List.unmodifiable(liveFeeds),
+    videoStreamAvailable: videoStreamAvailable,
+  );
+
   /// Whether [feature] is supported, user-enabled and has all its parent
   /// features enabled.
   bool allows(ProductFeature feature) => features.contains(feature);
@@ -41,16 +60,17 @@ EffectiveSourceCapabilities resolveEffectiveSourceCapabilities({
   required DataSourceConfig config,
 }) {
   final sourceEnabled = config.isSourceEnabled(sourceId);
+  final features = Set.unmodifiable({
+    for (final feature in ProductFeature.values)
+      if (feature.isSupportedBy(capabilities) &&
+          config.isFeatureEnabled(feature, sourceId: sourceId))
+        feature,
+  });
 
-  return EffectiveSourceCapabilities(
+  return EffectiveSourceCapabilities._(
     sourceId: sourceId,
     sourceEnabled: sourceEnabled,
-    features: Set.unmodifiable({
-      for (final feature in ProductFeature.values)
-        if (feature.isSupportedBy(capabilities) &&
-            config.isFeatureEnabled(feature, sourceId: sourceId))
-          feature,
-    }),
+    features: features,
     videoFeeds: List.unmodifiable(
       capabilities.feeds.videos.where(
         (feed) => config.isFeedEnabled(
@@ -71,6 +91,10 @@ EffectiveSourceCapabilities resolveEffectiveSourceCapabilities({
     ),
     // Stream is a sub-capability of video view, not a product feature: it has
     // no user switch and only controls whether a playback entry can exist.
-    videoStreamAvailable: sourceEnabled && capabilities.video.stream != null,
+    // A disabled or unsupported video view also removes playback.
+    videoStreamAvailable:
+        sourceEnabled &&
+        features.contains(ProductFeature.videoView) &&
+        capabilities.video.stream != null,
   );
 }

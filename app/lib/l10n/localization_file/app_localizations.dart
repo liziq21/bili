@@ -2039,6 +2039,12 @@ abstract class AppLocalizations {
   /// **'The live stream\'s source is unavailable'**
   String get liveSourceUnavailable;
 
+  /// Live route - the source does not provide or the user disabled live viewing
+  ///
+  /// In en, this message translates to:
+  /// **'Live viewing is unavailable for this source'**
+  String get liveViewUnavailable;
+
   /// Creator route - the creator's source is unavailable
   ///
   /// In en, this message translates to:

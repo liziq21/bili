@@ -106,6 +106,15 @@ class HomeState({
       liveSections,
       kind: 'live',
       usedTabIds: usedTabIds,
+      preferredTabId: (section) {
+        // 视频和直播共用 feedId 时，HomeConfig 把直播 tab 存成 `<id>:live`。
+        // 即使视频 Feed 被有效能力过滤掉，也要用这个 id 去匹配直播 tab，
+        // 否则会落到视频 tab 上，套用它的文案和可见性。
+        final qualified = '${section.id}:live';
+        return sourceConfig.tabs.any((tab) => tab.id == qualified)
+            ? qualified
+            : null;
+      },
     );
     final List<({int index, HomeTabConfig tab})> configuredTabs =
         [
@@ -174,10 +183,11 @@ class HomeState({
     List<FeedSectionState<T>> sections, {
     required String kind,
     required Set<String> usedTabIds,
+    String? Function(FeedSectionState<T> section)? preferredTabId,
   }) {
     final result = <String, FeedSectionState<T>>{};
     for (final section in sections) {
-      var tabId = section.id;
+      var tabId = preferredTabId?.call(section) ?? section.id;
       if (usedTabIds.contains(tabId)) {
         var suffix = 2;
         tabId = '${section.id}:$kind';

@@ -1646,6 +1646,10 @@
   "@liveSourceUnavailable": {
     "description": "Live route - the live room's source is unavailable"
   },
+  "liveViewUnavailable": "直播观看不可用",
+  "@liveViewUnavailable": {
+    "description": "Live route - the source does not provide or the user disabled live viewing"
+  },
   "creatorSourceUnavailable": "创作者所属的数据源不可用",
   "@creatorSourceUnavailable": {
     "description": "Creator route - the creator's source is unavailable"

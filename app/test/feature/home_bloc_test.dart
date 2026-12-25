@@ -775,6 +775,25 @@ void main() {
       );
     });
 
+    test('a filtered-out video tab does not capture its live sibling', () {
+      final state = HomeState(
+        sourceId: 'test',
+        homeConfig: HomeConfig({
+          'test': HomeSourceConfig(const [
+            HomeTabConfig(id: 'shared', label: '视频', isVisible: false),
+            HomeTabConfig(id: 'shared:live', label: '直播', sortOrder: 1),
+          ]),
+        }),
+        liveSections: const [
+          FeedSectionState<LiveRoomModel>(id: 'shared', title: '直播'),
+        ],
+      );
+
+      expect(state.filters.single.id, HomeState.liveFilterId('shared'));
+      expect(state.filters.single.label, '直播');
+      expect(state.visibleLiveSections.single.id, 'shared');
+    });
+
     test('Consumes configured tab visibility, order, and main tab', () {
       final state = HomeState(
         sourceId: 'test',

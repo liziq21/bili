@@ -16,7 +16,7 @@ import 'package:app/providers/media_sources_provider.dart';
 import 'package:app/providers/service_source_providers.dart';
 import 'package:data/data.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Page;
 import 'package:model/model.dart';
 import 'package:provider/provider.dart';
 
@@ -53,10 +53,12 @@ class _CapabilitySource(
   @override final String id,
   @override final SourceCapabilities capabilities,
 ) extends MediaSource {
-  bool closed = false;
+  int closeCount = 0;
+
+  bool get closed => closeCount > 0;
 
   @override
-  Future<void> close() async => closed = true;
+  Future<void> close() async => closeCount++;
 }
 
 class _ThrowingCapabilitiesSource() extends MediaSource {
@@ -474,6 +476,7 @@ void main() {
       await tester.pump();
 
       expect(source.closed, isTrue);
+      expect(source.closeCount, 1);
     });
 
     testWidgets('disabling one feature leaves other repositories intact', (

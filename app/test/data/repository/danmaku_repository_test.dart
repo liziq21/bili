@@ -5,6 +5,37 @@ import 'package:model/model.dart';
 
 import '../../helpers/danmaku_fakes.dart';
 
+class _RecordingDanmakuSource() extends DanmakuRemoteDataSource {
+  String? videoId;
+  int? pageIndex;
+
+  @override
+  String get sourceId => 'test';
+
+  @override
+  Future<Result<List<DanmakuComment>, Exception>> getDanmaku(
+    String videoId, {
+    int? pageIndex,
+  }) async {
+    this.videoId = videoId;
+    this.pageIndex = pageIndex;
+    return const Result.success(<DanmakuComment>[]);
+  }
+}
+
+class _RecordingLiveDanmakuSource() extends LiveDanmakuRemoteDataSource {
+  int? roomId;
+
+  @override
+  String get sourceId => 'test';
+
+  @override
+  Stream<DanmakuComment> liveDanmaku(int roomId) {
+    this.roomId = roomId;
+    return const Stream.empty();
+  }
+}
+
 void main() {
   test(
     'a missing video source returns an error result, not empty data',
@@ -47,5 +78,18 @@ void main() {
       isA<Success<List<DanmakuComment>, Exception>>(),
     );
     await expectLater(repository.liveDanmaku(1), emitsDone);
+  });
+
+  test('forwards the exact video, page and room ids', () async {
+    final video = _RecordingDanmakuSource();
+    final live = _RecordingLiveDanmakuSource();
+    final repository = AppDanmakuRepository(video, live);
+
+    await repository.getDanmaku('v1', pageIndex: 3);
+    repository.liveDanmaku(42);
+
+    expect(video.videoId, 'v1');
+    expect(video.pageIndex, 3);
+    expect(live.roomId, 42);
   });
 }

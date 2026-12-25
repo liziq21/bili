@@ -22,9 +22,21 @@ class const LiveRouteData({required final String roomId, final String? source})
 
     return ServiceSourceProviders(
       source: effectiveSource.id,
-      child: LiveScreen(
-        roomId: roomId,
-        onBackClick: () => popOrGo(context, Routes.home),
+      child: Builder(
+        builder: (context) {
+          // live_view 关闭时组合根不注册 AppLiveRoomRepository；LiveScreen
+          // 仍会构建需要 LiveBloc 的子树，必须在这里先给出不可用状态。
+          if (context.read<AppLiveRoomRepository?>() == null) {
+            return NoMediaSourceScreen(
+              message: AppLocalizations.of(context)!.liveViewUnavailable,
+              onGoHome: goHomeCallback(context),
+            );
+          }
+          return LiveScreen(
+            roomId: roomId,
+            onBackClick: () => popOrGo(context, Routes.home),
+          );
+        },
       ),
     );
   }

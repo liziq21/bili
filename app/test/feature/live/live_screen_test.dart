@@ -3,7 +3,10 @@ import 'dart:ui' show SemanticsAction;
 
 import 'package:app/data/repository/app_live_room_repository.dart';
 import 'package:app/design/design.dart';
+import 'package:app/domain/effective_source_capabilities.dart';
+import 'package:app/domain/product_feature.dart';
 import 'package:app/feature/live/live_screen.dart';
+import 'package:app/feature/live/live_danmaku_overlay.dart';
 import 'package:app/player/media_playback_controller.dart';
 import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:app/player/danmaku/danmaku_settings.dart';
@@ -91,9 +94,16 @@ Widget _buildScreen(
   Widget Function(BuildContext context, MediaPlaybackController controller)?
   surfaceBuilder,
   VoidCallback? onBackClick,
+  EffectiveSourceCapabilities? effective,
 }) {
-  return Provider<AppLiveRoomRepository>.value(
-    value: AppLiveRoomRepository(source),
+  return MultiProvider(
+    providers: [
+      Provider<AppLiveRoomRepository>.value(
+        value: AppLiveRoomRepository(source),
+      ),
+      if (effective != null)
+        Provider<EffectiveSourceCapabilities>.value(value: effective),
+    ],
     child: MaterialApp(
       locale: locale,
       localizationsDelegates: const [
@@ -158,6 +168,36 @@ void main() {
     // 内嵌布局不再把控制条藏到全屏后面：播放/暂停与全屏入口都可达（#889）。
     expect(find.byTooltip('Pause'), findsOneWidget);
     expect(find.byTooltip('Toggle fullscreen'), findsOneWidget);
+  });
+
+  testWidgets('live danmaku overlay is hidden when the feature is disabled', (
+    tester,
+  ) async {
+    final source = _FakeLiveDataSource()..streamSucceeds = true;
+    final controller = MediaPlaybackController(FakePlatformPlayer());
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(
+      _buildScreen(
+        source,
+        playbackController: controller,
+        surfaceBuilder: (_, _) =>
+            const SizedBox.expand(child: ColoredBox(color: Color(0xFF000000))),
+        effective: EffectiveSourceCapabilities(
+          sourceId: 'fake',
+          sourceEnabled: true,
+          features: const {ProductFeature.liveView},
+          videoFeeds: const [],
+          liveFeeds: const [],
+          videoStreamAvailable: false,
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 10));
+    await tester.pump();
+
+    expect(find.byType(LiveDanmakuOverlay), findsNothing);
   });
 
   testWidgets(
