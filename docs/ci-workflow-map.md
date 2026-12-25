@@ -4,7 +4,7 @@
 |---|---|---|
 | `ci.yml` | push / PR | 唯一入口：调用下面各 `ci-*.yml` 可复用 workflow |
 | `ci-format.yml` | 由 `ci.yml` 调用 | Check Formatting |
-| `ci-test.yml` | 由 `ci.yml` 调用 | Run Flutter Test (矩阵) |
+| `ci-test.yml` | 由 `ci.yml` 调用 | Run Flutter Test（App，Flutter SDK 矩阵）/ Run Package Tests（Flutter 官方工具，单一 pin SDK） |
 | `ci-build.yml` | 由 `ci.yml` 调用 | Build Flutter App (android) (矩阵) / Build Flutter App (web)（单版本，`.fvmrc`） |
 | `ci-tools.yml` | 由 `ci.yml` 调用 | Tool Tests |
 | `ci-skills.yml` | 由 `ci.yml` 调用 | scan-skills（SARIF 上传到 Code Scanning） |
