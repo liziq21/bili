@@ -142,10 +142,10 @@ class RequiredChecksContractTest(unittest.TestCase):
         text = CI.read_text(encoding='utf-8')
         self.assertIn('pull_request:', text)
         pr_block = text[text.index('pull_request:'):text.index('concurrency:')]
-        pr_block = re.sub(r'(?m)#.*
+        pr_block = re.sub(r'(?m)#.*$', '', pr_block)
+        self.assertNotIn('branches:', pr_block)
         self.assertIn('子 workflow', text)
         self.assertIn('互相取消', text)
-
     def test_scope_skips_are_explicitly_reported(self) -> None:
         test_workflow = CI_TEST.read_text(encoding='utf-8')
         build_workflow = CI_BUILD.read_text(encoding='utf-8')
