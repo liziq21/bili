@@ -2,11 +2,30 @@
 """Tests for the repository-specific CI test-scope adapter."""
 
 import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
 
-from ci_test_scope import classify_changes
+from ci_test_scope import _read_git_changes, classify_changes
 
 
 class ClassifyChangesTest(unittest.TestCase):
+
+    @patch("ci_test_scope.subprocess.run")
+    def test_git_diff_nul_records_are_parsed_without_losing_deleted_paths(self, run):
+        run.side_effect = [
+            SimpleNamespace(stdout="base-sha\\n"),
+            SimpleNamespace(
+                stdout="M\\0packages/bilibili/lib/client.dart\\0"
+                "D\\0packages/bilibili/bpi/pubspec.yaml\\0"
+            ),
+        ]
+        self.assertEqual(
+            _read_git_changes("main"),
+            [
+                ("M", "packages/bilibili/lib/client.dart"),
+                ("D", "packages/bilibili/bpi/pubspec.yaml"),
+            ],
+        )
     def test_main_push_runs_all_checks(self):
         scope = classify_changes([], is_main_push=True)
         self.assertEqual(scope.package_test_mode, "full")
