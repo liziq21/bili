@@ -103,7 +103,7 @@ class MappingCheckTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             _write(root / 'packages/model/pubspec.yaml', 'name: model\\n')
-            with patch.dict(test_matrix.PACKAGE_TEST_EXCEPTIONS, {'packages/removed': 'old'}):
+            with patch.dict(test_matrix.PACKAGE_TEST_EXCEPTIONS, {'packages/removed': 'old'}, clear=True):
                 problems = test_matrix.check_package_test_coverage(root)
             self.assertIn('Stale Package test exception', problems[0])
 
