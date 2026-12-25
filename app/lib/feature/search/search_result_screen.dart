@@ -7,6 +7,7 @@ import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../data/repository/local_library_repository.dart';
+import '../../data/model/recent_search_query.dart';
 import '../../data/repository/recent_search_query/recent_search_query_repository.dart';
 import '../../data/repository/user_data/user_data_repository.dart';
 import '../../database/app_database.dart';
@@ -24,6 +25,7 @@ import '../../ui/search/creator_profile_item.dart';
 import '../../ui/video_actions_sheet.dart';
 import '../../ui/video_card.dart';
 import 'app_search_anchor.dart';
+import 'bloc/search_bloc.dart';
 import 'bloc/search_result_bloc.dart';
 import 'common_widgets/active_filter_chips.dart';
 import 'common_widgets/filter_bar.dart';
@@ -202,6 +204,28 @@ class _SearchResultScreenState() extends State<SearchResultScreen> {
     final sources =
         context.read<MediaSourceCatalog?>()?.definitions ?? const [];
     final activeSourceId = widget.source;
+    final recentRepository = context.read<RecentSearchQueryRepository?>();
+    final recentQueries = context.select<SearchBloc?, List<RecentSearchQuery>>(
+      (bloc) => bloc?.state.recentSearchQueries ?? const [],
+    );
+
+    void deleteRecentSearch(String query) {
+      if (recentRepository == null) return;
+      unawaited(
+        recentRepository.deleteRecentSearchQuery(query).onError((error, _) {
+          // 历史只是辅助信息，删除失败不打断当前结果页。
+        }),
+      );
+    }
+
+    void clearRecentSearches() {
+      if (recentRepository == null) return;
+      unawaited(
+        recentRepository.clearRecentSearchQueries().onError((error, _) {
+          // 同上。
+        }),
+      );
+    }
 
     final tabs = <Tab>[];
     final views = <Widget>[];
@@ -233,6 +257,13 @@ class _SearchResultScreenState() extends State<SearchResultScreen> {
             padding: const EdgeInsets.symmetric(vertical: titleVerticalPadding),
             child: AppSearchAnchor(
               initialQuery: widget.query,
+              recentSearchQuery: recentQueries,
+              onDeleteRecentSearch: recentRepository == null
+                  ? null
+                  : deleteRecentSearch,
+              onClearRecentSearch: recentRepository == null
+                  ? null
+                  : clearRecentSearches,
               // 默认 SearchBar 最大宽度 800：1280 宽窗口里搜索框与右侧筛选
               // 图标之间会空出近 400px。这里放开上限让搜索框铺满标题区。
               barConstraints: const BoxConstraints(

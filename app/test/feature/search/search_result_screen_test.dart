@@ -4,6 +4,8 @@ import 'package:app/data/repository/recent_search_query/recent_search_query_repo
 import 'package:app/data/repository/search_contents_repository.dart';
 import 'package:app/database/app_database.dart';
 import 'package:app/feature/search/app_search_anchor.dart';
+import 'package:app/domain/get_recent_search_queries_use_case.dart';
+import 'package:app/feature/search/bloc/search_bloc.dart';
 import 'package:app/feature/search/bloc/search_result_bloc.dart';
 import 'package:app/feature/search/search_result.dart';
 import 'package:app/feature/search/search_result_screen.dart';
@@ -27,6 +29,7 @@ import 'package:flutter/semantics.dart';
 import 'package:youtube/youtube.dart';
 
 import '../../helpers/media_source_fakes.dart';
+import '../../helpers/preferences_fakes.dart';
 
 class const FakeVideoSearchRepository({final List<VideoModel> items = const []})
     implements SearchContentsRepository<VideoModel> {
@@ -64,8 +67,10 @@ class TrackingFailingVideoSearchRepository()
 class const _RateLimited() implements RateLimitedFailure;
 
 /// 记录最近搜索的写入，可选写入失败。
-class RecordingRecentSearchRepository({final bool failOnWrite = false})
-    implements RecentSearchQueryRepository {
+class RecordingRecentSearchRepository({
+  final bool failOnWrite = false,
+  final List<RecentSearchQuery> initialQueries = const [],
+}) implements RecentSearchQueryRepository {
   final written = <String>[];
 
   @override
@@ -79,7 +84,7 @@ class RecordingRecentSearchRepository({final bool failOnWrite = false})
 
   @override
   Stream<List<RecentSearchQuery>> getRecentSearchQueries(int limit) =>
-      const Stream.empty();
+      Stream.value(initialQueries);
 
   @override
   Future<void> deleteOldSearchQueries(int retentionDays) async {}
@@ -196,6 +201,51 @@ Future<void> _waitForSubscription(
 }
 
 void main() {
+  testWidgets('result page shows local history when suggest is unavailable', (
+    tester,
+  ) async {
+    final recent = RecordingRecentSearchRepository(
+      initialQueries: [
+        RecentSearchQuery(query: 'saved query', queriedDate: DateTime(2026)),
+      ],
+    );
+    final searchBloc = SearchBloc(
+      searchSuggestRepository: null,
+      recentSearchQueryRepository: recent,
+      getRentSearchQueriesUseCase: GetRecentSearchQueriesUseCase(
+        recentSearchQueryRepository: recent,
+      ),
+      preferences: FakePreferencesDataSource(),
+      initQuery: 'fresh',
+    )..add(MonitorRecentSearches());
+    addTearDown(searchBloc.close);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: const [
+          ...AppLocalizations.localizationsDelegates,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: MultiProvider(
+          providers: [
+            RepositoryProvider<RecentSearchQueryRepository>.value(
+              value: recent,
+            ),
+            BlocProvider<SearchBloc>.value(value: searchBloc),
+          ],
+          child: const SearchResultScreen(query: 'fresh'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byType(SearchBar));
+    await tester.pumpAndSettle();
+
+    expect(find.text('saved query'), findsOneWidget);
+  });
+
   testWidgets(
     'SearchResultScreen renders fallback tab headers without raw identifier key',
     (tester) async {

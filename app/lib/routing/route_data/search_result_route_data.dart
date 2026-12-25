@@ -62,7 +62,7 @@ class const SearchRouteData({
                 getRentSearchQueriesUseCase: context.read(),
                 preferences: context.read<PreferencesDataSource>(),
                 initQuery: keyword,
-              ),
+              )..add(MonitorRecentSearches()),
             ),
             if (context.read<VideoSearchRepository?>()
                 case final searchContentsRepo?)
