@@ -29,14 +29,14 @@ MediaSource
 | 技术能力 | Repository/编排 | 消费者/功能 | 说明 |
 |---|---|---|---|
 | search.videos | AppVideoSearchRepository | Search Feature | 透传 SearchQuery |
-| search.creatorProfiles | AppCreatorProfileSearchRepository | Creator Search | 当前转发 query/pageKey |
-| search.creatorProfile | AppCreatorProfileRepository + CreatorProfileDao + 可选搜索 fallback | Creator profile route | 直接读取优先；限流不退回搜索 |
+| search.creatorProfiles | AppCreatorProfileSearchRepository | Creator Search | 只转发 query/pageKey；无排序/过滤元数据 |
+| creator.profile | AppCreatorProfileRepository + CreatorProfileDao + 可选搜索 fallback | Creator profile route | 直接读取优先；限流不退回搜索 |
 | search.liveRooms | AppLiveRoomSearchRepository | Live search | 关键词查询 |
 | search.suggest | AppSearchSuggestRepository | Search input | 联想独立 |
 | video.detail + optional video.stream | AppVideoDetailRepository | Video detail/player | 详情可用不代表播放可用 |
 | video.comments + optional replies | VideoCommentRepository | Comments UI | 回复能力独立注入 |
 | video.danmaku | DanmakuRepository | Video player overlay | 与直播弹幕分离 |
-| live.detail | AppLiveRoomRepository | Live viewing | 当前 detail interface 也包含 stream 方法 |
+| live.detail + optional live.stream | AppLiveRoomRepository | Live viewing | 两个能力独立注入；无流时详情可用、播放明确失败 |
 | live.danmaku | DanmakuRepository | Live player overlay | 流式订阅/取消 |
 | channel.videos | AppChannelVideosRepository + FeedRepository | Channel page + subscription sync | 两个消费者，不同用户开关 |
 | channel.articles | FeedRepository | Subscription sync | channel_articles UI 尚未接入 |
@@ -48,6 +48,7 @@ MediaSource
 
 - required：comment_replies 依赖 video_comments；effective projection 负责关闭父功能时禁用子功能。
 - optional：video.stream 是 video_view 的可选子能力；详情页仍可显示。
+- optional：live.stream 是 live_view 的可选子能力；EffectiveSourceCapabilities 用 `liveStreamAvailable` 单独投影，来源只有 live.detail 时 `AppLiveRoomRepository` 仍被注册，流请求返回明确失败。
 - shared consumer contract：channel.videos 被频道页和订阅后台共用；产品开关不可混同。
 - alternative：CreatorProfile direct lookup 可回退搜索，但 RateLimitedFailure 不回退以避免重复消耗共享风控额度。
 - stateful lifetime：YouTube discovery Feed 的 continuation token 存在 Feed 实例内；source scope 重建必须同步丢弃旧实例及其 token。
@@ -62,14 +63,19 @@ MediaSource
 5. Repository 不拥有/关闭来源实例或应用根拥有的 HTTP client。
 6. 有状态能力实例必须在 source scope 内保持稳定身份；过滤 Feed 只能保留原对象引用，不能复制。
 
-## 5. 当前结构缺口
+## 5. 结构缺口状态
 
-- CreatorProfile 按 ID 读取不属于 Search 语义，却在 SearchCapabilities bundle 内。
-- LiveRoomDetailRemoteDataSource 同时暴露详情与流地址；详情和流失败边界不同，当前 ProductFeature live_view 只按 live.detail 判断支持。
-- SearchContentsRepository<T> 让搜索类型共享统一元数据/参数接口，但 CreatorProfileSearch 的实际转发路径不消费 sort/filter。
+已解决（#1340）：
+
+- CreatorProfile 按 ID 读取已从 SearchCapabilities 移入 `CreatorCapabilities.profile`；`creator_profile` 产品功能只依赖该字段。
+- 直播流已从详情接口拆出为 `LiveRoomStreamRemoteDataSource`（`live.stream`）；`live_view` 由 `live.detail` 决定，`live.stream` 是可选子能力，由 `liveStreamAvailable` 单独投影。
+- 搜索参数契约已审查：CreatorProfileSearch 与 LiveRoomSearch 声明空 filters/sortOptions 且只消费 query/pageKey；VideoSearch 声明并消费排序/过滤。共享 `SearchContentsRepository<T>` 保留，但新增搜索必须同时声明元数据与实际消费字段。
+
+仍然存在：
+
 - Channel articles 产品功能已在目录中，但当前缺少完整页面 Repository/消费者；ADR-0003 明确暂不视为已交付功能。
 
-这些是契约一致性审查项，不授权执行者自行扩大重构。实施前必须逐一检查所有实现、Provider、测试和 ADR。
+剩余缺口不属于 #1340 的交付范围，也不授权在后续 PR 中自行扩大重构；实施前必须逐一检查所有实现、Provider、测试和 ADR。
 
 ## 6. 非目标
 

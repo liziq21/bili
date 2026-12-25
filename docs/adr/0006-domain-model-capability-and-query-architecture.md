@@ -82,6 +82,8 @@ VideoModel 是摘要，VideoDetail 是聚合读模型；CreatorProfile 与 Local
 
 ## 3. 现状与明确的代码缺口
 
+以下是 #1340 实施前的基线核验，缺口 1–3 已在 #1340 关闭（见 §6）；第 4 项仍按 ADR-0005 专项追踪。
+
 本次核验确认：
 - `CreatorProfileRemoteDataSource.getProfile(id)` 是精确读取，不是搜索；当前放在 `SearchCapabilities.creatorProfile` 只是历史分组，不符合 D1/D6。
 - `LiveRoomDetailRemoteDataSource` 同时暴露 `getLiveRoomDetail` 与 `getLiveRoomStream`，但二者请求与错误边界不同；`ProductFeature.liveView` 目前按一个 `live.detail` 判断可用。这与 D6 的细粒度原则不一致。
@@ -118,3 +120,15 @@ VideoModel 是摘要，VideoDetail 是聚合读模型；CreatorProfile 与 Local
 - 每个能力与查询参数映射必须有来源级测试。
 - Feed/分页 token 必须有跨实例、跨查询、刷新并发和缺失 token 测试。
 - PR 同步更新本文链接的五份文档、source-injection 规范和能力测试矩阵。
+
+## 7. 实施状态
+
+### #1340（2026-12-25）
+
+§4 的第 1–3 项已落地，代码见 commit `0ccfef86d6624c791be5a65d1b48a708a4ae8513`：
+
+1. `CreatorProfileRemoteDataSource` 已移入独立的 `CreatorCapabilities.profile`；`SearchCapabilities` 只保留 `creatorProfiles` 搜索。`creator_profile` 产品功能只依赖 `creator.profile`。
+2. `LiveRoomDetailRemoteDataSource` 只保留 `getLiveRoomDetail`；新增 `LiveRoomStreamRemoteDataSource` 与 `LiveCapabilities.stream`。`live_view` 仍由 `live.detail` 决定，`live.stream` 是可选的子能力，投影为 `EffectiveSourceCapabilities.liveStreamAvailable`；`AppLiveRoomRepository` 在流能力缺失时返回明确失败，Bilibili 共享同一个 live API client 与探测客户端工厂。
+3. 搜索元数据与真实参数已审查：`CreatorProfileSearch`、`LiveRoomSearch`、`AggregateSearch` 声明空 filters/sortOptions 且只消费 query/pageKey；`VideoSearch` 声明并消费排序与时长过滤。共享 `SearchContentsRepository<T>` 保留，新增搜索能力必须同时声明元数据与实际消费字段，并由来源级测试锁定。
+
+五份架构文档、`app/docs/source-injection.md` 与 `packages/data/README.md` 已同步。剩余缺口（频道专栏页消费者、ADR-0005 订阅同步）不在本工单范围。

@@ -16,6 +16,16 @@
 
 - `lib/src/models/`：共享规范数据模型与领域原语
 - `lib/src/remote_data_source.dart`：`RemoteDataSource` 核心抽象与能力接口
+- `lib/src/source_capabilities.dart`：按业务域分组的 `SourceCapabilities`（`video`、`live`、`creator`、`search`、`feed` 等）
+
+## 能力分组约定
+
+`SourceCapabilities` 的每个 bundle 表达同一业务域内的独立远端操作，来源只声明实际实现的接口：
+
+- `creator.profile`：按 ID 精确读取创作者资料（`CreatorProfileRemoteDataSource`），不属于搜索。
+- `search.creatorProfiles`：按关键词搜索创作者（`CreatorProfileSearchRemoteDataSource`）。
+- `live.detail` / `live.stream`：直播间详情与直播流地址是不同请求和错误边界；只提供详情时仍能进入直播间，流调用必须明确失败。
+- 搜索能力的 `filters` / `sortOptions` 声明必须与 `search*` 方法实际消费的参数一致；不支持的选项声明为空，调用方不会看到未生效的选项。
 
 ## 开发命令
 
