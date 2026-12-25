@@ -18,12 +18,6 @@ from dataclasses import dataclass
 from pathlib import PurePosixPath
 from typing import Iterable
 
-KNOWN_PACKAGE_ROOTS = (
-    "packages/bilibili/",
-    "packages/youtube/",
-    "packages/data/",
-    "packages/model/",
-)
 SHARED_PACKAGE_ROOTS = ("packages/data/", "packages/model/")
 PACKAGE_DOCUMENT_NAMES = {"AGENTS.md", "README.md", "CONTRIBUTING.md", "CHANGELOG.md"}
 ROOT_DOCUMENT_FILES = {
@@ -116,8 +110,34 @@ def _requires_runtime_build(path: str) -> bool:
     return not _is_non_runtime_global(path)
 
 
+def _discover_package_roots(revision: str) -> tuple[str, ...]:
+    """Discover Package roots from tracked pubspec manifests at a Git revision."""
+    if (
+        not re.fullmatch(r"[A-Za-z0-9._/-]+", revision)
+        or revision.startswith("-")
+        or ".." in revision
+    ):
+        raise ValueError(f"Unsafe Git revision: {revision!r}")
+
+    output = subprocess.run(
+        [
+            "git", "ls-tree", "-r", "-z", "--name-only", "--full-tree",
+            revision, "--", "packages",
+        ],
+        check=True, text=True, capture_output=True,
+    ).stdout
+    paths = [path for path in output.split("\\0") if path]
+    return tuple(sorted({
+        path.removesuffix("/pubspec.yaml") + "/"
+        for path in paths
+        if path.startswith("packages/") and path.endswith("/pubspec.yaml")
+    }))
+
+
 def classify_changes(
-    changes: Iterable[tuple[str, str]], *, is_main_push: bool = False
+    changes: Iterable[tuple[str, str]], *,
+    is_main_push: bool = False,
+    package_roots: Iterable[str] | None = None,
 ) -> TestScope:
     """Return full, selective, or skip package test mode plus build/test gates.
 
@@ -143,11 +163,15 @@ def classify_changes(
     ]
 
     if package_paths:
-        unknown_package_paths = [
-            path for path in package_paths
-            if path != "packages/AGENTS.md"
-            and not any(path.startswith(root) for root in KNOWN_PACKAGE_ROOTS)
-        ]
+        discovered_roots = tuple(package_roots or ())
+        unknown_package_paths = (
+            [
+                path for path in package_paths
+                if path != "packages/AGENTS.md"
+                and not any(path.startswith(root) for root in discovered_roots)
+            ]
+            if package_roots is not None else []
+        )
         shared_package_runtime_changes = any(
             path.startswith(root) and not _is_package_test_or_fixture(path)
             for path in package_paths for root in SHARED_PACKAGE_ROOTS
@@ -167,7 +191,7 @@ def classify_changes(
         ):
             reasons = []
             if unknown_package_paths:
-                reasons.append("new or unrecognized package path")
+                reasons.append("path is not inside a Package discovered from pubspec.yaml")
             if shared_package_runtime_changes:
                 reasons.append("shared data/model package has downstream consumers")
             if package_document_changes:
@@ -252,7 +276,13 @@ def main() -> int:
     try:
         scope = (
             TestScope("full", True, True, True, "push to main always runs all checks and the full matrix")
-            if is_main_push else classify_changes(_read_git_changes(args.base_ref))
+            if is_main_push else classify_changes(
+                _read_git_changes(args.base_ref),
+                package_roots=(
+                    *_discover_package_roots(args.base_ref),
+                    *_discover_package_roots("HEAD"),
+                ),
+            )
         )
     except (OSError, subprocess.CalledProcessError, RuntimeError, ValueError) as error:
         print(f"Unable to determine changed-file scope: {error}", file=sys.stderr)
