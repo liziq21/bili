@@ -43,7 +43,9 @@ jobs:
 
       - id: scope
         name: Classify runtime build inputs
-        run: python3 tool/ci_test_scope.py --base-ref main
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.sha || 'main' }}
+        run: python3 tool/ci_test_scope.py --base-ref "$BASE_REF"
 
   build_androidApp:
     name: Build Flutter App (android)
