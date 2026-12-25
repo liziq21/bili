@@ -178,8 +178,9 @@ subscription_videos | subscription_articles -> FeedRepository + FeedLoadManager�
   `ConfiguredSourceUnavailable`，因此禁用来源不会产生实例、请求或 `close()`；
 - 会话用 `EffectiveSourceCapabilities` 暴露 `subscriptionVideos` /
   `subscriptionArticles`，两者独立；两个都关闭时刷新返回 `disabled`，不算失败；
-- 来源声明了频道但一个有效订阅能力都没有时返回 `unsupported`；没有订阅行时返回
-  `noSubscriptions`；两者都不发请求，也不推进“上次成功更新”；
+- 来源原始 `channel.videos` / `channel.articles` 都为空时返回 `unsupported`；
+  声明了订阅频道但用户关闭全部可用订阅功能时返回 `disabled`；没有订阅行时返回
+  `noSubscriptions`；这些结果都不发请求，也不推进“上次成功更新”；
 - `CrossSourceFeedLoader` 是后台实例的唯一 owner，`finally` 调用一次
   `ConfiguredSourceSession.close()`；`close()` 自身幂等，路由作用域不共享该实例。
 
