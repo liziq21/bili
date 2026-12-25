@@ -222,7 +222,7 @@ jobs:
         if: steps.config.outputs.enabled == 'true'
         continue-on-error: true
         timeout-minutes: 40
-        uses: antongulin/robin@v2.13.6
+        uses: antongulin/robin@e37059d5403cdf67c944115fda2715d85176bdf0 # v2.13.6
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           llm-api-key: ${{ secrets.PR_REVIEW_API_KEY || secrets.LLM_API_KEY }}
