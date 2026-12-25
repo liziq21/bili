@@ -5,7 +5,7 @@
 | `ci.yml` | push / PR | 唯一入口：调用下面各 `ci-*.yml` 可复用 workflow |
 | `ci-format.yml` | 由 `ci.yml` 调用 | Check Formatting |
 | `ci-test.yml` | 由 `ci.yml` 调用 | Run Flutter Test（App，Flutter SDK 矩阵）/ Run Package Tests（Flutter 官方工具，单一 pin SDK） |
-| `ci-build.yml` | 由 `ci.yml` 调用 | Build Flutter App (android) (矩阵) / Build Flutter App (web)（单版本，`.fvmrc`）；仅 runtime 输入变更时执行，非运行时变更保留成功的 no-op check |
+| `ci-build.yml` | 由 `ci.yml` 调用 | Build Flutter App (android) (矩阵) / Build Flutter App (web)（单版本，`.fvmrc`）；PR 仅 runtime 输入变更时执行，非运行时变更保留成功的 no-op check；push 到 `main` 始终构建 |
 | `ci-tools.yml` | 由 `ci.yml` 调用 | Tool Tests |
 | `ci-skills.yml` | 由 `ci.yml` 调用 | scan-skills（SARIF 上传到 Code Scanning） |
 | `ci-golden-provenance.yml` | 由 `ci.yml` 调用 | Check Golden Provenance（PR 改动的 golden PNG 必须可追溯到 `rerecord-goldens.yml` run） |
