@@ -103,6 +103,16 @@ class ClassifyChangesTest(unittest.TestCase):
         )
         self.assertEqual(scope.package_test_mode, "selective")
 
+    def test_repo_tool_config_does_not_force_static_checks_in_mixed_changes(self):
+        scope = classify_changes([
+            ("M", ".repo_tool_config.yaml"),
+            ("M", "tool/ci_test_scope.py"),
+        ])
+        self.assertEqual(scope.package_test_mode, "full")
+        self.assertFalse(scope.run_static_checks)
+        self.assertFalse(scope.run_app_tests)
+        self.assertFalse(scope.run_builds)
+
     def test_repo_tool_config_skips_ci_gates_because_dart_test_does_not_read_it(self):
         scope = classify_changes([("M", ".repo_tool_config.yaml")])
         self.assertEqual(scope.package_test_mode, "skip")
