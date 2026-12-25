@@ -91,6 +91,7 @@ jobs:
         run: flutter pub get
 
       - name: Run build_runner
+        if: needs.build_scope.outputs.run_builds == 'true'
         run: dart run build_runner build \
           --delete-conflicting-outputs \
           --verbose
