@@ -230,6 +230,7 @@ jobs:
           model: ${{ steps.config.outputs.model }}
           request-changes: "false"
           use-json-response-mode: "true"
+          review-on-synchronize: "true"
           review-instructions-file: ""
           review-instructions: |
             Review only concrete, actionable defects introduced by this PR.
