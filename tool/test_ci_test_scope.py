@@ -39,7 +39,7 @@ class ClassifyChangesTest(unittest.TestCase):
     def test_pr_base_sha_is_accepted_as_git_revision(self, run):
         base_sha = "a" * 40
         run.side_effect = [
-            SimpleNamespace(stdout="merge-base-sha\\n"),
+            SimpleNamespace(stdout="merge-base-sha\n"),
             SimpleNamespace(stdout=""),
         ]
         _read_git_changes(base_sha)
