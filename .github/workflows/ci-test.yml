@@ -187,7 +187,7 @@ jobs:
           persist-credentials: false
 
       - name: Ensure the default branch is available for merge-base
-        if: github.event_name == 'pull_request' && needs.test_scope.outputs.package_test_mode == 'selective'
+        if: github.event_name == 'pull_request'
         run: |
           git show-ref --verify --quiet refs/heads/main || git branch main origin/main
 
