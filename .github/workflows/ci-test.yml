@@ -276,11 +276,13 @@ jobs:
 
       - name: Explain package test selection
         if: inputs.package_test_mode == 'skip'
+        env:
+          SCOPE_REASON: ${{ inputs.scope_reason }}
         run: |
           echo "Package tests were not needed for this change."
-          echo "Reason: ${{ inputs.scope_reason }}"
+          echo "Reason: $SCOPE_REASON"
           {
             echo "### Not run by change scope"
             echo "Package tests were intentionally not executed."
-            echo "**Scope reason:** ${{ inputs.scope_reason }}"
+            echo "**Scope reason:** $SCOPE_REASON"
           } >> "$GITHUB_STEP_SUMMARY"
