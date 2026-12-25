@@ -294,7 +294,11 @@ def check_package_test_coverage(
                 problems.append(f'  Package test exception has no reason: {package}')
             continue
         test_dir = root / package / 'test'
-        has_tests = test_dir.is_dir() and any(test_dir.rglob('*_test.dart'))
+        has_tests = test_dir.is_dir() and any(
+            path.is_file()
+            and not any(part in ('build', '.dart_tool') for part in path.parts)
+            for path in test_dir.rglob('*_test.dart')
+        )
         if not has_tests:
             problems.append(
                 f'  Package has no test suite: {package}; add test/**/*.dart '
