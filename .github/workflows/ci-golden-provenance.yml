@@ -5,10 +5,6 @@
 # 分支名与 PR 正文都可以复制，因此都不作为凭据。
 on:
   workflow_call:
-    inputs:
-      pr_number:
-        required: false
-        type: string
 
 jobs:
   golden_provenance:
@@ -22,42 +18,25 @@ jobs:
     steps:
       # 从 base 分支取校验脚本：PR 不能修改自己受检的门禁逻辑。golden 差异
       # 通过 API 读取，不依赖工作区。
-      - name: Resolve trusted PR base for manual dispatch
-        id: pr_context
-        if: github.event_name == 'workflow_dispatch'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ inputs.pr_number }}
-        run: |
-          set -euo pipefail
-          base_sha=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '.base.sha')
-          echo "base_sha=$base_sha" >> "$GITHUB_OUTPUT"
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          # 手动补跑也必须从 PR base 取校验脚本，不能信任 PR 自己修改的脚本。
-          ref: ${{ steps.pr_context.outputs.base_sha || github.event.pull_request.base.sha || github.sha }}
+          ref: ${{ github.event.pull_request.base.sha || github.sha }}
           persist-credentials: false
 
-      # push 到 main 时没有 PR 号；PR 事件和手动补跑事件都执行 provenance。
-      # workflow_dispatch 必须提供 PR 编号，且所选分支 SHA 必须仍是该 PR head，
-      # 防止在错误分支上手动补跑时把其他提交的检查误认为该 PR 的证明。
+      # push 到 main 时没有 PR 号。用 step 级 if 让 job 保持 success：
+      # job 级 if 为假产生的 skipped job 会把整个 run 的 conclusion 拉成 failure
+      # （见 ci.yml 顶部说明）。
       - name: Verify golden baselines came from CI
-        if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'pull_request'
         env:
           GITHUB_TOKEN: ${{ github.token }}
           GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr_number }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
+          # 任何未预期的失败都必须判红：API 或 jq 失败不能被当成「无 golden 改动」。
           set -euo pipefail
-          pr_head=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '.head.sha')
-          pr_base=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '.base.sha')
-          if [ "$pr_head" != "$GITHUB_SHA" ]; then
-            echo "::error::Selected workflow ref $GITHUB_SHA is not PR #$PR_NUMBER head $pr_head"
-            exit 1
-          fi
           if [ -f tool/check_golden_provenance.py ]; then
-            python3 tool/check_golden_provenance.py --pr "$PR_NUMBER" --head-sha "$GITHUB_SHA" --base-sha "$pr_base"
+            python3 tool/check_golden_provenance.py
             exit $?
           fi
           # base 上还没有校验脚本（引入本门禁的那个 PR）。不能一律放行，否则
