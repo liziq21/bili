@@ -103,5 +103,47 @@ class BuildDependencyTest(unittest.TestCase):
         self.assertNotIn('用 needs: [test] 恢复该依赖', text)
 
 
+class RequiredChecksContractTest(unittest.TestCase):
+    def test_required_checks_covers_every_ci_child_job(self) -> None:
+        text = CI.read_text(encoding='utf-8')
+        jobs_text = text.split('jobs:', 1)[1]
+        job_names = {
+            match.group('name')
+            for line in jobs_text.splitlines()
+            if (match := _JOB_START.match(line))
+        }
+        self.assertIn('required_checks', job_names)
+        child_jobs = job_names - {'required_checks'}
+        block = job_block(text, 'required_checks')
+        needs_match = re.search(r'^    needs:\\s*\\n((?:      - [\\w-]+\\s*\\n)+)', block, re.MULTILINE)
+        self.assertIsNotNone(needs_match, 'required_checks must enumerate its needs')
+        needs = set(re.findall(r'^      - ([\\w-]+)\\s*
+    unittest.main()
+, needs_match.group(1), re.MULTILINE))
+        self.assertEqual(needs, child_jobs)
+
+    def test_required_checks_runs_after_non_success_dependencies(self) -> None:
+        block = job_block(CI.read_text(encoding='utf-8'), 'required_checks')
+        self.assertRegex(block, r'^    if: always\\(\\)
+    unittest.main()
+)
+        self.assertIn('!= "success"', block)
+
+    def test_documented_required_check_name_matches_reported_job_name(self) -> None:
+        ci_text = CI.read_text(encoding='utf-8')
+        block = job_block(ci_text, 'required_checks')
+        self.assertRegex(block, r'name:\\s*Required Checks')
+        docs = (WORKFLOWS.parent.parent / 'docs' / 'ci-workflow-map.md').read_text(encoding='utf-8')
+        self.assertIn('稳定的 `Required Checks`', docs)
+        self.assertNotIn('`CI / Required Checks`', docs)
+
+    def test_ci_entrypoint_preserves_trigger_and_concurrency_constraints(self) -> None:
+        text = CI.read_text(encoding='utf-8')
+        self.assertIn('pull_request:', text)
+        self.assertNotIn('branches:', text[text.index('pull_request:'):text.index('concurrency:')])
+        self.assertIn('子 workflow', text)
+        self.assertIn('互相取消', text)
+
+
 if __name__ == '__main__':
     unittest.main()
