@@ -5,10 +5,54 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from ci_test_scope import _read_git_changes, classify_changes
+from ci_test_scope import _discover_package_roots, _read_git_changes, classify_changes
 
 
 class ClassifyChangesTest(unittest.TestCase):
+
+    @patch("ci_test_scope.subprocess.run")
+    def test_package_roots_are_discovered_from_tracked_manifests(self, run):
+        run.return_value = SimpleNamespace(
+            stdout=(
+                "packages/bilibili/pubspec.yaml\\0"
+                "packages/bilibili/bpi/pubspec.yaml\\0"
+                "packages/new_nested/api/pubspec.yaml\\0"
+            )
+        )
+        self.assertEqual(
+            _discover_package_roots("HEAD"),
+            (
+                "packages/bilibili/",
+                "packages/bilibili/bpi/",
+                "packages/new_nested/api/",
+            ),
+        )
+
+    def test_unrecognized_packages_path_fails_safe_without_static_allowlist(self):
+        roots = (
+            "packages/bilibili/",
+            "packages/bilibili/bpi/",
+            "packages/data/",
+            "packages/model/",
+        )
+        scope = classify_changes(
+            [("A", "packages/not_a_package/README.txt")],
+            package_roots=roots,
+        )
+        self.assertEqual(scope.package_test_mode, "full")
+        self.assertTrue(scope.run_app_tests)
+        self.assertTrue(scope.run_builds)
+
+    def test_new_package_manifest_is_discovered_but_still_runs_full_matrix(self):
+        roots = ("packages/bilibili/", "packages/new_source/")
+        scope = classify_changes(
+            [("A", "packages/new_source/pubspec.yaml")],
+            package_roots=roots,
+        )
+        self.assertEqual(scope.package_test_mode, "full")
+        self.assertTrue(scope.run_app_tests)
+        self.assertTrue(scope.run_builds)
+
 
     @patch("ci_test_scope.subprocess.run")
     def test_git_diff_nul_records_are_parsed_without_losing_deleted_paths(self, run):
