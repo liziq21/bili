@@ -35,6 +35,19 @@ class ClassifyChangesTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             _read_git_changes("--fork-point")
 
+    @patch("ci_test_scope.subprocess.run")
+    def test_pr_base_sha_is_accepted_as_git_revision(self, run):
+        base_sha = "a" * 40
+        run.side_effect = [
+            SimpleNamespace(stdout="merge-base-sha\\n"),
+            SimpleNamespace(stdout=""),
+        ]
+        _read_git_changes(base_sha)
+        self.assertEqual(
+            run.call_args_list[0].args[0],
+            ["git", "merge-base", "--end-of-options", base_sha, "HEAD"],
+        )
+
     def test_main_push_runs_all_checks(self):
         scope = classify_changes([], is_main_push=True)
         self.assertEqual(scope.package_test_mode, "full")
