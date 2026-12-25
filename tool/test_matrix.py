@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Test classification matrix for the bili repo.
 
-Maps every ``*_test.dart`` file to one of six semantic categories. CI uses
-this mapping only as a completeness check and generated inventory; package
-selection and execution are delegated to Flutter's ``flutter_plugin_tools``.
+Maps App ``*_test.dart`` files to six semantic categories. Package test
+selection and execution are delegated to Flutter's ``flutter_plugin_tools``;
+Package test-suite presence is checked separately from discovered manifests.
 
   --check                  Fail if a discovered Package has no test suite or
                            explicit exception, any test file is unclassified,
@@ -69,8 +69,6 @@ TEST_MATRIX = {
         'app/test/routing/router_security_test.dart',
         'app/test/routing/router_structure_test.dart',
         'app/test/ui/ui_layer_imports_test.dart',
-        'packages/bilibili/bpi/test/doc_guardrail_test.dart',
-        'packages/youtube/ypi/test/doc_guardrail_test.dart',
     ],
     'golden': [
         'app/test/golden/creator_profile_item_golden_test.dart',
@@ -187,7 +185,6 @@ TEST_MATRIX = {
         'app/test/ui/common/sliver_width_builder_test.dart',
         'app/test/ui/video_actions_sheet_test.dart',
         'app/test/ui/video_card_test.dart',
-        'packages/bilibili/test/widget_test.dart',
     ],
     'unit': [
         'app/test/data/local_library_repository_test.dart',
@@ -253,83 +250,6 @@ TEST_MATRIX = {
         'app/test/utils/command_test.dart',
         'app/test/utils/platform_info_test.dart',
         'app/test/utils/text_test.dart',
-        'packages/bilibili/bpi/test/api_interceptor_test.dart',
-        'packages/bilibili/bpi/test/api_result_test.dart',
-        'packages/bilibili/bpi/test/bangumi_play_url_test.dart',
-        'packages/bilibili/bpi/test/bangumi_play_url_v2_test.dart',
-        'packages/bilibili/bpi/test/bangumi_season_test.dart',
-        'packages/bilibili/bpi/test/bili_device_fingerprint_test.dart',
-        'packages/bilibili/bpi/test/bounded_zlib_test.dart',
-        'packages/bilibili/bpi/test/danmaku_test.dart',
-        'packages/bilibili/bpi/test/danmaku_ws/danmaku_frame_decoder_test.dart',
-        'packages/bilibili/bpi/test/danmaku_ws/danmaku_message_test.dart',
-        'packages/bilibili/bpi/test/danmaku_ws/live_danmaku_ws_client_test.dart',
-        'packages/bilibili/bpi/test/danmaku_ws/packet_test.dart',
-        'packages/bilibili/bpi/test/error_interceptor_test.dart',
-        'packages/bilibili/bpi/test/from_json_test.dart',
-        'packages/bilibili/bpi/test/home_feed_test.dart',
-        'packages/bilibili/bpi/test/live_danmaku_test.dart',
-        'packages/bilibili/bpi/test/live_recommended_rooms_test.dart',
-        'packages/bilibili/bpi/test/live_room_base_info_test.dart',
-        'packages/bilibili/bpi/test/live_room_detail_test.dart',
-        'packages/bilibili/bpi/test/live_room_play_info_test.dart',
-        'packages/bilibili/bpi/test/live_status_by_uids_test.dart',
-        'packages/bilibili/bpi/test/play_url_test.dart',
-        'packages/bilibili/bpi/test/player_v2_test.dart',
-        'packages/bilibili/bpi/test/playlist_content_test.dart',
-        'packages/bilibili/bpi/test/playlist_list_test.dart',
-        'packages/bilibili/bpi/test/popular_feed_test.dart',
-        'packages/bilibili/bpi/test/ranking_feed_test.dart',
-        'packages/bilibili/bpi/test/reply_pagination_test.dart',
-        'packages/bilibili/bpi/test/risk_control_interceptor_test.dart',
-        'packages/bilibili/bpi/test/search_risk_control_test.dart',
-        'packages/bilibili/bpi/test/series_archives_test.dart',
-        'packages/bilibili/bpi/test/support/fixtures_test.dart',
-        'packages/bilibili/bpi/test/token_manager_test.dart',
-        'packages/bilibili/bpi/test/user_articles_test.dart',
-        'packages/bilibili/bpi/test/user_card_test.dart',
-        'packages/bilibili/bpi/test/user_videos_risk_control_test.dart',
-        'packages/bilibili/bpi/test/video_data_models_test.dart',
-        'packages/bilibili/bpi/test/video_parts_test.dart',
-        'packages/bilibili/bpi/test/video_snapshot_test.dart',
-        'packages/bilibili/bpi/test/video_tags_test.dart',
-        'packages/bilibili/bpi/test/wbi_interceptor_test.dart',
-        'packages/bilibili/bpi/test/wbi_utils_test.dart',
-        'packages/bilibili/test/bili_channel_playlists_remote_data_source_test.dart',
-        'packages/bilibili/test/bili_creator_profile_remote_data_source_test.dart',
-        'packages/bilibili/test/bili_live_danmaku_remote_data_source_test.dart',
-        'packages/bilibili/test/bili_live_feed_test.dart',
-        'packages/bilibili/test/bili_live_room_detail_remote_data_source_test.dart',
-        'packages/bilibili/test/bili_live_room_stream_test.dart',
-        'packages/bilibili/test/bili_media_stream_test.dart',
-        'packages/bilibili/test/bili_playlist_content_remote_data_source_test.dart',
-        'packages/bilibili/test/bili_popular_feed_test.dart',
-        'packages/bilibili/test/bili_user_articles_remote_data_source_test.dart',
-        'packages/bilibili/test/bili_user_videos_remote_data_source_test.dart',
-        'packages/bilibili/test/bili_search_remote_data_sources_test.dart',
-        'packages/bilibili/test/bili_search_suggest_remote_data_source_test.dart',
-        'packages/bilibili/test/bili_url_normalization_test.dart',
-        'packages/bilibili/test/bili_video_data_sources_test.dart',
-        'packages/bilibili/test/l10n_test.dart',
-        'packages/bilibili/test/link/bili_link_resolver_test.dart',
-        'packages/bilibili/test/network/model/network_search_result_test.dart',
-        'packages/bilibili/test/network/model/network_search_suggest_test.dart',
-        'packages/bilibili/test/video_model_test.dart',
-        'packages/data/test/danmaku_test.dart',
-        'packages/data/test/filter_group_test.dart',
-        'packages/data/test/full_playlist_fetcher_test.dart',
-        'packages/data/test/link/source_link_test.dart',
-        'packages/data/test/search_query_test.dart',
-        'packages/data/test/source_capabilities_test.dart',
-        'packages/youtube/test/youtube_test.dart',
-        'packages/youtube/test/link/youtube_link_resolver_test.dart',
-        'packages/youtube/test/youtube_discovery_video_feed_test.dart',
-        'packages/youtube/test/youtube_remote_data_sources_test.dart',
-        'packages/youtube/test/youtube_search_pagination_test.dart',
-        'packages/youtube/ypi/test/from_json_test.dart',
-        'packages/youtube/ypi/test/youtube_extra_endpoints_test.dart',
-        'packages/youtube/ypi/test/youtube_service_test.dart',
-        'packages/youtube/ypi/test/youtube_search_params_test.dart',
     ],
     'performance': [],
 }
@@ -383,9 +303,9 @@ def check_package_test_coverage(root: Path) -> list[str]:
 
 
 def discover_test_files(root: Path):
-    """Find every *_test.dart under app/test and packages/*/test."""
+    """Find every App *_test.dart file under app/test."""
     files = []
-    for base in (root / 'app' / 'test', root / 'packages'):
+    for base in (root / 'app' / 'test',):
         if not base.exists():
             continue
         for path in base.rglob('*_test.dart'):
