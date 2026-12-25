@@ -5,9 +5,9 @@ Maps every ``*_test.dart`` file to one of six semantic categories. CI uses
 this mapping only as a completeness check and generated inventory; package
 selection and execution are delegated to Flutter's ``flutter_plugin_tools``.
 
-  --check                  Fail if any discovered test file is unclassified,
-                           any mapping entry points at a missing file, or the
-                           generated report is stale.
+  --check                  Fail if a discovered Package has no test suite or
+                           explicit exception, any test file is unclassified,
+                           any mapping entry is stale, or the report is stale.
   --report [PATH]          Write the human-readable matrix document
                            (default: app/test/TEST_MATRIX.md).
   --files CATEGORY --area A --rel BASE
