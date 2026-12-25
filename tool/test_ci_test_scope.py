@@ -155,6 +155,20 @@ class ClassifyChangesTest(unittest.TestCase):
         self.assertFalse(scope.run_app_tests)
         self.assertFalse(scope.run_builds)
 
+    def test_app_analyzer_config_runs_static_checks_only(self):
+        scope = classify_changes([("M", "app/analysis_options.yaml")])
+        self.assertEqual(scope.package_test_mode, "skip")
+        self.assertFalse(scope.run_app_tests)
+        self.assertTrue(scope.run_static_checks)
+        self.assertFalse(scope.run_builds)
+
+    def test_package_analyzer_config_skips_consumers_and_runtime_build(self):
+        scope = classify_changes([("M", "packages/bilibili/analysis_options.yaml")])
+        self.assertEqual(scope.package_test_mode, "selective")
+        self.assertFalse(scope.run_app_tests)
+        self.assertTrue(scope.run_static_checks)
+        self.assertFalse(scope.run_builds)
+
     def test_root_workspace_change_runs_full_matrix_and_build(self):
         scope = classify_changes([("M", "pubspec.yaml")])
         self.assertEqual(scope.package_test_mode, "full")
