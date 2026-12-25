@@ -410,7 +410,7 @@ final class Bili({required final http.Client client}) implements MediaSource {
   - App Repository 不按 `sourceId` / 平台名分支决定能力；
   - 能力对象 `sourceId` 与所属来源一致；
   - 现有 `feature_dependency_test.dart`、`ui_layer_imports_test.dart`、`media_sources_provider_test.dart` 继续通过。
-- **CI 门禁决策（实施跟踪：#1328）**：PR 必须执行变更影响范围内的来源 Package 测试，而不能只运行 App 测试。Package 发现、变更包选择和执行以 Flutter 官方 `flutter_plugin_tools` 为基线；App 位于官方工具扫描目录之外，单独运行 App 测试。`data`/`model` 等共享依赖变更、Package 文档契约、全局配置及无法识别的变更使用全量 Package 矩阵兜底；push 到 `main` 始终运行完整 Package 矩阵。该门禁的实际落地与验收由 #1328 负责。
+- **CI 门禁决策（实施跟踪：#1328）**：PR 必须执行变更影响范围内的来源 Package 测试，而不能只运行 App 测试。Package 发现、变更包选择和执行以 Flutter 官方 `flutter_plugin_tools` 为基线；App 位于官方工具扫描目录之外，按变更范围单独运行 App 测试。`data`/`model` 等共享包的生产代码变更、Package 文档契约、全局配置、未知仓库级/Package 根路径以及新增/删除 Package manifest 使用全量 Package 矩阵兜底；共享包的测试/fixture-only 变更仍按受影响 Package 选择。App 路径由 App 测试覆盖，不要求额外运行 Package 全量矩阵。push 到 `main` 始终运行完整 Package 矩阵及运行时构建。该门禁的实际落地与验收由 #1328 负责。
 
 ### 5.9 AI-first 可开发性与 manifest 决策
 
