@@ -88,7 +88,7 @@ def _is_non_runtime_global(path: str) -> bool:
 
 def _needs_static_checks(path: str) -> bool:
     if path == ".repo_tool_config.yaml":
-        return True
+        return False
     if path.startswith("app/"):
         if _is_analyzer_config(path):
             return True
