@@ -9,6 +9,10 @@ on:
   # 不监听 labeled/unlabeled：标签变化不改变代码，没有条件逻辑依赖这两个事件。
   pull_request:
     types: [opened, synchronize, reopened]
+  # 由 GITHUB_TOKEN 创建/更新 PR 时，GitHub 不会再次触发 Actions 工作流。
+  # 维护者可从 Actions 页面选择 PR head 分支手动补跑；不得改用 pull_request_target
+  # 执行不可信 PR 代码。
+  workflow_dispatch:
 
 # 并发只在调用方（本文件）声明——被调用的可复用 workflow 绝不能自带 concurrency：
 # 在 workflow_call 上下文里 github.workflow 解析成调用方名（CI），各子 workflow
@@ -22,51 +26,81 @@ concurrency:
 # 调用方 workflow 的 permissions 是调用链的权限上限——被调用的可复用 workflow
 # 的 job 权限不能超过这里。各被调用 workflow 的 job 各自声明了所需权限，
 # 这里取并集作为上限（security-events/actions 仅 SARIF 上传需要）。
-# contents/pull-requests 顶层只给 read：各被调用 workflow 的 job 各自声明所需
-# 权限，这里取并集作为上限；需要写权限的 job 应在调用位置用 job 级 permissions
-# 就地提权。
 permissions:
   contents: read
-  security-events: write # for github/codeql-action/upload-sarif to upload SARIF results
-  actions: read # only required for a private repository by github/codeql-action/upload-sarif to get the Action run status
+  security-events: write
+  actions: read
   pull-requests: read
 
 jobs:
   # 单次 push/PR 只触发这一个 workflow：一个 concurrency 组、一组 check-run，
   # 不再是多个独立 workflow 各跑一遍。各 job 分别调用同目录下的可复用
   # workflow（on: workflow_call），job 定义在各自文件里。
-  #
-  # 并入这里的每个 workflow 都必须删掉自己的 `on: push/pull_request`：
-  # 独立触发会在同一 commit 上另起 check suite，Actions 页面按 suite 分行显示，
-  # 排查时要跨多个 run 对照。并入后所有 job 同属一个 run。
-  #
-  # 历史记录：旧版 test_matrix_report 的 20 个矩阵 job 曾出现 suite/run
-  # conclusion 不一致的问题。该矩阵已由 #1328 的 Flutter 官方 Package
-  # runner 迁移替代；当前工作流保留 job 本身，并通过 step-level scope gates
-  # 将不相关任务变成成功的 no-op，避免 job-level skipped 影响 required checks。
-  # 旧 run 的结论不代表当前状态，必须以本次迁移后的 CI run 实际结果为准。
   format:
     uses: ./.github/workflows/ci-format.yml
 
   test:
     uses: ./.github/workflows/ci-test.yml
 
-  # Build 与测试并行执行，不建立 needs: [test] 依赖：构建结果独立提供
-  # required check，测试失败不应阻止构建诊断；ci-test 内部的按变更跳过
-  # 只作用于测试步骤，不会让可复用 workflow 的 job 因事件类型整体 skipped。
+  # Build 与测试并行执行，不建立 needs: [test] 依赖，保持独立诊断能力。
   build:
     uses: ./.github/workflows/ci-build.yml
 
-  # golden 基线来源校验：PR 改动的 golden PNG 必须能追溯到 rerecord-goldens run，
-  # 且 artifact 中的字节与 PR head 一致。无 golden 改动的 PR 快速通过。
+  # golden 基线来源校验：PR 改动的 golden PNG 必须能追溯到 rerecord-goldens run。
   golden_provenance:
     uses: ./.github/workflows/ci-golden-provenance.yml
 
   tools:
     uses: ./.github/workflows/ci-tools.yml
 
-  # 原本是独立的 code-scanning.yml。并入后 `scan-skills` 与本 suite 的其余
-  # job 同属一个 run，Actions 页面不再追加一行独立的 suite。SARIF 上传所需的
-  # security-events: write 已在本文件顶层 permissions 中声明（调用链权限上限）。
   skills:
     uses: ./.github/workflows/ci-skills.yml
+
+  # Ruleset 唯一绑定此稳定 check：CI / Required Checks。
+  # 必须 always() 执行，且只接受全部上游 workflow 结论为 success。
+  # 上游 failure/cancelled/skipped 都不能被误判为通过；正常的按变更范围 no-op
+  # 应由子 workflow 的 step-level 条件实现，而不能跳过整个上游 job。
+  required_checks:
+    name: Required Checks
+    if: always()
+    needs:
+      - format
+      - test
+      - build
+      - golden_provenance
+      - tools
+      - skills
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Verify all required CI workflows succeeded
+        env:
+          FORMAT_RESULT: ${{ needs.format.result }}
+          TEST_RESULT: ${{ needs.test.result }}
+          BUILD_RESULT: ${{ needs.build.result }}
+          GOLDEN_PROVENANCE_RESULT: ${{ needs.golden_provenance.result }}
+          TOOLS_RESULT: ${{ needs.tools.result }}
+          SKILLS_RESULT: ${{ needs.skills.result }}
+        run: |
+          set -eu
+          failed=0
+          for item in \
+            "format:$FORMAT_RESULT" \
+            "test:$TEST_RESULT" \
+            "build:$BUILD_RESULT" \
+            "golden_provenance:$GOLDEN_PROVENANCE_RESULT" \
+            "tools:$TOOLS_RESULT" \
+            "skills:$SKILLS_RESULT"; do
+            name="${item%%:*}"
+            result="${item#*:}"
+            echo "$name: $result"
+            if [ "$result" != "success" ]; then
+              echo "::error::$name workflow concluded with '$result'; Required Checks must fail."
+              failed=1
+            fi
+          done
+          if [ "$failed" -ne 0 ]; then
+            exit 1
+          fi
+          echo "All required CI workflows succeeded."
