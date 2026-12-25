@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import argparse
 import os
-import re
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -77,7 +76,7 @@ def _is_non_runtime_global(path: str) -> bool:
     return (
         _is_root_document(path)
         or path.startswith((".github/", "tool/"))
-        or path == "analysis_options.yaml"
+        or path in {"analysis_options.yaml", ".repo_tool_config.yaml"}
     )
 
 
@@ -109,19 +108,26 @@ def _requires_runtime_build(path: str) -> bool:
     return not _is_non_runtime_global(path)
 
 
-def _discover_package_roots(revision: str) -> tuple[str, ...]:
-    """Discover Package roots from tracked pubspec manifests at a Git revision."""
+def _validate_git_revision(revision: str) -> None:
+    """Reject option-shaped or malformed revisions before passing them to Git."""
     if (
-        not re.fullmatch(r"[A-Za-z0-9._/-]+", revision)
+        not revision
         or revision.startswith("-")
         or ".." in revision
+        or "\0" in revision
+        or any(character.isspace() for character in revision)
     ):
         raise ValueError(f"Unsafe Git revision: {revision!r}")
+
+
+def _discover_package_roots(revision: str) -> tuple[str, ...]:
+    """Discover Package roots from tracked pubspec manifests at a Git revision."""
+    _validate_git_revision(revision)
 
     output = subprocess.run(
         [
             "git", "ls-tree", "-r", "-z", "--name-only", "--full-tree",
-            revision, "--", "packages",
+            "--end-of-options", revision, "--", "packages",
         ],
         check=True, text=True, capture_output=True,
     ).stdout
@@ -131,6 +137,14 @@ def _discover_package_roots(revision: str) -> tuple[str, ...]:
         for path in paths
         if path.startswith("packages/") and path.endswith("/pubspec.yaml")
     }))
+
+
+def _discover_package_roots_for_diff(base_revision: str) -> tuple[str, ...]:
+    """Discover the union of Package roots present at the PR base and head."""
+    return tuple(dict.fromkeys((
+        *_discover_package_roots(base_revision),
+        *_discover_package_roots("HEAD"),
+    )))
 
 
 def classify_changes(
@@ -243,12 +257,7 @@ def classify_changes(
 
 
 def _read_git_changes(base_ref: str) -> list[tuple[str, str]]:
-    if (
-        not re.fullmatch(r"[A-Za-z0-9._/-]+", base_ref)
-        or base_ref.startswith("-")
-        or ".." in base_ref
-    ):
-        raise ValueError(f"Unsafe Git base revision: {base_ref!r}")
+    _validate_git_revision(base_ref)
 
     merge_base = subprocess.run(
         ["git", "merge-base", "--end-of-options", base_ref, "HEAD"],
@@ -277,10 +286,7 @@ def main() -> int:
             TestScope("full", True, True, True, "push to main always runs all checks and the full matrix")
             if is_main_push else classify_changes(
                 _read_git_changes(args.base_ref),
-                package_roots=(
-                    *_discover_package_roots(args.base_ref),
-                    *_discover_package_roots("HEAD"),
-                ),
+                package_roots=_discover_package_roots_for_diff(args.base_ref),
             )
         )
     except (OSError, subprocess.CalledProcessError, RuntimeError, ValueError) as error:
