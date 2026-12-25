@@ -208,11 +208,12 @@ def classify_changes(
         )
 
     if app_paths:
+        run_app_tests = any(_requires_app_tests(path) for path in app_paths)
         run_static_checks = any(_needs_static_checks(path) for path in app_paths)
         run_builds = any(_requires_runtime_build(path) for path in app_paths)
         return TestScope(
-            "skip", True, run_static_checks, run_builds,
-            "App changes require App tests unless only analyzer configuration changed; runtime builds only when App build inputs changed",
+            "skip", run_app_tests, run_static_checks, run_builds,
+            "App changes select App tests when needed; analyzer-only changes run static checks without App tests or runtime builds",
         )
 
     return TestScope("skip", False, False, False, "documentation-only change")
