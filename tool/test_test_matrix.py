@@ -49,6 +49,18 @@ class AreaOfTest(unittest.TestCase):
 
 
 class MappingCheckTest(unittest.TestCase):
+    def test_semantic_matrix_discovers_app_tests_not_package_tests(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write(root / 'app/test/app_test.dart', 'void main() {}\\n')
+            _write(root / 'packages/new_package/pubspec.yaml', 'name: new_package\\n')
+            _write(root / 'packages/new_package/test/package_test.dart', 'void main() {}\\n')
+            self.assertEqual(
+                test_matrix.discover_test_files(root),
+                ['app/test/app_test.dart'],
+            )
+
+
     def test_discovers_nested_package_manifests(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
