@@ -22,9 +22,21 @@ jobs:
     steps:
       # 从 base 分支取校验脚本：PR 不能修改自己受检的门禁逻辑。golden 差异
       # 通过 API 读取，不依赖工作区。
+      - name: Resolve trusted PR base for manual dispatch
+        id: pr_context
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+        run: |
+          set -euo pipefail
+          base_sha=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '.base.sha')
+          echo "base_sha=$base_sha" >> "$GITHUB_OUTPUT"
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ github.event.pull_request.base.sha || github.sha }}
+          # 手动补跑也必须从 PR base 取校验脚本，不能信任 PR 自己修改的脚本。
+          ref: ${{ steps.pr_context.outputs.base_sha || github.event.pull_request.base.sha || github.sha }}
           persist-credentials: false
 
       # push 到 main 时没有 PR 号；PR 事件和手动补跑事件都执行 provenance。
