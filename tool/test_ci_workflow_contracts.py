@@ -182,6 +182,26 @@ class RequiredChecksContractTest(unittest.TestCase):
         self.assertIn("|| 'true'", test_block)
         self.assertIn("|| 'true'", build_block)
 
+    def test_invalid_scope_outputs_are_normalized_to_full_ci(self) -> None:
+        scope_block = job_block(CI.read_text(encoding='utf-8'), 'change_scope')
+        self.assertIn('steps.validated.outputs.package_test_mode', scope_block)
+        self.assertIn('name: Validate change-scope outputs', scope_block)
+        self.assertIn('full|selective|skip', scope_block)
+        self.assertIn('true|false', scope_block)
+        self.assertIn('package_test_mode=full', scope_block)
+        self.assertIn('run_app_tests=true', scope_block)
+        self.assertIn('run_static_checks=true', scope_block)
+        self.assertIn('run_builds=true', scope_block)
+
+    def test_package_skip_reason_is_passed_through_environment(self) -> None:
+        test_workflow = CI_TEST.read_text(encoding='utf-8')
+        block = test_workflow.split('      - name: Explain package test selection', 1)[1]
+        run_script = block.split('        run: |', 1)[1]
+        self.assertIn('SCOPE_REASON: ${{ inputs.scope_reason }}', block)
+        self.assertIn('echo "Reason: $SCOPE_REASON"', run_script)
+        self.assertIn('echo "**Scope reason:** $SCOPE_REASON"', run_script)
+        self.assertNotIn('${{ inputs.scope_reason }}', run_script)
+
 
 if __name__ == '__main__':
     unittest.main()
