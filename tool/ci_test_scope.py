@@ -1,29 +1,21 @@
 #!/usr/bin/env python3
 """Choose conservative CI scopes before invoking Flutter's package tooling.
 
-Package discovery and package test execution remain owned by
-flutter_plugin_tools. This adapter handles repository-specific boundaries:
-the app lives outside packages/, shared packages have consumers, and package
-documentation has contract tests that the upstream tool intentionally ignores.
+flutter_plugin_tools owns Package test selection and execution. This adapter
+uses tracked pubspec manifests only to recognize Package paths on both PR base
+and head, then applies bili-specific App/shared-package/documentation rules.
 """
 
 from __future__ import annotations
 
 import argparse
 import os
-import re
 import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 from typing import Iterable
 
-KNOWN_PACKAGE_ROOTS = (
-    "packages/bilibili/",
-    "packages/youtube/",
-    "packages/data/",
-    "packages/model/",
-)
 SHARED_PACKAGE_ROOTS = ("packages/data/", "packages/model/")
 PACKAGE_DOCUMENT_NAMES = {"AGENTS.md", "README.md", "CONTRIBUTING.md", "CHANGELOG.md"}
 ROOT_DOCUMENT_FILES = {
@@ -67,7 +59,13 @@ def _is_analyzer_config(path: str) -> bool:
 
 def _requires_app_tests(path: str) -> bool:
     if path.startswith("app/"):
-        return not _is_analyzer_config(path)
+        if _is_analyzer_config(path):
+            return False
+        if _is_app_non_runtime(path):
+            # App test sources and non-Markdown fixtures affect test results;
+            # generated inventories and other Markdown documentation do not.
+            return path.startswith("app/test/") and not path.endswith(".md")
+        return True
     if path.startswith("packages/"):
         return not _is_package_test_or_fixture(path) and not _is_analyzer_config(path)
     return not _is_non_runtime_global(path)
@@ -84,11 +82,13 @@ def _is_non_runtime_global(path: str) -> bool:
     return (
         _is_root_document(path)
         or path.startswith((".github/", "tool/"))
-        or path == "analysis_options.yaml"
+        or path in {"analysis_options.yaml", ".repo_tool_config.yaml"}
     )
 
 
 def _needs_static_checks(path: str) -> bool:
+    if path == ".repo_tool_config.yaml":
+        return False
     if path.startswith("app/"):
         if _is_analyzer_config(path):
             return True
@@ -116,8 +116,49 @@ def _requires_runtime_build(path: str) -> bool:
     return not _is_non_runtime_global(path)
 
 
+def _validate_git_revision(revision: str) -> None:
+    """Reject option-shaped or malformed revisions before passing them to Git."""
+    if (
+        not revision
+        or revision.startswith("-")
+        or ".." in revision
+        or "\0" in revision
+        or any(character.isspace() for character in revision)
+    ):
+        raise ValueError(f"Unsafe Git revision: {revision!r}")
+
+
+def _discover_package_roots(revision: str) -> tuple[str, ...]:
+    """Discover Package roots from tracked pubspec manifests at a Git revision."""
+    _validate_git_revision(revision)
+
+    output = subprocess.run(
+        [
+            "git", "ls-tree", "-r", "-z", "--name-only", "--full-tree",
+            "--end-of-options", revision, "--", "packages",
+        ],
+        check=True, text=True, capture_output=True,
+    ).stdout
+    paths = [path for path in output.split("\0") if path]
+    return tuple(sorted({
+        path.removesuffix("/pubspec.yaml") + "/"
+        for path in paths
+        if path.startswith("packages/") and path.endswith("/pubspec.yaml")
+    }))
+
+
+def _discover_package_roots_for_diff(base_revision: str) -> tuple[str, ...]:
+    """Discover the union of Package roots present at the PR base and head."""
+    return tuple(dict.fromkeys((
+        *_discover_package_roots(base_revision),
+        *_discover_package_roots("HEAD"),
+    )))
+
+
 def classify_changes(
-    changes: Iterable[tuple[str, str]], *, is_main_push: bool = False
+    changes: Iterable[tuple[str, str]], *,
+    is_main_push: bool = False,
+    package_roots: Iterable[str] | None = None,
 ) -> TestScope:
     """Return full, selective, or skip package test mode plus build/test gates.
 
@@ -139,14 +180,18 @@ def classify_changes(
     app_paths = [path for path in paths if path.startswith("app/")]
     global_paths = [
         path for path in paths
-        if not path.startswith(("packages/", "app/")) and not _is_root_document(path)
+        if not path.startswith(("packages/", "app/"))
+        and path != ".repo_tool_config.yaml" and not _is_root_document(path)
     ]
 
     if package_paths:
+        discovered_roots = tuple(package_roots or ())
+        # Omitting discovery data is not evidence that every path is known.
+        # Treat it as an unknown-package change and fail safe to the full matrix.
         unknown_package_paths = [
             path for path in package_paths
             if path != "packages/AGENTS.md"
-            and not any(path.startswith(root) for root in KNOWN_PACKAGE_ROOTS)
+            and not any(path.startswith(root) for root in discovered_roots)
         ]
         shared_package_runtime_changes = any(
             path.startswith(root) and not _is_package_test_or_fixture(path)
@@ -167,7 +212,7 @@ def classify_changes(
         ):
             reasons = []
             if unknown_package_paths:
-                reasons.append("new or unrecognized package path")
+                reasons.append("path is not inside a Package discovered from pubspec.yaml")
             if shared_package_runtime_changes:
                 reasons.append("shared data/model package has downstream consumers")
             if package_document_changes:
@@ -198,6 +243,14 @@ def classify_changes(
             package_mode, run_app_tests, run_static_checks, run_builds, reason
         )
 
+    if paths and all(path == ".repo_tool_config.yaml" for path in paths):
+        # This file configures flutter_plugin_tools' validate command. CI invokes
+        # dart-test, which does not read it, so Package tests need not run.
+        return TestScope(
+            "skip", False, False, False,
+            ".repo_tool_config.yaml configures validate, not any CI command",
+        )
+
     if global_paths:
         run_static_checks = any(_needs_static_checks(path) for path in paths)
         run_builds = any(_requires_runtime_build(path) for path in paths)
@@ -220,12 +273,7 @@ def classify_changes(
 
 
 def _read_git_changes(base_ref: str) -> list[tuple[str, str]]:
-    if (
-        not re.fullmatch(r"[A-Za-z0-9._/-]+", base_ref)
-        or base_ref.startswith("-")
-        or ".." in base_ref
-    ):
-        raise ValueError(f"Unsafe Git base revision: {base_ref!r}")
+    _validate_git_revision(base_ref)
 
     merge_base = subprocess.run(
         ["git", "merge-base", "--end-of-options", base_ref, "HEAD"],
@@ -252,7 +300,10 @@ def main() -> int:
     try:
         scope = (
             TestScope("full", True, True, True, "push to main always runs all checks and the full matrix")
-            if is_main_push else classify_changes(_read_git_changes(args.base_ref))
+            if is_main_push else classify_changes(
+                _read_git_changes(args.base_ref),
+                package_roots=_discover_package_roots_for_diff(args.base_ref),
+            )
         )
     except (OSError, subprocess.CalledProcessError, RuntimeError, ValueError) as error:
         print(f"Unable to determine changed-file scope: {error}", file=sys.stderr)
