@@ -209,6 +209,13 @@ class ClassifyChangesTest(unittest.TestCase):
         self.assertTrue(scope.run_static_checks)
         self.assertTrue(scope.run_builds)
 
+    def test_app_test_inventory_document_does_not_run_app_tests(self):
+        scope = classify_changes([("M", "app/test/TEST_MATRIX.md")])
+        self.assertEqual(scope.package_test_mode, "skip")
+        self.assertFalse(scope.run_app_tests)
+        self.assertFalse(scope.run_static_checks)
+        self.assertFalse(scope.run_builds)
+
     def test_app_test_change_runs_tests_without_runtime_build(self):
         scope = classify_changes([("M", "app/test/widget_test.dart")])
         self.assertEqual(scope.package_test_mode, "skip")
