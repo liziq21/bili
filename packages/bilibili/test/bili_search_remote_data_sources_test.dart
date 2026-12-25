@@ -40,6 +40,11 @@ class MockNetworkSearchDataSource() implements NetworkSearchDataSource {
   }
 }
 
+void expectNoSearchMetadata(SearchRemoteDataSource dataSource) {
+  expect(dataSource.sortOptions, isEmpty);
+  expect(dataSource.filters, isEmpty);
+}
+
 void main() {
   group('Bilibili Search Remote Data Sources Tests', () {
     late MockNetworkSearchDataSource mockNetwork;
@@ -265,8 +270,7 @@ void main() {
       });
 
       test('declares no sort or filter metadata', () {
-        expect(dataSource.sortOptions, isEmpty);
-        expect(dataSource.filters, isEmpty);
+        expectNoSearchMetadata(dataSource);
       });
 
       test('forwards only the query and page key to the network', () async {
@@ -310,8 +314,7 @@ void main() {
       });
 
       test('declares no sort or filter metadata', () {
-        expect(dataSource.sortOptions, isEmpty);
-        expect(dataSource.filters, isEmpty);
+        expectNoSearchMetadata(dataSource);
       });
 
       test('forwards only the query and page key to the network', () async {

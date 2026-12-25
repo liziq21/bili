@@ -462,6 +462,16 @@ void main() {
       );
     }
 
+    Future<void> expectProfileRead(Map<Type, Object?> found) async {
+      final repository =
+          found[CreatorProfileRepository] as CreatorProfileRepository?;
+      expect(repository, isNotNull);
+      expect(
+        await repository!.getProfile('42'),
+        isA<Success<CreatorProfile, Exception>>(),
+      );
+    }
+
     testWidgets(
       'direct lookup without search registers and reads the profile',
       (tester) async {
@@ -490,13 +500,7 @@ void main() {
         found[CreatorProfileSearchRepository],
         isA<CreatorProfileSearchRepository>(),
       );
-      final repository =
-          found[CreatorProfileRepository] as CreatorProfileRepository?;
-      expect(repository, isNotNull);
-      expect(
-        await repository!.getProfile('42'),
-        isA<Success<CreatorProfile, Exception>>(),
-      );
+      await expectProfileRead(found);
     });
 
     testWidgets('neither capability registers no profile repository', (
