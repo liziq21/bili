@@ -2,7 +2,7 @@
 
 | Workflow | 触发条件 | 产出 check |
 |---|---|---|
-| `ci.yml` | push / PR | 唯一入口：调用下面各 `ci-*.yml` 可复用 workflow，并产出稳定汇总门禁 `Required Checks` |
+| `ci.yml` | push / PR | 唯一入口：先由 `change_scope` 单次运行 `tool/ci_test_scope.py`，再将同一份分类输出传给测试/构建可复用 workflow；并产出稳定汇总门禁 `Required Checks` |
 | `ci-format.yml` | 由 `ci.yml` 调用 | Check Formatting |
 | `ci-test.yml` | 由 `ci.yml` 调用 | Run Flutter Test（App，Flutter SDK 矩阵）/ Run Package Tests（Flutter 官方工具，单一 pin SDK） |
 | `ci-build.yml` | 由 `ci.yml` 调用 | Build Flutter App (android) (矩阵) / Build Flutter App (web)（单版本，`.fvmrc`）；PR 仅 runtime 输入变更时执行，非运行时变更保留成功的 no-op check；push 到 `main` 始终构建 |
@@ -15,7 +15,7 @@
 
 **只有 `ci.yml` 是触发入口，其余 `ci-*.yml` 都是 `on: workflow_call` 的可复用 workflow。** 新增门禁请加进 `ci.yml`，不要新建监听 push/PR 的顶层 workflow：独立监听的 workflow 会在同一个 commit 上另起一个 check suite，Actions 页面按 suite 分行显示，排查时要跨多个 run 对照。
 
-**Ruleset 门禁：** Ruleset 应只要求稳定的 `Required Checks`（GitHub Actions App integration ID `15368`）。这是顶层 `ci.yml` 中 `required_checks` job 的 `name`，GitHub 不会自动添加 `CI /` 前缀。不要绑定带 Flutter SDK 版本的矩阵 Job 名。该 Job 通过 `needs` 汇总 format、test、build、golden provenance、tools、skills；`if: always()` 保证上游失败/取消/意外跳过时仍运行，且只有所有上游 workflow 结果均为 `success` 才成功。按变更范围跳过必须发生在子 workflow 的 step 层，不得跳过整个必需 workflow。
+**Ruleset 门禁：** Ruleset 应只要求稳定的 `Required Checks`（GitHub Actions App integration ID `15368`）。这是顶层 `ci.yml` 中 `required_checks` job 的 `name`，GitHub 不会自动添加 `CI /` 前缀。不要绑定带 Flutter SDK 版本的矩阵 Job 名。该 Job 通过 `needs` 汇总 format、test、build、golden provenance、tools、skills；`change_scope` 是分类准备 job，不是 required workflow，不加入汇总集合。`if: always()` 保证上游失败/取消/意外跳过时仍运行，且只有所有上游 workflow 结果均为 `success` 才成功。按变更范围跳过必须发生在子 workflow 的 step 层，不得跳过整个必需 workflow。`ci.yml` 分类 job 失败或输出不可用时，调用方仍通过 `if: always()` 启动 test/build，并显式传入完整检查默认值；两个 reusable workflow 的 `workflow_call` inputs 也默认完整检查，避免其他调用方因遗漏参数而误跳过。
 
 **新增门禁的归属：** 新增门禁请加进 `ci.yml`，不要新建监听 push/PR 的顶层 workflow：独立监听的 workflow 会在同一个 commit 上另起一个 check suite，Actions 页面按 suite 分行显示，排查时要跨多个 run 对照。
 
