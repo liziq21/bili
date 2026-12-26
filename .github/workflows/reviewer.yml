@@ -1,16 +1,12 @@
-# Advisory PR review. Deliberately `pull_request`, not `pull_request_target`:
-# this workflow hands the PR diff to third-party code plus an LLM credential and a
-# `pull-requests: write` token, so it must never run in the base repository's
-# privileged context. `pull_request` keeps `contents: read` at workflow level,
-# grants write only for posting the review, and never checks out PR code; GitHub
-# withholds the secrets and downgrades the token to read-only for fork PRs.
-# (`pull_request_target` here never started a single job: issue #1224.)
+# Advisory PR review. Deliberately use pull_request, never pull_request_target:
+# PR-Agent reads untrusted PR content and publishes a native review. Fork PRs
+# receive neither repository secrets nor a write-capable GITHUB_TOKEN.
+# The review step does not check out or execute PR code.
 #
-# Residual boundary: the action posts the review itself, so the step that reads PR
-# content also holds `pull-requests: write`. It offers no dry-run or structured
-# output that a separate posting stage could consume, so the two-stage split
-# requested by #1224 needs a different action; tracked in issue #1280.
-name: OpenRabbit Reviewer
+# PR-Agent publishes native GitHub COMMENT reviews (including inline findings).
+# The model call and publication still happen in one step with pull-requests:write;
+# this preserves the existing #1280 security boundary, not a two-stage isolation.
+name: PR-Agent Reviewer
 
 on:
   pull_request:
@@ -20,50 +16,173 @@ permissions:
   contents: read
 
 concurrency:
-  group: openrabbit-review-${{ github.event.pull_request.number }}
+  group: pr-agent-review-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 jobs:
   review:
-    name: OpenRabbit (advisory)
+    name: PR-Agent (advisory)
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 18
     permissions:
       contents: read
+      issues: read
       pull-requests: write
     if: >-
       !github.event.pull_request.draft &&
       github.event.pull_request.user.login != 'dependabot[bot]'
     steps:
-      - name: Check for an LLM credential
-        id: credentials
+      - name: Validate model provider configuration
+        id: config
         shell: bash
         env:
-          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          PR_REVIEW_PROVIDER: ${{ vars.PR_REVIEW_PROVIDER || 'openrouter' }}
+          PR_REVIEW_MODEL: ${{ vars.PR_REVIEW_MODEL || 'recursive/flint-v1.1:free' }}
+          PR_REVIEW_BASE_URL: ${{ vars.PR_REVIEW_BASE_URL }}
+          PR_REVIEW_HAS_API_KEY: ${{ secrets.PR_REVIEW_API_KEY != '' || secrets.LLM_API_KEY != '' }}
+          PR_IS_FORK: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
         run: |
-          if [[ -z "$LLM_API_KEY" ]]; then
-            echo "::warning::OpenRabbit skipped: no LLM credential is available to this run."
-            echo "OpenRabbit was skipped because it has no LLM credential (fork PRs never receive repository secrets)." >> "$GITHUB_STEP_SUMMARY"
+          set -euo pipefail
+
+          if [[ "$PR_IS_FORK" == "true" ]]; then
             echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "reason=Fork PRs do not receive repository secrets or a write-capable token; native review is skipped." >> "$GITHUB_OUTPUT"
+            echo "::notice::Skipping PR-Agent for a fork PR; native review requires repository write permissions."
             exit 0
           fi
+
+          provider="${PR_REVIEW_PROVIDER,,}"
+          model="$PR_REVIEW_MODEL"
+          case "$provider" in
+            openrouter|openai|anthropic|codestral|cohere|cohere_chat|compactifai|dashscope|databricks|deepinfra|deepseek|gemini|groq|huggingface|mistral|moonshot|ollama|opencode_go|replicate|sambanova|xai|xiaomi_mimo|zai)
+              ;;
+            *)
+              echo "::error::Unsupported PR_REVIEW_PROVIDER '$PR_REVIEW_PROVIDER'. See docs/ci-workflow-map.md for supported LiteLLM providers."
+              exit 1
+              ;;
+          esac
+
+          if [[ -z "$model" || "$model" =~ [[:space:]] ]]; then
+            echo "::error::PR_REVIEW_MODEL must be a non-empty raw model ID without whitespace."
+            exit 1
+          fi
+          if [[ "$model" == "$provider/"* ]] && ! [[ "$provider" == "openrouter" && ( "$model" == "openrouter/free" || "$model" == "openrouter/auto" ) ]]; then
+            echo "::error::PR_REVIEW_MODEL must not include the LiteLLM provider prefix; set only the provider's native model ID."
+            exit 1
+          fi
+
+          case "$provider" in
+            ollama)
+              if [[ -z "$PR_REVIEW_BASE_URL" ]]; then
+                echo "::error::PR_REVIEW_BASE_URL is required for the ollama provider."
+                exit 1
+              fi
+              ;;
+            *)
+              if [[ "$PR_REVIEW_HAS_API_KEY" != "true" ]]; then
+                echo "::error::Missing secret PR_REVIEW_API_KEY (or legacy LLM_API_KEY)."
+                exit 1
+              fi
+              ;;
+          esac
+
+          case "$provider" in
+            openai|openrouter|databricks|huggingface|moonshot|ollama)
+              ;;
+            *)
+              if [[ -n "$PR_REVIEW_BASE_URL" ]]; then
+                echo "::error::PR_REVIEW_BASE_URL is not supported for provider '$provider' by this workflow. Use an OpenAI-compatible endpoint with PR_REVIEW_PROVIDER=openai."
+                exit 1
+              fi
+              ;;
+          esac
+
+          model_route="$provider/$model"
+          if [[ "$provider" == "openrouter" && ( "$model" == "openrouter/free" || "$model" == "openrouter/auto" ) ]]; then
+            model_route="$model"
+          fi
+
+          echo "provider=$provider" >> "$GITHUB_OUTPUT"
+          echo "model=$model" >> "$GITHUB_OUTPUT"
+          echo "model_route=$model_route" >> "$GITHUB_OUTPUT"
           echo "available=true" >> "$GITHUB_OUTPUT"
+          echo "Model provider configuration validated: $provider / $model" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: OpenRabbit
-        id: openrabbit
-        if: steps.credentials.outputs.available == 'true'
-        continue-on-error: true
-        timeout-minutes: 75
-        uses: aryanbrite/openrabbit@0350c5ff79e6efb3ba92898a46a2e420ae1c526c # main
-        with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          llm_api_key: ${{ secrets.LLM_API_KEY }}
-          llm_provider: openrouter # Or groq
-          llm_model: nvidia/nemotron-3-ultra-550b-a55b:free # Use world-class models for $0
-          review_mode: both
-          tone_mode: balanced
+      - name: PR-Agent review
+        id: pragent
+        if: steps.config.outcome == 'success' && steps.config.outputs.available == 'true'
+        uses: docker://pragent/pr-agent@sha256:94c7134dc1d6addde4e3d62738d6076996e3cf0ef561fc5e15eb72d46667e2dd # v0.51.0-github_action
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CONFIG__MODEL: ${{ steps.config.outputs.model_route }}
+          # Native PR reviews and inline findings are retained; review labels
+          # are disabled so the token does not need issues:write permission.
+          CONFIG__PR_REVIEWER__ENABLE_REVIEW_LABELS_SECURITY: "false"
+          CONFIG__PR_REVIEWER__ENABLE_REVIEW_LABELS_EFFORT: "false"
+          CONFIG__FALLBACK_MODELS: '[]'
+          CONFIG__RESPONSE_LANGUAGE: zh-CN
+          CONFIG__REPO_CONTEXT_FILES: '["AGENTS.md","app/AGENTS.md","app/lib/AGENTS.md","packages/AGENTS.md",".github/pr-review-instructions.md","docs/ci-workflow-map.md","docs/architecture-principles.md","docs/adr/*.md","docs/architecture/*.md","docs/development-guide.md","docs/testing-guidelines.md","app/docs/source-injection.md","app/docs/ui-boundaries.md","app/docs/design-system.md"]'
+          CONFIG__REPO_CONTEXT_FROM_DEFAULT_BRANCH: "true"
+          CONFIG__REPO_CONTEXT_MAX_LINES: "4000"
+          CONFIG__REPO_CONTEXT_MAX_GLOB_MATCHES: "20"
+          GITHUB_ACTION_CONFIG__AUTO_REVIEW: "true"
+          GITHUB_ACTION_CONFIG__AUTO_DESCRIBE: "false"
+          GITHUB_ACTION_CONFIG__PR_ACTIONS: '["opened","reopened","edited","synchronize","ready_for_review"]'
+          GITHUB_ACTION_CONFIG__HANDLE_PUSH_TRIGGER: "true"
+          GITHUB_ACTION_CONFIG__PUSH_COMMANDS: '["/review"]'
+          GITHUB_ACTION_CONFIG__FAIL_ON_COMMAND_ERRORS: "true"
 
-      - name: Report advisory failure
-        if: always() && steps.openrabbit.outcome == 'failure'
+          # Only the selected provider receives the generic API key.
+          OPENROUTER__KEY: ${{ steps.config.outputs.provider == 'openrouter' && (secrets.PR_REVIEW_API_KEY || secrets.LLM_API_KEY) || '' }}
+          OPENAI__KEY: ${{ steps.config.outputs.provider == 'openai' && (secrets.PR_REVIEW_API_KEY || secrets.LLM_API_KEY) || '' }}
+          ANTHROPIC__KEY: ${{ steps.config.outputs.provider == 'anthropic' && (secrets.PR_REVIEW_API_KEY || secrets.LLM_API_KEY) || '' }}
+          CODESTRAL__KEY: ${{ steps.config.outputs.provider == 'codestral' && (secrets.PR_REVIEW_API_KEY || secrets.LLM_API_KEY) || '' }}
+          COHERE__KEY: ${{ contains(fromJSON('["cohere","cohere_chat"]'), steps.config.outputs.provider) && (secrets.PR_REVIEW_API_KEY || secrets.LLM_API_KEY) || '' }}
+          COMPACTIFAI__KEY: ${{ steps.config.outputs.provider == 'compactifai' && (secrets.PR_REVIEW_API_KEY || secrets.LLM_API_KEY) || '' }}
+          DASHSCOPE__KEY: ${{ steps.config.outputs.provider == 'dashscope' && (secrets.PR_REVIEW_API_KEY || secrets.LLM_API_KEY) || '' }}
+          DATABRICKS__API_KEY: ${{ steps.config.outputs.provider == 'databricks' && (secrets.PR_REVIEW_API_KEY || secrets.LLM_API_KEY) || '' }}
+          DEEPINFRA__KEY: ${{ steps.config.outputs.provider == 'deepinfra' && (secrets.PR_REVIEW_API_KEY || secrets.LLM_API_KEY) || '' }}
+          DEEPSEEK__KEY: ${{ steps.config.outputs.provider == 'deepseek' && (secrets.PR_REVIEW_API_KEY || secrets.LLM_API_KEY) || '' }}
+          GOOGLE_AI_STUDIO__GEMINI_API_KEY: ${{ steps.config.outputs.provider == 'gemini' && (secrets.PR_REVIEW_API_KEY || secrets.LLM_API_KEY) || '' }}
+          GROQ__KEY: ${{ steps.config.outputs.provider == 'groq' && (secrets.PR_REVIEW_API_KEY || secrets.LLM_API_KEY) || '' }}
+          HUGGINGFACE__KEY: ${{ steps.config.outputs.provider == 'huggingface' && (secrets.PR_REVIEW_API_KEY || secrets.LLM_API_KEY) || '' }}
+          MISTRAL__KEY: ${{ steps.config.outputs.provider == 'mistral' && (secrets.PR_REVIEW_API_KEY || secrets.LLM_API_KEY) || '' }}
+          MOONSHOT__KEY: ${{ steps.config.outputs.provider == 'moonshot' && (secrets.PR_REVIEW_API_KEY || secrets.LLM_API_KEY) || '' }}
+          OLLAMA__API_KEY: ${{ steps.config.outputs.provider == 'ollama' && (secrets.PR_REVIEW_API_KEY || secrets.LLM_API_KEY) || '' }}
+          OPENCODE_GO__KEY: ${{ steps.config.outputs.provider == 'opencode_go' && (secrets.PR_REVIEW_API_KEY || secrets.LLM_API_KEY) || '' }}
+          REPLICATE__KEY: ${{ steps.config.outputs.provider == 'replicate' && (secrets.PR_REVIEW_API_KEY || secrets.LLM_API_KEY) || '' }}
+          SAMBANOVA__KEY: ${{ steps.config.outputs.provider == 'sambanova' && (secrets.PR_REVIEW_API_KEY || secrets.LLM_API_KEY) || '' }}
+          XAI__KEY: ${{ steps.config.outputs.provider == 'xai' && (secrets.PR_REVIEW_API_KEY || secrets.LLM_API_KEY) || '' }}
+          XIAOMI_MIMO__KEY: ${{ steps.config.outputs.provider == 'xiaomi_mimo' && (secrets.PR_REVIEW_API_KEY || secrets.LLM_API_KEY) || '' }}
+          ZAI__KEY: ${{ steps.config.outputs.provider == 'zai' && (secrets.PR_REVIEW_API_KEY || secrets.LLM_API_KEY) || '' }}
+
+          # Optional provider-specific API base overrides. OpenAI-compatible
+          # services use provider=openai and PR_REVIEW_BASE_URL.
+          OPENROUTER__API_BASE: ${{ steps.config.outputs.provider == 'openrouter' && vars.PR_REVIEW_BASE_URL || '' }}
+          OPENAI__API_BASE: ${{ steps.config.outputs.provider == 'openai' && vars.PR_REVIEW_BASE_URL || '' }}
+          DATABRICKS__API_BASE: ${{ steps.config.outputs.provider == 'databricks' && vars.PR_REVIEW_BASE_URL || '' }}
+          HUGGINGFACE__API_BASE: ${{ steps.config.outputs.provider == 'huggingface' && vars.PR_REVIEW_BASE_URL || '' }}
+          MOONSHOT__API_BASE: ${{ steps.config.outputs.provider == 'moonshot' && vars.PR_REVIEW_BASE_URL || '' }}
+          OLLAMA__API_BASE: ${{ steps.config.outputs.provider == 'ollama' && vars.PR_REVIEW_BASE_URL || '' }}
+
+      - name: Report advisory result
+        if: always()
         shell: bash
-        run: echo "::warning::OpenRabbit could not complete; its review is advisory and blocks nothing."
+        env:
+          CONFIG_OUTCOME: ${{ steps.config.outcome }}
+          ACTION_OUTCOME: ${{ steps.pragent.outcome }}
+          REVIEW_PROVIDER: ${{ steps.config.outputs.provider }}
+          REVIEW_MODEL: ${{ steps.config.outputs.model }}
+        run: |
+          if [[ "$CONFIG_OUTCOME" != "success" ]]; then
+            echo "::warning::PR-Agent did not run because its model provider configuration was invalid or incomplete."
+            echo "PR-Agent was not run: model provider configuration is invalid or incomplete. See the validation step." >> "$GITHUB_STEP_SUMMARY"
+          elif [[ "$ACTION_OUTCOME" == "failure" ]]; then
+            echo "::warning::PR-Agent could not complete; its review is advisory and blocks nothing."
+            echo "PR-Agent failed for $REVIEW_PROVIDER / $REVIEW_MODEL. The review is advisory and does not block CI; inspect this job's logs for the provider or runtime error." >> "$GITHUB_STEP_SUMMARY"
+          elif [[ "$ACTION_OUTCOME" == "success" ]]; then
+            echo "PR-Agent completed its advisory review using $REVIEW_PROVIDER / $REVIEW_MODEL." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::notice::PR-Agent did not produce a review (outcome: $ACTION_OUTCOME)."
+          fi
+
