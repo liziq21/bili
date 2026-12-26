@@ -121,6 +121,7 @@ TEST_MATRIX = {
         'app/test/feature/not_found/not_found_screen_test.dart',
         'app/test/feature/media_library/media_library_screen_test.dart',
         'app/test/feature/media_library/playlist_picker_test.dart',
+        'app/test/feature/media_library/subscriptions_tab_test.dart',
         'app/test/feature/not_found_screen_test.dart',
         'app/test/feature/notification_settings_screen_test.dart',
         'app/test/feature/playlist/playlist_screen_test.dart',

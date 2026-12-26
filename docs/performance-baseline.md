@@ -44,13 +44,21 @@
 
    用 DevTools 的 Performance / Timeline 视图或 `flutter run --profile` 的 VM service timeline 采集，取中位数与 p90，不用平均值掩盖尾部。
 
-6. 场景（三选一或全部，按改动热点选择）：
+6. 场景（按改动热点选择一个或多个）：
 
    | 键 | 交互 |
    | -- | -- |
    | `home_feed_scroll` | 首页「热门视频」两列列表连续滚动 |
    | `video_danmaku` | 视频详情页播放，弹幕浮层开启 |
    | `live_danmaku` | 直播间播放，弹幕浮层开启 |
+   | `local_library_subscriptions_open` | 「我的」首次进入：从 `runApp` 到停止出帧 |
+   | `local_library_subscriptions_tab` | 在「我的」里从「历史」切到「关注」 |
+   | `local_library_subscriptions_scroll` | 「关注」列表从顶部滚到底部 |
+   | `local_library_subscriptions_unsubscribe` | 在「关注」里退订一行（打开行菜单 → 取消关注） |
+
+   这四个动作分别采集，不要把四段合并成一个数字：本地库页用 `IndexedStack` 同时挂载五个 tab，`open` 测的是全部 tab 的首次构建与布局，`tab` 测的是切换 tab 引起的整页重建，`scroll` 测的是列表滚动帧，`unsubscribe` 测的是写操作前后 `busy` 翻转和订阅流更新引起的重建。
+
+   基线文件里每个场景键按数据集加前缀（`grouped_` / `flat_`，见下一节），例如 `grouped_local_library_subscriptions_scroll`，这样 `tool/compare_perf_baselines.py` 能逐场景比较。
 
 ## 固定数据集（前置条件）
 
@@ -60,6 +68,49 @@ profile 运行默认使用真实数据源与 HTTP 客户端（[`app/lib/main.dar
 - 在**仅用于采集的临时分支**上注入固定 `MediaSource` / fake HTTP client（不入库），固定条目数与排序。
 
 列表数据固定即可；`video_danmaku` / `live_danmaku` 还需要一个**可访问的固定播放流 URL**（允许网络），把该 URL 一并记入基线，前后必须一致。无法固定时，只能接受网络数据变化带来的噪声，并在 PR 中记录数据集来源；改动前后必须使用同一数据集。
+
+### `local_library_subscriptions` 的固定数据集
+
+订阅是纯本地数据，不需要网络，也不受来源同步影响：把 fixture 直接写进 profile 运行使用的 `local_subscription` 表（`source_id` 固定 `bilibili`，`name` 为 `Creator <n>`，`n` 从 0 到 499，共 500 条）。两种数据集都要采，因为它们暴露的成本位置不同：
+
+| 数据集前缀 | 分组 `group_name` | 条数 | `n` |
+| -- | -- | -- | -- |
+| `grouped_` | `Group A` | 50 | 400–449 |
+| `grouped_` | `Group B` | 50 | 450–499 |
+| `grouped_` | `''`（默认组，UI 显示「未分组」） | 400 | 0–399 |
+| `flat_` | `''`（全部落在默认组） | 500 | 0–499 |
+
+`grouped_` 是本项目要求的固定数据集；空分组名排在最后，所以 400 条的默认组只有在滚动进入时才会被构建，`scroll` 动作因此暴露「整组一次布局」的成本。`flat_` 对应没有自定义分组的真实账号，默认组在最前面，`open` 与 `tab` 动作因此暴露「整页重建时整组重排」的成本。
+
+写入方式（fixture 服务、临时分支上的注入代码或直接写 SQLite 文件）记入基线备注，改动前后必须用同一份数据，并且顺序由查询决定，不需要额外固定。
+
+内存验证不用帧基线工具：用 DevTools Memory 在「打开我的并停留在历史 tab」与「切到关注并滚到底」两个检查点比较 retained size、分配量，并把树里已构建的行数记进 PR；帧基线 JSON 只承载帧时长与 `missed_frames`。
+
+### 相对对照记录（非命名目标）：`local_library_subscriptions`（2026-12-26）
+
+下面这份记录采自**无 GPU 的容器**：Xvfb 1280x900 提供显示，Mesa llvmpipe 做软件光栅，Impeller 走 OpenGLES。它**不是**命名目标基线，所以不进 `docs/perf-baselines/`：`tool/compare_perf_baselines.py` 按 `device` 全等配对，容器记录与任何命名目标记录都配不上，入库只会变成没人能复用的孤立文件。命名目标上的合规基线仍待采集（跟踪 issue 见文末）。
+
+它能支撑的结论只有一个方向：UI 线程的构建与布局成本可以在**同一个容器**内前后对比；raster 时长与 `missed_frames` 由软件光栅主导，不能据此下真机或桌面 GPU 的帧预算结论，也不能与命名目标的数据混用。
+
+- fixture 注入：临时 profile 入口（只用于采集，未提交）在内存 SQLite 里用 `LocalLibraryRepository.setSubscription` / `setSubscriptionGroup` 写入上面两个数据集的 500 条订阅，然后用真实的 `LocalLibraryScreen` 跑四个动作。
+- 帧数据：`WidgetsBinding.instance.onReportTimings` 收集每帧 `buildDuration` / `rasterDuration`，每个动作三份运行取中位数与 p90；`missed_frames` 按 60Hz 预算（16.67ms）统计超预算帧。
+- 前后对照：改动前、改动后各构建一份 profile bundle，按「前→后→前→后」交替运行 3 轮，避免把两次会话之间的软件光栅漂移算成改动收益。改动前是 `main` 的 `aa88d44`；改动后是本次改动的 working tree（之后只调整了卡片描边的颜色角色与组首/组尾的圆角裁剪）。
+- 内存：容器里没有可用的 DevTools 内存检查点，改用 `ProcessInfo.currentRss` 与「树里已构建的 `ListTile` 数」作为替代证据；retained size 的前后对比未执行。
+
+四个动作的前后数字（UI 线程中位数 / p90，毫秒）：
+
+| 场景键 | 改动前 | 改动后 |
+| -- | -- | -- |
+| `flat_local_library_subscriptions_tab` | 13.22 / 113.37 | 0.56 / 1.18 |
+| `flat_local_library_subscriptions_unsubscribe` | 13.32 / 19.96 | 0.45 / 0.65 |
+| `flat_local_library_subscriptions_scroll` | 16.44 / 23.25 | 9.55 / 33.74 |
+| `grouped_local_library_subscriptions_tab` | 0.99 / 12.24 | 0.56 / 1.25 |
+| `grouped_local_library_subscriptions_unsubscribe` | 8.52 / 23.44 | 0.45 / 0.64 |
+| `grouped_local_library_subscriptions_scroll` | 13.13 / 19.84 | 9.39 / 36.15 |
+
+`local_library_subscriptions_open` 两个数据集都在 0.2ms 量级、前后无变化。`scroll` 的 UI 中位数下降（`flat_` 16.44 → 9.55，`grouped_` 13.13 → 9.39），p90 上升，是懒构建把原来一次性付清的成本摊到每一帧。`missed_frames` 只在 `flat_` 下降（49/49/49 → 35/35/39 帧），`grouped_` 反而从 36/37/34 升到 38/40/40 帧；两组前后每一次滚动采样的超预算帧占比都是 100%，这个指标在该软件光栅目标上不区分改动优劣。
+
+命名目标上的合规基线还没采：帧时长与丢帧的跟踪 issue 见 #1351，DevTools 内存检查点的跟踪 issue 见 #1349。
 
 ## 基线 JSON 结构
 
