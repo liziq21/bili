@@ -196,7 +196,13 @@ class _SearchResultState<T>() extends State<SearchResult<T>> {
                   return Column(
                     children: [
                       if (data.stale)
-                        _StaleResultsNotice(failed: state.error != null),
+                        _StaleResultsNotice(
+                          error: state.error,
+                          scope: _firstPageScope,
+                          onRetry: () => context
+                              .read<SearchResultBloc<T>>()
+                              .add(const FetchNextPage()),
+                        ),
                       Expanded(child: scrollView),
                     ],
                   );
@@ -213,14 +219,20 @@ const double _noticeIconSize = 16;
 
 /// 旧结果标识条：说明屏幕上的条目属于上一个查询。
 ///
-/// 刷新进行中与刷新失败必须区分：前者只是慢，后者需要用户决定是否重试
-/// （重试入口在列表 footer）。读屏用户靠实时区域得知旧结果已被替换。
-class const _StaleResultsNotice({required final bool failed})
-    extends StatelessWidget {
+/// 刷新进行中与刷新失败必须区分：前者只是慢，后者需要用户决定是否重试。
+/// 重试入口放在提示条里并固定在视口顶部：失败时旧列表可能已到最后一页
+/// （尾部错误格只在还有下一页时渲染），长列表里尾部入口也要滚到底才能看到。
+/// 读屏用户靠实时区域得知旧结果的状态。
+class const _StaleResultsNotice({
+  required final Object? error,
+  required final String scope,
+  required final VoidCallback onRetry,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final colorScheme = Theme.of(context).colorScheme;
+    final failed = error != null;
     final message = failed
         ? l10n.searchStaleResultsFailed
         : l10n.searchStaleResultsRefreshing;
@@ -231,35 +243,55 @@ class const _StaleResultsNotice({required final bool failed})
         horizontal: $styles.insets.sm,
         vertical: $styles.insets.xs,
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (failed)
-            Icon(
-              // 列表级错误视图用的是 AppIcons.error；这里只说明「现在看到的是
-              // 上一次结果」，重试入口仍在 footer，不要再叠加一个错误图标。
-              AppIcons.info,
-              size: _noticeIconSize,
-              color: colorScheme.onSurfaceVariant,
-            )
-          else
-            const SizedBox.square(
-              dimension: _noticeIconSize,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            ),
-          SizedBox(width: $styles.insets.xs),
-          Expanded(
-            child: Semantics(
-              container: true,
-              liveRegion: true,
-              label: message,
-              excludeSemantics: true,
-              child: Text(
-                message,
-                style: Theme.of(context).textTheme.bodySmall
-                    ?.copyWith(color: colorScheme.onSurfaceVariant),
+          Row(
+            children: [
+              if (failed)
+                Icon(
+                  // 列表级错误视图用的是 AppIcons.error；这里只说明「现在看到的
+                  // 是上一次结果」，不要再叠加一个错误图标。
+                  AppIcons.info,
+                  size: _noticeIconSize,
+                  color: colorScheme.onSurfaceVariant,
+                )
+              else
+                const SizedBox.square(
+                  dimension: _noticeIconSize,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              SizedBox(width: $styles.insets.xs),
+              Expanded(
+                child: Semantics(
+                  container: true,
+                  liveRegion: true,
+                  label: message,
+                  excludeSemantics: true,
+                  child: Text(
+                    message,
+                    style: Theme.of(context).textTheme.bodySmall
+                        ?.copyWith(color: colorScheme.onSurfaceVariant),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (failed) ...[
+            SizedBox(height: $styles.insets.xs),
+            // 单独占一行并给按钮有界宽度：大字号与长文案下按钮里的标签换行，
+            // 不和提示文字挤在同一行里溢出。
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: RetryCooldownInlineButton(
+                rateLimited: isRateLimited(error),
+                scope: scope,
+                failure: error,
+                onRetry: onRetry,
+                label: l10n.refreshFailedRetry,
               ),
             ),
-          ),
+          ],
         ],
       ),
     );
