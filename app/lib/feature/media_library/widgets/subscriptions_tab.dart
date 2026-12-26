@@ -149,9 +149,9 @@ class const _GroupRow({
       top: isFirst ? const Radius.circular(12) : Radius.zero,
       bottom: isLast ? const Radius.circular(12) : Radius.zero,
     );
-    // 卡片底色由这层 Material 画出，压在 Scaffold 的 Material 之上；没有它，
-    // ListTile 的波纹会画到卡片背后而看不见。圆角只出现在组首/组尾，其余行
-    // 不套裁剪层。
+    // 底色由外层 `DecoratedBox` 的装饰绘制；这层透明 `Material` 只提供波纹的
+    // 绘制层，没有它，`ListTile` 的波纹会画到卡片背后而看不见。圆角只出现在
+    // 组首/组尾，其余行不套裁剪层。
     final Widget content = Material(
       type: MaterialType.transparency,
       child: child,
