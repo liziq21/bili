@@ -21,9 +21,34 @@ import 'package:material_ui/material_ui.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart' show VideoController;
 import 'package:model/model.dart';
+import 'package:app/app_scaffold.dart';
 import 'package:app/design/design.dart';
 
 void main() {
+  /// 用例需要时把详情仓库塞进播放器上方；不需要就原样返回。
+  Widget withRepository(VideoDetailRepository? repository, Widget player) =>
+      repository == null
+      ? player
+      : RepositoryProvider<VideoDetailRepository>.value(
+          value: repository,
+          child: player,
+        );
+
+  /// 播放器用例的 App 外壳：en 文案 + 全量本地化，主题由用例决定。
+  ///
+  /// 主题过渡动画关掉：换色板的用例要在同一帧里就让 `$styles` 切过去。
+  Widget appShell({required Widget home, ThemeData? theme}) => MaterialApp(
+    theme: theme,
+    themeAnimationDuration: Duration.zero,
+    localizationsDelegates: const [
+      ...AppLocalizations.localizationsDelegates,
+      ...GlobalMaterialLocalizations.delegates,
+    ],
+    supportedLocales: AppLocalizations.supportedLocales,
+    locale: const Locale('en'),
+    home: home,
+  );
+
   Future<void> pumpPlayer(
     WidgetTester tester, {
     required VideoBloc bloc,
@@ -33,6 +58,7 @@ void main() {
     VideoDetailRepository? repository,
     int? pageIndex,
     String? routeVideoId,
+    Size? boxSize,
   }) async {
     final player = BlocProvider<VideoBloc>.value(
       value: bloc,
@@ -47,19 +73,16 @@ void main() {
       ),
     );
     await tester.pumpWidget(
-      MaterialApp(
-        localizationsDelegates: const [
-          ...AppLocalizations.localizationsDelegates,
-          ...GlobalMaterialLocalizations.delegates,
-        ],
-        supportedLocales: AppLocalizations.supportedLocales,
-        locale: const Locale('en'),
+      appShell(
         home: Scaffold(
-          body: repository == null
-              ? player
-              : RepositoryProvider<VideoDetailRepository>.value(
-                  value: repository,
-                  child: player,
+          body: boxSize == null
+              ? withRepository(repository, player)
+              // 固定盒子的用例（内嵌布局的底带、比例）需要自己决定可用尺寸。
+              : Center(
+                  child: SizedBox.fromSize(
+                    size: boxSize,
+                    child: withRepository(repository, player),
+                  ),
                 ),
         ),
       ),
@@ -903,13 +926,7 @@ void main() {
       addTearDown(bloc.close);
 
       await tester.pumpWidget(
-        MaterialApp(
-          localizationsDelegates: const [
-            ...AppLocalizations.localizationsDelegates,
-            ...GlobalMaterialLocalizations.delegates,
-          ],
-          supportedLocales: AppLocalizations.supportedLocales,
-          locale: const Locale('en'),
+        appShell(
           home: Scaffold(
             body: BlocProvider<VideoBloc>.value(
               value: bloc,
@@ -1627,13 +1644,7 @@ void main() {
       addTearDown(bloc.close);
 
       await tester.pumpWidget(
-        MaterialApp(
-          localizationsDelegates: const [
-            ...AppLocalizations.localizationsDelegates,
-            ...GlobalMaterialLocalizations.delegates,
-          ],
-          supportedLocales: AppLocalizations.supportedLocales,
-          locale: const Locale('en'),
+        appShell(
           home: Scaffold(
             body: BlocProvider<VideoBloc>.value(
               value: bloc,
@@ -1892,13 +1903,7 @@ void main() {
         surfaceBuilder: (_) => const ColoredBox(color: Color(0xFF000000)),
       );
       await tester.pumpWidget(
-        MaterialApp(
-          localizationsDelegates: const [
-            ...AppLocalizations.localizationsDelegates,
-            ...GlobalMaterialLocalizations.delegates,
-          ],
-          supportedLocales: AppLocalizations.supportedLocales,
-          locale: const Locale('en'),
+        appShell(
           home: Scaffold(
             body: BlocProvider<VideoBloc>.value(
               value: bloc,
@@ -2443,7 +2448,7 @@ void main() {
         bloc: bloc,
         controller: controller,
         fullscreen: true,
-        size: const Size(800, 450),
+        size: const Size(390, 844),
       );
 
       // 全屏控制条要能露出弹幕设置，且点开后画面仍是全屏（模态面板不换路由）。
@@ -3441,6 +3446,245 @@ void main() {
         await tester.pumpWidget(const SizedBox.shrink());
       },
     );
+  });
+
+  group('embedded player visual state (#1318)', () {
+    /// 在固定尺寸的盒子里起播一条 16:9 流，返回画面对应的 finder。
+    Future<Finder> pumpBoxedPlayer(WidgetTester tester, Size size) async {
+      final controller = MediaPlaybackController(FakePlatformPlayer());
+      final bloc = VideoBloc(repository: _ReadyStreamRepository());
+      addTearDown(controller.dispose);
+      addTearDown(bloc.close);
+
+      await pumpPlayer(
+        tester,
+        bloc: bloc,
+        controller: controller,
+        boxSize: size,
+      );
+      bloc.add(const LoadMediaStream('BV123'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 10));
+      return find.byType(VideoPlayer);
+    }
+
+    testWidgets('the bands beside a height-capped picture use the scrim', (
+      tester,
+    ) async {
+      // 800×200 的盒子里放 16:9 画面：画面按高度收缩后左右留边。两侧底带必须
+      // 与画面同色（scrim），否则浅色主题下会在深色画面旁露出两条亮边
+      // （#1318 目标五）。
+      final player = await pumpBoxedPlayer(tester, const Size(800, 200));
+      final video = tester.getRect(
+        find.descendant(of: player, matching: find.byType(AspectRatio)).first,
+      );
+      expect(video.width, lessThan(800));
+      expect(video.left, greaterThan(0));
+      expect(video.right, lessThan(800));
+
+      // 左右两条底带先于画面本体绘制：同一个渲染对象里出现两次 scrim 实心
+      // 矩形，缺一条都说明有一侧退回成页面背景。底带按画面矩形算，只铺在
+      // 画面之外的区域，因此不会和画面自带黑边叠成第二层边框。
+      expect(
+        tester.renderObject(player),
+        paints
+          ..rect(color: $styles.colors.scrim)
+          ..rect(color: $styles.colors.scrim),
+      );
+
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('a picture that fills the box paints no side bands', (
+      tester,
+    ) async {
+      // 竖屏盒子里 16:9 画面铺满宽度（控制栏叠在画面上），不留边也就不该画
+      // 底带。
+      final player = await pumpBoxedPlayer(tester, const Size(390, 844));
+      final video = tester.getRect(
+        find.descendant(of: player, matching: find.byType(AspectRatio)).first,
+      );
+      expect(video.width, closeTo(390, 0.5));
+
+      expect(
+        tester.renderObject(player),
+        isNot(
+          paints
+            ..rect(color: $styles.colors.scrim)
+            ..rect(color: $styles.colors.scrim),
+        ),
+      );
+
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('a theme change repaints the side bands in the new scrim', (
+      tester,
+    ) async {
+      // 底带颜色只参与绘制：换主题后同一个渲染对象必须按新 token 重绘，
+      // 不能停在上一套色板。
+      final fake = FakePlatformPlayer();
+      final controller = MediaPlaybackController(fake);
+      final bloc = VideoBloc(repository: _ReadyStreamRepository());
+      addTearDown(controller.dispose);
+      addTearDown(bloc.close);
+
+      Future<void> pumpThemedBox(Brightness brightness) async {
+        await tester.pumpWidget(
+          appShell(
+            theme: appThemeData(AppColors(BrandPalette.of(brightness))),
+            // 真实页面在 AppScaffold 下取 `$styles`，底座色板才会跟着主题走。
+            home: AppScaffold(
+              child: Scaffold(
+                body: Center(
+                  child: SizedBox.fromSize(
+                    size: const Size(800, 200),
+                    child: BlocProvider<VideoBloc>.value(
+                      value: bloc,
+                      child: VideoPlayer(
+                        controller: controller,
+                        surfaceBuilder: (_) => const SizedBox.expand(),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 10));
+      }
+
+      await pumpThemedBox(Brightness.light);
+      bloc.add(const LoadMediaStream('BV123'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 10));
+
+      final light = BrandPalette.of(Brightness.light).scrim;
+      final dark = BrandPalette.of(Brightness.dark).scrim;
+      expect(light, isNot(dark));
+      expect(
+        tester.renderObject(find.byType(VideoPlayer)),
+        paints
+          ..rect(color: light)
+          ..rect(color: light),
+      );
+
+      final before = tester.renderObject(find.byType(VideoPlayer));
+
+      await pumpThemedBox(Brightness.dark);
+      final after = tester.renderObject(find.byType(VideoPlayer));
+      // 同一棵子树只换了颜色，走的必须是 updateRenderObject 的纯绘制更新路径。
+      expect(identical(before, after), isTrue);
+      expect(
+        after,
+        paints
+          ..rect(color: dark)
+          ..rect(color: dark),
+      );
+
+      // 复原全局 `$styles`，别把深色色板留给后续用例。
+      await pumpThemedBox(Brightness.light);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('the cooldown disables the retry label by alpha, not by hue', (
+      tester,
+    ) async {
+      // 限流冷却期间按钮不可点：文字仍是 onScrim 前景，只降透明度，既能看出
+      // 禁用态，又不把强调色压在深色面板上（#1318 目标四）。
+      rateLimitNow = () => DateTime(2026, 1, 1);
+      addTearDown(resetAllRateLimitCooldowns);
+      final fake = FakePlatformPlayer();
+      final controller = MediaPlaybackController(fake);
+      final bloc = VideoBloc(repository: _RateLimitedStreamRepository());
+      addTearDown(controller.dispose);
+      addTearDown(bloc.close);
+
+      await pumpPlayer(
+        tester,
+        bloc: bloc,
+        controller: controller,
+        onRetry: () {},
+      );
+      bloc.add(const LoadMediaStream('BV123'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 10));
+
+      // 限流失败的重试按钮带倒计时文案，按按钮本身定位。
+      final retry = find.byType(TextButton);
+      expect(retry, findsOneWidget);
+      Text labelOf() => tester.widget<Text>(
+        find.descendant(of: retry, matching: find.byType(Text)),
+      );
+
+      // 冷却从这次拒绝开始：按钮一出现就是禁用态。
+      expect(tester.widget<TextButton>(retry).onPressed, isNull);
+      final disabled = labelOf().style!.color!;
+      expect(disabled.a, lessThan(1.0));
+      expect(disabled.r, $styles.colors.onScrim.r);
+      expect(disabled.g, $styles.colors.onScrim.g);
+      expect(disabled.b, $styles.colors.onScrim.b);
+      // 半透明前景压 scrim：合成后的颜色仍需可辨（非文本门槛 3:1）。
+      final composited = Color.alphaBlend(disabled, $styles.colors.scrim);
+      expect(
+        Contrast.ratio(composited, $styles.colors.scrim),
+        greaterThanOrEqualTo(Contrast.aaNonText),
+      );
+
+      // 冷却走完即可点，文字恢复不透明——禁用只影响可点状态，不改冷却语义。
+      await tester.pump(const Duration(seconds: 61));
+      expect(tester.widget<TextButton>(retry).onPressed, isNotNull);
+      expect(labelOf().style!.color, $styles.colors.onScrim);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('the failure panel retry label reads on the scrim', (
+      tester,
+    ) async {
+      // 错误面板的背景恒为 scrim；重试按钮的文字必须用 onScrim 前景，达到
+      // WCAG AA 的文字对比度，而不是压在深色面板上的强调色（#1318 目标四）。
+      final fake = FakePlatformPlayer();
+      final controller = MediaPlaybackController(fake);
+      final bloc = VideoBloc(repository: _ReadyStreamRepository());
+      addTearDown(controller.dispose);
+      addTearDown(bloc.close);
+
+      await pumpPlayer(
+        tester,
+        bloc: bloc,
+        controller: controller,
+        onRetry: () {},
+      );
+      bloc.add(const LoadMediaStream('BV123'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 10));
+      // 一次自动重解析之后再失败，页面才把 Retry 交给用户。
+      fake.injectPlaybackError('HTTP 403 Forbidden');
+      await tester.pump();
+      await tester.pump();
+      fake.injectPlaybackError('401 Unauthorized');
+      await tester.pump();
+      await tester.pump();
+
+      final retry = find.text('Retry');
+      expect(retry, findsOneWidget);
+      final label = tester.widget<Text>(retry).style!;
+      expect(label.color, $styles.colors.onScrim);
+      final ratio = Contrast.ratio(
+        $styles.colors.onScrim,
+        $styles.colors.scrim,
+      );
+      expect(
+        ratio,
+        greaterThanOrEqualTo(Contrast.aaText),
+        reason: 'error panel contrast ${ratio.toStringAsFixed(2)}:1',
+      );
+
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
   });
 }
 

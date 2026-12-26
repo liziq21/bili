@@ -35,6 +35,19 @@ class const _ErrorView({
   /// 冷却计数的分组。
   final String scope = 'video.playback',
 }) extends StatelessWidget {
+  /// 冷却期禁用文字相对可点状态的透明度。
+  ///
+  /// 禁用态用同一前景色的透明度表达，而不是换回强调色：错误面板的背景是
+  /// 恒深 scrim，强调色压在它上面的对比度不足（#1318 目标四）。
+  static const double _disabledLabelAlpha = 0.6;
+
+  TextStyle _labelStyle({required bool disabled}) =>
+      $styles.text.bodySmall.copyWith(
+        color: $styles.colors.onScrim.withValues(
+          alpha: disabled ? _disabledLabelAlpha : 1,
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -113,8 +126,8 @@ class const _ErrorView({
                                   onPressed: onPressed,
                                   child: Text(
                                     label,
-                                    style: $styles.text.bodySmall.copyWith(
-                                      color: $styles.colors.accentText,
+                                    style: _labelStyle(
+                                      disabled: onPressed == null,
                                     ),
                                   ),
                                 ),
@@ -124,9 +137,7 @@ class const _ErrorView({
                                 onPressed: onRetry,
                                 child: Text(
                                   l10n?.retry ?? 'Retry',
-                                  style: $styles.text.bodySmall.copyWith(
-                                    color: $styles.colors.accentText,
-                                  ),
+                                  style: _labelStyle(disabled: false),
                                 ),
                               ),
                           if (onSkip != null)
@@ -134,9 +145,7 @@ class const _ErrorView({
                               onPressed: onSkip,
                               child: Text(
                                 l10n?.skip ?? 'Skip',
-                                style: $styles.text.bodySmall.copyWith(
-                                  color: $styles.colors.accentText,
-                                ),
+                                style: _labelStyle(disabled: false),
                               ),
                             ),
                         ],
