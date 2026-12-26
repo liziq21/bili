@@ -93,12 +93,7 @@ void main() {
     final handle = tester.ensureSemantics();
 
     final repository = _ControlledSearchContentsRepository();
-    final bloc = SearchResultBloc<VideoModel>(
-      searchContentsRepository: repository,
-      query: 'flutter',
-      sourceId: 'bilibili',
-      searchKind: SearchKind.video,
-    );
+    final bloc = _videoBloc(repository);
     addTearDown(bloc.close);
 
     await tester.pumpWidget(_app(bloc));
@@ -157,12 +152,7 @@ void main() {
     tester,
   ) async {
     final repository = _ControlledSearchContentsRepository();
-    final bloc = SearchResultBloc<VideoModel>(
-      searchContentsRepository: repository,
-      query: 'flutter',
-      sourceId: 'bilibili',
-      searchKind: SearchKind.video,
-    );
+    final bloc = _videoBloc(repository);
     addTearDown(bloc.close);
 
     await tester.pumpWidget(_app(bloc));
@@ -223,9 +213,7 @@ void main() {
     'refresh failure on a single-page result offers a retry in the stale notice',
     (tester) async {
       final handle = tester.ensureSemantics();
-      final repository = _ControlledSearchContentsRepository();
-      final bloc = _videoBloc(repository);
-      addTearDown(bloc.close);
+      final (repository, bloc) = _newControlledSearch();
       final l10n = AppLocalizationsEn();
 
       await _pumpFailedSortRefresh(
@@ -271,9 +259,7 @@ void main() {
   testWidgets(
     'refresh failure with more pages keeps the notice retry above the results',
     (tester) async {
-      final repository = _ControlledSearchContentsRepository();
-      final bloc = _videoBloc(repository);
-      addTearDown(bloc.close);
+      final (repository, bloc) = _newControlledSearch();
       final l10n = AppLocalizationsEn();
 
       // 多页旧结果：尾部错误格在列表末尾，不滚动不可见。
@@ -306,9 +292,7 @@ void main() {
     (tester) async {
       resetAllRateLimitCooldowns();
       addTearDown(resetAllRateLimitCooldowns);
-      final repository = _ControlledSearchContentsRepository();
-      final bloc = _videoBloc(repository);
-      addTearDown(bloc.close);
+      final (repository, bloc) = _newControlledSearch();
       final l10n = AppLocalizationsEn();
       final base = rateLimitRetryBaseCooldown.inSeconds;
 
@@ -332,11 +316,7 @@ void main() {
       final retry = find.widgetWithText(TextButton, l10n.refreshFailedRetry);
       expect(retry, findsOneWidget);
 
-      await tester.tap(retry);
-      await tester.pump();
-      await tester.pump();
-      expect(repository.completers, hasLength(3));
-      expect(repository.queries.last.pageKey, 1);
+      await _tapAndExpectFirstPageRequest(tester, repository, retry);
 
       // 冷却结束后重试又被拒：提示条保持失败语义，冷却按连击翻倍，期间不再发请求。
       repository.completers.last.complete(Result.error(_RateLimitedFailure()));
@@ -370,9 +350,7 @@ void main() {
         for (final textScale in const [1.0, 2.0]) {
           for (final size in const [Size(360, 640), Size(1024, 768)]) {
             tester.view.physicalSize = size;
-            final repository = _ControlledSearchContentsRepository();
-            final bloc = _videoBloc(repository);
-            addTearDown(bloc.close);
+            final (repository, bloc) = _newControlledSearch();
 
             await _pumpFailedSortRefresh(
               tester,
@@ -391,15 +369,8 @@ void main() {
             );
             expect(retry, findsOneWidget, reason: scenario);
 
-            await tester.tap(retry);
-            await tester.pump();
-            await tester.pump();
+            await _tapAndExpectFirstPageRequest(tester, repository, retry);
             expect(tester.takeException(), isNull, reason: scenario);
-            expect(
-              repository.queries.last.pageKey,
-              1,
-              reason: '$scenario: retry must request the first page',
-            );
 
             repository.completers.last.complete(
               Result.success(_videoPage(['fresh'])),
@@ -454,8 +425,17 @@ SearchResultBloc<VideoModel> _videoBloc(
   searchKind: SearchKind.video,
 );
 
-/// 点击提示条重试，确认请求回到第 1 页并让新首屏成功返回。
-Future<void> _retryStaleNotice(
+/// 新建受控搜索仓库与 bloc，并在用例结束时释放。
+(_ControlledSearchContentsRepository, SearchResultBloc<VideoModel>)
+_newControlledSearch() {
+  final repository = _ControlledSearchContentsRepository();
+  final bloc = _videoBloc(repository);
+  addTearDown(bloc.close);
+  return (repository, bloc);
+}
+
+/// 点击提示条重试，确认请求回到第 1 页。
+Future<void> _tapAndExpectFirstPageRequest(
   WidgetTester tester,
   _ControlledSearchContentsRepository repository,
   Finder retry,
@@ -464,9 +444,18 @@ Future<void> _retryStaleNotice(
   await tester.pump();
   await tester.pump();
 
-  expect(repository.queries, hasLength(3));
+  expect(repository.completers, hasLength(3));
   expect(repository.queries.last.pageKey, 1);
   expect(repository.queries.last.sortOption, TestSortOption.newest);
+}
+
+/// 点击提示条重试，确认请求回到第 1 页并让新首屏成功返回。
+Future<void> _retryStaleNotice(
+  WidgetTester tester,
+  _ControlledSearchContentsRepository repository,
+  Finder retry,
+) async {
+  await _tapAndExpectFirstPageRequest(tester, repository, retry);
 
   repository.completers.last.complete(Result.success(_videoPage(['fresh'])));
   await tester.pump();
