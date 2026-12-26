@@ -40,8 +40,16 @@ jobs:
           PR_REVIEW_MODEL: ${{ vars.PR_REVIEW_MODEL || 'recursive/flint-v1.1:free' }}
           PR_REVIEW_BASE_URL: ${{ vars.PR_REVIEW_BASE_URL }}
           PR_REVIEW_HAS_API_KEY: ${{ secrets.PR_REVIEW_API_KEY != '' || secrets.LLM_API_KEY != '' }}
+          PR_IS_FORK: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
         run: |
           set -euo pipefail
+
+          if [[ "$PR_IS_FORK" == "true" ]]; then
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "reason=Fork PRs do not receive repository secrets or a write-capable token; native review is skipped." >> "$GITHUB_OUTPUT"
+            echo "::notice::Skipping PR-Agent for a fork PR; native review requires repository write permissions."
+            exit 0
+          fi
 
           provider="${PR_REVIEW_PROVIDER,,}"
           model="$PR_REVIEW_MODEL"
@@ -97,11 +105,12 @@ jobs:
           echo "provider=$provider" >> "$GITHUB_OUTPUT"
           echo "model=$model" >> "$GITHUB_OUTPUT"
           echo "model_route=$model_route" >> "$GITHUB_OUTPUT"
+          echo "available=true" >> "$GITHUB_OUTPUT"
           echo "Model provider configuration validated: $provider / $model" >> "$GITHUB_STEP_SUMMARY"
 
       - name: PR-Agent review
         id: pragent
-        if: steps.config.outcome == 'success'
+        if: steps.config.outcome == 'success' && steps.config.outputs.available == 'true'
         continue-on-error: true
         timeout-minutes: 40
         uses: docker://pragent/pr-agent@sha256:94c7134dc1d6addde4e3d62738d6076996e3cf0ef561fc5e15eb72d46667e2dd # v0.51.0-github_action
