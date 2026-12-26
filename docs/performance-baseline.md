@@ -58,7 +58,7 @@
 
    这四个动作分别采集，不要把四段合并成一个数字：本地库页用 `IndexedStack` 同时挂载五个 tab，`open` 测的是全部 tab 的首次构建与布局，`tab` 测的是切换 tab 引起的整页重建，`scroll` 测的是列表滚动帧，`unsubscribe` 测的是写操作前后 `busy` 翻转和订阅流更新引起的重建。
 
-   基线文件里每个动作按数据集加前缀（`grouped_` / `flat_`，见下一节），例如 `grouped_local_library_subscriptions_scroll`，这样 `tool/compare_perf_baselines.py` 能逐动作比较。
+   基线文件里每个场景键按数据集加前缀（`grouped_` / `flat_`，见下一节），例如 `grouped_local_library_subscriptions_scroll`，这样 `tool/compare_perf_baselines.py` 能逐场景比较。
 
 ## 固定数据集（前置条件）
 
@@ -97,16 +97,16 @@ profile 运行默认使用真实数据源与 HTTP 客户端（[`app/lib/main.dar
 
 四个动作的前后数字（UI 线程中位数 / p90，毫秒）：
 
-| 数据集 | 动作 | 改动前 | 改动后 |
-| -- | -- | -- | -- |
-| `flat_` | `switch_to_subscriptions_tab` | 13.22 / 113.37 | 0.56 / 1.18 |
-| `flat_` | `unsubscribe_one_row` | 13.32 / 19.96 | 0.45 / 0.65 |
-| `flat_` | `scroll_subscriptions_to_end` | 16.44 / 23.25 | 9.55 / 33.74 |
-| `grouped_` | `switch_to_subscriptions_tab` | 0.99 / 12.24 | 0.56 / 1.25 |
-| `grouped_` | `unsubscribe_one_row` | 8.52 / 23.44 | 0.45 / 0.64 |
-| `grouped_` | `scroll_subscriptions_to_end` | 13.13 / 19.84 | 9.39 / 36.15 |
+| 场景键 | 改动前 | 改动后 |
+| -- | -- | -- |
+| `flat_local_library_subscriptions_tab` | 13.22 / 113.37 | 0.56 / 1.18 |
+| `flat_local_library_subscriptions_unsubscribe` | 13.32 / 19.96 | 0.45 / 0.65 |
+| `flat_local_library_subscriptions_scroll` | 16.44 / 23.25 | 9.55 / 33.74 |
+| `grouped_local_library_subscriptions_tab` | 0.99 / 12.24 | 0.56 / 1.25 |
+| `grouped_local_library_subscriptions_unsubscribe` | 8.52 / 23.44 | 0.45 / 0.64 |
+| `grouped_local_library_subscriptions_scroll` | 13.13 / 19.84 | 9.39 / 36.15 |
 
-`open_local_library` 两个数据集都在 0.2ms 量级、前后无变化；`scroll` 的 p90 上升是懒构建把原来一次性付清的成本摊到每一帧，中位数与 `missed_frames` 同时下降。
+`local_library_subscriptions_open` 两个数据集都在 0.2ms 量级、前后无变化。`scroll` 的 UI 中位数下降（`flat_` 16.44 → 9.55，`grouped_` 13.13 → 9.39），p90 上升，是懒构建把原来一次性付清的成本摊到每一帧。`missed_frames` 只在 `flat_` 下降（49/49/49 → 35/35/39 帧），`grouped_` 反而从 36/37/34 升到 38/40/40 帧；两组前后每一次滚动采样的超预算帧占比都是 100%，这个指标在该软件光栅目标上不区分改动优劣。
 
 ## 基线 JSON 结构
 

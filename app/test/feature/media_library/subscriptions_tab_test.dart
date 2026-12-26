@@ -83,7 +83,18 @@ void main() {
 
     expect(find.text('未分组'), findsOneWidget);
     expect(find.text('Creator 0'), findsOneWidget);
-    // 首屏那些行已经滚出视口，被回收而不是留在树里。
+
+    // 默认组是最后一组，`Creator 399` 才是整张列表的末行。
+    await tester.scrollUntilVisible(
+      find.text('Creator 399'),
+      800,
+      scrollable: scrollable,
+      maxScrolls: 400,
+    );
+
+    expect(find.text('Creator 399'), findsOneWidget);
+    // 早先构建过的行滚出视口后被回收，而不是留在树里。
+    expect(find.text('Creator 0'), findsNothing);
     expect(find.text('Creator 400'), findsNothing);
     expect(find.text('Group A'), findsNothing);
   });

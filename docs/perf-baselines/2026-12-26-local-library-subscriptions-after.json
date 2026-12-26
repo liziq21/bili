@@ -15,7 +15,7 @@
     "revision": "aa88d44 + lazy subscription rows"
   },
   "scenarios": {
-    "grouped_open_local_library": {
+    "grouped_local_library_subscriptions_open": {
       "duration_seconds": 3.0,
       "warmup_seconds": 0,
       "runs": [
@@ -45,7 +45,7 @@
         }
       ]
     },
-    "grouped_switch_to_subscriptions_tab": {
+    "grouped_local_library_subscriptions_tab": {
       "duration_seconds": 2.0,
       "warmup_seconds": 0,
       "runs": [
@@ -75,7 +75,7 @@
         }
       ]
     },
-    "grouped_scroll_subscriptions_to_end": {
+    "grouped_local_library_subscriptions_scroll": {
       "duration_seconds": 2.12,
       "warmup_seconds": 0,
       "runs": [
@@ -105,7 +105,7 @@
         }
       ]
     },
-    "grouped_unsubscribe_one_row": {
+    "grouped_local_library_subscriptions_unsubscribe": {
       "duration_seconds": 2.6,
       "warmup_seconds": 0,
       "runs": [
@@ -135,7 +135,7 @@
         }
       ]
     },
-    "flat_open_local_library": {
+    "flat_local_library_subscriptions_open": {
       "duration_seconds": 3.0,
       "warmup_seconds": 0,
       "runs": [
@@ -165,7 +165,7 @@
         }
       ]
     },
-    "flat_switch_to_subscriptions_tab": {
+    "flat_local_library_subscriptions_tab": {
       "duration_seconds": 2.0,
       "warmup_seconds": 0,
       "runs": [
@@ -195,7 +195,7 @@
         }
       ]
     },
-    "flat_scroll_subscriptions_to_end": {
+    "flat_local_library_subscriptions_scroll": {
       "duration_seconds": 2.12,
       "warmup_seconds": 0,
       "runs": [
@@ -225,7 +225,7 @@
         }
       ]
     },
-    "flat_unsubscribe_one_row": {
+    "flat_local_library_subscriptions_unsubscribe": {
       "duration_seconds": 2.6,
       "warmup_seconds": 0,
       "runs": [
