@@ -111,7 +111,6 @@ jobs:
       - name: PR-Agent review
         id: pragent
         if: steps.config.outcome == 'success' && steps.config.outputs.available == 'true'
-        continue-on-error: true
         timeout-minutes: 40
         uses: docker://pragent/pr-agent@sha256:94c7134dc1d6addde4e3d62738d6076996e3cf0ef561fc5e15eb72d46667e2dd # v0.51.0-github_action
         env:
@@ -229,7 +228,6 @@ jobs:
       - name: Robin review
         id: robin
         if: steps.config.outputs.enabled == 'true'
-        continue-on-error: true
         timeout-minutes: 40
         uses: antongulin/robin@e37059d5403cdf67c944115fda2715d85176bdf0 # v2.13.6
         with:
