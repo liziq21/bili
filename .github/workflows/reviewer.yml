@@ -230,6 +230,7 @@ jobs:
           model: ${{ steps.config.outputs.model }}
           request-changes: "false"
           use-json-response-mode: "true"
+          agent-mode: "off"
           review-on-synchronize: "true"
           review-instructions-file: ""
           review-instructions: |
