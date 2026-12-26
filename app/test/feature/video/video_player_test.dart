@@ -926,13 +926,7 @@ void main() {
       addTearDown(bloc.close);
 
       await tester.pumpWidget(
-        MaterialApp(
-          localizationsDelegates: const [
-            ...AppLocalizations.localizationsDelegates,
-            ...GlobalMaterialLocalizations.delegates,
-          ],
-          supportedLocales: AppLocalizations.supportedLocales,
-          locale: const Locale('en'),
+        appShell(
           home: Scaffold(
             body: BlocProvider<VideoBloc>.value(
               value: bloc,
@@ -1650,13 +1644,7 @@ void main() {
       addTearDown(bloc.close);
 
       await tester.pumpWidget(
-        MaterialApp(
-          localizationsDelegates: const [
-            ...AppLocalizations.localizationsDelegates,
-            ...GlobalMaterialLocalizations.delegates,
-          ],
-          supportedLocales: AppLocalizations.supportedLocales,
-          locale: const Locale('en'),
+        appShell(
           home: Scaffold(
             body: BlocProvider<VideoBloc>.value(
               value: bloc,
@@ -1915,13 +1903,7 @@ void main() {
         surfaceBuilder: (_) => const ColoredBox(color: Color(0xFF000000)),
       );
       await tester.pumpWidget(
-        MaterialApp(
-          localizationsDelegates: const [
-            ...AppLocalizations.localizationsDelegates,
-            ...GlobalMaterialLocalizations.delegates,
-          ],
-          supportedLocales: AppLocalizations.supportedLocales,
-          locale: const Locale('en'),
+        appShell(
           home: Scaffold(
             body: BlocProvider<VideoBloc>.value(
               value: bloc,
