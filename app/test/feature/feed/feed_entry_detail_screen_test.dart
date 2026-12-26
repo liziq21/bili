@@ -11,12 +11,12 @@ import 'package:bilibili/bilibili.dart';
 import 'package:cached_network_image_ce/cached_network_image.dart';
 import 'package:data/data.dart';
 import 'package:drift/drift.dart' hide isNotNull, isNull;
-import 'package:drift/native.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/feed_fixtures.dart';
+import '../../helpers/local_library_harness.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:network_image_mock/network_image_mock.dart';
@@ -49,41 +49,18 @@ final class _RecordingLauncher() implements ExternalLinkLauncher {
   }
 }
 
-/// 收藏写入必然失败的资料库：验证写失败会提示，而不是静默丢掉。
-final class _FailingLibrary(AppDatabase db) extends LocalLibraryRepository {
-  this
-    : super(
-        bookmarksDao: db.bookmarksDao,
-        watchLaterDao: db.watchLaterDao,
-        subscriptionsDao: db.subscriptionsDao,
-        playlistsDao: db.playlistsDao,
-      );
-
-  @override
-  Future<void> setBookmark({
-    required String sourceId,
-    required VideoModel video,
-    required bool bookmarked,
-  }) async => throw StateError('bookmark write failed');
-}
-
 void main() {
+  late LocalLibraryHarness harness;
   late AppDatabase db;
   late LocalLibraryRepository library;
 
   setUp(() {
-    db = AppDatabase(NativeDatabase.memory());
-    library = LocalLibraryRepository(
-      bookmarksDao: db.bookmarksDao,
-      watchLaterDao: db.watchLaterDao,
-      subscriptionsDao: db.subscriptionsDao,
-      playlistsDao: db.playlistsDao,
-    );
+    harness = LocalLibraryHarness();
+    db = harness.db;
+    library = harness.library;
   });
 
-  tearDown(() async {
-    await db.close();
-  });
+  tearDown(() => harness.close());
 
   /// Drift 走真实异步 I/O，假时钟推不动它，读写都要放进 [WidgetTester.runAsync]。
   Future<void> addEntry(
@@ -331,7 +308,7 @@ void main() {
       await addEntry(tester);
 
       // When the bookmark write throws.
-      await pumpDetail(tester, repository: _FailingLibrary(db));
+      await pumpDetail(tester, repository: FailingBookmarkLibrary(db));
       final l10n = l10nOf(tester);
       await tester.tap(find.text(l10n.favorite));
       await tester.pump();

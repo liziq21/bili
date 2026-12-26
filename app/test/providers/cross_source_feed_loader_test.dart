@@ -1,7 +1,6 @@
 import 'package:app/database/app_database.dart';
 import 'package:app/datastore/preferences_data_source.dart';
 import 'package:app/domain/feed_refresh_report.dart';
-import 'package:app/domain/feed_update_notifier.dart';
 import 'package:app/domain/data_source_config.dart';
 import 'package:app/providers/configured_source_access.dart';
 import 'package:app/providers/cross_source_feed_loader.dart';
@@ -11,44 +10,9 @@ import 'package:data/data.dart' as data show Page;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:model/model.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
-import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
-final class _RecordingNotifier() implements FeedUpdateNotifier {
-  final calls = <({int currentCount, int threshold, int lastNotifiedCount})>[];
-
-  @override
-  bool get isSupported => true;
-
-  @override
-  Stream<void> get feedOpened => const Stream.empty();
-
-  @override
-  Future<Result<void, Exception>> initialize() async =>
-      const Result.success(null);
-
-  @override
-  Future<Result<bool, Exception>> requestPermission() async =>
-      const Result.success(true);
-
-  @override
-  Future<Result<int, Exception>> notifyIfThresholdReached({
-    required int currentCount,
-    required int threshold,
-    required int lastNotifiedCount,
-  }) async {
-    calls.add((
-      currentCount: currentCount,
-      threshold: threshold,
-      lastNotifiedCount: lastNotifiedCount,
-    ));
-    return Result.success(lastNotifiedCount);
-  }
-
-  @override
-  Future<void> dispose() async {}
-}
+import '../helpers/feed_update_notifier_fakes.dart';
+import '../helpers/preferences_fakes.dart';
 
 final class _FakeVideos({
   @override required final String sourceId,
@@ -151,16 +115,12 @@ final class _FakeSource(
 void main() {
   late AppDatabase db;
   late PreferencesDataSource preferences;
-  late _RecordingNotifier notifier;
+  late SilentFeedUpdateNotifier notifier;
 
   setUp(() {
     db = AppDatabase(NativeDatabase.memory());
-    SharedPreferencesAsyncPlatform.instance =
-        InMemorySharedPreferencesAsync.empty();
-    preferences = PreferencesDataSource(
-      sharedPreferences: SharedPreferencesAsync(),
-    );
-    notifier = _RecordingNotifier();
+    preferences = useInMemoryPreferences();
+    notifier = SilentFeedUpdateNotifier();
   });
 
   tearDown(() async {

@@ -10,51 +10,9 @@ import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:model/model.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
-import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
-/// 记录每次通知调用的参数，并按预设返回基线。
-final class _RecordingNotifier({final Result<int, Exception>? result})
-    implements FeedUpdateNotifier {
-  final calls = <({int currentCount, int threshold, int lastNotifiedCount})>[];
-
-  @override
-  bool get isSupported => true;
-
-  @override
-  Stream<void> get feedOpened => const Stream.empty();
-
-  @override
-  Future<Result<void, Exception>> initialize() async =>
-      const Result.success(null);
-
-  @override
-  Future<Result<bool, Exception>> requestPermission() async =>
-      const Result.success(true);
-
-  @override
-  Future<Result<int, Exception>> notifyIfThresholdReached({
-    required int currentCount,
-    required int threshold,
-    required int lastNotifiedCount,
-  }) async {
-    calls.add((
-      currentCount: currentCount,
-      threshold: threshold,
-      lastNotifiedCount: lastNotifiedCount,
-    ));
-    return result ??
-        Result.success(
-          currentCount - lastNotifiedCount >= threshold
-              ? currentCount
-              : lastNotifiedCount,
-        );
-  }
-
-  @override
-  Future<void> dispose() async {}
-}
+import '../helpers/feed_update_notifier_fakes.dart';
+import '../helpers/preferences_fakes.dart';
 
 /// 订阅之后才发布的条目：只有可信且晚于订阅时刻的时间才算未读。
 DateTime _publishedAfterSubscription() =>
@@ -105,11 +63,7 @@ void main() {
 
   setUp(() {
     db = AppDatabase(NativeDatabase.memory());
-    SharedPreferencesAsyncPlatform.instance =
-        InMemorySharedPreferencesAsync.empty();
-    preferences = PreferencesDataSource(
-      sharedPreferences: SharedPreferencesAsync(),
-    );
+    preferences = useInMemoryPreferences();
   });
 
   tearDown(() async {
@@ -151,7 +105,7 @@ void main() {
         ],
       },
     );
-    final manager = buildManager(remote, _RecordingNotifier());
+    final manager = buildManager(remote, ThresholdFeedUpdateNotifier());
 
     // When both loads start before the first finishes.
     final results = await Future.wait([
@@ -174,7 +128,7 @@ void main() {
         ],
       },
     );
-    final notifier = _RecordingNotifier();
+    final notifier = ThresholdFeedUpdateNotifier();
     final coordinator = FeedLoadCoordinator();
     final homeManager = buildManager(
       remote,
@@ -202,7 +156,7 @@ void main() {
     // Given a threshold of 2 and three fresh entries.
     await preferences.set(PreferencesKey.feedUpdateNotificationThreshold, 2);
     await subscribe('creator-1');
-    final notifier = _RecordingNotifier();
+    final notifier = ThresholdFeedUpdateNotifier();
     final manager = buildManager(
       _FakeUserVideosDataSource(
         pagesByChannel: {
@@ -232,7 +186,7 @@ void main() {
     // Given a threshold of 1 and a channel whose newest page is all history.
     await preferences.set(PreferencesKey.feedUpdateNotificationThreshold, 1);
     await subscribe('creator-1');
-    final notifier = _RecordingNotifier();
+    final notifier = ThresholdFeedUpdateNotifier();
     final manager = buildManager(
       _FakeUserVideosDataSource(
         pagesByChannel: {
@@ -275,7 +229,7 @@ void main() {
           ],
         },
       ),
-      _RecordingNotifier(),
+      ThresholdFeedUpdateNotifier(),
     );
 
     // When the feed reloads with only one unread entry.
@@ -299,7 +253,9 @@ void main() {
           ],
         },
       ),
-      _RecordingNotifier(result: Result.error(Exception('no permission'))),
+      ThresholdFeedUpdateNotifier(
+        result: Result.error(Exception('no permission')),
+      ),
     );
 
     // When the feed loads.
@@ -332,7 +288,7 @@ void main() {
       ),
     ]);
     await subscribe('creator-1');
-    final notifier = _RecordingNotifier();
+    final notifier = ThresholdFeedUpdateNotifier();
     final manager = buildManager(
       _FakeUserVideosDataSource(
         pagesByChannel: {
@@ -355,7 +311,7 @@ void main() {
 
   test('loads nothing when the source lacks channel support', () async {
     // Given a manager whose repository has no remote capability.
-    final notifier = _RecordingNotifier();
+    final notifier = ThresholdFeedUpdateNotifier();
     final manager = FeedLoadManager(
       repository: FeedRepository(
         feedDao: db.feedDao,
@@ -389,7 +345,7 @@ void main() {
       // Given a threshold of 2 and a previous baseline of 1.
       await preferences.set(PreferencesKey.feedUpdateNotificationThreshold, 2);
       await preferences.set(PreferencesKey.feedUpdateNotificationLastCount, 1);
-      final notifier = _RecordingNotifier();
+      final notifier = ThresholdFeedUpdateNotifier();
 
       // When five unread entries are reported.
       await notifyFeedUnreadCount(
@@ -410,7 +366,7 @@ void main() {
       // Given an existing baseline and a notifier that fails.
       await preferences.set(PreferencesKey.feedUpdateNotificationThreshold, 1);
       await preferences.set(PreferencesKey.feedUpdateNotificationLastCount, 4);
-      final notifier = _RecordingNotifier(
+      final notifier = ThresholdFeedUpdateNotifier(
         result: Result.error(Exception('no permission')),
       );
       Object? reported;
@@ -435,7 +391,7 @@ void main() {
 
       // When the lower count is reported.
       await notifyFeedUnreadCount(
-        notifier: _RecordingNotifier(),
+        notifier: ThresholdFeedUpdateNotifier(),
         preferences: preferences,
         unreadCount: 2,
       );
