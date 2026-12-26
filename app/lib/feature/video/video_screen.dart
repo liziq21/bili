@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:data/data.dart';
 import 'package:flutter/services.dart';
@@ -680,6 +681,7 @@ class VideoScreenState() extends State<VideoScreen> {
             pageIndex: widget.pageIndex,
             playbackController: controller,
             queue: _queueResult,
+            queueRequested: widget.queue != null,
             onQueueOpened: _startQueuePrefetch,
             onBackClick: widget.onBackClick,
             onVideoDetail: _onVideoDetail,
@@ -727,6 +729,12 @@ class const _VideoContent({
   final int? pageIndex,
   required final MediaPlaybackController playbackController,
   final VideoQueueResult? queue,
+
+  /// 页面是否请求过播放队列。
+  ///
+  /// [queue] 为 null 既可能是「没有队列」，也可能是「请求已发出、还没解析
+  /// 出结果」；常驻队列侧栏要在这两种状态下分别收起与保留（#1318）。
+  final bool queueRequested = false,
   final VoidCallback? onQueueOpened,
   final VoidCallback? onBackClick,
   final ValueChanged<VideoModel?>? onVideoDetail,
@@ -740,6 +748,22 @@ class const _VideoContent({
   State<_VideoContent> createState() => _VideoContentState();
 }
 
+/// 页面内嵌布局的三种排版（#1318）。
+///
+/// 只描述「画面与下方内容怎么排」，判断依据是内容宽度与可用高度，不看设备
+/// 型号或方向名称。
+enum _PlayerPageMode() {
+  /// 内容宽度不足并排两栏：画面在上，详情 / 评论 / 队列留在标签页里。
+  tabbed,
+
+  /// 横屏 / 桌面：左栏「画面 + 详情」，右栏通高评论（或评论 / 队列标签）。
+  masterDetail,
+
+  /// 折叠屏 / 平板竖屏：宽度够两栏但高度更大，画面通宽在上，详情与评论
+  /// 双栏在下。
+  topPlayer,
+}
+
 /// 视频页布局：内嵌态播放器在上、信息区在下；全屏时播放器铺满整屏。
 ///
 /// 全屏状态放在页面而非播放器组件里：铺满要求父级把播放器放进 [Expanded]，
@@ -750,6 +774,61 @@ class _VideoContentState() extends State<_VideoContent> {
   /// 全屏时播放器从内嵌布局移到全屏 Stack：没有这个 key，元素会被卸载后
   /// 重建，[_VideoSurface] 随即重新 open 媒体并丢掉播放位置与弹幕开关。
   final _playerKey = GlobalKey();
+
+  /// 播放层当前是否由播放队列驱动
+  /// （[MediaPlaybackController.isQueueActive]）。
+  bool _playbackQueueActive = false;
+
+  /// 播放层是否接管过队列。
+  ///
+  /// 接管之后队列的存在性以播放层为准：页面那次解析结果只是展示用的快照，
+  /// 用户在队列面板里把条目全删掉时侧栏要跟着收起，不能只凭快照一直占着
+  /// 320dp 的宽度（#1318）。
+  bool _playbackQueueOwned = false;
+
+  StreamSubscription<List<PlaybackQueueItem>>? _queueItemsSubscription;
+
+  @override
+  void initState() {
+    super.initState();
+    _listenToPlaybackQueue(widget.playbackController);
+  }
+
+  @override
+  void dispose() {
+    unawaited(_queueItemsSubscription?.cancel());
+    // 带着横屏设置离开会把整个应用留在横屏，离开时必须还原。
+    if (_fullscreen) unawaited(_restorePortrait());
+    super.dispose();
+  }
+
+  /// 只在「有没有队列」真的翻转时重建页面：队列条目的增删改不需要重排
+  /// 整个视频页。
+  void _listenToPlaybackQueue(MediaPlaybackController controller) {
+    _playbackQueueActive = controller.isQueueActive;
+    _playbackQueueOwned = _playbackQueueActive;
+    _queueItemsSubscription = controller.queueItemStates.listen((_) {
+      final active = controller.isQueueActive;
+      if (!mounted || active == _playbackQueueActive) return;
+      setState(() {
+        _playbackQueueActive = active;
+        if (active) _playbackQueueOwned = true;
+      });
+    });
+  }
+
+  /// 是否真的存在需要常驻侧栏的播放队列（#1318）。
+  ///
+  /// 只按宽度挂 320dp 侧栏会让「从首页进单条视频」的宽窗口常驻一块空面板。
+  /// 判定要覆盖三种时刻：页面刚请求队列、解析完成但条目全部不可用、播放层
+  /// 已经拿到队列而页面结果还没同步。
+  bool get _hasQueue {
+    if (_playbackQueueActive) return true;
+    if (_playbackQueueOwned) return false;
+    final resolved = widget.queue;
+    if (resolved == null) return widget.queueRequested;
+    return resolved.items.isNotEmpty || resolved.requestedCount > 0;
+  }
 
   /// 进入 / 退出全屏：横屏 + 沉浸系统 UI，退出恢复竖屏与边缘到边缘。
   Future<void> _toggleFullscreen() async {
@@ -798,6 +877,10 @@ class _VideoContentState() extends State<_VideoContent> {
   @override
   void didUpdateWidget(covariant _VideoContent oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.playbackController != widget.playbackController) {
+      unawaited(_queueItemsSubscription?.cancel());
+      _listenToPlaybackQueue(widget.playbackController);
+    }
     if (oldWidget.videoId == widget.videoId &&
         oldWidget.pageIndex == widget.pageIndex) {
       return;
@@ -808,13 +891,6 @@ class _VideoContentState() extends State<_VideoContent> {
     context.read<VideoBloc>()
       ..add(LoadVideoDetail(widget.videoId, pageIndex: widget.pageIndex))
       ..add(LoadMediaStream(widget.videoId, pageIndex: widget.pageIndex));
-  }
-
-  @override
-  void dispose() {
-    // 带着横屏设置离开会把整个应用留在横屏，离开时必须还原。
-    if (_fullscreen) unawaited(_restorePortrait());
-    super.dispose();
   }
 
   /// 主从双栏（通高右栏）的最小可用宽度。
@@ -839,17 +915,27 @@ class _VideoContentState() extends State<_VideoContent> {
   static const double _queuePaneMinWidth = 1280;
   static const double _queuePaneWidth = 320;
 
-  /// 内嵌播放器最多占页面可用高度的比例。
-  ///
-  /// 横屏 / 折叠屏横屏时 16:9 画面按宽度铺开后会吃掉整屏高度，把下方内容
-  /// 压成零高并触发 RenderFlex 溢出。超出上限时画面等比收缩、两侧留边，
-  /// 剩余空间留给详情与评论。
-  static const double _maxPlayerHeightFactorPortrait = 0.6;
-  static const double _maxPlayerHeightFactorLandscape = 0.68;
+  /// 操作栏图标圆底的直径（`_ActionButton` 的固定尺寸）。
+  static const double _actionCircleExtent = 38;
 
-  /// 主从双栏下的上限：右栏通高后，左栏还要容纳标题、UP 主卡片和操作栏，
-  /// 横屏的 0.68 会把操作栏及其文字标签推到首屏之外（#1145、#1216）。
-  static const double _maxPlayerHeightFactorMasterDetail = 0.58;
+  /// 操作栏图标与文字标签之间的间距（`_ActionButton` 的固定 Gap）。
+  static const double _actionLabelGap = 4;
+
+  /// 操作按钮自身的纵向内边距（`_ActionButton` 的固定 Padding）。
+  static const double _actionButtonInset = 4;
+
+  /// UP 主卡片里的头像直径（[AvatarImage] 的固定尺寸）。
+  ///
+  /// 下方内容预算用它和「昵称 + 粉丝数」两行文字的高度取较大者，不写死卡片
+  /// 的总高度（#1318）。
+  static const double _avatarExtent = 40;
+
+  /// 极矮视口下画面仍保留的最小高度。
+  ///
+  /// 下方内容自身已经超过可用高度时，预算无法全额兑现；此时画面退到这个
+  /// 下限、内容区域内部滚动，而不是把画面压成零高或让 Column 溢出。取值是
+  /// 一条控制行（[kMinInteractiveDimension]）再加一条可见画幅。
+  static const double _minPlayerExtent = 96;
 
   @override
   Widget build(BuildContext context) {
@@ -926,71 +1012,41 @@ class _VideoContentState() extends State<_VideoContent> {
       child: LayoutBuilder(
         builder: (context, constraints) {
           // 队列作为常驻侧栏时，播放器与详情 / 评论同处左侧区域：视频按剩余
-          // 内容宽度排版，而不是按整窗宽度居中后被侧栏盖住。
-          final showQueuePane = constraints.maxWidth >= _queuePaneMinWidth;
+          // 内容宽度排版，而不是按整窗宽度居中后被侧栏盖住。侧栏只在真的
+          // 存在队列时才占宽度（#1318）。
+          final showQueuePane =
+              constraints.maxWidth >= _queuePaneMinWidth && _hasQueue;
           final contentWidth = showQueuePane
               ? constraints.maxWidth - _queuePaneWidth - 1
               : constraints.maxWidth;
-          final isMasterDetail = contentWidth >= _masterDetailMinWidth;
-          // 主从双栏把画面再收一档：右栏通高后，左栏还要放下标题、UP 主卡片、
-          // 操作栏和摘要，横屏的 0.68 会把操作栏推到首屏之外（#1145、#1216）。
-          // 窄屏仍是标签页，详情不需要与播放器同屏，保持原比例。
-          final maxPlayerHeight =
-              constraints.maxHeight *
-              (isMasterDetail
-                  ? _maxPlayerHeightFactorMasterDetail
-                  : (constraints.maxWidth > constraints.maxHeight
-                        ? _maxPlayerHeightFactorLandscape
-                        : _maxPlayerHeightFactorPortrait));
-
+          final mode = _playerPageMode(constraints, contentWidth);
           // 播放器带着返回按钮一起排版：按钮由播放器叠在画面矩形左上角，
           // 不占 AppBar 的竖向空间，也不随控制层自动隐藏。
           final playerPane = ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: maxPlayerHeight),
+            constraints: BoxConstraints(
+              maxHeight: _maxPlayerHeight(context, constraints, mode),
+            ),
             child: player,
           );
 
-          final Widget content;
-          if (isMasterDetail) {
-            // 主从双栏：左栏「画面 + 详情」上下排，右栏通高评论 / 队列。右栏与
-            // 画面顶边对齐，评论区因此从屏高的一小段变成通高（#1216）。
-            final sideWidth = contentWidth >= _sidePaneWideMinWidth
-                ? (contentWidth * 0.36).clamp(
-                    _sidePaneWideMinSideWidth,
-                    _sidePaneMaxWidth,
-                  )
-                : (contentWidth * 0.38).clamp(_sidePaneMinWidth, 340.0);
-            content = Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  child: Column(
-                    children: [
-                      playerPane,
-                      Expanded(
-                        child: VideoInfoView(
-                          pageIndex: widget.pageIndex,
-                          onAddToPlaylist: widget.onAddToPlaylist,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                _paneDivider(),
-                SizedBox(
-                  width: sideWidth.toDouble(),
-                  child: _buildSidePane(l10n, hasQueuePane: showQueuePane),
-                ),
-              ],
-            );
-          } else {
-            content = Column(
-              children: [
-                playerPane,
-                Expanded(child: _buildNarrowTabContainer(l10n)),
-              ],
-            );
-          }
+          final content = switch (mode) {
+            _PlayerPageMode.masterDetail => _buildMasterDetail(
+              l10n,
+              playerPane: playerPane,
+              contentWidth: contentWidth,
+              hasQueuePane: showQueuePane,
+            ),
+            _PlayerPageMode.topPlayer => _buildTopPlayer(
+              l10n,
+              playerPane: playerPane,
+              contentWidth: contentWidth,
+              hasQueuePane: showQueuePane,
+            ),
+            _PlayerPageMode.tabbed => _buildTabbed(
+              l10n,
+              playerPane: playerPane,
+            ),
+          };
 
           if (!showQueuePane) return content;
           return Row(
@@ -1012,6 +1068,215 @@ class _VideoContentState() extends State<_VideoContent> {
       ),
     );
   }
+
+  /// 画面与下方内容怎么排（#1318）。
+  ///
+  /// 只描述排版，不看设备型号或屏幕名称：
+  /// - [tabbed]：内容宽度不足并排两栏，详情 / 评论 / 队列留在标签页里；
+  /// - [masterDetail]：横屏 / 桌面，左栏「画面 + 详情」、右栏通高评论；
+  /// - [topPlayer]：折叠屏 / 平板竖屏，内容宽度够两栏但高度更大：画面通宽在
+  ///   上，详情与评论双栏在下。宽度只够标签页时仍走 [tabbed]。
+  _PlayerPageMode _playerPageMode(
+    BoxConstraints constraints,
+    double contentWidth,
+  ) {
+    if (contentWidth < _masterDetailMinWidth) return _PlayerPageMode.tabbed;
+    if (constraints.maxHeight <= contentWidth) {
+      return _PlayerPageMode.masterDetail;
+    }
+    final below = _minBelowPlayerHeight(
+      context,
+      _PlayerPageMode.topPlayer,
+      constraints,
+    );
+    // 极矮竖屏兑现不了下方双栏的预算时退回主从双栏，不强行维持新布局。
+    if (constraints.maxHeight - below < _minPlayerExtent) {
+      return _PlayerPageMode.masterDetail;
+    }
+    return _PlayerPageMode.topPlayer;
+  }
+
+  /// 内嵌画面的高度上限：可用高度扣掉下方内容的保底高度。
+  ///
+  /// 三组固定比例（0.6 / 0.68 / 0.58）只回答「画面最多占多少」，从不回答
+  /// 「下方内容至少要多少」：视口一矮，比例把剩余空间压到只剩标签栏，标题、
+  /// UP 主卡片与操作栏被推出首屏（#1145、#1318）。这里反过来按下方内容的
+  /// 保底高度取预算，其余高度才归画面。
+  ///
+  /// 下方内容自身已经超过可用高度时（极矮窗口），画面退到
+  /// [_minPlayerExtent]，超出部分由列表内部滚动承接：不允许用 RenderFlex
+  /// 溢出或裁切画面上的返回入口作为退化方式。
+  double _maxPlayerHeight(
+    BuildContext context,
+    BoxConstraints constraints,
+    _PlayerPageMode mode,
+  ) {
+    if (!constraints.hasBoundedHeight) return double.infinity;
+    final remaining =
+        constraints.maxHeight -
+        _minBelowPlayerHeight(context, mode, constraints);
+    if (remaining >= _minPlayerExtent) return remaining;
+    // 视口矮到连画面下限都放不下：标签栏本身不能没有位置，先把它的高度留住，
+    // 画面退到余下高度，由内容区自己滚动兜底。
+    final chrome = mode == _PlayerPageMode.tabbed ? kTextTabBarHeight : 0.0;
+    return math.max(
+      0,
+      math.min(_minPlayerExtent, constraints.maxHeight - chrome),
+    );
+  }
+
+  /// 画面下方内容的保底高度，按布局模式取真实组件的高度来源。
+  ///
+  /// 每一段都来自该模式下画面下方真实存在的组件，并按系统字号缩放，因此
+  /// 放大字号时预算跟着增长，不会反过来把内容压出首屏：
+  /// - [tabbed]：标签栏 + 列表内边距 + 标题一行 + 元信息一行（横屏矮视口
+  ///   优先保住标题与元数据，画面可以进一步收缩）；
+  /// - [masterDetail] / [topPlayer]：列表内边距 + 标题 + UP 主卡片 + 操作栏。
+  ///
+  /// 不套用同一个常量：标签页下方只有标签栏和列表，主从双栏下方还有标题、
+  /// UP 主卡片与整条操作栏，两者需要的空间差一倍。
+  double _minBelowPlayerHeight(
+    BuildContext context,
+    _PlayerPageMode mode,
+    BoxConstraints constraints,
+  ) {
+    final insets = $styles.insets;
+    final text = $styles.text;
+    final scaler = MediaQuery.textScalerOf(context);
+    double lineHeight(TextStyle style) =>
+        scaler.scale(style.fontSize ?? 14) * (style.height ?? 1);
+
+    switch (mode) {
+      case _PlayerPageMode.tabbed:
+        return kTextTabBarHeight +
+            insets.sm * 2 +
+            lineHeight(text.h3) +
+            lineHeight(text.metaDense);
+      case _PlayerPageMode.masterDetail:
+      case _PlayerPageMode.topPlayer:
+        // UP 主卡片：头像与「昵称 + 粉丝数」两行中较高者，加卡片内边距。
+        final creatorCard =
+            math.max(
+              _avatarExtent,
+              lineHeight(text.bodySmallBold) + lineHeight(text.metaDense),
+            ) +
+            insets.sm;
+        // 操作栏：`_ActionButton` 的图标圆底、与文字标签之间的间距、一行标签，
+        // 再加上按钮与整行的纵向内边距。
+        final actionRow =
+            _actionCircleExtent +
+            _actionLabelGap +
+            lineHeight(text.metaDense) +
+            _actionButtonInset +
+            insets.xs;
+        final header = lineHeight(text.h3) + lineHeight(text.metaDense);
+        final full =
+            insets.sm * 2 +
+            header +
+            insets.sm +
+            creatorCard +
+            insets.sm +
+            actionRow;
+        // 整条详情要吃掉一半以上可用高度时，视口本身已经矮到无法同时容纳
+        // 画面与详情：按「横屏矮视口」的优先级只保住标题与元数据，其余高度
+        // 归画面；否则画面会被压成一条、操作栏仍有一半在首屏之外。
+        if (!constraints.hasBoundedHeight ||
+            full * 2 <= constraints.maxHeight) {
+          return full;
+        }
+        return insets.sm * 2 + header;
+    }
+  }
+
+  /// 主从双栏：左栏「画面 + 详情」上下排，右栏通高评论 / 队列。
+  ///
+  /// 右栏与画面顶边对齐，评论区因此从屏高的一小段变成通高（#1216）。
+  Widget _buildMasterDetail(
+    AppLocalizations l10n, {
+    required Widget playerPane,
+    required double contentWidth,
+    required bool hasQueuePane,
+  }) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          child: Column(
+            children: [
+              playerPane,
+              Expanded(
+                child: VideoInfoView(
+                  pageIndex: widget.pageIndex,
+                  onAddToPlaylist: widget.onAddToPlaylist,
+                ),
+              ),
+            ],
+          ),
+        ),
+        _paneDivider(),
+        SizedBox(
+          width: _sidePaneWidth(contentWidth),
+          child: _buildSidePane(l10n, hasQueuePane: hasQueuePane),
+        ),
+      ],
+    );
+  }
+
+  /// 折叠屏 / 平板竖屏：画面通宽在上，详情与评论双栏在下（#1318）。
+  ///
+  /// 竖屏下把画面挤在左半栏、评论通高在右，画面只能按半宽铺开；上下分区后
+  /// 画面用满内容宽度，下方双栏照主从双栏的比例分配，断点仍是同一组
+  /// [_masterDetailMinWidth] / [_sidePaneWidth]，不引入设备判断。
+  Widget _buildTopPlayer(
+    AppLocalizations l10n, {
+    required Widget playerPane,
+    required double contentWidth,
+    required bool hasQueuePane,
+  }) {
+    return Column(
+      children: [
+        playerPane,
+        Expanded(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: VideoInfoView(
+                  pageIndex: widget.pageIndex,
+                  onAddToPlaylist: widget.onAddToPlaylist,
+                ),
+              ),
+              _paneDivider(),
+              SizedBox(
+                width: _sidePaneWidth(contentWidth),
+                child: _buildSidePane(l10n, hasQueuePane: hasQueuePane),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// 窄屏标签页：画面在上，详情 / 评论 / 队列留在标签里。
+  Widget _buildTabbed(AppLocalizations l10n, {required Widget playerPane}) {
+    return Column(
+      children: [
+        playerPane,
+        Expanded(child: _buildNarrowTabContainer(l10n)),
+      ],
+    );
+  }
+
+  /// 右栏宽度：常规宽度占 38%，840dp 起占 36% 并放宽到 340–400dp。
+  double _sidePaneWidth(double contentWidth) =>
+      (contentWidth >= _sidePaneWideMinWidth
+              ? (contentWidth * 0.36).clamp(
+                  _sidePaneWideMinSideWidth,
+                  _sidePaneMaxWidth,
+                )
+              : (contentWidth * 0.38).clamp(_sidePaneMinWidth, 340.0))
+          .toDouble();
 
   /// 主从双栏的右栏。
   ///

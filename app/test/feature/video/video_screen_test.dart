@@ -8,6 +8,7 @@ import 'package:app/datastore/media_history_settings.dart';
 import 'package:app/datastore/preferences_data_source.dart';
 import 'package:app/feature/video/common_widgets/info/action_buttons_section.dart';
 import 'package:app/feature/video/common_widgets/info/creator_profile_section.dart';
+import 'package:app/feature/video/common_widgets/info/video_header_section.dart';
 import 'package:app/feature/video/common_widgets/playback_queue_sheet.dart';
 import 'package:app/feature/video/common_widgets/player_gesture_layer.dart';
 import 'package:app/feature/video/common_widgets/video_comments_view.dart';
@@ -273,6 +274,10 @@ void main() {
       MediaPlaybackController? playbackController,
       Widget Function(MediaPlaybackController controller)? surfaceBuilder,
       double textScale = 1,
+      Locale locale = const Locale('zh'),
+      String videoId = 'demo_video',
+      VideoQueueRequest? queue,
+      bool settleQueue = true,
     }) async {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1.0;
@@ -289,12 +294,14 @@ void main() {
                 ...GlobalMaterialLocalizations.delegates,
               ],
               supportedLocales: AppLocalizations.supportedLocales,
-              locale: const Locale('zh'),
+              locale: locale,
               home: Builder(
                 builder: (context) => MediaQuery(
                   data: MediaQuery.of(context)
                       .copyWith(textScaler: TextScaler.linear(textScale)),
                   child: VideoScreen(
+                    videoId: videoId,
+                    queue: queue,
                     onBackClick: onBack ?? () {},
                     playbackController: playbackController,
                     surfaceBuilder: surfaceBuilder,
@@ -307,6 +314,12 @@ void main() {
       );
       await tester.pump();
       await tester.pump();
+      if (queue != null && settleQueue) {
+        // 队列解析是异步的：让页面把起播条目解析完、预取启动再断言。
+        for (var i = 0; i < 4; i++) {
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+      }
     }
 
     Future<void> unmount(WidgetTester tester) async {
@@ -365,28 +378,33 @@ void main() {
       await unmount(tester);
     });
 
-    testWidgets('foldable portrait gives the comments pane full height', (
+    testWidgets('foldable portrait puts the player across the top', (
       tester,
     ) async {
-      // 折叠屏展开态竖屏 760×800：改造前播放器占掉上半屏，详情与评论被挤到
-      // 底部约 35%；主从双栏后右栏与画面顶边对齐并通高（#1216）。
+      // 折叠屏展开态竖屏 760×800：宽度已够两栏，但高度更大——画面通宽在上，
+      // 详情与评论双栏在下（#1318）。改造前画面被挤在 470dp 的左半栏里。
       await pumpAt(tester, const Size(760, 800));
 
       expect(find.byType(TabBar), findsNothing);
       final player = tester.getRect(find.byType(VideoPlayer));
-      final comments = tester.getRect(find.byType(VideoCommentsView));
-      expect(comments.top, closeTo(player.top, 1));
-      expect(comments.height, closeTo(800, 1));
-      // 左栏 470dp：16:9 画面按左栏宽度铺满，不再两侧留黑边。
-      final leftPaneWidth = 760 - 760 * 0.38 - 1;
-      expect(player.width, closeTo(leftPaneWidth, 1));
       final picture = tester.getRect(
         find.descendant(
           of: find.byType(VideoPlayer),
           matching: find.byType(AspectRatio),
         ),
       );
-      expect(picture.width, closeTo(leftPaneWidth, 1));
+      final info = tester.getRect(find.byType(VideoInfoView));
+      final comments = tester.getRect(find.byType(VideoCommentsView));
+
+      // 画面用满内容宽度，16:9 铺开且两侧不留边。
+      expect(player.width, closeTo(760, 1));
+      expect(player.top, closeTo(0, 1));
+      expect(picture.width, closeTo(760, 1));
+      // 下方双栏：详情在左、评论在右，两栏都从画面下缘开始。
+      expect(info.top, closeTo(player.bottom, 1));
+      expect(comments.top, closeTo(player.bottom, 1));
+      expect(info.right, closeTo(comments.left, 2));
+      expect(comments.bottom, closeTo(800, 1));
       expect(tester.takeException(), isNull);
 
       await unmount(tester);
@@ -397,15 +415,36 @@ void main() {
     ) async {
       // 左栏最小 380dp + 右栏最小 280dp + 1dp 分隔线 = 661dp。少 1dp 就放不下
       // 两栏的最小宽度，退回标签页；宽度按扣除队列侧栏后的内容宽度计算。
-      await pumpAt(tester, const Size(660, 800));
+      // 高度取小于宽度，才落在主从双栏而不是竖屏通宽播放器上（#1318）。
+      await pumpAt(tester, const Size(660, 600));
       expect(find.byType(TabBar), findsOneWidget);
       await unmount(tester);
 
-      await pumpAt(tester, const Size(661, 800));
+      await pumpAt(tester, const Size(661, 600));
       expect(find.byType(TabBar), findsNothing);
       final player = tester.getRect(find.byType(VideoPlayer));
       expect(player.width, closeTo(380, 1));
       expect(tester.takeException(), isNull);
+      await unmount(tester);
+    });
+
+    testWidgets('the same width turns into the top-player layout when taller', (
+      tester,
+    ) async {
+      // 宽度不变、高度超过宽度：同一套断点下换成通宽播放器（#1318），
+      // 画面从 380dp 的左栏铺满 661dp。
+      await pumpAt(tester, const Size(661, 800));
+
+      expect(find.byType(TabBar), findsNothing);
+      final player = tester.getRect(find.byType(VideoPlayer));
+      final comments = tester.getRect(find.byType(VideoCommentsView));
+      expect(player.width, closeTo(661, 1));
+      expect(comments.top, closeTo(player.bottom, 1));
+      expect(comments.right, closeTo(661, 1));
+      expect(comments.height, lessThanOrEqualTo(800 - player.height));
+      expect(comments.height, greaterThan(0));
+      expect(tester.takeException(), isNull);
+
       await unmount(tester);
     });
 
@@ -453,6 +492,40 @@ void main() {
       await unmount(tester);
     });
 
+    testWidgets('folding into the top-player layout keeps the session', (
+      tester,
+    ) async {
+      // 1024×768 是横屏主从双栏，673×841 是折叠屏竖屏的顶部通宽播放器：布局
+      // 分支不同，但播放器由同一个 `_playerKey` 搬移，媒体不能重新 open
+      // （#1318 目标二）。
+      final fake = FakePlatformPlayer();
+      final controller = MediaPlaybackController(fake);
+      addTearDown(controller.dispose);
+
+      await pumpAt(
+        tester,
+        const Size(1024, 768),
+        playbackController: controller,
+        detailRepository: const _ReadyStreamRepository(),
+        surfaceBuilder: (_) => const SizedBox.expand(),
+      );
+      expect(fake.openCalls, hasLength(1));
+      expect(find.byType(TabBar), findsNothing);
+
+      for (final size in const [Size(673, 841), Size(1024, 768)]) {
+        tester.view.physicalSize = size;
+        await tester.pump();
+        await tester.pump();
+
+        expect(fake.openCalls, hasLength(1), reason: 'reopened at $size');
+        expect(find.byType(TabBar), findsNothing, reason: 'tabbed at $size');
+        expect(find.byType(VideoPlayer), findsOneWidget);
+        expect(tester.takeException(), isNull, reason: 'overflow at $size');
+      }
+
+      await unmount(tester);
+    });
+
     testWidgets('master-detail tolerates a doubled text scale', (tester) async {
       await pumpAt(tester, const Size(760, 800), textScale: 2);
 
@@ -480,8 +553,20 @@ void main() {
     testWidgets('three-pane width tolerates a doubled text scale', (
       tester,
     ) async {
-      // ≥1280dp 起队列侧栏常驻：主从双栏 + 侧栏三栏在 2 倍字号下仍不溢出。
-      await pumpAt(tester, const Size(1280, 900), textScale: 2);
+      // ≥1280dp 且确有队列时侧栏常驻：主从双栏 + 侧栏三栏在 2 倍字号下仍不
+      // 溢出（#1318 之前只按宽度挂侧栏，与队列无关）。
+      final controller = MediaPlaybackController(FakePlatformPlayer());
+      addTearDown(controller.dispose);
+      await pumpAt(
+        tester,
+        const Size(1280, 900),
+        textScale: 2,
+        playbackController: controller,
+        detailRepository: const _ReadyQueueRepository(),
+        videoId: 'one',
+        queue: VideoQueueRequest(videoIds: const ['one', 'two']),
+        surfaceBuilder: (_) => const SizedBox.expand(),
+      );
 
       expect(find.byType(TabBar), findsNothing);
       expect(find.byType(PlaybackQueueSheet), findsOneWidget);
@@ -594,10 +679,30 @@ void main() {
       },
     );
 
-    testWidgets('expanded width restores the persistent queue pane', (
+    /// 在 1440dp 上带一条真实队列进页面：常驻侧栏与三栏布局都由它驱动。
+    Future<MediaPlaybackController> pumpQueuePage(
+      WidgetTester tester, {
+      VideoDetailRepository detailRepository = const _ReadyQueueRepository(),
+      bool withSurface = true,
+    }) async {
+      final controller = MediaPlaybackController(FakePlatformPlayer());
+      addTearDown(controller.dispose);
+      await pumpAt(
+        tester,
+        const Size(1440, 900),
+        playbackController: controller,
+        detailRepository: detailRepository,
+        videoId: 'one',
+        queue: VideoQueueRequest(videoIds: const ['one', 'two']),
+        surfaceBuilder: withSurface ? (_) => const SizedBox.expand() : null,
+      );
+      return controller;
+    }
+
+    testWidgets('expanded width shows the persistent queue pane with a queue', (
       tester,
     ) async {
-      await pumpAt(tester, const Size(1440, 900));
+      await pumpQueuePage(tester);
 
       expect(find.byType(TabBar), findsNothing);
       expect(find.byType(VideoInfoView), findsOneWidget);
@@ -609,10 +714,37 @@ void main() {
       await unmount(tester);
     });
 
+    testWidgets('expanded width without a queue leaves no empty pane', (
+      tester,
+    ) async {
+      // 从首页进单条视频：没有播放队列，宽窗口不该白挂一块空侧栏（#1318）。
+      // 1280 是侧栏断点本身，1440 是更宽的桌面：两档都要让出宽度。
+      for (final size in const [Size(1280, 720), Size(1440, 900)]) {
+        await pumpAt(tester, size);
+
+        expect(
+          find.byType(PlaybackQueueSheet),
+          findsNothing,
+          reason: 'empty pane at $size',
+        );
+        expect(find.byType(VideoCommentsView), findsOneWidget);
+        // 侧栏让出的宽度回到内容区：画面与右栏一起铺满整窗。
+        final comments = tester.getRect(find.byType(VideoCommentsView));
+        expect(
+          comments.right,
+          closeTo(size.width, 1),
+          reason: 'width at $size',
+        );
+        expect(tester.takeException(), isNull, reason: 'overflow at $size');
+
+        await unmount(tester);
+      }
+    });
+
     testWidgets('expanded width puts the queue pane beside the player', (
       tester,
     ) async {
-      await pumpAt(tester, const Size(1440, 900));
+      await pumpQueuePage(tester);
 
       // 队列侧栏与播放器并列，播放器与详情/评论同处左侧内容区：视频不再按
       // 整窗宽度居中后被侧栏盖住。
@@ -621,6 +753,41 @@ void main() {
       expect(playerRect.right, lessThanOrEqualTo(queueRect.left));
       expect(queueRect.width, closeTo(320, 1));
       expect(tester.takeException(), isNull);
+
+      await unmount(tester);
+    });
+
+    testWidgets(
+      'a queue that is still resolving keeps the pane from flashing',
+      (tester) async {
+        // 队列请求已发出、起播条目还没解析完：侧栏必须留在原位，不能先挂上再
+        // 撤下（#1318）。这里用永不返回的 repository 把页面卡在解析中。
+        await pumpQueuePage(
+          tester,
+          detailRepository: _NeverResolvingQueueRepository(),
+          withSurface: false,
+        );
+
+        expect(find.byType(PlaybackQueueSheet), findsOneWidget);
+
+        await unmount(tester);
+      },
+    );
+
+    testWidgets('a queue whose entries all failed keeps the pane', (
+      tester,
+    ) async {
+      // 全部条目都解不出可播地址：播放层没有队列，但用户请求过，侧栏要保留
+      // 并展示「N 项不可用」，而不是静默收起（#1318）。
+      final controller = await pumpQueuePage(
+        tester,
+        // 默认仓库就是所有条目都解不出可播地址的那个。
+        detailRepository: const _FailingVideoDetailRepository(),
+        withSurface: false,
+      );
+
+      expect(find.byType(PlaybackQueueSheet), findsOneWidget);
+      expect(controller.isQueueActive, isFalse);
 
       await unmount(tester);
     });
@@ -651,6 +818,205 @@ void main() {
       expect(video.left, greaterThan(player.left));
       expect(video.contains(back.center), isTrue);
       expect(back.left - video.left, closeTo(8, 0.5));
+
+      await unmount(tester);
+    });
+
+    // #1318 验收视口：手机竖屏 / 手机横屏 / 折叠屏竖屏 / 折叠屏横屏 / 平板两态 /
+    // 桌面两档。每种视口在 1x / 1.3x / 2x 字号与中英两套文案下都要不溢出、
+    // 返回入口可见可点。
+    const viewports = <Size>[
+      Size(390, 844),
+      Size(844, 390),
+      Size(673, 841),
+      Size(768, 1024),
+      Size(1024, 768),
+      Size(1280, 720),
+      Size(1440, 900),
+    ];
+
+    for (final size in viewports) {
+      testWidgets(
+        '${size.width.toInt()}x${size.height.toInt()} keeps the player and the '
+        'back entry usable at every text scale',
+        (tester) async {
+          for (final locale in const [Locale('zh'), Locale('en')]) {
+            for (final scale in const [1.0, 1.3, 2.0]) {
+              final name = '$size x$scale ${locale.languageCode}';
+              var backPressed = 0;
+              await pumpAt(
+                tester,
+                size,
+                textScale: scale,
+                locale: locale,
+                detailRepository: const _DetailWithCreatorRepository(),
+                onBack: () => backPressed++,
+              );
+              await tester.pump();
+              await tester.pump(const Duration(milliseconds: 50));
+
+              expect(
+                tester.takeException(),
+                isNull,
+                reason: 'overflow at $name',
+              );
+              final player = tester.getRect(find.byType(VideoPlayer));
+              expect(player.height, greaterThan(0), reason: 'player at $name');
+              expect(
+                player.bottom,
+                lessThanOrEqualTo(size.height + 0.5),
+                reason: 'player overflows the viewport at $name',
+              );
+
+              // 标题与元数据是「横屏矮视口」也要求保住的优先级内容。
+              final infoViewport = tester.getRect(
+                find.descendant(
+                  of: find.byType(VideoInfoView),
+                  matching: find.byType(ListView),
+                ),
+              );
+              expect(
+                infoViewport.height,
+                greaterThan(0),
+                reason: 'info at $name',
+              );
+              final header = tester.getRect(find.byType(VideoHeaderSection));
+              expect(
+                header.bottom,
+                lessThanOrEqualTo(infoViewport.bottom + 0.5),
+                reason: 'title pushed out of the info viewport at $name',
+              );
+
+              final back = find
+                  .ancestor(
+                    of: find.byIcon(AppIcons.back),
+                    matching: find.byType(IconButton),
+                  )
+                  .first
+                  .hitTestable();
+              expect(back, findsOneWidget, reason: 'back entry at $name');
+              await tester.tap(back);
+              await tester.pump();
+              expect(backPressed, 1, reason: 'back tap at $name');
+
+              await unmount(tester);
+            }
+          }
+        },
+      );
+    }
+
+    testWidgets('2x text scale keeps the player and the title in place', (
+      tester,
+    ) async {
+      // 预算随字号增长：2 倍字号下画面让出高度，但标题与元数据仍然留在
+      // 内容区首屏内，不允许溢出。
+      for (final size in const [
+        Size(390, 844),
+        Size(768, 1024),
+        Size(1440, 900),
+      ]) {
+        await pumpAt(
+          tester,
+          size,
+          textScale: 2,
+          detailRepository: const _DetailWithCreatorRepository(),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+
+        expect(tester.takeException(), isNull, reason: 'overflow at 2x $size');
+        final player = tester.getRect(find.byType(VideoPlayer));
+        expect(player.height, greaterThan(0), reason: 'player at 2x $size');
+        final header = tester.getRect(find.byType(VideoHeaderSection));
+        final viewport = tester.getRect(
+          find.descendant(
+            of: find.byType(VideoInfoView),
+            matching: find.byType(ListView),
+          ),
+        );
+        expect(
+          header.bottom,
+          lessThanOrEqualTo(viewport.bottom + 0.5),
+          reason: 'title pushed out at 2x $size',
+        );
+
+        await unmount(tester);
+      }
+    });
+
+    testWidgets('a short landscape keeps the title and metadata readable', (
+      tester,
+    ) async {
+      // 800×360：整条详情（标题 + UP 主 + 操作栏）会吃掉一半以上高度，此时按
+      // 优先级只保住标题与元数据，画面拿到余下高度（#1318）。改造前的 0.58
+      // 比例把信息区压到 151dp，标题以下的作者卡片都被推出首屏。
+      await pumpAt(
+        tester,
+        const Size(800, 360),
+        detailRepository: const _DetailWithCreatorRepository(),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+
+      final player = tester.getRect(find.byType(VideoPlayer));
+      final viewport = tester.getRect(
+        find.descendant(
+          of: find.byType(VideoInfoView),
+          matching: find.byType(ListView),
+        ),
+      );
+      final header = tester.getRect(find.byType(VideoHeaderSection));
+
+      // 标题与元数据必须在首屏内；作者卡片以下由内容区滚动接管。
+      expect(header.bottom, lessThanOrEqualTo(viewport.bottom + 0.5));
+      expect(find.byType(CreatorProfileSection), findsOneWidget);
+      // 画面仍占大头，不会为了塞下整条详情被压成一条。
+      expect(player.height, greaterThan(360 * 0.5));
+      expect(tester.takeException(), isNull);
+
+      await unmount(tester);
+    });
+
+    testWidgets('an extremely short viewport keeps the tab bar visible', (
+      tester,
+    ) async {
+      // 320×200：预算装不下画面下限，画面退到余下高度，标签栏不能被挤掉，
+      // 内容区自己滚动，返回入口仍在屏内（#1318）。
+      await pumpAt(
+        tester,
+        const Size(320, 200),
+        detailRepository: const _DetailWithCreatorRepository(),
+      );
+
+      expect(tester.takeException(), isNull);
+      final tabBar = tester.getRect(find.byType(TabBar));
+      expect(tabBar.top, greaterThanOrEqualTo(0));
+      expect(tabBar.bottom, lessThanOrEqualTo(200 + 0.5));
+      final back = find
+          .ancestor(
+            of: find.byIcon(AppIcons.back),
+            matching: find.byType(IconButton),
+          )
+          .first;
+      final backRect = tester.getRect(back);
+      expect(backRect.top, greaterThanOrEqualTo(0));
+      expect(backRect.left, greaterThanOrEqualTo(0));
+
+      await unmount(tester);
+    });
+
+    testWidgets('landscape and desktop stay master-detail', (tester) async {
+      // 横屏 / 桌面宽屏不因为高度判断改成上下分区：画面仍在左、评论通高在右。
+      await pumpAt(tester, const Size(1024, 768));
+
+      final player = tester.getRect(find.byType(VideoPlayer));
+      final comments = tester.getRect(find.byType(VideoCommentsView));
+      expect(comments.top, closeTo(0, 1));
+      expect(comments.bottom, closeTo(768, 1));
+      expect(player.right, lessThanOrEqualTo(comments.left));
+      expect(find.byType(TabBar), findsNothing);
+      expect(tester.takeException(), isNull);
 
       await unmount(tester);
     });
@@ -1603,6 +1969,38 @@ void main() {
       addTearDown(controller.dispose);
     });
 
+    testWidgets('emptying the playback queue releases the pane', (
+      tester,
+    ) async {
+      // 播放层确实拿到过队列：常驻侧栏在场（页面快照可能还没同步）。用户把
+      // 条目全删掉后队列不再存在，320dp 的侧栏必须让出来，不能永久留一块
+      // 空面板（#1318）。
+      final controller = MediaPlaybackController(FakePlatformPlayer());
+      addTearDown(controller.dispose);
+
+      await pumpPage(
+        tester,
+        controller: controller,
+        queue: VideoQueueRequest(videoIds: const ['one', 'two']),
+        repository: const _ReadyQueueRepository(),
+      );
+
+      expect(controller.isQueueActive, isTrue);
+      expect(find.byType(PlaybackQueueSheet), findsOneWidget);
+
+      await controller.removeFromQueue(1);
+      await controller.removeFromQueue(0);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+
+      expect(controller.isQueueActive, isFalse);
+      expect(find.byType(PlaybackQueueSheet), findsNothing);
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    });
+
     testWidgets('remembered quality replaces the current queue item in place', (
       tester,
     ) async {
@@ -1852,6 +2250,23 @@ class const _ReadyQueueRepository() implements VideoDetailRepository {
     int? pageIndex,
   }) async =>
       Result.success(MediaStream(videoUrl: 'https://cdn.example.com/$id.m4s'));
+}
+
+/// 队列请求已发出、起播条目永不返回：把页面卡在「解析中」的状态。
+class _NeverResolvingQueueRepository() implements VideoDetailRepository {
+  @override
+  Future<Result<VideoDetail, Exception>> getVideoDetail(
+    String id, {
+    int? pageIndex,
+  }) async => Result.error(Exception('unused'));
+
+  @override
+  Future<Result<MediaStream, Exception>> getMediaStream(
+    String id, {
+    int? preferHeight,
+    int? preferStreamId,
+    int? pageIndex,
+  }) => Completer<Result<MediaStream, Exception>>().future;
 }
 
 /// 起播条目立即可播，其余条目永不返回：验证首帧只等起播条目。
