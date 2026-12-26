@@ -11,10 +11,11 @@ import 'package:drift/drift.dart' hide isNotNull, isNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../helpers/feed_fixtures.dart';
+
 void main() {
   late AppDatabase db;
   late FeedCubit cubit;
-
   setUp(() {
     db = AppDatabase(NativeDatabase.memory());
     cubit = FeedCubit(
@@ -47,19 +48,24 @@ void main() {
     bool isRead = false,
     String? creatorProfileName,
     String sourceId = 'bilibili',
-  }) => db.feedDao.upsertEntries([
-    FeedEntryCompanion.insert(
-      sourceId: sourceId,
-      channelId: channelId,
-      entryId: entryId,
-      entryType: FeedEntry.typeVideo,
-      title: 'Entry $entryId',
-      url: 'https://example.com/$entryId',
-      creatorProfileName: Value(creatorProfileName),
-      publishedAt: Value(publishedAt),
-      isRead: Value(isRead),
-    ),
-  ]);
+  }) async {
+    // 时间线只包含当前订阅的频道（ADR-0005 D6）：夹具在频道还没有订阅时补
+    // 一条，已有订阅则保持原样，避免覆盖用例自己设置的频道名。
+    await ensureFeedSubscription(db, sourceId: sourceId, channelId: channelId);
+    await db.feedDao.upsertEntries([
+      FeedEntryCompanion.insert(
+        sourceId: sourceId,
+        channelId: channelId,
+        entryId: entryId,
+        entryType: FeedEntry.typeVideo,
+        title: 'Entry $entryId',
+        url: 'https://example.com/$entryId',
+        creatorProfileName: Value(creatorProfileName),
+        publishedAt: Value(publishedAt),
+        isRead: Value(isRead),
+      ),
+    ]);
+  }
 
   /// Drift 的查询流在真实异步 I/O 上跑，且每次写入都会推一帧。等第一帧
   /// 「不 loading」不够——那时后面几次写入可能还没落库，所以每个用例都等到
@@ -133,16 +139,31 @@ void main() {
     expect(cubit.state.unreadCount, 2);
   });
 
-  test('falls back to the entry creator name after unsubscribing', () async {
+  test('unsubscribing drops the channel history from the timeline', () async {
+    // Given a channel whose entries were loaded while it was subscribed.
+    await addSubscription('c1', 'Channel One');
     await addEntry(
       'c1',
       'v1',
       publishedAt: DateTime(2026, 5, 1),
-      creatorProfileName: 'Kept Name',
+      creatorProfileName: 'Channel One',
     );
     await waitFor((state) => state.groups.isNotEmpty);
 
-    expect(cubit.state.groups.single.channelName, 'Kept Name');
+    // When the user unsubscribes.
+    await db.subscriptionsDao.removeSubscription('bilibili', 'c1');
+    await waitFor((state) => state.groups.isEmpty);
+
+    // Then the history is out of the timeline but still stored locally.
+    expect(cubit.state.groups, isEmpty);
+    expect(
+      (await db.feedDao.getEntriesByIds(
+        sourceId: 'bilibili',
+        channelId: 'c1',
+        entryIds: ['v1'],
+      )).keys,
+      ['v1'],
+    );
   });
 
   test(
@@ -579,9 +600,9 @@ void main() {
   });
 
   test(
-    'keeps unsubscribed history in the timeline but out of the menu',
+    'unsubscribed history leaves both the timeline and the source menu',
     () async {
-      // Given an entry from a source with no subscription left.
+      // Given an entry whose channel is no longer subscribed at load time.
       final paged = FeedCubit(
         feedDao: db.feedDao,
         subscriptionsDao: db.subscriptionsDao,
@@ -596,19 +617,31 @@ void main() {
         publishedAt: DateTime(2026, 5, 2),
         sourceId: 'youtube',
       );
+      await db.subscriptionsDao.removeSubscription('youtube', 'gone');
 
+      // 等终态而不是「有分组」：youtube 的条目写在退订之前，只等非空可能
+      // 落在退订写入可见之前的那一帧上。
       await waitForState(
         paged,
-        (state) => state.groups.any((group) => group.sourceId == 'youtube'),
+        (state) =>
+            state.groups.length == 1 &&
+            state.groups.single.sourceId == 'bilibili',
       );
 
-      // Then the retained history still renders, while the source menu only
-      // offers sources that are still subscribed (#1157 决策 5：菜单不窗口推导)。
+      // Then neither the timeline nor the menu mentions the dropped channel,
+      // while its history stays in the local database (ADR-0005 D6).
       expect(paged.state.groups.map((group) => group.sourceId).toSet(), {
         'bilibili',
-        'youtube',
       });
       expect(paged.state.availableSourceIds, ['bilibili']);
+      expect(
+        (await db.feedDao.getEntriesByIds(
+          sourceId: 'youtube',
+          channelId: 'gone',
+          entryIds: ['orphan'],
+        )).keys,
+        ['orphan'],
+      );
     },
   );
 

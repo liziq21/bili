@@ -8,6 +8,8 @@ import 'package:drift/drift.dart' hide isNotNull, isNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../helpers/feed_fixtures.dart';
+
 /// 收藏写入必然失败的资料库：用来验证写失败只提示、不谎报已保存。
 final class _FailingLibrary(AppDatabase db) extends LocalLibraryRepository {
   this
@@ -62,19 +64,22 @@ void main() {
     String? summary,
     String entryType = FeedEntry.typeArticle,
     bool isRead = false,
-  }) => db.feedDao.upsertEntries([
-    FeedEntryCompanion.insert(
-      sourceId: sourceId,
-      channelId: channelId,
-      entryId: entryId,
-      entryType: entryType,
-      title: title,
-      summary: Value(summary),
-      url: 'https://example.com/$entryId',
-      publishedAt: Value(DateTime(2026, 5, 1)),
-      isRead: Value(isRead),
-    ),
-  ]);
+  }) async {
+    await ensureFeedSubscription(db, sourceId: sourceId, channelId: channelId);
+    await db.feedDao.upsertEntries([
+      FeedEntryCompanion.insert(
+        sourceId: sourceId,
+        channelId: channelId,
+        entryId: entryId,
+        entryType: entryType,
+        title: title,
+        summary: Value(summary),
+        url: 'https://example.com/$entryId',
+        publishedAt: Value(DateTime(2026, 5, 1)),
+        isRead: Value(isRead),
+      ),
+    ]);
+  }
 
   FeedEntryDetailCubit build({
     String sourceId = 'bilibili',

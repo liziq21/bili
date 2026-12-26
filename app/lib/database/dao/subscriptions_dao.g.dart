@@ -6,6 +6,7 @@ part of 'subscriptions_dao.dart';
 mixin _$SubscriptionsDaoMixin on DatabaseAccessor<AppDatabase> {
   $LocalSubscriptionTable get localSubscription =>
       attachedDatabase.localSubscription;
+  $FeedEntryTable get feedEntry => attachedDatabase.feedEntry;
   SubscriptionsDaoManager get managers => SubscriptionsDaoManager(this);
 }
 
@@ -17,4 +18,6 @@ class SubscriptionsDaoManager {
         _db.attachedDatabase,
         _db.localSubscription,
       );
+  $$FeedEntryTableTableManager get feedEntry =>
+      $$FeedEntryTableTableManager(_db.attachedDatabase, _db.feedEntry);
 }

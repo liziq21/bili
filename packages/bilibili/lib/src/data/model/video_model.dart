@@ -11,6 +11,9 @@ extension NetworkVideoSearchResultX on NetworkVideoSearchResult {
     thumbnailUrl: normalizeBiliUrl(pic),
     viewCount: play,
     uploadDate: uploadDateFromEpochSeconds(pubdate),
+    publishedAtPrecision: biliUploadPrecision(
+      uploadDateFromEpochSeconds(pubdate),
+    ),
     // 搜索接口的时长是 `mm:ss` 字符串，`int.tryParse` 会得到 null，
     // 卡片上的时长角标因此从来不显示。
     duration: _parseDuration(duration),
@@ -27,22 +30,63 @@ extension NetworkBiliUserResX on NetworkBiliUserRes {
     thumbnailUrl: normalizeBiliUrl(pic),
     viewCount: int.tryParse(play),
     uploadDate: uploadDateFromEpochSeconds(pubdate),
+    publishedAtPrecision: biliUploadPrecision(
+      uploadDateFromEpochSeconds(pubdate),
+    ),
     duration: _parseDuration(duration),
     desc: desc,
   );
 }
 
+/// 排行榜与热门接口的 DTO 字段集合相同，映射也完全相同：只保留一份构造，
+/// 避免两处随时间漂移。
+VideoModel _rankedVideoModel({
+  required String bvid,
+  required String? title,
+  required String? pic,
+  required int? viewCount,
+  required int? pubdate,
+  required int? duration,
+  required String? ownerName,
+  required int? ownerMid,
+}) => VideoModel(
+  id: bvid,
+  title: title ?? bvid,
+  url: buildBiliWatchUrl(bvid),
+  thumbnailUrl: normalizeBiliUrl(pic),
+  viewCount: viewCount,
+  uploadDate: uploadDateFromEpochSeconds(pubdate),
+  publishedAtPrecision: biliUploadPrecision(
+    uploadDateFromEpochSeconds(pubdate),
+  ),
+  duration: duration,
+  creatorProfileName: ownerName,
+  creatorProfileId: ownerMid?.toString(),
+);
+
 extension NetworkBiliPopularVideoX on NetworkBiliPopularVideo {
-  VideoModel asModel() => VideoModel(
-    id: bvid,
-    title: title ?? bvid,
-    url: buildBiliWatchUrl(bvid),
-    thumbnailUrl: normalizeBiliUrl(pic),
+  VideoModel asModel() => _rankedVideoModel(
+    bvid: bvid,
+    title: title,
+    pic: pic,
     viewCount: stat?.view,
-    uploadDate: uploadDateFromEpochSeconds(pubdate),
+    pubdate: pubdate,
     duration: duration,
-    creatorProfileName: owner?.name,
-    creatorProfileId: owner?.mid?.toString(),
+    ownerName: owner?.name,
+    ownerMid: owner?.mid,
+  );
+}
+
+extension NetworkBiliRankingVideoX on NetworkBiliRankingVideo {
+  VideoModel asModel() => _rankedVideoModel(
+    bvid: bvid,
+    title: title,
+    pic: pic,
+    viewCount: stat?.view,
+    pubdate: pubdate,
+    duration: duration,
+    ownerName: owner?.name,
+    ownerMid: owner?.mid,
   );
 }
 
@@ -54,6 +98,9 @@ extension NetworkBiliUserVideoItemX on NetworkBiliUserVideoItem {
     thumbnailUrl: normalizeBiliUrl(pic),
     viewCount: play,
     uploadDate: uploadDateFromEpochSeconds(created),
+    publishedAtPrecision: biliUploadPrecision(
+      uploadDateFromEpochSeconds(created),
+    ),
     duration: _parseDuration(length),
     desc: description,
     creatorProfileName: author,
@@ -71,6 +118,9 @@ extension NetworkBiliPlaylistVideoItemX on NetworkBiliPlaylistVideoItem {
     // 而非 `mm:ss` 的 `length`；列表端点则可能给出 `play`/`length`。
     viewCount: play ?? stat?.view ?? meta?.stat?.view,
     uploadDate: uploadDateFromEpochSeconds(pubdate ?? created),
+    publishedAtPrecision: biliUploadPrecision(
+      uploadDateFromEpochSeconds(pubdate ?? created),
+    ),
     duration: _parseDuration(length) ?? duration,
     desc: description,
     creatorProfileName: author,

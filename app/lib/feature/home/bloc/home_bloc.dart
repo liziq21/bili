@@ -151,10 +151,10 @@ class HomeBloc({
     final target = event.retry ?? (event.refresh ? state.activeFilter : null);
     if (event.refresh && target != null) _resetRefreshTarget(target, emit);
 
-    // 启动与下拉刷新都走这里：先拉远端订阅增量落库，再读首页 Feed。
-    // 失败不影响首页：Feed 加载是增强，不能让它挡住推荐流。
-    await _loadSubscriptions(source.id);
-    if (emit.isDone) return;
+    // 订阅增量是独立的后台任务：首页推荐首屏不等待它，失败只留在订阅
+    // 刷新日志里，不能把首页首屏变成错误态（ADR-0005 D8）。同一来源的
+    // 并发加载由 FeedLoadCoordinator 合并，不会因此重复请求。
+    unawaited(_loadSubscriptions(source.id));
 
     await _loadActiveFeed(
       emit,

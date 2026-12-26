@@ -33,48 +33,127 @@ final class const FeedEntryPage(
 class FeedDao(super.db)
     extends DatabaseAccessor<AppDatabase>
     with _$FeedDaoMixin {
+  /// 不做订阅世代校验的裸写入，只给直接断言表行为的测试使用；生产路径一律
+  /// 走 [upsertEntriesForSubscription]（ADR-0005 D4）。
+  @visibleForTesting
   Future<void> upsertEntries(List<FeedEntryCompanion> entries) async {
     if (entries.isEmpty) return;
     for (final entry in entries) {
       _validateEntry(entry);
     }
 
-    await transaction(() async {
-      final rowsWithoutDate = await _rowsWithoutPublishedAt(entries);
-      for (final entry in entries) {
-        final normalized = entry.copyWith(internalId: const Value.absent());
-        final identity = (
-          normalized.sourceId.value,
-          normalized.channelId.value,
-          normalized.entryId.value,
-        );
-        await into(feedEntry).insert(
-          normalized,
-          onConflict: DoUpdate(
-            // publishedAt 只在库里还没有值时补一次：相对时间来源（如 YouTube）
-            // 每次抓取都会重新估算，覆盖会让没有新投稿的频道在时间线上前后
-            // 跳动；后一次抓取缺日期时也不该把已存的时间抹掉。
-            (_) => FeedEntryCompanion(
-              entryType: normalized.entryType,
-              title: normalized.title,
-              summary: normalized.summary,
-              url: normalized.url,
-              thumbnailUrl: normalized.thumbnailUrl,
-              creatorProfileId: normalized.creatorProfileId,
-              creatorProfileName: normalized.creatorProfileName,
-              publishedAt: rowsWithoutDate.contains(identity)
-                  ? normalized.publishedAt
-                  : const Value.absent(),
-            ),
-            target: [
-              feedEntry.sourceId,
-              feedEntry.channelId,
-              feedEntry.entryId,
-            ],
-          ),
-        );
+    await transaction(() => _upsertEntries(entries));
+  }
+
+  /// Upserts [entries] only while [subscriptionInternalId] is still the
+  /// subscription generation that produced them.
+  ///
+  /// A load captures the generation when its request starts; if the user
+  /// unsubscribed (or resubscribed) meanwhile, the response must not reach the
+  /// database. The check and the writes share one transaction so a concurrent
+  /// unsubscribe cannot slip in between them. Returns false when the generation
+  /// is gone and nothing was written.
+  Future<bool> upsertEntriesForSubscription({
+    required int subscriptionInternalId,
+    required List<FeedEntryCompanion> entries,
+  }) async {
+    if (entries.isEmpty) return true;
+    for (final entry in entries) {
+      _validateEntry(entry);
+    }
+
+    final first = entries.first;
+    return transaction(() async {
+      if (!await _isCurrentGeneration(
+        internalId: subscriptionInternalId,
+        sourceId: first.sourceId.value,
+        channelId: first.channelId.value,
+      )) {
+        return false;
       }
+      await _upsertEntries(entries);
+      return true;
     });
+  }
+
+  /// Deletes entries inserted by a failed load page, but only while
+  /// [subscriptionInternalId] is still the generating subscription.
+  ///
+  /// The rollback must not erase rows written by another generation or another
+  /// concurrent load once the subscription has been removed and recreated.
+  Future<void> deleteEntriesForSubscription({
+    required int subscriptionInternalId,
+    required String sourceId,
+    required String channelId,
+    required Iterable<String> entryIds,
+  }) async {
+    final ids = entryIds.toSet();
+    if (ids.isEmpty) return;
+    await transaction(() async {
+      if (!await _isCurrentGeneration(
+        internalId: subscriptionInternalId,
+        sourceId: sourceId,
+        channelId: channelId,
+      )) {
+        return;
+      }
+      await _deleteEntries(sourceId, channelId, ids);
+    });
+  }
+
+  Future<void> _upsertEntries(List<FeedEntryCompanion> entries) async {
+    final rowsWithoutDate = await _rowsWithoutPublishedAt(entries);
+    for (final entry in entries) {
+      final normalized = entry.copyWith(internalId: const Value.absent());
+      final identity = (
+        normalized.sourceId.value,
+        normalized.channelId.value,
+        normalized.entryId.value,
+      );
+      await into(feedEntry).insert(
+        normalized,
+        onConflict: DoUpdate(
+          // publishedAt 只在库里还没有值时补一次：相对时间来源（如 YouTube）
+          // 每次抓取都会重新估算，覆盖会让没有新投稿的频道在时间线上前后
+          // 跳动；后一次抓取缺日期时也不该把已存的时间抹掉。
+          (_) => FeedEntryCompanion(
+            entryType: normalized.entryType,
+            title: normalized.title,
+            summary: normalized.summary,
+            url: normalized.url,
+            thumbnailUrl: normalized.thumbnailUrl,
+            creatorProfileId: normalized.creatorProfileId,
+            creatorProfileName: normalized.creatorProfileName,
+            publishedAt: rowsWithoutDate.contains(identity)
+                ? normalized.publishedAt
+                : const Value.absent(),
+          ),
+          target: [feedEntry.sourceId, feedEntry.channelId, feedEntry.entryId],
+        ),
+      );
+    }
+  }
+
+  /// Whether [internalId] is still the subscription row for this channel.
+  ///
+  /// Unsubscribing deletes the row and resubscribing inserts a new one with a
+  /// new id, so an id mismatch means the request belongs to a dead generation.
+  Future<bool> _isCurrentGeneration({
+    required int internalId,
+    required String sourceId,
+    required String channelId,
+  }) async {
+    final row =
+        await (selectOnly(localSubscription)
+              ..addColumns([localSubscription.internalId])
+              ..where(
+                localSubscription.internalId.equals(internalId) &
+                    localSubscription.sourceId.equals(sourceId) &
+                    localSubscription.originalId.equals(channelId),
+              )
+              ..limit(1))
+            .getSingleOrNull();
+    return row != null;
   }
 
   /// 已入库且 [FeedEntry.publishedAt] 为 null 的条目身份。
@@ -185,14 +264,16 @@ class FeedDao(super.db)
   /// 时间线的规范顺序：发布时间倒序，同一时间按自增 id 倒序。
   ///
   /// 顺序只在这里定义：分页、游标与聚合都复用它，避免不同查询之间排序不一致
-  /// 造成的跨页重复或漏行。
+  /// 造成的跨页重复或漏行。默认时间线只包含当前仍订阅的频道：退订保留历史
+  /// 行，但历史不再出现在 Feed 里（ADR-0005 D6）。过滤在 SQL 里于分页之前
+  /// 生效，不能靠调用方分组时隐藏。
   SimpleSelectStatement<$FeedEntryTable, FeedEntryEntity> _orderedQuery({
     String? sourceId,
     String? channelId,
     bool? unreadOnly,
     FeedCursor? after,
   }) {
-    var query = select(feedEntry);
+    var query = select(feedEntry)..where((e) => _hasActiveSubscription(e));
     if (sourceId != null) {
       query = query..where((e) => e.sourceId.equals(sourceId));
     }
@@ -224,6 +305,19 @@ class FeedDao(super.db)
     unreadOnly: unreadOnly,
     after: after,
   )..limit(limit + 1);
+
+  /// 该条目所属频道当前仍被订阅。
+  ///
+  /// 用 `EXISTS` 子查询而不是 join：时间线查询保持单表形态，游标、排序与
+  /// `limit` 都不受连接影响。
+  Expression<bool> _hasActiveSubscription($FeedEntryTable entry) => existsQuery(
+    selectOnly(localSubscription)
+      ..addColumns([localSubscription.internalId])
+      ..where(
+        localSubscription.sourceId.equalsExp(entry.sourceId) &
+            localSubscription.originalId.equalsExp(entry.channelId),
+      ),
+  );
 
   /// 游标之后的行：`published_at DESC, internal_id DESC` 下的严格后继。
   ///
@@ -273,26 +367,6 @@ class FeedDao(super.db)
         .write(const FeedEntryCompanion(isRead: Value(true)));
   }
 
-  /// 指定频道是否已经落过条目。
-  ///
-  /// 增量加载用它区分「首次补齐」与「日常增量」：只需要存在性，读整频道历史
-  /// 来判断会让每次刷新都随频道历史线性变贵（#1157）。
-  Future<bool> hasEntriesForChannel({
-    required String sourceId,
-    required String channelId,
-  }) async {
-    final row =
-        await (selectOnly(feedEntry)
-              ..addColumns([feedEntry.internalId])
-              ..where(
-                feedEntry.sourceId.equals(sourceId) &
-                    feedEntry.channelId.equals(channelId),
-              )
-              ..limit(1))
-            .getSingleOrNull();
-    return row != null;
-  }
-
   /// 按条目 id 取回指定频道里已落库的行，按条目 id 索引。
   ///
   /// 增量加载只关心本次翻到的这些条目是否已存在、元数据是否变了，逐页查询
@@ -340,7 +414,9 @@ class FeedDao(super.db)
     final query = selectOnly(feedEntry)
       ..addColumns([count])
       ..where(
-        feedEntry.sourceId.equals(sourceId) & feedEntry.isRead.equals(false),
+        feedEntry.sourceId.equals(sourceId) &
+            feedEntry.isRead.equals(false) &
+            _hasActiveSubscription(feedEntry),
       );
     return (await query.getSingle()).read(count) ?? 0;
   }
@@ -352,7 +428,9 @@ class FeedDao(super.db)
     final count = feedEntry.internalId.count();
     final query = selectOnly(feedEntry)
       ..addColumns([count])
-      ..where(feedEntry.isRead.equals(false));
+      ..where(
+        feedEntry.isRead.equals(false) & _hasActiveSubscription(feedEntry),
+      );
     return (await query.getSingle()).read(count) ?? 0;
   }
 
@@ -362,7 +440,9 @@ class FeedDao(super.db)
   /// 依赖当前加载了哪些条目，也不能依赖未读筛选。
   Future<int> getEntryCount({String? sourceId}) async {
     final count = feedEntry.internalId.count();
-    final query = selectOnly(feedEntry)..addColumns([count]);
+    final query = selectOnly(feedEntry)
+      ..addColumns([count])
+      ..where(_hasActiveSubscription(feedEntry));
     if (sourceId != null) {
       query.where(feedEntry.sourceId.equals(sourceId));
     }
@@ -378,7 +458,9 @@ class FeedDao(super.db)
     final count = feedEntry.internalId.count();
     final query = selectOnly(feedEntry)
       ..addColumns([feedEntry.sourceId, feedEntry.channelId, count])
-      ..where(feedEntry.isRead.equals(false))
+      ..where(
+        feedEntry.isRead.equals(false) & _hasActiveSubscription(feedEntry),
+      )
       ..groupBy([feedEntry.sourceId, feedEntry.channelId]);
     final rows = await query.get();
     return {
@@ -424,31 +506,25 @@ class FeedDao(super.db)
           (e) =>
               e.sourceId.equals(sourceId) &
               e.channelId.equals(channelId) &
-              e.isRead.equals(false),
+              e.isRead.equals(false) &
+              _hasActiveSubscription(e),
         ))
         .get()
         .then((rows) => rows.length);
   }
 
-  /// 删除指定频道下给定 id 的条目。
-  ///
-  /// 仅供增量加载在失败时回滚本次新写入的条目：这些 id 可能来自尚未完成
-  /// 的整页遍历，留下就会成为下次加载的假边界。
-  Future<void> deleteEntries({
-    required String sourceId,
-    required String channelId,
-    required Iterable<String> entryIds,
-  }) async {
-    final ids = entryIds.toSet();
-    if (ids.isEmpty) return;
-    await (delete(feedEntry)..where(
-          (e) =>
-              e.sourceId.equals(sourceId) &
-              e.channelId.equals(channelId) &
-              e.entryId.isIn(ids),
-        ))
-        .go();
-  }
+  Future<void> _deleteEntries(
+    String sourceId,
+    String channelId,
+    Set<String> ids,
+  ) =>
+      (delete(feedEntry)..where(
+            (e) =>
+                e.sourceId.equals(sourceId) &
+                e.channelId.equals(channelId) &
+                e.entryId.isIn(ids),
+          ))
+          .go();
 
   Future<void> deleteOldEntries(
     String sourceId,

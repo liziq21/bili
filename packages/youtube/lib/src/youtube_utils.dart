@@ -1,3 +1,5 @@
+import 'package:data/data.dart';
+
 final RegExp _controlChars = RegExp(r'[\x00-\x1F\x7F]');
 
 /// Standardizes and secures YouTube media/asset URLs into valid HTTPS URLs.
@@ -106,6 +108,47 @@ int? parseYoutubeDuration(String? lengthText) {
   return seconds.length == 2
       ? seconds[0]! * 60 + seconds[1]!
       : seconds[0]! * 3600 + seconds[1]! * 60 + seconds[2]!;
+}
+
+/// A publication time parsed from a YouTube display string.
+///
+/// [date] is null when nothing parseable was found. [precision] distinguishes an
+/// absolute ISO date from relative display text: a relative instant is an
+/// estimate around "now", so subscription feeds must not treat it as proof that
+/// the content is newer than a subscription.
+typedef YoutubePublicationTime = ({
+  DateTime? date,
+  PublishedAtPrecision? precision,
+});
+
+/// Parses a publication time and declares how trustworthy the result is.
+YoutubePublicationTime parseYoutubePublicationTime(String? text) {
+  final trimmed = text?.trim();
+  if (trimmed == null || trimmed.isEmpty) {
+    return (date: null, precision: null);
+  }
+  final direct = DateTime.tryParse(trimmed);
+  if (direct != null) {
+    return (date: direct, precision: PublishedAtPrecision.exact);
+  }
+  final relative = parseYoutubeRelativeDate(trimmed);
+  if (relative == null) return (date: null, precision: null);
+  return (date: relative, precision: PublishedAtPrecision.relative);
+}
+
+/// Finds the publication time among free-form metadata rows.
+///
+/// Channel lockups and playlist items mix view counts, durations and date text
+/// in one list, so every row is tried until one parses. Rows that only carry a
+/// number (view counts, durations) intentionally parse to null.
+YoutubePublicationTime parseYoutubePublicationTimeFromRows(
+  Iterable<String> rows,
+) {
+  for (final row in rows) {
+    final parsed = parseYoutubePublicationTime(row);
+    if (parsed.date != null) return parsed;
+  }
+  return (date: null, precision: null);
 }
 
 /// Parses YouTube's relative timestamp text into an absolute [DateTime].

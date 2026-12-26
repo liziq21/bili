@@ -461,6 +461,54 @@ void main() {
       expect(parseYoutubeCount(null), isNull);
     });
 
+    test('parseYoutubePublicationTime marks absolute and relative times', () {
+      // 绝对时间（ISO 日期）可以直接和订阅时刻比较。
+      final exact = parseYoutubePublicationTime('2026-11-01T12:00:00Z');
+      expect(exact.date, DateTime.parse('2026-11-01T12:00:00Z'));
+      expect(exact.precision, PublishedAtPrecision.exact);
+
+      // 相对文本只能估个大概，不能用来判断「是否晚于订阅」。
+      final relative = parseYoutubePublicationTime('3 days ago');
+      expect(relative.date, isNotNull);
+      expect(relative.precision, PublishedAtPrecision.relative);
+      expect(
+        parseYoutubePublicationTime('3 天前').precision,
+        PublishedAtPrecision.relative,
+      );
+
+      // 没有可用时间时既不猜日期，也不声明精度。
+      expect(parseYoutubePublicationTime(null), (date: null, precision: null));
+      expect(parseYoutubePublicationTime('  '), (date: null, precision: null));
+      expect(parseYoutubePublicationTime('1.2M views'), (
+        date: null,
+        precision: null,
+      ));
+    });
+
+    test('parseYoutubePublicationTimeFromRows skips unparsable rows', () {
+      // 频道锁定的元数据行混杂播放量、时长和日期文本。
+      final parsed = parseYoutubePublicationTimeFromRows([
+        '1.2M views',
+        '3:21',
+        '2026-11-01T12:00:00Z',
+        '2 days ago',
+      ]);
+      expect(parsed.date, DateTime.parse('2026-11-01T12:00:00Z'));
+      expect(parsed.precision, PublishedAtPrecision.exact);
+
+      final relative = parseYoutubePublicationTimeFromRows([
+        '订阅 1.2 万',
+        '2 天前',
+      ]);
+      expect(relative.date, isNotNull);
+      expect(relative.precision, PublishedAtPrecision.relative);
+
+      expect(parseYoutubePublicationTimeFromRows(['1.2M views', '3:21']), (
+        date: null,
+        precision: null,
+      ));
+    });
+
     test('parseYoutubeDuration reads m:ss and h:mm:ss', () {
       expect(parseYoutubeDuration('3:21'), 201);
       expect(parseYoutubeDuration('2:44:25'), 9865);

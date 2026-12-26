@@ -15,6 +15,9 @@ import 'package:drift/native.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import '../../helpers/feed_fixtures.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:network_image_mock/network_image_mock.dart';
 import 'package:provider/provider.dart';
@@ -94,8 +97,9 @@ void main() {
     String? thumbnailUrl,
     String entryType = FeedEntry.typeArticle,
     bool isRead = false,
-  }) => tester.runAsync(
-    () => db.feedDao.upsertEntries([
+  }) => tester.runAsync(() async {
+    await ensureFeedSubscription(db, sourceId: sourceId, channelId: channelId);
+    await db.feedDao.upsertEntries([
       FeedEntryCompanion.insert(
         sourceId: sourceId,
         channelId: channelId,
@@ -109,8 +113,8 @@ void main() {
         publishedAt: Value(DateTime(2026, 5, 1)),
         isRead: Value(isRead),
       ),
-    ]),
-  );
+    ]);
+  });
 
   Future<void> settleUntil(
     WidgetTester tester,

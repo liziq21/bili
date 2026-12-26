@@ -1,3 +1,5 @@
+import 'package:data/data.dart';
+
 import 'uri_extensions.dart';
 
 /// Non-printable ASCII control characters.
@@ -35,6 +37,12 @@ DateTime? uploadDateFromEpochSeconds(int? seconds) =>
     seconds == null || seconds <= 0
     ? null
     : DateTime.fromMillisecondsSinceEpoch(seconds * 1000);
+
+/// Bilibili 的秒级时间戳是绝对时间：有值即 `exact`。
+///
+/// 时间缺失（`0`/负值/字段为空）时不声明精度，避免把「不知道」说成可信。
+PublishedAtPrecision? biliUploadPrecision(DateTime? date) =>
+    date == null ? null : PublishedAtPrecision.exact;
 
 /// Constructs a secure Bilibili video watch URL from a BV id.
 ///

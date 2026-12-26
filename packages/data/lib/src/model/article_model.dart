@@ -1,6 +1,8 @@
 import 'package:equatable/equatable.dart';
 import 'package:meta/meta.dart';
 
+import 'published_at_precision.dart';
+
 /// 频道专栏文章（与 `VideoModel` 平行的只读条目）。
 ///
 /// 只保留订阅 Feed 需要的字段：文章在应用内没有阅读页，打开动作按 [url]
@@ -15,6 +17,10 @@ final class const ArticleModel({
   final String? summary,
   final String? thumbnailUrl,
   final DateTime? publishedAt,
+
+  /// How trustworthy [publishedAt] is for ordering and subscription
+  /// boundaries; null when the source gives no usable publication time.
+  final PublishedAtPrecision? publishedAtPrecision,
   final String? creatorProfileName,
   final String? creatorProfileId,
 }) with Equatable {
@@ -26,6 +32,7 @@ final class const ArticleModel({
     summary,
     thumbnailUrl,
     publishedAt,
+    publishedAtPrecision,
     creatorProfileName,
     creatorProfileId,
   ];
