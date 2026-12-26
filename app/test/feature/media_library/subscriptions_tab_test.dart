@@ -1,9 +1,10 @@
 import 'package:app/app_scaffold.dart';
 import 'package:app/database/app_database.dart';
 import 'package:app/feature/media_library/widgets/subscriptions_tab.dart';
-import 'package:app/l10n/localization_file/app_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+
+import '../../helpers/localized_app.dart';
 
 LocalSubscriptionEntity _subscription(int index, {required String group}) =>
     LocalSubscriptionEntity(
@@ -26,27 +27,22 @@ List<LocalSubscriptionEntity> _fixture() => [
 ];
 
 void main() {
-  Widget harness(List<LocalSubscriptionEntity> subscriptions) => MaterialApp(
-    localizationsDelegates: const [
-      ...AppLocalizations.localizationsDelegates,
-      ...GlobalMaterialLocalizations.delegates,
-    ],
-    supportedLocales: AppLocalizations.supportedLocales,
-    locale: const Locale('zh'),
-    home: AppScaffold(
-      child: Scaffold(
-        body: SubscriptionsTab(
-          stream: Stream.value(subscriptions),
-          sourceId: null,
-          sourceName: (_) => 'Bilibili',
-          onRetry: () {},
-          busy: false,
-          onUnsubscribe: (_) async {},
-          onSetGroup: (_) async {},
+  Widget harness(List<LocalSubscriptionEntity> subscriptions) =>
+      localizedTestApp(
+        home: AppScaffold(
+          child: Scaffold(
+            body: SubscriptionsTab(
+              stream: Stream.value(subscriptions),
+              sourceId: null,
+              sourceName: (_) => 'Bilibili',
+              onRetry: () {},
+              busy: false,
+              onUnsubscribe: (_) async {},
+              onSetGroup: (_) async {},
+            ),
+          ),
         ),
-      ),
-    ),
-  );
+      );
 
   Future<void> pumpTab(
     WidgetTester tester,
