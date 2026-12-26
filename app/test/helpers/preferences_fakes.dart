@@ -3,6 +3,19 @@ import 'dart:async';
 import 'package:app/datastore/preferences_data_source.dart';
 import 'package:app/datastore/preferences_key_set.dart';
 import 'package:model/model.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+
+/// 把异步偏好平台换成内存实现，并返回绑定其上的数据源。
+///
+/// 这是 SharedPreferences 官方的测试接缝；调用方在 `setUp` 里重新安装，
+/// 每个用例拿到独立的内存存储，不跨用例共享。
+PreferencesDataSource useInMemoryPreferences() {
+  SharedPreferencesAsyncPlatform.instance =
+      InMemorySharedPreferencesAsync.empty();
+  return PreferencesDataSource(sharedPreferences: SharedPreferencesAsync());
+}
 
 /// 内存版偏好存储：记录读写，可注入延迟与写入失败。
 ///

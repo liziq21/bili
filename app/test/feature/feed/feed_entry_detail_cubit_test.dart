@@ -3,30 +3,11 @@ import 'package:app/database/app_database.dart';
 import 'package:app/database/dao/feed_dao.dart';
 import 'package:app/database/table/local_library.dart';
 import 'package:app/feature/feed/feed_entry_detail_cubit.dart';
-import 'package:data/data.dart';
 import 'package:drift/drift.dart' hide isNotNull, isNull;
-import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/feed_fixtures.dart';
-
-/// 收藏写入必然失败的资料库：用来验证写失败只提示、不谎报已保存。
-final class _FailingLibrary(AppDatabase db) extends LocalLibraryRepository {
-  this
-    : super(
-        bookmarksDao: db.bookmarksDao,
-        watchLaterDao: db.watchLaterDao,
-        subscriptionsDao: db.subscriptionsDao,
-        playlistsDao: db.playlistsDao,
-      );
-
-  @override
-  Future<void> setBookmark({
-    required String sourceId,
-    required VideoModel video,
-    required bool bookmarked,
-  }) async => throw StateError('bookmark write failed');
-}
+import '../../helpers/local_library_harness.dart';
 
 /// 条目查询必然失败的 DAO：验证首帧失败不会让页面一直停在加载态。
 final class _FailingFeedDao(super.db) extends FeedDao {
@@ -39,22 +20,17 @@ final class _FailingFeedDao(super.db) extends FeedDao {
 }
 
 void main() {
+  late LocalLibraryHarness harness;
   late AppDatabase db;
   late LocalLibraryRepository library;
 
   setUp(() {
-    db = AppDatabase(NativeDatabase.memory());
-    library = LocalLibraryRepository(
-      bookmarksDao: db.bookmarksDao,
-      watchLaterDao: db.watchLaterDao,
-      subscriptionsDao: db.subscriptionsDao,
-      playlistsDao: db.playlistsDao,
-    );
+    harness = LocalLibraryHarness();
+    db = harness.db;
+    library = harness.library;
   });
 
-  tearDown(() async {
-    await db.close();
-  });
+  tearDown(() => harness.close());
 
   Future<void> addEntry(
     String entryId, {
@@ -239,7 +215,7 @@ void main() {
     test('flags a failed save without pretending it succeeded', () async {
       // Given a library whose writes fail.
       await addEntry('cv1');
-      final cubit = build(repository: _FailingLibrary(db));
+      final cubit = build(repository: FailingBookmarkLibrary(db));
       addTearDown(cubit.close);
       await waitForEntry(cubit);
 
@@ -256,7 +232,7 @@ void main() {
     test('clears the failure flag once the page has shown it', () async {
       // Given a reported save failure.
       await addEntry('cv1');
-      final cubit = build(repository: _FailingLibrary(db));
+      final cubit = build(repository: FailingBookmarkLibrary(db));
       addTearDown(cubit.close);
       await waitForEntry(cubit);
       await cubit.setBookmarked(true);
