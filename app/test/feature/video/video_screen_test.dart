@@ -35,6 +35,13 @@ import 'package:app/design/design.dart';
 
 import 'fake_platform_player.dart';
 
+/// 设定逻辑视口，并在测试结束时复原。
+void setViewport(WidgetTester tester, Size size) {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1.0;
+  addTearDown(tester.view.resetPhysicalSize);
+}
+
 void main() {
   testWidgets('video detail page exposes a page back button', (tester) async {
     var backPressed = false;
@@ -144,9 +151,7 @@ void main() {
       required Size size,
       double textScale = 1,
     }) async {
-      tester.view.physicalSize = size;
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
+      setViewport(tester, size);
 
       final fake = FakePlatformPlayer();
       final controller = MediaPlaybackController(fake);
@@ -279,9 +284,7 @@ void main() {
       VideoQueueRequest? queue,
       bool settleQueue = true,
     }) async {
-      tester.view.physicalSize = size;
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
+      setViewport(tester, size);
 
       await tester.pumpWidget(
         Provider<MediaSource>.value(
@@ -321,6 +324,19 @@ void main() {
         }
       }
     }
+
+    /// 在指定视口起播一条真实流：折叠 / 换宽时用来数 open 次数。
+    Future<void> pumpPlayingAt(
+      WidgetTester tester,
+      Size size,
+      MediaPlaybackController controller,
+    ) => pumpAt(
+      tester,
+      size,
+      playbackController: controller,
+      detailRepository: const _ReadyStreamRepository(),
+      surfaceBuilder: (_) => const SizedBox.expand(),
+    );
 
     Future<void> unmount(WidgetTester tester) async {
       await tester.pumpWidget(const SizedBox.shrink());
@@ -470,13 +486,7 @@ void main() {
       final controller = MediaPlaybackController(fake);
       addTearDown(controller.dispose);
 
-      await pumpAt(
-        tester,
-        const Size(660, 800),
-        playbackController: controller,
-        detailRepository: const _ReadyStreamRepository(),
-        surfaceBuilder: (_) => const SizedBox.expand(),
-      );
+      await pumpPlayingAt(tester, const Size(660, 800), controller);
       expect(fake.openCalls, hasLength(1));
 
       // 同一棵树换到双栏宽度：GlobalKey 让播放器被搬移而不是重建，媒体不会
@@ -502,13 +512,7 @@ void main() {
       final controller = MediaPlaybackController(fake);
       addTearDown(controller.dispose);
 
-      await pumpAt(
-        tester,
-        const Size(1024, 768),
-        playbackController: controller,
-        detailRepository: const _ReadyStreamRepository(),
-        surfaceBuilder: (_) => const SizedBox.expand(),
-      );
+      await pumpPlayingAt(tester, const Size(1024, 768), controller);
       expect(fake.openCalls, hasLength(1));
       expect(find.byType(TabBar), findsNothing);
 
@@ -741,6 +745,46 @@ void main() {
       }
     });
 
+    testWidgets('a queue opened by the playback layer brings the pane back', (
+      tester,
+    ) async {
+      // 空 → 有内容的跃迁：从首页进单条视频时没有队列，侧栏让出宽度；随后
+      // 用户把关联视频加进队列，播放层因此接管队列（页面的队列快照没变），
+      // 320dp 侧栏必须回来（#1318）。
+      final controller = MediaPlaybackController(FakePlatformPlayer());
+      addTearDown(controller.dispose);
+
+      await pumpAt(
+        tester,
+        const Size(1440, 900),
+        playbackController: controller,
+      );
+      expect(find.byType(PlaybackQueueSheet), findsNothing);
+
+      // 追加第 1 条只是单条播放的延伸，播放层还没把队列当作活动队列。
+      await controller.addToQueue(
+        MediaStream(videoUrl: 'https://example.com/two.m4s', height: 1080),
+        videoId: 'two',
+      );
+      await tester.pump();
+      expect(controller.isQueueActive, isFalse);
+      expect(find.byType(PlaybackQueueSheet), findsNothing);
+
+      // 第 2 条让队列成为活动队列：`_playbackQueueActive` 由假翻真。
+      await controller.addToQueue(
+        MediaStream(videoUrl: 'https://example.com/three.m4s', height: 1080),
+        videoId: 'three',
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+
+      expect(controller.isQueueActive, isTrue);
+      expect(find.byType(PlaybackQueueSheet), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await unmount(tester);
+    });
+
     testWidgets('expanded width puts the queue pane beside the player', (
       tester,
     ) async {
@@ -971,6 +1015,12 @@ void main() {
       );
       expect(tester.getRect(find.byType(TabBar)).bottom, closeTo(220, 0.5));
       expect(tester.takeException(), isNull);
+
+      // 有意的退化：这个高度装不下「看得见的画面 + 一行内容」，画面优先
+      // （见 `_maxPlayerHeight`）。下方详情因此退到 0 高、标题不可达；整页
+      // 可滚动是另一个工作项（不在 #1318），这里把取舍钉住，避免以后被当成
+      // bug 反复改。
+      expect(tester.getSize(find.byType(VideoInfoView)).height, 0);
 
       await unmount(tester);
     });
@@ -1678,9 +1728,7 @@ void main() {
       double textScale = 1,
       int? pageIndex,
     }) async {
-      tester.view.physicalSize = size;
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
+      setViewport(tester, size);
 
       await tester.pumpWidget(
         Provider<MediaSource>.value(

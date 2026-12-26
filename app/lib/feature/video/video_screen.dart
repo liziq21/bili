@@ -1304,18 +1304,23 @@ class _VideoContentState() extends State<_VideoContent> {
           ], scrollable: true),
           Expanded(
             child: TabBarView(
-              children: [
-                VideoCommentsView(),
-                PlaybackQueueSheet(
-                  controller: widget.playbackController,
-                  embedded: true,
-                  unavailableCount: widget.queue?.unavailableCount ?? 0,
-                ),
-              ],
+              children: [VideoCommentsView(), _embeddedQueueSheet()],
             ),
           ),
         ],
       ),
+    );
+  }
+
+  /// 内嵌到栏位里的播放队列面板。
+  ///
+  /// 主从双栏的右栏双标签与窄屏的「播放队列」标签用的是同一个面板，构造参数
+  /// 必须一致（#1318）。
+  Widget _embeddedQueueSheet() {
+    return PlaybackQueueSheet(
+      controller: widget.playbackController,
+      embedded: true,
+      unavailableCount: widget.queue?.unavailableCount ?? 0,
     );
   }
 
@@ -1366,11 +1371,7 @@ class _VideoContentState() extends State<_VideoContent> {
                   onAddToPlaylist: widget.onAddToPlaylist,
                 ),
                 VideoCommentsView(),
-                PlaybackQueueSheet(
-                  controller: widget.playbackController,
-                  embedded: true,
-                  unavailableCount: widget.queue?.unavailableCount ?? 0,
-                ),
+                _embeddedQueueSheet(),
               ],
             ),
           ),

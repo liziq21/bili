@@ -2448,7 +2448,9 @@ void main() {
         bloc: bloc,
         controller: controller,
         fullscreen: true,
-        size: const Size(390, 844),
+        // 全屏是横屏场景：沿用这个用例原本的 800×450 视口，不要为了别的
+        // 断言顺手换成竖屏尺寸。
+        size: const Size(800, 450),
       );
 
       // 全屏控制条要能露出弹幕设置，且点开后画面仍是全屏（模态面板不换路由）。
@@ -3449,12 +3451,26 @@ void main() {
   });
 
   group('embedded player visual state (#1318)', () {
-    /// 在固定尺寸的盒子里起播一条 16:9 流，返回画面对应的 finder。
-    Future<Finder> pumpBoxedPlayer(WidgetTester tester, Size size) async {
-      final controller = MediaPlaybackController(FakePlatformPlayer());
-      final bloc = VideoBloc(repository: _ReadyStreamRepository());
+    /// 起一个控制器 + bloc 的组合，并把两者的释放登记到测试结束。
+    ({
+      FakePlatformPlayer fake,
+      MediaPlaybackController controller,
+      VideoBloc bloc,
+    })
+    newHarness(VideoDetailRepository repository) {
+      final fake = FakePlatformPlayer();
+      final controller = MediaPlaybackController(fake);
+      final bloc = VideoBloc(repository: repository);
       addTearDown(controller.dispose);
       addTearDown(bloc.close);
+      return (fake: fake, controller: controller, bloc: bloc);
+    }
+
+    /// 在固定尺寸的盒子里起播一条 16:9 流，返回画面对应的 finder。
+    Future<Finder> pumpBoxedPlayer(WidgetTester tester, Size size) async {
+      final harness = newHarness(_ReadyStreamRepository());
+      final bloc = harness.bloc;
+      final controller = harness.controller;
 
       await pumpPlayer(
         tester,
@@ -3482,14 +3498,56 @@ void main() {
       expect(video.left, greaterThan(0));
       expect(video.right, lessThan(800));
 
-      // 左右两条底带先于画面本体绘制：同一个渲染对象里出现两次 scrim 实心
-      // 矩形，缺一条都说明有一侧退回成页面背景。底带按画面矩形算，只铺在
-      // 画面之外的区域，因此不会和画面自带黑边叠成第二层边框。
+      // 左右两条底带先于画面本体绘制。比对**精确矩形**：只数「有两条 scrim
+      // 实心矩形」抓不到漏画一侧——画面自带的黑边也能凑出两条。底带按画面
+      // 矩形算，只铺在画面之外的区域，因此不会和画面黑边叠成第二层边框。
+      final playerRect = tester.getRect(player);
+      final picture = Rect.fromLTRB(
+        video.left - playerRect.left,
+        0,
+        video.right - playerRect.left,
+        video.height,
+      );
+      // 收集所有 scrim 实心矩形（画面本体也是 scrim），再要求左右两段
+      // 各自存在、且都停在画面矩形之外。
+      final scrim = $styles.colors.scrim;
+      final painted = <Rect>[];
       expect(
         tester.renderObject(player),
-        paints
-          ..rect(color: $styles.colors.scrim)
-          ..rect(color: $styles.colors.scrim),
+        paints..everything((method, arguments) {
+          if (method == #drawRect) {
+            final paint = arguments[1] as Paint;
+            // 色值按分量比：同一个 token 经过绘制层后浮点末位可能不同。
+            final color = paint.color;
+            if ((color.a - scrim.a).abs() < 0.001 &&
+                (color.r - scrim.r).abs() < 0.001 &&
+                (color.g - scrim.g).abs() < 0.001 &&
+                (color.b - scrim.b).abs() < 0.001) {
+              painted.add(arguments[0] as Rect);
+            }
+          }
+          return true;
+        }),
+      );
+
+      bool covers(Rect expected) => painted.any(
+        (rect) =>
+            (rect.left - expected.left).abs() < 0.5 &&
+            (rect.right - expected.right).abs() < 0.5 &&
+            (rect.top - expected.top).abs() < 0.5 &&
+            (rect.bottom - expected.bottom).abs() < 0.5,
+      );
+      expect(
+        covers(Rect.fromLTRB(0, 0, picture.left, picture.height)),
+        isTrue,
+        reason: 'left band missing, painted $painted',
+      );
+      expect(
+        covers(
+          Rect.fromLTRB(picture.right, 0, playerRect.width, picture.height),
+        ),
+        isTrue,
+        reason: 'right band missing, painted $painted',
       );
 
       await tester.pumpWidget(const SizedBox.shrink());
@@ -3523,11 +3581,9 @@ void main() {
     ) async {
       // 底带颜色只参与绘制：换主题后同一个渲染对象必须按新 token 重绘，
       // 不能停在上一套色板。
-      final fake = FakePlatformPlayer();
-      final controller = MediaPlaybackController(fake);
-      final bloc = VideoBloc(repository: _ReadyStreamRepository());
-      addTearDown(controller.dispose);
-      addTearDown(bloc.close);
+      final harness = newHarness(_ReadyStreamRepository());
+      final controller = harness.controller;
+      final bloc = harness.bloc;
 
       Future<void> pumpThemedBox(Brightness brightness) async {
         await tester.pumpWidget(
@@ -3596,11 +3652,9 @@ void main() {
       // 禁用态，又不把强调色压在深色面板上（#1318 目标四）。
       rateLimitNow = () => DateTime(2026, 1, 1);
       addTearDown(resetAllRateLimitCooldowns);
-      final fake = FakePlatformPlayer();
-      final controller = MediaPlaybackController(fake);
-      final bloc = VideoBloc(repository: _RateLimitedStreamRepository());
-      addTearDown(controller.dispose);
-      addTearDown(bloc.close);
+      final harness = newHarness(_RateLimitedStreamRepository());
+      final controller = harness.controller;
+      final bloc = harness.bloc;
 
       await pumpPlayer(
         tester,
@@ -3646,11 +3700,10 @@ void main() {
     ) async {
       // 错误面板的背景恒为 scrim；重试按钮的文字必须用 onScrim 前景，达到
       // WCAG AA 的文字对比度，而不是压在深色面板上的强调色（#1318 目标四）。
-      final fake = FakePlatformPlayer();
-      final controller = MediaPlaybackController(fake);
-      final bloc = VideoBloc(repository: _ReadyStreamRepository());
-      addTearDown(controller.dispose);
-      addTearDown(bloc.close);
+      final harness = newHarness(_ReadyStreamRepository());
+      final fake = harness.fake;
+      final controller = harness.controller;
+      final bloc = harness.bloc;
 
       await pumpPlayer(
         tester,
