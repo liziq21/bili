@@ -86,13 +86,15 @@ profile 运行默认使用真实数据源与 HTTP 客户端（[`app/lib/main.dar
 
 内存验证不用帧基线工具：用 DevTools Memory 在「打开我的并停留在历史 tab」与「切到关注并滚到底」两个检查点比较 retained size、分配量，并把树里已构建的行数记进 PR；帧基线 JSON 只承载帧时长与 `missed_frames`。
 
-`docs/perf-baselines/2026-12-26-local-library-subscriptions-{before,after}.json` 是在**无 GPU 的容器**里采的：Xvfb 1280x900 提供显示，Mesa llvmpipe 做软件光栅，Impeller 走 OpenGLES 后端。这种目标只能比较同一个目标上的前后相对变化（UI 线程构建与布局的成本可以直接对比），raster 时长和 `missed_frames` 在那里由软件光栅主导，不代表真机或桌面 GPU 的绝对帧预算；引用这些数字时必须连目标一起引用。
+### 相对对照记录（非命名目标）：`local_library_subscriptions`（2026-12-26）
 
-### 采集记录：`local_library_subscriptions`（2026-12-26）
+下面这份记录采自**无 GPU 的容器**：Xvfb 1280x900 提供显示，Mesa llvmpipe 做软件光栅，Impeller 走 OpenGLES。它**不是**命名目标基线，所以不进 `docs/perf-baselines/`：`tool/compare_perf_baselines.py` 按 `device` 全等配对，容器记录与任何命名目标记录都配不上，入库只会变成没人能复用的孤立文件。命名目标上的合规基线仍待采集（跟踪 issue 见文末）。
 
-- fixture 注入：临时 profile 入口（`app/lib/perf_harness_local_library.dart`，只用于采集，未提交）在内存 SQLite 里用 `LocalLibraryRepository.setSubscription` / `setSubscriptionGroup` 写入上面两个数据集的 500 条订阅，然后用真实的 `LocalLibraryScreen` 跑四个动作。
+它能支撑的结论只有一个方向：UI 线程的构建与布局成本可以在**同一个容器**内前后对比；raster 时长与 `missed_frames` 由软件光栅主导，不能据此下真机或桌面 GPU 的帧预算结论，也不能与命名目标的数据混用。
+
+- fixture 注入：临时 profile 入口（只用于采集，未提交）在内存 SQLite 里用 `LocalLibraryRepository.setSubscription` / `setSubscriptionGroup` 写入上面两个数据集的 500 条订阅，然后用真实的 `LocalLibraryScreen` 跑四个动作。
 - 帧数据：`WidgetsBinding.instance.onReportTimings` 收集每帧 `buildDuration` / `rasterDuration`，每个动作三份运行取中位数与 p90；`missed_frames` 按 60Hz 预算（16.67ms）统计超预算帧。
-- 前后对照：改动前、改动后各构建一份 profile bundle，按「前→后→前→后」交替运行 3 轮，避免把两次会话之间的软件光栅漂移算成改动收益。
+- 前后对照：改动前、改动后各构建一份 profile bundle，按「前→后→前→后」交替运行 3 轮，避免把两次会话之间的软件光栅漂移算成改动收益。改动前是 `main` 的 `aa88d44`；改动后是本次改动的 working tree（之后只调整了卡片描边的颜色角色与组首/组尾的圆角裁剪）。
 - 内存：容器里没有可用的 DevTools 内存检查点，改用 `ProcessInfo.currentRss` 与「树里已构建的 `ListTile` 数」作为替代证据；retained size 的前后对比未执行。
 
 四个动作的前后数字（UI 线程中位数 / p90，毫秒）：
@@ -107,6 +109,8 @@ profile 运行默认使用真实数据源与 HTTP 客户端（[`app/lib/main.dar
 | `grouped_local_library_subscriptions_scroll` | 13.13 / 19.84 | 9.39 / 36.15 |
 
 `local_library_subscriptions_open` 两个数据集都在 0.2ms 量级、前后无变化。`scroll` 的 UI 中位数下降（`flat_` 16.44 → 9.55，`grouped_` 13.13 → 9.39），p90 上升，是懒构建把原来一次性付清的成本摊到每一帧。`missed_frames` 只在 `flat_` 下降（49/49/49 → 35/35/39 帧），`grouped_` 反而从 36/37/34 升到 38/40/40 帧；两组前后每一次滚动采样的超预算帧占比都是 100%，这个指标在该软件光栅目标上不区分改动优劣。
+
+命名目标上的合规基线还没采：帧时长与丢帧的跟踪 issue 见 #1351，DevTools 内存检查点的跟踪 issue 见 #1349。
 
 ## 基线 JSON 结构
 

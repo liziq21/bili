@@ -132,8 +132,8 @@ class const SubscriptionsTab({
 ///
 /// 这里没有用 `Card`：一张 `Card` 的圆角与阴影都按单个子项绘制，逐行放会在
 /// 行界多出一条阴影线；把整组交给一个绘制层（如 `DecoratedSliver`）画阴影，
-/// 又会让长分组的阴影每帧重新模糊。原卡片看得见的那圈边其实是 M3 的 1dp
-/// 阴影，这里用同一个 `shadow` 色画成分段边框：轮廓连续，且每帧只画矩形。
+/// 又会让长分组的阴影每帧重新模糊。分段的填充与描边每帧只画矩形，行界也没有
+/// 多余的线。
 class const _GroupRow({
   required final bool isFirst,
   required final bool isLast,
@@ -143,11 +143,18 @@ class const _GroupRow({
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final cardTheme = theme.cardTheme;
-    final side = BorderSide(color: theme.colorScheme.shadow);
+    final side = BorderSide(color: theme.colorScheme.outline);
     // 与 `Card` 的 M3 默认形状一致。
     final radius = BorderRadius.vertical(
       top: isFirst ? const Radius.circular(12) : Radius.zero,
       bottom: isLast ? const Radius.circular(12) : Radius.zero,
+    );
+    // 卡片底色由这层 Material 画出，压在 Scaffold 的 Material 之上；没有它，
+    // ListTile 的波纹会画到卡片背后而看不见。圆角只出现在组首/组尾，其余行
+    // 不套裁剪层。
+    final Widget content = Material(
+      type: MaterialType.transparency,
+      child: child,
     );
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -160,9 +167,10 @@ class const _GroupRow({
           right: side,
         ),
       ),
-      // 卡片底色由这一层画出，压在 Scaffold 的 Material 之上；没有这层
-      // Material，ListTile 的波纹会画到卡片背后而看不见。
-      child: Material(type: MaterialType.transparency, child: child),
+      // 裁剪让波纹停在圆角内，与原来 `Card(clipBehavior: Clip.antiAlias)` 一致。
+      child: isFirst || isLast
+          ? ClipRRect(borderRadius: radius, child: content)
+          : content,
     );
   }
 }
