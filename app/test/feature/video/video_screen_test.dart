@@ -33,6 +33,7 @@ import 'package:shared_preferences_platform_interface/in_memory_shared_preferenc
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 import 'package:app/design/design.dart';
 
+import '../../helpers/localized_app.dart';
 import 'fake_platform_player.dart';
 
 /// 设定逻辑视口，并在测试结束时复原。
@@ -291,25 +292,15 @@ void main() {
           value: const _TestMediaSource(),
           child: RepositoryProvider<VideoDetailRepository>.value(
             value: detailRepository,
-            child: MaterialApp(
-              localizationsDelegates: const [
-                ...AppLocalizations.localizationsDelegates,
-                ...GlobalMaterialLocalizations.delegates,
-              ],
-              supportedLocales: AppLocalizations.supportedLocales,
+            child: localizedTestApp(
               locale: locale,
-              home: Builder(
-                builder: (context) => MediaQuery(
-                  data: MediaQuery.of(context)
-                      .copyWith(textScaler: TextScaler.linear(textScale)),
-                  child: VideoScreen(
-                    videoId: videoId,
-                    queue: queue,
-                    onBackClick: onBack ?? () {},
-                    playbackController: playbackController,
-                    surfaceBuilder: surfaceBuilder,
-                  ),
-                ),
+              textScale: textScale,
+              home: VideoScreen(
+                videoId: videoId,
+                queue: queue,
+                onBackClick: onBack ?? () {},
+                playbackController: playbackController,
+                surfaceBuilder: surfaceBuilder,
               ),
             ),
           ),
@@ -1137,13 +1128,7 @@ void main() {
                 value: LocalMediaHistoryRepository(dao: db.mediaHistoryDao),
                 child: RepositoryProvider<PreferencesDataSource>.value(
                   value: preferences,
-                  child: MaterialApp(
-                    localizationsDelegates: const [
-                      ...AppLocalizations.localizationsDelegates,
-                      ...GlobalMaterialLocalizations.delegates,
-                    ],
-                    supportedLocales: AppLocalizations.supportedLocales,
-                    locale: const Locale('zh'),
+                  child: localizedTestApp(
                     home: VideoScreen(
                       videoId: videoId,
                       pageIndex: pageIndex,
@@ -1741,25 +1726,14 @@ void main() {
                 value: LocalMediaHistoryRepository(dao: db.mediaHistoryDao),
                 child: RepositoryProvider<PreferencesDataSource>.value(
                   value: preferences,
-                  child: MaterialApp(
-                    localizationsDelegates: const [
-                      ...AppLocalizations.localizationsDelegates,
-                      ...GlobalMaterialLocalizations.delegates,
-                    ],
-                    supportedLocales: AppLocalizations.supportedLocales,
-                    locale: const Locale('zh'),
-                    home: Builder(
-                      builder: (context) => MediaQuery(
-                        data: MediaQuery.of(context)
-                            .copyWith(textScaler: TextScaler.linear(textScale)),
-                        child: VideoScreen(
-                          videoId: 'one',
-                          pageIndex: pageIndex,
-                          queue: queue,
-                          playbackController: controller,
-                          surfaceBuilder: (_) => const SizedBox.expand(),
-                        ),
-                      ),
+                  child: localizedTestApp(
+                    textScale: textScale,
+                    home: VideoScreen(
+                      videoId: 'one',
+                      pageIndex: pageIndex,
+                      queue: queue,
+                      playbackController: controller,
+                      surfaceBuilder: (_) => const SizedBox.expand(),
                     ),
                   ),
                 ),

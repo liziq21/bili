@@ -3466,6 +3466,27 @@ void main() {
       return (fake: fake, controller: controller, bloc: bloc);
     }
 
+    /// 起播一条失败路径要用的流，并打开页面的重试入口。
+    Future<void> pumpRetryPlayer(
+      WidgetTester tester,
+      ({
+        FakePlatformPlayer fake,
+        MediaPlaybackController controller,
+        VideoBloc bloc,
+      })
+      harness,
+    ) async {
+      await pumpPlayer(
+        tester,
+        bloc: harness.bloc,
+        controller: harness.controller,
+        onRetry: () {},
+      );
+      harness.bloc.add(const LoadMediaStream('BV123'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 10));
+    }
+
     /// 在固定尺寸的盒子里起播一条 16:9 流，返回画面对应的 finder。
     Future<Finder> pumpBoxedPlayer(WidgetTester tester, Size size) async {
       final harness = newHarness(_ReadyStreamRepository());
@@ -3653,18 +3674,7 @@ void main() {
       rateLimitNow = () => DateTime(2026, 1, 1);
       addTearDown(resetAllRateLimitCooldowns);
       final harness = newHarness(_RateLimitedStreamRepository());
-      final controller = harness.controller;
-      final bloc = harness.bloc;
-
-      await pumpPlayer(
-        tester,
-        bloc: bloc,
-        controller: controller,
-        onRetry: () {},
-      );
-      bloc.add(const LoadMediaStream('BV123'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 10));
+      await pumpRetryPlayer(tester, harness);
 
       // 限流失败的重试按钮带倒计时文案，按按钮本身定位。
       final retry = find.byType(TextButton);
@@ -3702,18 +3712,7 @@ void main() {
       // WCAG AA 的文字对比度，而不是压在深色面板上的强调色（#1318 目标四）。
       final harness = newHarness(_ReadyStreamRepository());
       final fake = harness.fake;
-      final controller = harness.controller;
-      final bloc = harness.bloc;
-
-      await pumpPlayer(
-        tester,
-        bloc: bloc,
-        controller: controller,
-        onRetry: () {},
-      );
-      bloc.add(const LoadMediaStream('BV123'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 10));
+      await pumpRetryPlayer(tester, harness);
       // 一次自动重解析之后再失败，页面才把 Retry 交给用户。
       fake.injectPlaybackError('HTTP 403 Forbidden');
       await tester.pump();
