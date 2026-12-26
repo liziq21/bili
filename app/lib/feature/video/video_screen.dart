@@ -930,6 +930,13 @@ class _VideoContentState() extends State<_VideoContent> {
   /// 的总高度（#1318）。
   static const double _avatarExtent = 40;
 
+  /// 标签栏的实际高度。
+  ///
+  /// `kTextTabBarHeight` 是 Material 按 2dp 指示条算出的 48dp，而
+  /// [_buildTabBar] 用 3dp，整条高 1dp。预算里少算这 1dp，极矮视口下标签栏
+  /// 就刚好会被挤出一像素。
+  static const double _tabBarExtent = kTextTabBarHeight + 1;
+
   /// 极矮视口下画面仍保留的最小高度。
   ///
   /// 下方内容自身已经超过可用高度时，预算无法全额兑现；此时画面退到这个
@@ -1116,13 +1123,11 @@ class _VideoContentState() extends State<_VideoContent> {
         constraints.maxHeight -
         _minBelowPlayerHeight(context, mode, constraints);
     if (remaining >= _minPlayerExtent) return remaining;
-    // 视口矮到连画面下限都放不下：标签栏本身不能没有位置，先把它的高度留住，
-    // 画面退到余下高度，由内容区自己滚动兜底。
-    final chrome = mode == _PlayerPageMode.tabbed ? kTextTabBarHeight : 0.0;
-    return math.max(
-      0,
-      math.min(_minPlayerExtent, constraints.maxHeight - chrome),
-    );
+    // 视口矮到连画面下限都放不下：这时画面优先，扣掉标签栏之后的高度全给
+    // 播放器，下方内容自己滚动兜底。按 [_minPlayerExtent] 硬切会把盒子压得
+    // 比控制栏还矮，画面高度算出 0、直接看不见（#1318）。
+    final chrome = mode == _PlayerPageMode.tabbed ? _tabBarExtent : 0.0;
+    return math.max(0, constraints.maxHeight - chrome);
   }
 
   /// 画面下方内容的保底高度，按布局模式取真实组件的高度来源。
@@ -1148,7 +1153,7 @@ class _VideoContentState() extends State<_VideoContent> {
 
     switch (mode) {
       case _PlayerPageMode.tabbed:
-        return kTextTabBarHeight +
+        return _tabBarExtent +
             insets.sm * 2 +
             lineHeight(text.h3) +
             lineHeight(text.metaDense);
@@ -1284,12 +1289,9 @@ class _VideoContentState() extends State<_VideoContent> {
   /// 在「评论区 / 播放队列」之间切换，避免为队列再压窄主内容（#1216）。没有
   /// 队列时不加 TabBar：两个标签里有一个是空的，只会白占一行高度。
   Widget _buildSidePane(AppLocalizations l10n, {required bool hasQueuePane}) {
-    final queue = widget.queue;
-    // 请求过队列就算「有队列」：全部条目解流失败时 items 为空，但队列面板仍要
-    // 能打开，否则「N 项不可用」的说明在双栏宽度下无处可看。
-    final hasQueue =
-        queue != null && (queue.items.isNotEmpty || queue.requestedCount > 0);
-    if (hasQueuePane || !hasQueue) {
+    // 队列存在性用页面判定（[_hasQueue]），不能只看请求时的快照：用户在播放
+    // 层里把队列删空后，右栏不该再挂一个空的队列标签（#1318）。
+    if (hasQueuePane || !_hasQueue) {
       return const VideoCommentsView(showHeader: true);
     }
     return DefaultTabController(
@@ -1307,7 +1309,7 @@ class _VideoContentState() extends State<_VideoContent> {
                 PlaybackQueueSheet(
                   controller: widget.playbackController,
                   embedded: true,
-                  unavailableCount: queue.unavailableCount,
+                  unavailableCount: widget.queue?.unavailableCount ?? 0,
                 ),
               ],
             ),

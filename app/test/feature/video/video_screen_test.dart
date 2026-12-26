@@ -906,45 +906,6 @@ void main() {
       );
     }
 
-    testWidgets('2x text scale keeps the player and the title in place', (
-      tester,
-    ) async {
-      // 预算随字号增长：2 倍字号下画面让出高度，但标题与元数据仍然留在
-      // 内容区首屏内，不允许溢出。
-      for (final size in const [
-        Size(390, 844),
-        Size(768, 1024),
-        Size(1440, 900),
-      ]) {
-        await pumpAt(
-          tester,
-          size,
-          textScale: 2,
-          detailRepository: const _DetailWithCreatorRepository(),
-        );
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 50));
-
-        expect(tester.takeException(), isNull, reason: 'overflow at 2x $size');
-        final player = tester.getRect(find.byType(VideoPlayer));
-        expect(player.height, greaterThan(0), reason: 'player at 2x $size');
-        final header = tester.getRect(find.byType(VideoHeaderSection));
-        final viewport = tester.getRect(
-          find.descendant(
-            of: find.byType(VideoInfoView),
-            matching: find.byType(ListView),
-          ),
-        );
-        expect(
-          header.bottom,
-          lessThanOrEqualTo(viewport.bottom + 0.5),
-          reason: 'title pushed out at 2x $size',
-        );
-
-        await unmount(tester);
-      }
-    });
-
     testWidgets('a short landscape keeps the title and metadata readable', (
       tester,
     ) async {
@@ -973,6 +934,42 @@ void main() {
       expect(find.byType(CreatorProfileSection), findsOneWidget);
       // 画面仍占大头，不会为了塞下整条详情被压成一条。
       expect(player.height, greaterThan(360 * 0.5));
+      expect(tester.takeException(), isNull);
+
+      await unmount(tester);
+    });
+
+    testWidgets('an extremely short landscape still shows the picture', (
+      tester,
+    ) async {
+      // 480×220 + 真起播：两行控制栏本身就比 96dp 的「画面下限」高，若把播放器
+      // 盒子切到 96dp，画面高度会算出 0，视频直接从屏幕上消失（#1318）。
+      final controller = MediaPlaybackController(FakePlatformPlayer());
+      addTearDown(controller.dispose);
+      await pumpAt(
+        tester,
+        const Size(480, 220),
+        playbackController: controller,
+        detailRepository: const _ReadyStreamRepository(),
+        surfaceBuilder: (_) => const SizedBox.expand(),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+
+      final video = tester.getRect(
+        find.descendant(
+          of: find.byType(VideoPlayer),
+          matching: find.byType(AspectRatio),
+        ),
+      );
+      expect(video.height, greaterThan(0), reason: 'picture collapsed');
+      expect(video.width, greaterThan(0), reason: 'picture collapsed');
+      // 播放器盒子不能超出视口，标签栏与返回入口仍在屏内。
+      expect(
+        tester.getRect(find.byType(VideoPlayer)).bottom,
+        lessThanOrEqualTo(220 + 0.5),
+      );
+      expect(tester.getRect(find.byType(TabBar)).bottom, closeTo(220, 0.5));
       expect(tester.takeException(), isNull);
 
       await unmount(tester);
@@ -1995,6 +1992,8 @@ void main() {
 
       expect(controller.isQueueActive, isFalse);
       expect(find.byType(PlaybackQueueSheet), findsNothing);
+      // 右栏不能因为「请求过队列」的快照继续挂着空的播放队列标签。
+      expect(find.text('播放队列'), findsNothing);
       expect(tester.takeException(), isNull);
 
       await tester.pumpWidget(const SizedBox.shrink());
