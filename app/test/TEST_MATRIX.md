@@ -7,12 +7,12 @@
 | 分类 | 文件数 |
 |------|--------|
 | unit | 67 |
-| widget | 100 |
+| widget | 101 |
 | golden | 8 |
 | contract | 19 |
 | integration | 2 |
 | performance | 0 |
-| **合计** | **196** |
+| **合计** | **197** |
 
 ## 分类定义
 
@@ -94,7 +94,7 @@
 - `app/test/utils/platform_info_test.dart`
 - `app/test/utils/text_test.dart`
 
-## widget（100）
+## widget（101）
 
 - `app/test/feature/appearance_settings_screen_test.dart`
 - `app/test/player/danmaku_settings_sheet_test.dart`
@@ -131,6 +131,7 @@
 - `app/test/feature/not_found/not_found_screen_test.dart`
 - `app/test/feature/media_library/media_library_screen_test.dart`
 - `app/test/feature/media_library/playlist_picker_test.dart`
+- `app/test/feature/media_library/subscriptions_tab_test.dart`
 - `app/test/feature/not_found_screen_test.dart`
 - `app/test/feature/notification_settings_screen_test.dart`
 - `app/test/feature/playlist/playlist_screen_test.dart`

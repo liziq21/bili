@@ -9,6 +9,12 @@ import '../../../routing/navigation_callbacks.dart';
 import 'library_leading.dart';
 import 'library_message.dart';
 
+/// 订阅列表：每个分组用一条 [SliverList] 承载组头与订阅行，按行懒构建。
+///
+/// 关注量大时默认分组会承载数百条订阅。整组塞进一个 `Column` 会让该组在进入
+/// 布局的那一帧 inflate 全部行（含视口外），而 `busy` 翻转和 Drift 全表发射
+/// 又会把它们全部重建。改成 sliver 列表后只有视口（含 cacheExtent）内的行参与
+/// 构建与布局，`busy` 与数据更新也只重建可见行。
 class const SubscriptionsTab({
   super.key,
   required final Stream<List<LocalSubscriptionEntity>> stream,
@@ -74,21 +80,40 @@ class const SubscriptionsTab({
                 ? a.sourceId.compareTo(b.sourceId)
                 : groupOrder;
           });
-        return ListView(
-          padding: EdgeInsets.only(bottom: $styles.insets.md),
-          children: [
+        return CustomScrollView(
+          slivers: [
             for (final group in sortedGroups)
-              _SubscriptionGroup(
-                groupName: group.groupName.isEmpty
-                    ? l10n.ungrouped
-                    : group.groupName,
-                sourceName: sourceName(group.sourceId),
-                subscriptions: groups[group]!,
-                onCreatorTap: onCreatorTap,
-                onUnsubscribe: onUnsubscribe,
-                onSetGroup: onSetGroup,
-                busy: busy,
-              ),
+              if (groups[group] case final groupSubscriptions?)
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(
+                    $styles.insets.sm,
+                    $styles.insets.xs,
+                    $styles.insets.sm,
+                    0,
+                  ),
+                  sliver: SliverList.builder(
+                    itemCount: groupSubscriptions.length + 1,
+                    itemBuilder: (context, index) => _GroupRow(
+                      isFirst: index == 0,
+                      isLast: index == groupSubscriptions.length,
+                      child: index == 0
+                          ? _GroupHeaderRow(
+                              groupName: group.groupName.isEmpty
+                                  ? l10n.ungrouped
+                                  : group.groupName,
+                              sourceLabel: sourceName(group.sourceId),
+                            )
+                          : _SubscriptionRow(
+                              subscription: groupSubscriptions[index - 1],
+                              busy: busy,
+                              onCreatorTap: onCreatorTap,
+                              onUnsubscribe: onUnsubscribe,
+                              onSetGroup: onSetGroup,
+                            ),
+                    ),
+                  ),
+                ),
+            SliverToBoxAdapter(child: SizedBox(height: $styles.insets.md)),
           ],
         );
       },
@@ -102,77 +127,108 @@ class const SubscriptionsTab({
   }
 }
 
-class const _SubscriptionGroup({
+/// 分组卡片的一行：组头与订阅行各占一段，只有组首/组尾保留外侧圆角，左右
+/// 边框逐段相连，合起来仍是原来「每组一张卡片」的轮廓。
+///
+/// 这里没有用 `Card`：一张 `Card` 的圆角与阴影都按单个子项绘制，逐行放会在
+/// 行界多出一条阴影线；把整组交给一个绘制层（如 `DecoratedSliver`）画阴影，
+/// 又会让长分组的阴影每帧重新模糊。原卡片看得见的那圈边其实是 M3 的 1dp
+/// 阴影，这里用同一个 `shadow` 色画成分段边框：轮廓连续，且每帧只画矩形。
+class const _GroupRow({
+  required final bool isFirst,
+  required final bool isLast,
+  required final Widget child,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cardTheme = theme.cardTheme;
+    final side = BorderSide(color: theme.colorScheme.shadow);
+    // 与 `Card` 的 M3 默认形状一致。
+    final radius = BorderRadius.vertical(
+      top: isFirst ? const Radius.circular(12) : Radius.zero,
+      bottom: isLast ? const Radius.circular(12) : Radius.zero,
+    );
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: cardTheme.color ?? theme.colorScheme.surfaceContainerLow,
+        borderRadius: radius,
+        border: Border(
+          top: isFirst ? side : BorderSide.none,
+          bottom: isLast ? side : BorderSide.none,
+          left: side,
+          right: side,
+        ),
+      ),
+      // 卡片底色由这一层画出，压在 Scaffold 的 Material 之上；没有这层
+      // Material，ListTile 的波纹会画到卡片背后而看不见。
+      child: Material(type: MaterialType.transparency, child: child),
+    );
+  }
+}
+
+/// 分组标题行：每组卡片的第一行。
+class const _GroupHeaderRow({
   required final String groupName,
-  required final String? sourceName,
-  required final List<LocalSubscriptionEntity> subscriptions,
+  required final String? sourceLabel,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    return ListTile(
+      dense: true,
+      title: Text(
+        groupName,
+        style: $styles.text.bodyBold.copyWith(
+          color: $styles.colors.onSurfaceStrong,
+        ),
+      ),
+      subtitle: sourceLabel == null
+          ? null
+          : Text(l10n.sourceLabel(sourceLabel!)),
+    );
+  }
+}
+
+class const _SubscriptionRow({
+  required final LocalSubscriptionEntity subscription,
+  required final bool busy,
   final CreatorNavCallback? onCreatorTap,
   required final Future<void> Function(LocalSubscriptionEntity subscription)
   onUnsubscribe,
   required final Future<void> Function(LocalSubscriptionEntity subscription)
   onSetGroup,
-  required final bool busy,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    return Card(
-      margin: EdgeInsets.fromLTRB(
-        $styles.insets.sm,
-        $styles.insets.xs,
-        $styles.insets.sm,
-        0,
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          ListTile(
-            dense: true,
-            title: Text(
-              groupName,
-              style: $styles.text.bodyBold.copyWith(
-                color: $styles.colors.onSurfaceStrong,
-              ),
-            ),
-            subtitle: sourceName == null
-                ? null
-                : Text(l10n.sourceLabel(sourceName!)),
+    return ListTile(
+      leading: const LibraryLeading(icon: AppIcons.creator),
+      title: Text(subscription.name),
+      onTap: () {
+        HapticFeedback.lightImpact();
+        onCreatorTap?.call(subscription.sourceId, subscription.originalId);
+      },
+      trailing: PopupMenuButton<_SubscriptionAction>(
+        enabled: !busy,
+        tooltip: l10n.subscriptionActions,
+        onSelected: (action) {
+          switch (action) {
+            case _SubscriptionAction.group:
+              if (!busy) onSetGroup(subscription);
+            case _SubscriptionAction.remove:
+              if (!busy) onUnsubscribe(subscription);
+          }
+        },
+        itemBuilder: (context) => [
+          PopupMenuItem(
+            value: _SubscriptionAction.group,
+            child: Text(l10n.setGroup),
           ),
-          for (final subscription in subscriptions)
-            ListTile(
-              leading: const LibraryLeading(icon: AppIcons.creator),
-              title: Text(subscription.name),
-              onTap: () {
-                HapticFeedback.lightImpact();
-                onCreatorTap?.call(
-                  subscription.sourceId,
-                  subscription.originalId,
-                );
-              },
-              trailing: PopupMenuButton<_SubscriptionAction>(
-                enabled: !busy,
-                tooltip: l10n.subscriptionActions,
-                onSelected: (action) {
-                  switch (action) {
-                    case _SubscriptionAction.group:
-                      if (!busy) onSetGroup(subscription);
-                    case _SubscriptionAction.remove:
-                      if (!busy) onUnsubscribe(subscription);
-                  }
-                },
-                itemBuilder: (context) => [
-                  PopupMenuItem(
-                    value: _SubscriptionAction.group,
-                    child: Text(l10n.setGroup),
-                  ),
-                  PopupMenuItem(
-                    value: _SubscriptionAction.remove,
-                    child: Text(l10n.unfollow),
-                  ),
-                ],
-              ),
-            ),
+          PopupMenuItem(
+            value: _SubscriptionAction.remove,
+            child: Text(l10n.unfollow),
+          ),
         ],
       ),
     );
