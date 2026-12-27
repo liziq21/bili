@@ -621,6 +621,9 @@ class _VideoPlayerState() extends State<VideoPlayer> {
                 child: _EmbeddedPlayerLayout(
                   aspectRatio: _aspectRatio,
                   maxVideoHeight: maxVideoHeight,
+                  // 画面比盒子窄时两侧留的是画面自身的底带，而不是页面背景：
+                  // 浅色主题下后者会在深色画面旁形成一条亮边（#1318）。
+                  backdropColor: $styles.colors.scrim,
                   // 竖屏 / 方形画面收不窄控制栏：让它独占高度，控制栏浮在
                   // 底部，避免控制栏高度把画面再挤小（#932）。
                   overlayControls: overlayControls,

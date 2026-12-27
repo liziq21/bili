@@ -53,11 +53,15 @@ class const RecommendationsHeader({super.key}) extends StatelessWidget {
           ),
         ),
         const Gap(6),
-        Text(
-          l10n.relatedVideos,
-          style: $styles.text.title2.copyWith(
-            color: $styles.colors.onSurfaceStrong,
-            fontWeight: FontWeight.bold,
+        // 标题独占剩余宽度：2 倍字号 + 英文文案在窄列里放不下一行，收起为
+        // 单条 Row 子节点会成为溢出源。
+        Flexible(
+          child: Text(
+            l10n.relatedVideos,
+            style: $styles.text.title2.copyWith(
+              color: $styles.colors.onSurfaceStrong,
+              fontWeight: FontWeight.bold,
+            ),
           ),
         ),
       ],

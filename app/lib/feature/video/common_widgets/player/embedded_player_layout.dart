@@ -21,6 +21,8 @@ class const _EmbeddedPlayerLayout({
   final bool overlayControls = false,
   // 叠层相对画面左上角的内边距。
   final double overlayInset = 0,
+  // 画面比布局窄时，左右剩余区域填充的底色；null 表示不画。
+  final Color? backdropColor,
   required super.children,
 }) extends MultiChildRenderObjectWidget {
   @override
@@ -30,6 +32,7 @@ class const _EmbeddedPlayerLayout({
         maxVideoHeight,
         overlayControls,
         overlayInset,
+        backdropColor,
       );
 
   @override
@@ -37,18 +40,23 @@ class const _EmbeddedPlayerLayout({
     BuildContext context,
     _RenderEmbeddedPlayerLayout renderObject,
   ) {
-    if (renderObject.aspectRatio == aspectRatio &&
-        renderObject.maxVideoHeight == maxVideoHeight &&
-        renderObject.overlayControls == overlayControls &&
-        renderObject.overlayInset == overlayInset) {
-      return;
+    if (renderObject.aspectRatio != aspectRatio ||
+        renderObject.maxVideoHeight != maxVideoHeight ||
+        renderObject.overlayControls != overlayControls ||
+        renderObject.overlayInset != overlayInset) {
+      renderObject
+        ..aspectRatio = aspectRatio
+        ..maxVideoHeight = maxVideoHeight
+        ..overlayControls = overlayControls
+        ..overlayInset = overlayInset
+        ..markNeedsLayout();
     }
-    renderObject
-      ..aspectRatio = aspectRatio
-      ..maxVideoHeight = maxVideoHeight
-      ..overlayControls = overlayControls
-      ..overlayInset = overlayInset
-      ..markNeedsLayout();
+    // 底色只参与绘制：换颜色不该触发一次重新布局。
+    if (renderObject.backdropColor != backdropColor) {
+      renderObject
+        ..backdropColor = backdropColor
+        ..markNeedsPaint();
+    }
   }
 }
 
@@ -57,10 +65,30 @@ class _RenderEmbeddedPlayerLayout(
   var double? maxVideoHeight,
   var bool overlayControls,
   var double overlayInset,
+  var Color? backdropColor,
 ) extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, MultiChildLayoutParentData>,
         RenderBoxContainerDefaultsMixin<RenderBox, MultiChildLayoutParentData> {
+  /// 画面矩形相对本盒子的左上角偏移与尺寸，供 [paint] 画两侧底带。
+  Rect? _surfaceRect;
+
+  /// 底色画笔与它当前的颜色：换色板时只改写颜色，paint 里不新建对象。
+  Paint? _backdropPaint;
+  Color? _backdropPaintColor;
+
+  /// 没有底色或还不该画时返回 null。
+  Paint? get _bandPaint {
+    final color = backdropColor;
+    if (color == null) return null;
+    if (_backdropPaintColor != color) {
+      _backdropPaintColor = color;
+      final paint = _backdropPaint ??= Paint();
+      paint.color = color;
+    }
+    return _backdropPaint;
+  }
+
   @override
   void setupParentData(RenderBox child) {
     if (child.parentData is! MultiChildLayoutParentData) {
@@ -181,6 +209,7 @@ class _RenderEmbeddedPlayerLayout(
       videoLeft,
       0,
     );
+    _surfaceRect = Rect.fromLTWH(videoLeft, 0, videoWidth, videoHeight);
     (controls.parentData! as MultiChildLayoutParentData).offset = Offset(
       controlsLeft,
       math.max(0.0, controlsTop),
@@ -227,9 +256,43 @@ class _RenderEmbeddedPlayerLayout(
     return math.min(maxWidth, cap * aspectRatio);
   }
 
+  /// 先画画面左右两侧的底带，再让子节点覆盖中间的画面与控制栏。
+  ///
+  /// 画面按高度收缩后比盒子窄时会居中，两侧露出父级背景：浅色主题下与深色
+  /// 画面交界处形成一条突兀的亮带（#1318 目标五）。底带只铺在画面自身的
+  /// 竖向范围内、不进入画面矩形，因此不遮画面、不改变命中测试。
   @override
-  void paint(PaintingContext context, Offset offset) =>
-      defaultPaint(context, offset);
+  void paint(PaintingContext context, Offset offset) {
+    final rect = _surfaceRect;
+    final paint = _bandPaint;
+    if (paint != null && rect != null) {
+      final leftBand = rect.left;
+      if (leftBand > 0) {
+        context.canvas.drawRect(
+          Rect.fromLTRB(
+            offset.dx,
+            offset.dy + rect.top,
+            offset.dx + leftBand,
+            offset.dy + rect.bottom,
+          ),
+          paint,
+        );
+      }
+      final rightBand = size.width - rect.right;
+      if (rightBand > 0) {
+        context.canvas.drawRect(
+          Rect.fromLTRB(
+            offset.dx + rect.right,
+            offset.dy + rect.top,
+            offset.dx + size.width,
+            offset.dy + rect.bottom,
+          ),
+          paint,
+        );
+      }
+    }
+    defaultPaint(context, offset);
+  }
 
   @override
   bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
