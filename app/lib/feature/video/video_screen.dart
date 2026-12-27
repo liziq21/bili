@@ -175,7 +175,7 @@ class VideoScreenState() extends State<VideoScreen> {
           items: const [],
           startIndex: 0,
           requestedCount: 0,
-          error: AppLocalizations.of(context)?.playlistPlaybackFailed,
+          error: AppLocalizations.of(context)!.playlistPlaybackFailed,
         ),
       );
       return;
@@ -189,7 +189,7 @@ class VideoScreenState() extends State<VideoScreen> {
           items: const [],
           startIndex: 0,
           requestedCount: 0,
-          error: AppLocalizations.of(context)?.playlistPlaybackFailed,
+          error: AppLocalizations.of(context)!.playlistPlaybackFailed,
         ),
       );
       return;
