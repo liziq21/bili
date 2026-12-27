@@ -339,7 +339,7 @@ void main() {
       await tester.pump();
       expect(repository.completers, hasLength(3));
 
-      await tester.tap(nextCountdown, warnIfMissed: false);
+      await tester.tap(nextCountdown.first, warnIfMissed: false);
       await tester.pump();
       expect(repository.completers, hasLength(3));
       // 卸载以释放倒计时 Timer。
