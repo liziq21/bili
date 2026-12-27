@@ -169,11 +169,29 @@ class VideoScreenState() extends State<VideoScreen> {
   /// 另一条，界面自相矛盾（#1096）。其余条目留给预取。
   Future<void> _resolveQueueStartAsync(VideoQueueRequest queue) async {
     final sourceId = _sourceId;
-    if (sourceId == null) return;
+    if (sourceId == null) {
+      _setQueueResult(
+        VideoQueueResult(
+          items: const [],
+          startIndex: 0,
+          requestedCount: 0,
+          error: AppLocalizations.of(context)?.playlistPlaybackFailed,
+        ),
+      );
+      return;
+    }
     final VideoDetailRepository repository;
     try {
       repository = context.read<VideoDetailRepository>();
     } on Object {
+      _setQueueResult(
+        VideoQueueResult(
+          items: const [],
+          startIndex: 0,
+          requestedCount: 0,
+          error: AppLocalizations.of(context)?.playlistPlaybackFailed,
+        ),
+      );
       return;
     }
     _resolvedQueueStreams.clear();
@@ -447,18 +465,28 @@ class VideoScreenState() extends State<VideoScreen> {
   @override
   void didUpdateWidget(covariant VideoScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.videoId == widget.videoId) return;
-    _restorePositionSeconds = 0;
-    _playbackController?.restorePositionSeconds = 0;
-    ++_progressGeneration;
-    // 停掉旧视频的预取，别把旧队列的条目补进新视频的播放层。
+    final videoChanged = oldWidget.videoId != widget.videoId;
+    final queueChanged = oldWidget.queue != widget.queue;
+    if (!videoChanged && !queueChanged) return;
+    if (videoChanged) {
+      _restorePositionSeconds = 0;
+      _playbackController?.restorePositionSeconds = 0;
+      ++_progressGeneration;
+      _restorePositionApplied = false;
+      _progressLoadFuture = _historySettings.shouldReadProgress
+          ? _loadProgressAsync(videoId: widget.videoId)
+          : Future<void>.value();
+    }
+    // 停掉旧视频或旧队列的预取，别把旧队列的条目补进新会话的播放层。
     ++_queuePrefetchGeneration;
     _queuePrefetchStarted = false;
+    _queueActualStart = null;
     _resolvedQueueStreams.clear();
-    _restorePositionApplied = false;
-    _progressLoadFuture = _historySettings.shouldReadProgress
-        ? _loadProgressAsync(videoId: widget.videoId)
-        : Future<void>.value();
+    if (queueChanged) {
+      _queueResult = null;
+      final queue = widget.queue;
+      if (queue != null) unawaited(_resolveQueueStartAsync(queue));
+    }
   }
 
   /// 启动播放进度周期性保存与队列切换监听。
@@ -880,6 +908,11 @@ class _VideoContentState() extends State<_VideoContent> {
     if (oldWidget.playbackController != widget.playbackController) {
       unawaited(_queueItemsSubscription?.cancel());
       _listenToPlaybackQueue(widget.playbackController);
+    } else if ((widget.queue != oldWidget.queue ||
+            widget.queueRequested != oldWidget.queueRequested) &&
+        !_playbackQueueActive) {
+      // 上一个已清空队列的归属标记不能遮蔽新来的队列请求或快照（#1318）。
+      _playbackQueueOwned = false;
     }
     if (oldWidget.videoId == widget.videoId &&
         oldWidget.pageIndex == widget.pageIndex) {
@@ -1052,6 +1085,7 @@ class _VideoContentState() extends State<_VideoContent> {
             _PlayerPageMode.tabbed => _buildTabbed(
               l10n,
               playerPane: playerPane,
+              constraints: constraints,
             ),
           };
 
@@ -1264,11 +1298,28 @@ class _VideoContentState() extends State<_VideoContent> {
   }
 
   /// 窄屏标签页：画面在上，详情 / 评论 / 队列留在标签里。
-  Widget _buildTabbed(AppLocalizations l10n, {required Widget playerPane}) {
+  Widget _buildTabbed(
+    AppLocalizations l10n, {
+    required Widget playerPane,
+    required BoxConstraints constraints,
+  }) {
+    final tabs = _buildNarrowTabContainer(l10n);
+    if (constraints.hasBoundedHeight && constraints.maxHeight < _tabBarExtent) {
+      // 可用高度连标签栏都装不下（极矮窗口或超大系统内边距）：保留播放器与
+      // 标签页节点（不卸载重建会话），并允许纵向滚动而不是让 Column 溢出。
+      return SingleChildScrollView(
+        child: Column(
+          children: [
+            playerPane,
+            SizedBox(height: _tabBarExtent, child: tabs),
+          ],
+        ),
+      );
+    }
     return Column(
       children: [
         playerPane,
-        Expanded(child: _buildNarrowTabContainer(l10n)),
+        Expanded(child: tabs),
       ],
     );
   }

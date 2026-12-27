@@ -1044,6 +1044,25 @@ void main() {
       await unmount(tester);
     });
 
+    testWidgets(
+      'a viewport shorter than the tab bar degrades without overflowing',
+      (tester) async {
+        // 320×32：可用高度连标签栏都装不下，退化为可滚动区域而不触发
+        // RenderFlex 溢出（#1318）。
+        await pumpAt(
+          tester,
+          const Size(320, 32),
+          detailRepository: const _DetailWithCreatorRepository(),
+        );
+
+        expect(tester.takeException(), isNull);
+        expect(find.byType(SingleChildScrollView), findsWidgets);
+        expect(find.byType(TabBar), findsOneWidget);
+
+        await unmount(tester);
+      },
+    );
+
     testWidgets('landscape and desktop stay master-detail', (tester) async {
       // 横屏 / 桌面宽屏不因为高度判断改成上下分区：画面仍在左、评论通高在右。
       await pumpAt(tester, const Size(1024, 768));
@@ -2016,6 +2035,44 @@ void main() {
       expect(find.byType(PlaybackQueueSheet), findsNothing);
       // 右栏不能因为「请求过队列」的快照继续挂着空的播放队列标签。
       expect(find.text('播放队列'), findsNothing);
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    });
+
+    testWidgets('a new queue request after emptying shows the pane again', (
+      tester,
+    ) async {
+      // 同一 VideoScreen（videoId 未变）上的队列被清空后，再收到新的队列请求：
+      // 旧的 `_playbackQueueOwned` 归属标记不能继续隐藏新队列，didUpdateWidget
+      // 也要启动新队列解析（#1318）。
+      final controller = MediaPlaybackController(FakePlatformPlayer());
+      addTearDown(controller.dispose);
+
+      await pumpPage(
+        tester,
+        controller: controller,
+        queue: VideoQueueRequest(videoIds: const ['one', 'two']),
+        repository: const _ReadyQueueRepository(),
+      );
+      expect(controller.isQueueActive, isTrue);
+      expect(find.byType(PlaybackQueueSheet), findsOneWidget);
+
+      await controller.removeFromQueue(1);
+      await controller.removeFromQueue(0);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(controller.isQueueActive, isFalse);
+      expect(find.byType(PlaybackQueueSheet), findsNothing);
+
+      await pumpPage(
+        tester,
+        controller: controller,
+        queue: VideoQueueRequest(videoIds: const ['three', 'four']),
+        repository: const _ReadyQueueRepository(),
+      );
+      expect(find.byType(PlaybackQueueSheet), findsOneWidget);
       expect(tester.takeException(), isNull);
 
       await tester.pumpWidget(const SizedBox.shrink());

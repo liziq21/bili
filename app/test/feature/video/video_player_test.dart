@@ -3531,25 +3531,7 @@ void main() {
       );
       // 收集所有 scrim 实心矩形（画面本体也是 scrim），再要求左右两段
       // 各自存在、且都停在画面矩形之外。
-      final scrim = $styles.colors.scrim;
-      final painted = <Rect>[];
-      expect(
-        tester.renderObject(player),
-        paints..everything((method, arguments) {
-          if (method == #drawRect) {
-            final paint = arguments[1] as Paint;
-            // 色值按分量比：同一个 token 经过绘制层后浮点末位可能不同。
-            final color = paint.color;
-            if ((color.a - scrim.a).abs() < 0.001 &&
-                (color.r - scrim.r).abs() < 0.001 &&
-                (color.g - scrim.g).abs() < 0.001 &&
-                (color.b - scrim.b).abs() < 0.001) {
-              painted.add(arguments[0] as Rect);
-            }
-          }
-          return true;
-        }),
-      );
+      final painted = _collectScrimRects(tester, player);
 
       bool covers(Rect expected) => painted.any(
         (rect) =>
@@ -3578,20 +3560,27 @@ void main() {
       tester,
     ) async {
       // 竖屏盒子里 16:9 画面铺满宽度（控制栏叠在画面上），不留边也就不该画
-      // 底带。
+      // 底带。检查没有任何窄于播放器的贴边 scrim 矩形：即使只多画一条底带
+      // 也会被捕获。
       final player = await pumpBoxedPlayer(tester, const Size(390, 844));
+      final playerRect = tester.getRect(player);
       final video = tester.getRect(
         find.descendant(of: player, matching: find.byType(AspectRatio)).first,
       );
       expect(video.width, closeTo(390, 0.5));
 
+      final painted = _collectScrimRects(tester, player);
+      final sideBands = painted.where(
+        (rect) =>
+            rect.width > 0.5 &&
+            rect.width < playerRect.width - 0.5 &&
+            (rect.left.abs() < 0.5 ||
+                (rect.right - playerRect.width).abs() < 0.5),
+      );
       expect(
-        tester.renderObject(player),
-        isNot(
-          paints
-            ..rect(color: $styles.colors.scrim)
-            ..rect(color: $styles.colors.scrim),
-        ),
+        sideBands,
+        isEmpty,
+        reason: 'unexpected side band(s) painted: $sideBands',
       );
 
       await tester.pumpWidget(const SizedBox.shrink());
@@ -3738,6 +3727,29 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     });
   });
+}
+
+/// 收集指定组件绘制的所有 scrim 实心矩形（按颜色分量比较，容忍绘制层浮点末位误差）。
+List<Rect> _collectScrimRects(WidgetTester tester, Finder target) {
+  final scrim = $styles.colors.scrim;
+  final painted = <Rect>[];
+  expect(
+    tester.renderObject(target),
+    paints..everything((method, arguments) {
+      if (method == #drawRect) {
+        final paint = arguments[1] as Paint;
+        final color = paint.color;
+        if ((color.a - scrim.a).abs() < 0.001 &&
+            (color.r - scrim.r).abs() < 0.001 &&
+            (color.g - scrim.g).abs() < 0.001 &&
+            (color.b - scrim.b).abs() < 0.001) {
+          painted.add(arguments[0] as Rect);
+        }
+      }
+      return true;
+    }),
+  );
+  return painted;
 }
 
 /// 返回固定可播地址的仓库：让 bloc 在首次 pump 后就有 stream，便于断言
