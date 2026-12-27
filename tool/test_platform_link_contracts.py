@@ -15,7 +15,8 @@ from __future__ import annotations
 import plistlib
 import re
 import unittest
-import xml.etree.ElementTree as ET
+# The XML parsed below is the trusted in-repo manifest, not untrusted input.
+import xml.etree.ElementTree as ET  # nosec B405
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -73,11 +74,14 @@ class IosDeclarationTest(unittest.TestCase):
 
 class AndroidDeclarationTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.root = ET.parse(ANDROID_MANIFEST).getroot()
+        # The manifest is a trusted file in this repository, not untrusted input.
+        self.root = ET.parse(ANDROID_MANIFEST).getroot()  # nosec B314
         application = self.root.find('application')
-        assert application is not None
+        if application is None:
+            self.fail('AndroidManifest.xml has no <application>')
         self.activity = application.find('activity')
-        assert self.activity is not None
+        if self.activity is None:
+            self.fail('AndroidManifest.xml has no <activity>')
         self.filters = self.activity.findall('intent-filter')
 
     def _actions(self, intent_filter: ET.Element) -> set[str]:
