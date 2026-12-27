@@ -301,6 +301,8 @@ void main() {
         repository,
         bloc,
         error: _RateLimitedFailure(),
+        totalPages: 2,
+        titles: [for (var index = 0; index < 30; index++) 'old-$index'],
       );
 
       final countdown = find.text(l10n.retryInSeconds(base));
@@ -326,7 +328,17 @@ void main() {
       final nextCountdown = find.text(l10n.retryInSeconds(base * 2));
       expect(nextCountdown, findsOneWidget);
       expect(find.text(_failedMessage), findsOneWidget);
-      expect(find.text('old'), findsOneWidget);
+      expect(find.text('old-0'), findsOneWidget);
+
+      // 尾部入口也在重试同一个首屏，必须继承顶部的 30s 连续限流冷却。
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -4000));
+      await tester.pumpAndSettle();
+      final sharedCountdowns = find.text(l10n.retryInSeconds(base * 2));
+      expect(sharedCountdowns, findsNWidgets(2));
+      await tester.tap(sharedCountdowns.last, warnIfMissed: false);
+      await tester.pump();
+      expect(repository.completers, hasLength(3));
+
       await tester.tap(nextCountdown, warnIfMissed: false);
       await tester.pump();
       expect(repository.completers, hasLength(3));
