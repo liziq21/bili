@@ -1590,4 +1590,16 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get feedRefreshRetryFailed =>
       'Still couldn\'t refresh. Try again later.';
+
+  @override
+  String get feedFilteredEmpty =>
+      'All items in this feed are hidden by your content filter rules.';
+
+  @override
+  String get searchResultsFiltered =>
+      'All results are hidden by your content filter rules.';
+
+  @override
+  String get recommendationsFiltered =>
+      'All recommendations are hidden by your content filter rules.';
 }

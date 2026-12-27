@@ -23,7 +23,42 @@ final class const SearchResultState<T>({
   /// 已显示的查询时两者会重新相等，但那次刷新（以及失败后的重试）依然要重查
   /// 第 1 页。请求意图是事件事实，必须显式保存在状态里。
   final bool pendingRefresh = false,
+
+  /// Local content filter rules currently applied to the raw pages (#1268).
+  final ContentFilterRules contentFilterRules = ContentFilterRules.empty,
+
+  /// Number of consecutive source pages whose visible result was empty.
+  final int consecutiveEmptyVisiblePages = 0,
 }) extends Equatable {
+  /// Raw deduped pages with hidden items removed for display.
+  List<List<T>> get visiblePages => [
+    for (final page in pagingState.pages)
+      contentFilterRules.filter(page, _itemTitle),
+  ];
+
+  /// Whether any raw item has been loaded from the source.
+  bool get hasRawItems => pagingState.pages.any((page) => page.isNotEmpty);
+
+  /// Whether any visible item remains after applying the current rules.
+  bool get hasVisibleItems => visiblePages.any((page) => page.isNotEmpty);
+
+  /// Whether the source returned items but every one is hidden by the rules.
+  bool get isFilteredEmpty => hasRawItems && !hasVisibleItems;
+
+  /// Paging state projected to visible items while keeping the raw paging
+  /// flags (loading, error, hasNextPage) and page keys intact.
+  PagingState<int, T> get visiblePagingState =>
+      pagingState.copyWith(pages: visiblePages);
+
+  /// Whether the bloc should automatically request the next source page.
+  bool get shouldAutoContinueEmptyPage =>
+      pagingState.error == null &&
+      pagingState.hasNextPage &&
+      !pendingRefresh &&
+      !pagingState.isLoading &&
+      !hasVisibleItems &&
+      consecutiveEmptyVisiblePages < kMaxConsecutiveEmptyPages;
+
   /// 用户当前选择，也是下一次请求的目标。
   SearchQueryIdentity get desiredQueryIdentity =>
       SearchQueryIdentity.fromSelection(
@@ -73,6 +108,8 @@ final class const SearchResultState<T>({
     pagingState,
     displayedQueryIdentity,
     pendingRefresh,
+    contentFilterRules,
+    consecutiveEmptyVisiblePages,
   ];
 
   SearchResultState<T> copyWith({
@@ -83,6 +120,8 @@ final class const SearchResultState<T>({
     PagingState<int, T>? pagingState,
     Object? displayedQueryIdentity = _unsetIdentity,
     bool? pendingRefresh,
+    ContentFilterRules? contentFilterRules,
+    int? consecutiveEmptyVisiblePages,
   }) => SearchResultState<T>(
     sourceId: sourceId,
     searchKind: searchKind,
@@ -97,5 +136,8 @@ final class const SearchResultState<T>({
         ? this.displayedQueryIdentity
         : displayedQueryIdentity as SearchQueryIdentity?,
     pendingRefresh: pendingRefresh ?? this.pendingRefresh,
+    contentFilterRules: contentFilterRules ?? this.contentFilterRules,
+    consecutiveEmptyVisiblePages:
+        consecutiveEmptyVisiblePages ?? this.consecutiveEmptyVisiblePages,
   );
 }

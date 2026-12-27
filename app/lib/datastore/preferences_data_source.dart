@@ -293,6 +293,13 @@ class const PreferencesKey<T>._(final String name, final T defaultValue) {
     '{}',
   );
 
+  /// JSON-encoded local content filter rules (#1268). An empty object decodes
+  /// to no filtering; corrupted payloads fall back the same way.
+  static const contentFilterRules = PreferencesKey<String>._(
+    'CONTENT_FILTER_RULES',
+    '{}',
+  );
+
   static const useDynamicColor = PreferencesKey<bool>._(
     'USE_DYNAMIC_COLOR',
     true,

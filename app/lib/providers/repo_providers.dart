@@ -17,6 +17,7 @@ import '../database/dao/recent_search_query_dao.dart';
 import '../database/dao/subscriptions_dao.dart';
 import '../database/dao/watch_later_dao.dart';
 import '../datastore/preferences_data_source.dart';
+import '../domain/content_filter_rules_repository.dart';
 import '../domain/feed_load_manager.dart';
 import '../domain/feed_update_notifier.dart';
 import '../domain/get_recent_search_queries_use_case.dart';
@@ -80,6 +81,9 @@ List<RepositoryProvider> get repoProviders => [
   ...preferencesProviders,
   RepositoryProvider<UserDataRepository>(
     create: ((context) => DefaultUserDataRepository(context.read())),
+  ),
+  RepositoryProvider<ContentFilterRulesRepository>(
+    create: (context) => ContentFilterRulesRepository(context.read()),
   ),
   RepositoryProvider<RecentSearchQueryRepository>(
     create: ((context) => DefaultRecentSearchQueryRepository(

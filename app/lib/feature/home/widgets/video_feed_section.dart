@@ -2,6 +2,7 @@ import 'package:data/data.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../design/design.dart';
 import '../../../l10n/localization_file/app_localizations.dart';
 import '../../../main.dart';
 import '../../../ui/common/sliver_width_builder.dart';
@@ -58,16 +59,27 @@ class const VideoFeedSection({
   Widget _buildSliver(BuildContext context, double width) {
     final l10n = AppLocalizations.of(context);
     if (section.isFailure) {
+      // Raw items exist but every visible item is hidden and loading the next
+      // page failed: retry that next page from the raw cursor, not page one.
+      final retryNextPage = section.hasRawItems && section.pageKey > 0;
       return SliverToBoxAdapter(
         child: FeedStatusView.failure(
           title: section.title,
-          onRetry: onRetry,
+          onRetry: retryNextPage ? onLoadMore : onRetry,
           error: section.error,
           retryScope: 'home.video.${section.id}',
         ),
       );
     }
     if (section.isEmpty) {
+      if (section.hasRawItems) {
+        return SliverToBoxAdapter(
+          child: _FilteredFeedEmpty(
+            hasMore: section.hasMore,
+            onLoadMore: onLoadMore,
+          ),
+        );
+      }
       return SliverToBoxAdapter(
         child: FeedStatusView.empty(title: section.title),
       );
@@ -133,18 +145,7 @@ class const _FeedFooter({
     final colorScheme = Theme.of(context).colorScheme;
 
     if (section.isLoadingMore) {
-      return Padding(
-        padding: EdgeInsets.symmetric(vertical: $styles.insets.md),
-        child: Center(
-          child: SizedBox.square(
-            dimension: 20,
-            child: CircularProgressIndicator(
-              strokeWidth: 2,
-              color: colorScheme.primary,
-            ),
-          ),
-        ),
-      );
+      return const FeedInlineLoadingIndicator();
     }
 
     final l10n = AppLocalizations.of(context);
@@ -214,6 +215,32 @@ class const _FeedFooter({
       onRetry: onRetry,
       label: label,
       scope: 'home.video.${section.id}',
+    );
+  }
+}
+
+/// 可见条目被本地过滤规则全部隐藏时的空态。
+///
+/// 与来源本身为空的空态区分；来源仍有下一页时提供继续加载入口，不宣告结束。
+class const _FilteredFeedEmpty({
+  required final bool hasMore,
+  required final VoidCallback onLoadMore,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    return FeedStatusView(
+      icon: AppIcons.filter,
+      message: l10n.feedFilteredEmpty,
+      action: hasMore
+          ? TextButton(
+              onPressed: () {
+                HapticFeedback.lightImpact();
+                onLoadMore();
+              },
+              child: Text(l10n.continueLoading),
+            )
+          : null,
     );
   }
 }

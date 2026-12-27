@@ -68,6 +68,9 @@ class const VideoState({
 
   /// 播放地址解析失败的原始异常对象，用途同 [detailFailure]。
   final Exception? streamFailure,
+
+  /// 本地内容过滤规则，用于计算相关推荐的可见条目（#1268）。
+  final ContentFilterRules contentFilterRules = ContentFilterRules.empty,
 }) extends Equatable {
   VideoState copyWith({
     bool? isLoading,
@@ -79,6 +82,7 @@ class const VideoState({
     Object? mediaStream = _keepMediaStream,
     Object? streamError = _keepStreamError,
     Object? streamFailure = _keepStreamFailure,
+    ContentFilterRules? contentFilterRules,
   }) {
     return VideoState(
       isLoading: isLoading ?? this.isLoading,
@@ -102,6 +106,7 @@ class const VideoState({
       streamFailure: identical(streamFailure, _keepStreamFailure)
           ? this.streamFailure
           : streamFailure as Exception?,
+      contentFilterRules: contentFilterRules ?? this.contentFilterRules,
     );
   }
 
@@ -116,5 +121,6 @@ class const VideoState({
     mediaStream,
     streamError,
     streamFailure,
+    contentFilterRules,
   ];
 }

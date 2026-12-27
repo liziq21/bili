@@ -231,6 +231,8 @@ class const HomeScreen({
               retry: state.retryFilterFor(HomeFilterKind.liveFeed, section.id),
             ),
           ),
+          onLoadMore: () =>
+              context.read<HomeBloc>().add(FeedNextPageRequested(section.id)),
         ),
       for (final section in videoSections)
         VideoFeedSection(

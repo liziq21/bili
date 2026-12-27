@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:app/data/repository/local_library_repository.dart';
+import 'package:app/domain/content_filter_rules.dart';
+import 'package:app/domain/content_filter_rules_repository.dart';
 import 'package:app/data/repository/video_comment_repository.dart';
 import 'package:app/data/repository/video_detail_repository.dart';
 import 'package:app/database/app_database.dart';
@@ -12,6 +14,9 @@ import 'package:drift/drift.dart' show DatabaseConnection;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:model/model.dart';
+
+import '../helpers/content_filter_test_support.dart';
+import '../helpers/preferences_fakes.dart';
 
 class FakeVideoDetailRemoteDataSource() extends VideoDetailRemoteDataSource {
   @override
@@ -373,6 +378,36 @@ void main() {
     test('Initial state is correct', () {
       expect(videoBloc.state, const VideoState());
     });
+
+    test(
+      'content filter rules update and release subscription on close',
+      () async {
+        final preferences = useInMemoryPreferences();
+        final rulesRepository = ContentFilterRulesRepository(preferences);
+        final spoiler = ContentFilterRules.fromKeywords(['spoiler']);
+        await saveFilterRules(rulesRepository, spoiler);
+        final bloc = VideoBloc(
+          repository: detailRepo,
+          contentFilterRulesRepository: rulesRepository,
+        );
+        addTearDown(() async {
+          if (!bloc.isClosed) await bloc.close();
+        });
+
+        await waitForFilterCondition(
+          () => bloc.state.contentFilterRules == spoiler,
+        );
+        await saveFilterRules(rulesRepository, ContentFilterRules.empty);
+        await waitForFilterCondition(
+          () => bloc.state.contentFilterRules == ContentFilterRules.empty,
+        );
+
+        await bloc.close();
+        await saveFilterRules(rulesRepository, spoiler);
+        await settleFilterBloc();
+        expect(bloc.state.contentFilterRules, ContentFilterRules.empty);
+      },
+    );
 
     test('actionFailure participates in equality', () {
       // Equatable 按 props 去重：actionFailure 若不在 props 里，换了类别的两次

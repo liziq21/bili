@@ -2264,5 +2264,17 @@
   "feedRefreshRetryFailed": "Still couldn't refresh. Try again later.",
   "@feedRefreshRetryFailed": {
     "description": "Snack bar shown when retrying a failed source fails again"
+  },
+  "feedFilteredEmpty": "All items in this feed are hidden by your content filter rules.",
+  "@feedFilteredEmpty": {
+    "description": "Home discovery feed - empty state when every loaded item is hidden by local content filter rules"
+  },
+  "searchResultsFiltered": "All results are hidden by your content filter rules.",
+  "@searchResultsFiltered": {
+    "description": "Search results - empty state when every loaded result is hidden by local content filter rules"
+  },
+  "recommendationsFiltered": "All recommendations are hidden by your content filter rules.",
+  "@recommendationsFiltered": {
+    "description": "Video detail related recommendations - state when every loaded recommendation is hidden by local content filter rules"
   }
 }

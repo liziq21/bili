@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:gap/gap.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../domain/content_filter_rules.dart';
 import '../../../../l10n/localization_file/app_localizations.dart';
 import '../../../../main.dart';
 import '../../bloc/video_bloc.dart';
@@ -12,9 +13,17 @@ class const RecommendationsSection({super.key}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final relatedVideos = context.select<VideoBloc, List<VideoModel>?>(
-      (bloc) => bloc.state.videoDetail?.relatedVideos,
-    );
+    final data = context
+        .select<
+          VideoBloc,
+          ({List<VideoModel>? relatedVideos, ContentFilterRules rules})
+        >(
+          (bloc) => (
+            relatedVideos: bloc.state.videoDetail?.relatedVideos,
+            rules: bloc.state.contentFilterRules,
+          ),
+        );
+    final relatedVideos = data.relatedVideos;
 
     if (relatedVideos == null || relatedVideos.isEmpty) {
       return Padding(
@@ -28,10 +37,25 @@ class const RecommendationsSection({super.key}) extends StatelessWidget {
       );
     }
 
+    // Local display filtering only; recommendations have no source pagination,
+    // so no fake load-more entry is offered here.
+    final visible = data.rules.filter(relatedVideos, (video) => video.title);
+    if (visible.isEmpty) {
+      return Padding(
+        padding: EdgeInsets.all($styles.insets.sm),
+        child: Text(
+          l10n.recommendationsFiltered,
+          style: $styles.text.bodySmall.copyWith(
+            color: $styles.colors.onSurfaceVariant,
+          ),
+        ),
+      );
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final video in relatedVideos)
+        for (final video in visible)
           RelatedVideoCard(key: ValueKey(video.id), video: video),
       ],
     );

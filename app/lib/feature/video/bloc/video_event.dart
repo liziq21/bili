@@ -81,3 +81,10 @@ final class const QueueSetMode(final PlaybackQueueMode mode)
   @override
   List<Object?> get props => [mode];
 }
+
+/// 本地内容过滤规则加载或更新。
+final class const ContentFilterRulesChanged(final ContentFilterRules rules)
+    extends VideoEvent {
+  @override
+  List<Object?> get props => [rules];
+}

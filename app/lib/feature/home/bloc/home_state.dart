@@ -32,6 +32,9 @@ class HomeState({
   final bool isRefreshing = false,
   final List<FeedSectionState<VideoModel>> videoSections = const [],
   final List<FeedSectionState<LiveRoomModel>> liveSections = const [],
+
+  /// 当前生效的本地内容过滤规则（#1268）。
+  final ContentFilterRules contentFilterRules = ContentFilterRules.empty,
 }) extends Equatable {
   // 派生值按实例惰性缓存：同一次 build 里 `filters` / `activeFilter` 会被读
   // 5–7 次，而翻页、加载更多、刷新每次都会 emit 新 state 触发整屏重建。
@@ -257,6 +260,7 @@ class HomeState({
     bool? isRefreshing,
     List<FeedSectionState<VideoModel>>? videoSections,
     List<FeedSectionState<LiveRoomModel>>? liveSections,
+    ContentFilterRules? contentFilterRules,
   }) {
     return HomeState(
       sourceId: sourceId ?? this.sourceId,
@@ -265,6 +269,7 @@ class HomeState({
       isRefreshing: isRefreshing ?? this.isRefreshing,
       videoSections: videoSections ?? this.videoSections,
       liveSections: liveSections ?? this.liveSections,
+      contentFilterRules: contentFilterRules ?? this.contentFilterRules,
     );
   }
 
@@ -276,5 +281,6 @@ class HomeState({
     isRefreshing,
     videoSections,
     liveSections,
+    contentFilterRules,
   ];
 }

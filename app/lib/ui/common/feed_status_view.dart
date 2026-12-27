@@ -123,6 +123,23 @@ class const FeedStatusView({
   }
 }
 
+/// 列表追加页时的行内加载指示器。
+class const FeedInlineLoadingIndicator({super.key}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.symmetric(vertical: $styles.insets.md),
+    child: Center(
+      child: SizedBox.square(
+        dimension: 20,
+        child: CircularProgressIndicator(
+          strokeWidth: 2,
+          color: Theme.of(context).colorScheme.primary,
+        ),
+      ),
+    ),
+  );
+}
+
 /// 首屏骨架的语义外壳。
 ///
 /// 骨架是纯 [Container]，本身不产生语义节点：加载期间读屏用户听到的是一片

@@ -8,6 +8,8 @@ import 'package:model/model.dart';
 
 import '../../../data/repository/video_detail_repository.dart';
 import '../../../data/repository/local_library_repository.dart';
+import '../../../domain/content_filter_rules.dart';
+import '../../../domain/content_filter_rules_repository.dart';
 import '../../../player/media_playback_controller.dart';
 
 part 'video_event.dart';
@@ -21,8 +23,12 @@ class VideoBloc({
   /// 详情请求的上限时长。没有它，请求一直挂起时页面会永远停在转圈，
   /// 连重试入口都不会出现。
   final Duration detailTimeout = const Duration(seconds: 30),
+
+  /// 本地内容过滤规则入口；relatedVideos 按当前规则计算可见结果。
+  final ContentFilterRulesRepository? contentFilterRulesRepository,
 }) extends Bloc<VideoEvent, VideoState> {
   this : super(const VideoState()) {
+    on<ContentFilterRulesChanged>(_onContentFilterRulesChanged);
     on<LoadVideoDetail>(_onLoadVideoDetail);
     on<LoadMediaStream>(_onLoadMediaStream);
     on<ToggleVideoFavorite>(_onToggleVideoFavorite);
@@ -33,9 +39,28 @@ class VideoBloc({
     on<QueueReorderItems>(_onQueueReorderItems);
     on<QueueJumpTo>(_onQueueJumpTo);
     on<QueueSetMode>(_onQueueSetMode);
+
+    _filterSubscription = contentFilterRulesRepository?.watch().listen(
+      (rules) => add(ContentFilterRulesChanged(rules)),
+    );
   }
 
   final _log = Logger('VideoBloc');
+  StreamSubscription<ContentFilterRules>? _filterSubscription;
+
+  void _onContentFilterRulesChanged(
+    ContentFilterRulesChanged event,
+    Emitter<VideoState> emit,
+  ) {
+    if (emit.isDone || event.rules == state.contentFilterRules) return;
+    emit(state.copyWith(contentFilterRules: event.rules));
+  }
+
+  @override
+  Future<void> close() async {
+    await _filterSubscription?.cancel();
+    return super.close();
+  }
 
   /// 最近一次派发的详情/播放请求。同一视频换分 P 也是两次不同的请求，只认
   /// 最后一次：旧请求晚到会覆盖新分 P 的章节与播放地址（#1291）。

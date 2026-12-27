@@ -1,8 +1,10 @@
 import 'dart:math' as math;
 
 import 'package:data/data.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../design/design.dart';
 import '../../../main.dart';
 import '../../../l10n/localization_file/app_localizations.dart';
 import '../../../ui/common/horizontal_wheel_scroll.dart';
@@ -24,6 +26,7 @@ class const LiveFeedSection({
   required final FeedSectionState<LiveRoomModel> section,
   required final ValueChanged<LiveRoomModel> onLiveTap,
   required final VoidCallback onRetry,
+  final VoidCallback? onLoadMore,
   final int? gridColumns,
 }) extends StatelessWidget {
   @override
@@ -31,16 +34,41 @@ class const LiveFeedSection({
     // 筛选栏的 chip 已经标出当前 Feed，区块头再写一次同一个标题属于重复
     // 信息；视频区块同样不挂区块头，两种 Feed 保持一致。
     if (section.isFailure) {
+      // Raw rooms exist but every visible room is hidden and loading the next
+      // page failed: retry that next page from the raw cursor, not page one.
+      final retryNextPage =
+          section.hasRawItems && section.pageKey > 0 && onLoadMore != null;
       return SliverToBoxAdapter(
         child: FeedStatusView.failure(
           title: section.title,
-          onRetry: onRetry,
+          onRetry: retryNextPage ? onLoadMore! : onRetry,
           error: section.error,
           retryScope: 'home.live.${section.id}',
         ),
       );
     }
+    if (section.items.isEmpty && section.isLoadingMore) {
+      return const SliverToBoxAdapter(child: FeedInlineLoadingIndicator());
+    }
     if (section.isEmpty) {
+      if (section.hasRawItems) {
+        final l10n = AppLocalizations.of(context)!;
+        return SliverToBoxAdapter(
+          child: FeedStatusView(
+            icon: AppIcons.filter,
+            message: l10n.feedFilteredEmpty,
+            action: section.hasMore && onLoadMore != null
+                ? TextButton(
+                    onPressed: () {
+                      HapticFeedback.lightImpact();
+                      onLoadMore!();
+                    },
+                    child: Text(l10n.continueLoading),
+                  )
+                : null,
+          ),
+        );
+      }
       return SliverToBoxAdapter(
         child: FeedStatusView.empty(title: section.title),
       );

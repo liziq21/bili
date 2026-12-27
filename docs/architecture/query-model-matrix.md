@@ -64,6 +64,7 @@ class const SearchQuery({
 4. 单选、多选、日期范围是当前中立过滤结构，不意味着所有来源/搜索端点都支持三种。
 5. 过滤和排序能力应按“来源 × 查询入口/能力”记录，不设来源全局能力假设。
 6. 不支持的参数不能静默伪装成已应用；接口元数据应与实现实际消费保持一致。
+7. 本地内容过滤（#1268，`ContentFilterRules`）是客户端展示层规则，不是 `SearchQuery` 的 `FilterGroup`，也不映射为来源请求参数；它只隐藏已加载的可见条目，原始页与分页游标不因过滤而改变（见 [architecture-principles.md §11](../architecture-principles.md#11-本地内容过滤与可见分页管线)）。
 
 ## 5. 分页协议矩阵
 
