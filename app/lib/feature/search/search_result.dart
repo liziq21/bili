@@ -171,7 +171,11 @@ class _SearchResultState<T>() extends State<SearchResult<T>> {
                           newPageErrorIndicatorBuilder: (context, error) =>
                               _NewPageErrorIndicator<T>(
                                 error: error,
-                                scope: _nextPageScope,
+                                // 刷新失败时，顶部与尾部都在重试同一个首屏请求，
+                                // 必须共享冷却；真正的续页失败仍使用独立 scope。
+                                scope: data.refreshing
+                                    ? _firstPageScope
+                                    : _nextPageScope,
                                 refreshing: data.refreshing,
                               ),
                           noItemsFoundIndicatorBuilder: (context) =>
