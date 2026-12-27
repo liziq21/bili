@@ -122,6 +122,14 @@ void main() {
     return setup;
   }
 
+  Future<void> enableSpoilerRules(SearchResultBloc<VideoModel> bloc) async {
+    final spoiler = ContentFilterRules.fromKeywords(['spoiler']);
+    await saveFilterRules(rulesRepository, spoiler);
+    await waitForFilterCondition(
+      () => bloc.state.contentFilterRules == spoiler,
+    );
+  }
+
   void completePending(
     _DeferredVideoSearchRepository repository,
     Page<VideoModel> page,
@@ -307,11 +315,7 @@ void main() {
     expect(repository.requestedPages, [1]);
 
     // Adding rules hides already-loaded items without asking the source again.
-    final spoiler = ContentFilterRules.fromKeywords(['spoiler']);
-    await saveFilterRules(rulesRepository, spoiler);
-    await waitForFilterCondition(
-      () => bloc.state.contentFilterRules == spoiler,
-    );
+    await enableSpoilerRules(bloc);
     expectVisiblePage(bloc, ['keep']);
     expect(repository.requestedPages, [1]);
 
@@ -329,11 +333,7 @@ void main() {
     () async {
       final (:repository, :bloc) = await deferredSearch();
 
-      final spoiler = ContentFilterRules.fromKeywords(['spoiler']);
-      await saveFilterRules(rulesRepository, spoiler);
-      await waitForFilterCondition(
-        () => bloc.state.contentFilterRules == spoiler,
-      );
+      await enableSpoilerRules(bloc);
 
       completePending(
         repository,
