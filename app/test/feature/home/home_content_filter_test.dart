@@ -142,6 +142,36 @@ void main() {
     error: Exception('page failed'),
   );
 
+  Future<FeedSectionState<T>> waitForCappedSection<T>({
+    required Future<FeedSectionState<T>> Function(
+      bool Function(FeedSectionState<T>),
+    )
+    waitSection,
+    required List<int> requestedPages,
+  }) async {
+    await waitForFilterCondition(() => requestedPages.length == 5);
+    final capped = await waitSection(
+      (s) => s.status == FeedStatus.success && s.pageKey == 5,
+    );
+    expectCappedHiddenPages(capped, requestedPages);
+    return capped;
+  }
+
+  Future<FeedSectionState<T>> continueCappedSection<T>({
+    required List<FeedSectionState<T>> Function(HomeState) sectionsOf,
+    required HomeBloc bloc,
+    required String nextPageKey,
+    required List<int> requestedPages,
+  }) async {
+    bloc.add(FeedNextPageRequested(nextPageKey));
+    await waitForFilterCondition(
+      () =>
+          requestedPages.length == 6 &&
+          sectionsOf(bloc.state).single.items.isNotEmpty,
+    );
+    return sectionsOf(bloc.state).single;
+  }
+
   final spoiler = ContentFilterRules.fromKeywords(['spoiler']);
 
   test('filters the first page with rules loaded from preferences', () async {
@@ -218,22 +248,16 @@ void main() {
       );
       final feed = setup.feed;
       final bloc = setup.bloc;
-      await waitForFilterCondition(() => feed.requestedPages.length == 5);
-      final capped = await waitForVideoSection(
-        bloc,
-        (s) => s.status == FeedStatus.success && s.pageKey == 5,
+      await waitForCappedSection<VideoModel>(
+        waitSection: (condition) => waitForVideoSection(bloc, condition),
+        requestedPages: feed.requestedPages,
       );
-
-      expectCappedHiddenPages(capped, feed.requestedPages);
-
-      bloc.add(FeedNextPageRequested('recommend'));
-      await waitForFilterCondition(
-        () =>
-            feed.requestedPages.length == 6 &&
-            bloc.state.videoSections.single.items.isNotEmpty,
+      final continued = await continueCappedSection(
+        sectionsOf: (state) => state.videoSections,
+        bloc: bloc,
+        nextPageKey: 'recommend',
+        requestedPages: feed.requestedPages,
       );
-
-      final continued = bloc.state.videoSections.single;
       expect(feed.requestedPages, [1, 2, 3, 4, 5, 6]);
       expect(continued.items.single.id, 'keep');
       expect(continued.pageKey, 6);
@@ -321,22 +345,16 @@ void main() {
       );
       final feed = setup.feed;
       final bloc = setup.bloc;
-      await waitForFilterCondition(() => feed.requestedPages.length == 5);
-      final capped = await waitForLiveSection(
-        bloc,
-        (s) => s.status == FeedStatus.success && s.pageKey == 5,
+      await waitForCappedSection<LiveRoomModel>(
+        waitSection: (condition) => waitForLiveSection(bloc, condition),
+        requestedPages: feed.requestedPages,
       );
-
-      expectCappedHiddenPages(capped, feed.requestedPages);
-
-      bloc.add(FeedNextPageRequested('recommend_live'));
-      await waitForFilterCondition(
-        () =>
-            feed.requestedPages.length == 6 &&
-            bloc.state.liveSections.single.items.isNotEmpty,
+      final continued = await continueCappedSection(
+        sectionsOf: (state) => state.liveSections,
+        bloc: bloc,
+        nextPageKey: 'recommend_live',
+        requestedPages: feed.requestedPages,
       );
-
-      final continued = bloc.state.liveSections.single;
       expect(feed.requestedPages, [1, 2, 3, 4, 5, 6]);
       expect(continued.items.single.id, 6);
       expect(continued.items.single.title, 'Safe room six');
@@ -423,28 +441,56 @@ void main() {
   });
 
   testWidgets(
-    'video feed retries the next raw page when hidden loading fails',
+    'video and live feeds retry the next raw page when hidden loading fails',
     (tester) async {
-      var loadMoreCalls = 0;
-      var retryCalls = 0;
-      await pumpSliver(
-        tester,
-        videoSection(
-          section: failedHiddenSection<VideoModel>(
-            id: 'recommend',
-            title: '推荐视频',
-            rawItems: [filterTestVideo('hidden', 'Spoiler title')],
-          ),
-          onRetry: () => retryCalls++,
-          onLoadMore: () => loadMoreCalls++,
-        ),
-      );
+      final cases =
+          <
+            ({
+              String label,
+              Widget Function(VoidCallback onRetry, VoidCallback onLoadMore)
+              build,
+            })
+          >[
+            (
+              label: 'video',
+              build: (onRetry, onLoadMore) => videoSection(
+                section: failedHiddenSection<VideoModel>(
+                  id: 'recommend',
+                  title: '推荐视频',
+                  rawItems: [filterTestVideo('hidden', 'Spoiler title')],
+                ),
+                onRetry: onRetry,
+                onLoadMore: onLoadMore,
+              ),
+            ),
+            (
+              label: 'live',
+              build: (onRetry, onLoadMore) => liveSection(
+                section: failedHiddenSection<LiveRoomModel>(
+                  id: 'recommend_live',
+                  title: '推荐直播',
+                  rawItems: [filterTestRoom(1, 'Spoiler room')],
+                ),
+                onRetry: onRetry,
+                onLoadMore: onLoadMore,
+              ),
+            ),
+          ];
+      for (final slot in cases) {
+        var loadMoreCalls = 0;
+        var retryCalls = 0;
+        await pumpSliver(
+          tester,
+          slot.build(() => retryCalls++, () => loadMoreCalls++),
+        );
 
-      await tester.tap(find.text('重试'));
-      await tester.pump();
+        await tester.tap(find.text('重试'));
+        await tester.pump(const Duration(milliseconds: 20));
 
-      expect(loadMoreCalls, 1);
-      expect(retryCalls, 0);
+        expect(loadMoreCalls, 1, reason: slot.label);
+        expect(retryCalls, 0, reason: slot.label);
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
     },
   );
 
@@ -469,30 +515,6 @@ void main() {
     await tester.tap(find.text('继续加载'));
     await tester.pump();
     expect(loadMoreCalls, 1);
-  });
-
-  testWidgets('live feed retries the next raw page when hidden loading fails', (
-    tester,
-  ) async {
-    var loadMoreCalls = 0;
-    var retryCalls = 0;
-    await pumpSliver(
-      tester,
-      liveSection(
-        section: failedHiddenSection<LiveRoomModel>(
-          id: 'recommend_live',
-          title: '推荐直播',
-          rawItems: [filterTestRoom(1, 'Spoiler room')],
-        ),
-        onRetry: () => retryCalls++,
-        onLoadMore: () => loadMoreCalls++,
-      ),
-    );
-
-    await tester.tap(find.text('重试'));
-    await tester.pump();
-    expect(loadMoreCalls, 1);
-    expect(retryCalls, 0);
   });
 
   test('live feed hides only matching titles and keeps raw rooms', () async {

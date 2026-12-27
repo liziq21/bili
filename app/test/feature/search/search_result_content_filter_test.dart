@@ -80,17 +80,46 @@ void main() {
       SearchResultBloc<VideoModel> bloc,
     })
   >
-  deferredSearch({ContentFilterRules rules = ContentFilterRules.empty}) async {
+  deferredSearch({bool spoiler = false}) async {
     final repository = _DeferredVideoSearchRepository();
     final bloc = await searchBloc(
       repository,
       searchKind: SearchKind.video,
       query: 'flutter',
-      rules: rules,
+      rules: spoiler
+          ? ContentFilterRules.fromKeywords(['spoiler'])
+          : ContentFilterRules.empty,
     );
     bloc.add(const FetchNextPage());
     await waitForFilterCondition(() => repository.pending.length == 1);
     return (repository: repository, bloc: bloc);
+  }
+
+  Future<
+    ({
+      _PagedVideoSearchRepository repository,
+      SearchResultBloc<VideoModel> bloc,
+    })
+  >
+  runAutoContinueToSecondPage({
+    required Map<int, List<VideoModel>> pages,
+    required int totalPages,
+    Set<int>? failOnce,
+  }) async {
+    final setup = await pagedSearch(
+      pages: pages,
+      totalPages: totalPages,
+      failOnce: failOnce,
+      rules: ContentFilterRules.fromKeywords(['spoiler']),
+    );
+    setup.bloc.add(const FetchNextPage());
+    await waitForFilterCondition(
+      () => setup.repository.requestedPages.length == 2,
+    );
+    await settleFilterBloc();
+    expect(setup.repository.requestedPages, [1, 2]);
+    expect(setup.bloc.state.hasRawItems, isTrue);
+    return setup;
   }
 
   void completePending(
@@ -169,23 +198,15 @@ void main() {
   );
 
   test('stops at the source end when every page is hidden', () async {
-    final setup = await pagedSearch(
+    final setup = await runAutoContinueToSecondPage(
       pages: {
         1: [filterTestVideo('h1', 'Spoiler one')],
         2: [filterTestVideo('h2', 'Spoiler two')],
       },
       totalPages: 2,
-      rules: ContentFilterRules.fromKeywords(['spoiler']),
     );
-    final repository = setup.repository;
     final bloc = setup.bloc;
 
-    bloc.add(const FetchNextPage());
-    await waitForFilterCondition(() => repository.requestedPages.length == 2);
-    await settleFilterBloc();
-
-    expect(repository.requestedPages, [1, 2]);
-    expect(bloc.state.hasRawItems, isTrue);
     expect(bloc.state.hasVisibleItems, isFalse);
     expect(bloc.state.isFilteredEmpty, isTrue);
     expect(bloc.state.pagingState.hasNextPage, isFalse);
@@ -196,20 +217,14 @@ void main() {
   test(
     'keeps raw pages after an auto-continue failure and retries that page',
     () async {
-      final setup = await pagedSearch(
+      final setup = await runAutoContinueToSecondPage(
         pages: hiddenFailurePages(),
         totalPages: 3,
         failOnce: {2},
-        rules: ContentFilterRules.fromKeywords(['spoiler']),
       );
       final repository = setup.repository;
       final bloc = setup.bloc;
 
-      bloc.add(const FetchNextPage());
-      await waitForFilterCondition(() => repository.requestedPages.length == 2);
-      await settleFilterBloc();
-
-      expect(repository.requestedPages, [1, 2]);
       expect(
         bloc.state.pagingState.pages.expand((page) => page).map((v) => v.id),
         ['h1'],
@@ -217,7 +232,6 @@ void main() {
       expect(bloc.state.pagingState.error, isNotNull);
       expect(bloc.state.pagingState.isLoading, isFalse);
       expect(bloc.state.pagingState.hasNextPage, isTrue);
-      expect(bloc.state.hasRawItems, isTrue);
       expect(bloc.state.hasVisibleItems, isFalse);
       expect(bloc.state.consecutiveEmptyVisiblePages, 1);
 
@@ -313,9 +327,7 @@ void main() {
   test(
     'a response that lands after a rule update uses the latest rules',
     () async {
-      final setup = await deferredSearch();
-      final repository = setup.repository;
-      final bloc = setup.bloc;
+      final (:repository, :bloc) = await deferredSearch();
 
       final spoiler = ContentFilterRules.fromKeywords(['spoiler']);
       await saveFilterRules(rulesRepository, spoiler);
@@ -341,10 +353,7 @@ void main() {
   test(
     'drops a stale query response before applying rules to the new query',
     () async {
-      final spoiler = ContentFilterRules.fromKeywords(['spoiler']);
-      final setup = await deferredSearch(rules: spoiler);
-      final repository = setup.repository;
-      final bloc = setup.bloc;
+      final (:repository, :bloc) = await deferredSearch(spoiler: true);
 
       bloc.add(
         ApplySearchOptions(
@@ -382,10 +391,7 @@ void main() {
   );
 
   test('closing during auto-continue stops further source requests', () async {
-    final spoiler = ContentFilterRules.fromKeywords(['spoiler']);
-    final setup = await deferredSearch(rules: spoiler);
-    final repository = setup.repository;
-    final bloc = setup.bloc;
+    final (:repository, :bloc) = await deferredSearch(spoiler: true);
     addTearDown(() async {
       if (!bloc.isClosed) await bloc.close();
     });
