@@ -99,6 +99,49 @@ void main() {
     return bloc.state.liveSections.single;
   }
 
+  void expectCappedHiddenPages<T>(
+    FeedSectionState<T> section,
+    List<int> requestedPages,
+  ) {
+    expect(requestedPages, [1, 2, 3, 4, 5]);
+    expect(section.items, isEmpty);
+    expect(section.allItems, hasLength(5));
+    expect(section.hasRawItems, isTrue);
+    expect(section.hasMore, isTrue);
+    expect(section.isFilteredEmpty, isTrue);
+    expect(section.consecutiveEmptyVisiblePages, kMaxConsecutiveEmptyPages);
+  }
+
+  FeedSectionState<T> filteredEmptySection<T>({
+    required String id,
+    required String title,
+    required List<T> rawItems,
+    required int pageKey,
+  }) => FeedSectionState<T>(
+    id: id,
+    title: title,
+    status: FeedStatus.success,
+    items: const [],
+    rawItems: rawItems,
+    pageKey: pageKey,
+    hasMore: true,
+  );
+
+  FeedSectionState<T> failedHiddenSection<T>({
+    required String id,
+    required String title,
+    required List<T> rawItems,
+  }) => FeedSectionState<T>(
+    id: id,
+    title: title,
+    status: FeedStatus.failure,
+    items: const [],
+    rawItems: rawItems,
+    pageKey: 1,
+    hasMore: true,
+    error: Exception('page failed'),
+  );
+
   final spoiler = ContentFilterRules.fromKeywords(['spoiler']);
 
   test('filters the first page with rules loaded from preferences', () async {
@@ -169,12 +212,7 @@ void main() {
     'auto-continues 5 hidden pages then waits for explicit continue',
     () async {
       final setup = await startVideoFeed(
-        pages: {
-          for (var page = 1; page <= 5; page++)
-            page: [filterTestVideo('h$page', 'Spoiler $page')],
-          6: [filterTestVideo('keep', 'Safe after five hidden pages')],
-          7: [filterTestVideo('later', 'Later safe page')],
-        },
+        pages: fiveHiddenPagesThenSafe(),
         totalPages: 7,
         rules: spoiler,
       );
@@ -186,13 +224,7 @@ void main() {
         (s) => s.status == FeedStatus.success && s.pageKey == 5,
       );
 
-      expect(feed.requestedPages, [1, 2, 3, 4, 5]);
-      expect(capped.items, isEmpty);
-      expect(capped.allItems, hasLength(5));
-      expect(capped.hasRawItems, isTrue);
-      expect(capped.isFilteredEmpty, isTrue);
-      expect(capped.hasMore, isTrue);
-      expect(capped.consecutiveEmptyVisiblePages, kMaxConsecutiveEmptyPages);
+      expectCappedHiddenPages(capped, feed.requestedPages);
 
       bloc.add(FeedNextPageRequested('recommend'));
       await waitForFilterCondition(
@@ -238,11 +270,7 @@ void main() {
     'keeps raw items after a hidden-page failure and retries that page',
     () async {
       final setup = await startVideoFeed(
-        pages: {
-          1: [filterTestVideo('h1', 'Spoiler one')],
-          2: [filterTestVideo('keep', 'Safe page two')],
-          3: [filterTestVideo('later', 'Safe page three')],
-        },
+        pages: hiddenFailurePages(),
         totalPages: 3,
         failOnce: {2},
         rules: spoiler,
@@ -299,11 +327,7 @@ void main() {
         (s) => s.status == FeedStatus.success && s.pageKey == 5,
       );
 
-      expect(feed.requestedPages, [1, 2, 3, 4, 5]);
-      expect(capped.items, isEmpty);
-      expect(capped.allItems, hasLength(5));
-      expect(capped.hasMore, isTrue);
-      expect(capped.isFilteredEmpty, isTrue);
+      expectCappedHiddenPages(capped, feed.requestedPages);
 
       bloc.add(FeedNextPageRequested('recommend_live'));
       await waitForFilterCondition(
@@ -359,14 +383,11 @@ void main() {
     await pumpSliver(
       tester,
       videoSection(
-        section: FeedSectionState<VideoModel>(
+        section: filteredEmptySection<VideoModel>(
           id: 'recommend',
           title: '推荐视频',
-          status: FeedStatus.success,
-          items: const [],
           rawItems: [filterTestVideo('hidden', 'Spoiler title')],
           pageKey: 1,
-          hasMore: true,
         ),
         onLoadMore: () => loadMoreCalls++,
       ),
@@ -409,15 +430,10 @@ void main() {
       await pumpSliver(
         tester,
         videoSection(
-          section: FeedSectionState<VideoModel>(
+          section: failedHiddenSection<VideoModel>(
             id: 'recommend',
             title: '推荐视频',
-            status: FeedStatus.failure,
-            items: const [],
             rawItems: [filterTestVideo('hidden', 'Spoiler title')],
-            pageKey: 1,
-            hasMore: true,
-            error: Exception('page failed'),
           ),
           onRetry: () => retryCalls++,
           onLoadMore: () => loadMoreCalls++,
@@ -439,14 +455,11 @@ void main() {
     await pumpSliver(
       tester,
       liveSection(
-        section: FeedSectionState<LiveRoomModel>(
+        section: filteredEmptySection<LiveRoomModel>(
           id: 'recommend_live',
           title: '推荐直播',
-          status: FeedStatus.success,
-          items: const [],
           rawItems: [filterTestRoom(1, 'Spoiler room')],
           pageKey: 5,
-          hasMore: true,
         ),
         onLoadMore: () => loadMoreCalls++,
       ),
@@ -466,15 +479,10 @@ void main() {
     await pumpSliver(
       tester,
       liveSection(
-        section: FeedSectionState<LiveRoomModel>(
+        section: failedHiddenSection<LiveRoomModel>(
           id: 'recommend_live',
           title: '推荐直播',
-          status: FeedStatus.failure,
-          items: const [],
           rawItems: [filterTestRoom(1, 'Spoiler room')],
-          pageKey: 1,
-          hasMore: true,
-          error: Exception('page failed'),
         ),
         onRetry: () => retryCalls++,
         onLoadMore: () => loadMoreCalls++,

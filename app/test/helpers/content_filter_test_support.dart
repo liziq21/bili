@@ -17,6 +17,21 @@ LiveRoomModel filterTestRoom(int id, String title) => LiveRoomModel(
   creatorProfileName: 'Creator',
 );
 
+/// Five hidden video pages followed by two visible pages.
+Map<int, List<VideoModel>> fiveHiddenPagesThenSafe() => {
+  for (var page = 1; page <= 5; page++)
+    page: [filterTestVideo('h$page', 'Spoiler $page')],
+  6: [filterTestVideo('keep', 'Safe after five hidden pages')],
+  7: [filterTestVideo('later', 'Later safe page')],
+};
+
+/// Hidden first page, then a page that fails once, then a later visible page.
+Map<int, List<VideoModel>> hiddenFailurePages() => {
+  1: [filterTestVideo('h1', 'Spoiler one')],
+  2: [filterTestVideo('keep', 'Safe page two')],
+  3: [filterTestVideo('later', 'Safe page three')],
+};
+
 /// Waits for asynchronous bloc state until [condition] becomes true.
 Future<void> waitForFilterCondition(
   bool Function() condition, {
