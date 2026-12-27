@@ -58,10 +58,6 @@
             android:windowSoftInputMode="adjustResize">
 
             <meta-data
-                android:name="android.app.shortcuts"
-                android:resource="@xml/shortcuts" />
-
-            <meta-data
                 android:name="flutter_deeplinking_enabled"
                 android:value="true" />
 

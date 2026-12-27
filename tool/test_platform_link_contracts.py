@@ -110,6 +110,12 @@ class AndroidDeclarationTest(unittest.TestCase):
                     'the activity must not declare unverified web links',
                 )
 
+    def test_dead_shortcut_meta_data_is_gone(self) -> None:
+        names = {
+            meta.get(_android('name')) for meta in self.activity.findall('meta-data')
+        }
+        self.assertNotIn('android.app.shortcuts', names)
+
     def test_link_filter_actions_match_implemented_entries(self) -> None:
         link_filters = self._link_filters()
         self.assertEqual(len(link_filters), 1)
