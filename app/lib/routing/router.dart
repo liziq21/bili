@@ -38,6 +38,7 @@ import '../providers/cross_source_feed_loader.dart';
 import '../providers/feed_title_provider.dart';
 import '../providers/service_source_providers.dart';
 import '../providers/media_sources_provider.dart';
+import 'app_deep_link.dart';
 import 'app_nav_destinations.dart';
 import 'app_navigation_shell.dart';
 import 'routes.dart';
@@ -279,7 +280,11 @@ final GoRouter router = GoRouter(
   // Security Hardening: Restrict diagnostic logging to non-release builds
   // to prevent leaking internal navigation traces, deep-link queries, and UI parameters.
   debugLogDiagnostics: !kReleaseMode,
-  redirect: (_, GoRouterState state) => deepLinkFallbackLocation(state.uri),
+  // 平台注册的 `bilibili://` 链接先翻译成已实现的类型化路由；其余 location
+  // 继续走必填参数的兜底。两者都是纯函数，不会形成重定向循环（翻译结果不是
+  // `bilibili` scheme，兜底目标本身也返回 null）。
+  redirect: (_, GoRouterState state) =>
+      deepLinkLocation(state.uri) ?? deepLinkFallbackLocation(state.uri),
   errorBuilder: (_, GoRouterState state) => RouteErrorScreen(state: state),
   routes: [
     // 底部导航的四个主分支。用 indexedStack 而非普通 ShellRoute：切分支时

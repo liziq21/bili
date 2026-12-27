@@ -159,6 +159,7 @@ TEST_MATRIX = {
         'app/test/providers/repo_providers_test.dart',
         'app/test/providers/service_source_providers_test.dart',
         'app/test/providers/source_localization_provider_test.dart',
+        'app/test/routing/app_deep_link_test.dart',
         'app/test/routing/app_nav_destinations_test.dart',
         'app/test/routing/app_navigation_shell_test.dart',
         'app/test/routing/pop_or_go_test.dart',

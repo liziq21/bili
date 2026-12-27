@@ -7,12 +7,12 @@
 | 分类 | 文件数 |
 |------|--------|
 | unit | 67 |
-| widget | 101 |
+| widget | 102 |
 | golden | 8 |
 | contract | 19 |
 | integration | 2 |
 | performance | 0 |
-| **合计** | **197** |
+| **合计** | **198** |
 
 ## 分类定义
 
@@ -94,7 +94,7 @@
 - `app/test/utils/platform_info_test.dart`
 - `app/test/utils/text_test.dart`
 
-## widget（101）
+## widget（102）
 
 - `app/test/feature/appearance_settings_screen_test.dart`
 - `app/test/player/danmaku_settings_sheet_test.dart`
@@ -169,6 +169,7 @@
 - `app/test/providers/repo_providers_test.dart`
 - `app/test/providers/service_source_providers_test.dart`
 - `app/test/providers/source_localization_provider_test.dart`
+- `app/test/routing/app_deep_link_test.dart`
 - `app/test/routing/app_nav_destinations_test.dart`
 - `app/test/routing/app_navigation_shell_test.dart`
 - `app/test/routing/pop_or_go_test.dart`
