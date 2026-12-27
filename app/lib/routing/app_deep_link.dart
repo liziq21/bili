@@ -41,9 +41,11 @@ String? _videoLocation(Uri uri, List<String> segments) {
   final pageValues = uri.queryParametersAll[_pageQueryKey];
   if (pageValues != null) {
     if (pageValues.length != 1) return null;
-    final page = pageValues.single;
-    if (!_positiveIntPattern.hasMatch(page)) return null;
-    query['page-index'] = page;
+    // Reject a part number the router cannot hold as an `int`: `int.tryParse`
+    // would drop it and silently open the first part instead.
+    final page = _positiveInt(pageValues.single);
+    if (page == null) return null;
+    query['page-index'] = '$page';
   }
   return Uri(path: Routes.videoWithId(bvid), queryParameters: query).toString();
 }
@@ -52,7 +54,7 @@ String? _videoLocation(Uri uri, List<String> segments) {
 String? _idLocation(String base, List<String> segments) {
   if (segments.length != 1) return null;
   final id = segments.single;
-  if (!_positiveIntPattern.hasMatch(id)) return null;
+  if (_positiveInt(id) == null) return null;
   return Uri(
     path: '$base/$id',
     queryParameters: {'source': _bilibiliSourceId},
@@ -64,6 +66,11 @@ final _bvidPattern = RegExp(r'^BV[0-9A-Za-z]{10}$');
 
 /// Positive integer, no leading zero.
 final _positiveIntPattern = RegExp(r'^[1-9][0-9]*$');
+
+/// Parses a positive id, or returns `null` when the text is not one or does not
+/// fit in an `int`.
+int? _positiveInt(String value) =>
+    _positiveIntPattern.hasMatch(value) ? int.tryParse(value) : null;
 
 const _pageQueryKey = 'p';
 

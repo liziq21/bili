@@ -33,6 +33,10 @@ class const LiveRouteData({required final String roomId, final String? source})
             );
           }
           return LiveScreen(
+            // 同一路径只换房间号时 go_router 复用同一个 page，LiveBloc 只在
+            // create 里拉取房间，key 让新的房间重建 bloc 与播放会话；同一房间
+            // 重建时 key 不变，播放状态保留。视频路由用同一做法。
+            key: ValueKey('live:$roomId'),
             roomId: roomId,
             onBackClick: () => popOrGo(context, Routes.home),
           );
