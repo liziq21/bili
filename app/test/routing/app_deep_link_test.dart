@@ -59,6 +59,25 @@ void main() {
       }
     });
 
+    test('every declared host has a handler', () {
+      // A host added to supportedDeepLinkHosts (and so to the platform
+      // declarations) without a branch in deepLinkLocation would otherwise
+      // pass the platform contract tests and land on home.
+      const samples = <String, String>{
+        'video': 'bilibili://video/BV1xx411c7mD',
+        'space': 'bilibili://space/12345',
+        'live': 'bilibili://live/67890',
+      };
+      expect(samples.keys.toSet(), supportedDeepLinkHosts);
+      for (final entry in samples.entries) {
+        expect(
+          deepLinkLocation(Uri.parse(entry.value)),
+          isNot(Routes.home),
+          reason: entry.key,
+        );
+      }
+    });
+
     test('sends unsupported or invalid bilibili links to home', () {
       for (final raw in [
         'bilibili://login',

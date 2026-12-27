@@ -150,12 +150,22 @@ class AndroidDeclarationTest(unittest.TestCase):
         )
 
     def test_declared_hosts_equal_the_implemented_hosts(self) -> None:
-        declared = {
-            attributes.get('host')
-            for intent_filter in self._link_filters()
-            for tag, attributes in _tags(intent_filter)
-            if tag == 'data' and attributes.get('scheme') == 'bilibili'
-        }
+        # Android merges the `scheme` and `host` attributes of every <data>
+        # element in a filter, so a host-only element would silently accept
+        # that host with the bilibili scheme. Require both attributes on every
+        # element instead of only reading the ones that name the scheme.
+        declared: set[str] = set()
+        for intent_filter in self._link_filters():
+            for tag, attributes in _tags(intent_filter):
+                if tag != 'data':
+                    continue
+                self.assertEqual(
+                    set(attributes),
+                    {'scheme', 'host'},
+                    f'every <data> must declare only scheme and host: {attributes}',
+                )
+                self.assertEqual(attributes['scheme'], 'bilibili')
+                declared.add(attributes['host'])
         self.assertEqual(declared, SUPPORTED_HOSTS)
 
     def test_declared_schemes_equal_the_registered_bilibili_scheme(self) -> None:
