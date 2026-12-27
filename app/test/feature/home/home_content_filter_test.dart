@@ -13,6 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:model/model.dart';
 
+import '../../helpers/content_filter_test_support.dart';
 import '../../helpers/localized_app.dart';
 import '../../helpers/media_source_fakes.dart';
 import '../../helpers/preferences_fakes.dart';
@@ -26,11 +27,6 @@ void main() {
     preferences = useInMemoryPreferences();
   });
 
-  Future<void> applyRules(ContentFilterRules rules) async {
-    final result = await ContentFilterRulesRepository(preferences).save(rules);
-    expect(result.isSuccess(), isTrue);
-  }
-
   HomeBloc buildBloc(_FilterMediaSource source) => HomeBloc(
     userDataRepository: RecordingUserDataRepository(),
     preferences: preferences,
@@ -42,53 +38,112 @@ void main() {
     ),
   );
 
-  test('filters the first page with rules loaded from preferences', () async {
+  Future<({_PagedVideoFeed feed, HomeBloc bloc})> startVideoFeed({
+    required Map<int, List<VideoModel>> pages,
+    required int totalPages,
+    Set<int>? failOnce,
+    ContentFilterRules rules = ContentFilterRules.empty,
+  }) async {
     final feed = _PagedVideoFeed(
-      pages: {
-        1: [_video('keep', 'Safe title'), _video('hidden', 'Spoiler title')],
-      },
-      totalPages: 1,
+      pages: pages,
+      totalPages: totalPages,
+      failOnce: failOnce,
     );
     final source = _FilterMediaSource(id: 'bilibili', videoFeeds: [feed]);
-    final rules = ContentFilterRules.fromKeywords(['spoiler']);
-    await applyRules(rules);
-
+    if (rules.isActive) {
+      await saveFilterRules(ContentFilterRulesRepository(preferences), rules);
+    }
     final bloc = buildBloc(source);
     addTearDown(bloc.close);
-    await _waitFor(
+    return (feed: feed, bloc: bloc);
+  }
+
+  Future<({_PagedLiveFeed feed, HomeBloc bloc})> startLiveFeed({
+    required Map<int, List<LiveRoomModel>> pages,
+    required int totalPages,
+    required ContentFilterRules rules,
+  }) async {
+    final feed = _PagedLiveFeed(pages: pages, totalPages: totalPages);
+    final source = _FilterMediaSource(
+      id: 'bilibili',
+      videoFeeds: const [],
+      liveFeeds: [feed],
+    );
+    await saveFilterRules(ContentFilterRulesRepository(preferences), rules);
+    final bloc = buildBloc(source);
+    addTearDown(bloc.close);
+    return (feed: feed, bloc: bloc);
+  }
+
+  Future<FeedSectionState<VideoModel>> waitForVideoSection(
+    HomeBloc bloc,
+    bool Function(FeedSectionState<VideoModel> section) condition,
+  ) async {
+    await waitForFilterCondition(
       () =>
           bloc.state.videoSections.isNotEmpty &&
-          bloc.state.videoSections.single.status == FeedStatus.success &&
-          bloc.state.contentFilterRules == rules,
+          condition(bloc.state.videoSections.single),
+    );
+    return bloc.state.videoSections.single;
+  }
+
+  Future<FeedSectionState<LiveRoomModel>> waitForLiveSection(
+    HomeBloc bloc,
+    bool Function(FeedSectionState<LiveRoomModel> section) condition,
+  ) async {
+    await waitForFilterCondition(
+      () =>
+          bloc.state.liveSections.isNotEmpty &&
+          condition(bloc.state.liveSections.single),
+    );
+    return bloc.state.liveSections.single;
+  }
+
+  final spoiler = ContentFilterRules.fromKeywords(['spoiler']);
+
+  test('filters the first page with rules loaded from preferences', () async {
+    final setup = await startVideoFeed(
+      pages: {
+        1: [
+          filterTestVideo('keep', 'Safe title'),
+          filterTestVideo('hidden', 'Spoiler title'),
+        ],
+      },
+      totalPages: 1,
+      rules: spoiler,
+    );
+    final section = await waitForVideoSection(
+      setup.bloc,
+      (s) =>
+          s.status == FeedStatus.success &&
+          setup.bloc.state.contentFilterRules == spoiler,
     );
 
-    final section = bloc.state.videoSections.single;
     expect(section.items.map((v) => v.id), ['keep']);
     expect(section.allItems.map((v) => v.id), ['keep', 'hidden']);
     expect(section.hasRawItems, isTrue);
-    expect(feed.requestedPages, [1]);
+    expect(setup.feed.requestedPages, [1]);
   });
 
   test('rule changes recompute visible items from the raw cache', () async {
-    final feed = _PagedVideoFeed(
+    final setup = await startVideoFeed(
       pages: {
-        1: [_video('keep', 'Safe title'), _video('hidden', 'Spoiler title')],
+        1: [
+          filterTestVideo('keep', 'Safe title'),
+          filterTestVideo('hidden', 'Spoiler title'),
+        ],
       },
       totalPages: 1,
     );
-    final source = _FilterMediaSource(id: 'bilibili', videoFeeds: [feed]);
-    final bloc = buildBloc(source);
-    addTearDown(bloc.close);
-    await _waitFor(
-      () =>
-          bloc.state.videoSections.isNotEmpty &&
-          bloc.state.videoSections.single.status == FeedStatus.success,
+    final bloc = setup.bloc;
+    final initial = await waitForVideoSection(
+      bloc,
+      (s) => s.status == FeedStatus.success,
     );
-    expect(bloc.state.videoSections.single.items, hasLength(2));
+    expect(initial.items, hasLength(2));
 
-    final spoiler = ContentFilterRules.fromKeywords(['spoiler']);
-    await applyRules(spoiler);
-    await _waitFor(
+    await saveFilterRules(ContentFilterRulesRepository(preferences), spoiler);
+    await waitForFilterCondition(
       () =>
           bloc.state.contentFilterRules == spoiler &&
           bloc.state.videoSections.single.items.length == 1,
@@ -96,41 +151,41 @@ void main() {
 
     expect(bloc.state.videoSections.single.items.single.id, 'keep');
     expect(bloc.state.videoSections.single.allItems, hasLength(2));
-    expect(feed.requestedPages, [1]);
+    expect(setup.feed.requestedPages, [1]);
 
-    await applyRules(ContentFilterRules.empty);
-    await _waitFor(() => bloc.state.videoSections.single.items.length == 2);
+    await saveFilterRules(
+      ContentFilterRulesRepository(preferences),
+      ContentFilterRules.empty,
+    );
+    await waitForFilterCondition(
+      () => bloc.state.videoSections.single.items.length == 2,
+    );
 
     expect(bloc.state.videoSections.single.items, hasLength(2));
-    expect(feed.requestedPages, [1]);
+    expect(setup.feed.requestedPages, [1]);
   });
 
   test(
     'auto-continues 5 hidden pages then waits for explicit continue',
     () async {
-      final feed = _PagedVideoFeed(
+      final setup = await startVideoFeed(
         pages: {
           for (var page = 1; page <= 5; page++)
-            page: [_video('h$page', 'Spoiler $page')],
-          6: [_video('keep', 'Safe after five hidden pages')],
-          7: [_video('later', 'Later safe page')],
+            page: [filterTestVideo('h$page', 'Spoiler $page')],
+          6: [filterTestVideo('keep', 'Safe after five hidden pages')],
+          7: [filterTestVideo('later', 'Later safe page')],
         },
         totalPages: 7,
+        rules: spoiler,
       );
-      final source = _FilterMediaSource(id: 'bilibili', videoFeeds: [feed]);
-      await applyRules(ContentFilterRules.fromKeywords(['spoiler']));
-
-      final bloc = buildBloc(source);
-      addTearDown(bloc.close);
-      await _waitFor(() => feed.requestedPages.length == 5);
-      await _waitFor(
-        () =>
-            bloc.state.videoSections.isNotEmpty &&
-            bloc.state.videoSections.single.status == FeedStatus.success &&
-            bloc.state.videoSections.single.pageKey == 5,
+      final feed = setup.feed;
+      final bloc = setup.bloc;
+      await waitForFilterCondition(() => feed.requestedPages.length == 5);
+      final capped = await waitForVideoSection(
+        bloc,
+        (s) => s.status == FeedStatus.success && s.pageKey == 5,
       );
 
-      final capped = bloc.state.videoSections.single;
       expect(feed.requestedPages, [1, 2, 3, 4, 5]);
       expect(capped.items, isEmpty);
       expect(capped.allItems, hasLength(5));
@@ -140,7 +195,7 @@ void main() {
       expect(capped.consecutiveEmptyVisiblePages, kMaxConsecutiveEmptyPages);
 
       bloc.add(FeedNextPageRequested('recommend'));
-      await _waitFor(
+      await waitForFilterCondition(
         () =>
             feed.requestedPages.length == 6 &&
             bloc.state.videoSections.single.items.isNotEmpty,
@@ -156,27 +211,21 @@ void main() {
   );
 
   test('stops when the source ends while every page is hidden', () async {
-    final feed = _PagedVideoFeed(
+    final setup = await startVideoFeed(
       pages: {
-        1: [_video('h1', 'Spoiler one')],
-        2: [_video('h2', 'Spoiler two')],
+        1: [filterTestVideo('h1', 'Spoiler one')],
+        2: [filterTestVideo('h2', 'Spoiler two')],
       },
       totalPages: 2,
+      rules: spoiler,
     );
-    final source = _FilterMediaSource(id: 'bilibili', videoFeeds: [feed]);
-    await applyRules(ContentFilterRules.fromKeywords(['spoiler']));
-
-    final bloc = buildBloc(source);
-    addTearDown(bloc.close);
-    await _waitFor(() => feed.requestedPages.length == 2);
-    await _waitFor(
-      () =>
-          bloc.state.videoSections.isNotEmpty &&
-          bloc.state.videoSections.single.status == FeedStatus.success &&
-          bloc.state.videoSections.single.pageKey == 2,
+    final feed = setup.feed;
+    await waitForFilterCondition(() => feed.requestedPages.length == 2);
+    final section = await waitForVideoSection(
+      setup.bloc,
+      (s) => s.status == FeedStatus.success && s.pageKey == 2,
     );
 
-    final section = bloc.state.videoSections.single;
     expect(feed.requestedPages, [1, 2]);
     expect(section.items, isEmpty);
     expect(section.allItems, hasLength(2));
@@ -188,28 +237,24 @@ void main() {
   test(
     'keeps raw items after a hidden-page failure and retries that page',
     () async {
-      final feed = _PagedVideoFeed(
+      final setup = await startVideoFeed(
         pages: {
-          1: [_video('h1', 'Spoiler one')],
-          2: [_video('keep', 'Safe page two')],
-          3: [_video('later', 'Safe page three')],
+          1: [filterTestVideo('h1', 'Spoiler one')],
+          2: [filterTestVideo('keep', 'Safe page two')],
+          3: [filterTestVideo('later', 'Safe page three')],
         },
         totalPages: 3,
         failOnce: {2},
+        rules: spoiler,
       );
-      final source = _FilterMediaSource(id: 'bilibili', videoFeeds: [feed]);
-      await applyRules(ContentFilterRules.fromKeywords(['spoiler']));
-
-      final bloc = buildBloc(source);
-      addTearDown(bloc.close);
-      await _waitFor(() => feed.requestedPages.length == 2);
-      await _waitFor(
-        () =>
-            bloc.state.videoSections.isNotEmpty &&
-            bloc.state.videoSections.single.status == FeedStatus.failure,
+      final feed = setup.feed;
+      final bloc = setup.bloc;
+      await waitForFilterCondition(() => feed.requestedPages.length == 2);
+      final failed = await waitForVideoSection(
+        bloc,
+        (s) => s.status == FeedStatus.failure,
       );
 
-      final failed = bloc.state.videoSections.single;
       expect(feed.requestedPages, [1, 2]);
       expect(failed.items, isEmpty);
       expect(failed.allItems.single.id, 'h1');
@@ -218,7 +263,7 @@ void main() {
       expect(failed.error, isNotNull);
 
       bloc.add(FeedNextPageRequested('recommend'));
-      await _waitFor(
+      await waitForFilterCondition(
         () =>
             feed.requestedPages.length == 3 &&
             bloc.state.videoSections.single.status == FeedStatus.success,
@@ -237,84 +282,95 @@ void main() {
   test(
     'live feed filters rooms and auto-continues capped hidden pages',
     () async {
-      final liveFeed = _PagedLiveFeed(
+      final setup = await startLiveFeed(
         pages: {
           for (var page = 1; page <= 5; page++)
-            page: [_room(page, 'Spoiler room $page')],
-          6: [_room(6, 'Safe room six')],
+            page: [filterTestRoom(page, 'Spoiler room $page')],
+          6: [filterTestRoom(6, 'Safe room six')],
         },
         totalPages: 6,
+        rules: spoiler,
       );
-      final source = _FilterMediaSource(
-        id: 'bilibili',
-        videoFeeds: const [],
-        liveFeeds: [liveFeed],
-      );
-      await applyRules(ContentFilterRules.fromKeywords(['spoiler']));
-
-      final bloc = buildBloc(source);
-      addTearDown(bloc.close);
-      await _waitFor(() => liveFeed.requestedPages.length == 5);
-      await _waitFor(
-        () =>
-            bloc.state.liveSections.isNotEmpty &&
-            bloc.state.liveSections.single.status == FeedStatus.success &&
-            bloc.state.liveSections.single.pageKey == 5,
+      final feed = setup.feed;
+      final bloc = setup.bloc;
+      await waitForFilterCondition(() => feed.requestedPages.length == 5);
+      final capped = await waitForLiveSection(
+        bloc,
+        (s) => s.status == FeedStatus.success && s.pageKey == 5,
       );
 
-      final capped = bloc.state.liveSections.single;
-      expect(liveFeed.requestedPages, [1, 2, 3, 4, 5]);
+      expect(feed.requestedPages, [1, 2, 3, 4, 5]);
       expect(capped.items, isEmpty);
       expect(capped.allItems, hasLength(5));
       expect(capped.hasMore, isTrue);
       expect(capped.isFilteredEmpty, isTrue);
 
       bloc.add(FeedNextPageRequested('recommend_live'));
-      await _waitFor(
+      await waitForFilterCondition(
         () =>
-            liveFeed.requestedPages.length == 6 &&
+            feed.requestedPages.length == 6 &&
             bloc.state.liveSections.single.items.isNotEmpty,
       );
 
       final continued = bloc.state.liveSections.single;
-      expect(liveFeed.requestedPages, [1, 2, 3, 4, 5, 6]);
+      expect(feed.requestedPages, [1, 2, 3, 4, 5, 6]);
       expect(continued.items.single.id, 6);
       expect(continued.items.single.title, 'Safe room six');
       expect(continued.hasMore, isFalse);
     },
   );
 
+  Widget videoSection({
+    required FeedSectionState<VideoModel> section,
+    VoidCallback? onRetry,
+    VoidCallback? onLoadMore,
+  }) => VideoFeedSection(
+    section: section,
+    homeConfig: HomeConfig({}),
+    onVideoTap: (_) {},
+    onRetry: onRetry ?? () {},
+    onLoadMore: onLoadMore ?? () {},
+  );
+
+  Widget liveSection({
+    required FeedSectionState<LiveRoomModel> section,
+    VoidCallback? onRetry,
+    VoidCallback? onLoadMore,
+  }) => LiveFeedSection(
+    section: section,
+    onLiveTap: (_) {},
+    onRetry: onRetry ?? () {},
+    onLoadMore: onLoadMore ?? () {},
+  );
+
+  Future<void> pumpSliver(WidgetTester tester, Widget sliver) async {
+    await tester.pumpWidget(
+      localizedTestApp(
+        home: Scaffold(body: CustomScrollView(slivers: [sliver])),
+      ),
+    );
+    await tester.pump();
+  }
+
   testWidgets('video feed shows filtered empty state with continue entry', (
     tester,
   ) async {
     var loadMoreCalls = 0;
-    final video = _video('hidden', 'Spoiler title');
-    await tester.pumpWidget(
-      localizedTestApp(
-        home: Scaffold(
-          body: CustomScrollView(
-            slivers: [
-              VideoFeedSection(
-                section: FeedSectionState<VideoModel>(
-                  id: 'recommend',
-                  title: '推荐视频',
-                  status: FeedStatus.success,
-                  items: const [],
-                  rawItems: [video],
-                  pageKey: 1,
-                  hasMore: true,
-                ),
-                homeConfig: HomeConfig({}),
-                onVideoTap: (_) {},
-                onRetry: () {},
-                onLoadMore: () => loadMoreCalls++,
-              ),
-            ],
-          ),
+    await pumpSliver(
+      tester,
+      videoSection(
+        section: FeedSectionState<VideoModel>(
+          id: 'recommend',
+          title: '推荐视频',
+          status: FeedStatus.success,
+          items: const [],
+          rawItems: [filterTestVideo('hidden', 'Spoiler title')],
+          pageKey: 1,
+          hasMore: true,
         ),
+        onLoadMore: () => loadMoreCalls++,
       ),
     );
-    await tester.pump();
 
     expect(find.text('该推荐流的内容均已被关键词过滤规则隐藏。'), findsOneWidget);
     expect(find.text('继续加载'), findsOneWidget);
@@ -329,28 +385,16 @@ void main() {
   testWidgets('video feed keeps source empty state separate from filtering', (
     tester,
   ) async {
-    await tester.pumpWidget(
-      localizedTestApp(
-        home: Scaffold(
-          body: CustomScrollView(
-            slivers: [
-              VideoFeedSection(
-                section: const FeedSectionState<VideoModel>(
-                  id: 'recommend',
-                  title: '推荐视频',
-                  status: FeedStatus.success,
-                ),
-                homeConfig: HomeConfig({}),
-                onVideoTap: (_) {},
-                onRetry: () {},
-                onLoadMore: () {},
-              ),
-            ],
-          ),
+    await pumpSliver(
+      tester,
+      videoSection(
+        section: const FeedSectionState<VideoModel>(
+          id: 'recommend',
+          title: '推荐视频',
+          status: FeedStatus.success,
         ),
       ),
     );
-    await tester.pump();
 
     expect(find.text('该推荐流的内容均已被关键词过滤规则隐藏。'), findsNothing);
     expect(find.text('继续加载'), findsNothing);
@@ -362,33 +406,23 @@ void main() {
     (tester) async {
       var loadMoreCalls = 0;
       var retryCalls = 0;
-      await tester.pumpWidget(
-        localizedTestApp(
-          home: Scaffold(
-            body: CustomScrollView(
-              slivers: [
-                VideoFeedSection(
-                  section: FeedSectionState<VideoModel>(
-                    id: 'recommend',
-                    title: '推荐视频',
-                    status: FeedStatus.failure,
-                    items: const [],
-                    rawItems: [_video('hidden', 'Spoiler title')],
-                    pageKey: 1,
-                    hasMore: true,
-                    error: Exception('page failed'),
-                  ),
-                  homeConfig: HomeConfig({}),
-                  onVideoTap: (_) {},
-                  onRetry: () => retryCalls++,
-                  onLoadMore: () => loadMoreCalls++,
-                ),
-              ],
-            ),
+      await pumpSliver(
+        tester,
+        videoSection(
+          section: FeedSectionState<VideoModel>(
+            id: 'recommend',
+            title: '推荐视频',
+            status: FeedStatus.failure,
+            items: const [],
+            rawItems: [filterTestVideo('hidden', 'Spoiler title')],
+            pageKey: 1,
+            hasMore: true,
+            error: Exception('page failed'),
           ),
+          onRetry: () => retryCalls++,
+          onLoadMore: () => loadMoreCalls++,
         ),
       );
-      await tester.pump();
 
       await tester.tap(find.text('重试'));
       await tester.pump();
@@ -402,31 +436,21 @@ void main() {
     tester,
   ) async {
     var loadMoreCalls = 0;
-    await tester.pumpWidget(
-      localizedTestApp(
-        home: Scaffold(
-          body: CustomScrollView(
-            slivers: [
-              LiveFeedSection(
-                section: FeedSectionState<LiveRoomModel>(
-                  id: 'recommend_live',
-                  title: '推荐直播',
-                  status: FeedStatus.success,
-                  items: const [],
-                  rawItems: [_room(1, 'Spoiler room')],
-                  pageKey: 5,
-                  hasMore: true,
-                ),
-                onLiveTap: (_) {},
-                onRetry: () {},
-                onLoadMore: () => loadMoreCalls++,
-              ),
-            ],
-          ),
+    await pumpSliver(
+      tester,
+      liveSection(
+        section: FeedSectionState<LiveRoomModel>(
+          id: 'recommend_live',
+          title: '推荐直播',
+          status: FeedStatus.success,
+          items: const [],
+          rawItems: [filterTestRoom(1, 'Spoiler room')],
+          pageKey: 5,
+          hasMore: true,
         ),
+        onLoadMore: () => loadMoreCalls++,
       ),
     );
-    await tester.pump();
 
     expect(find.text('该推荐流的内容均已被关键词过滤规则隐藏。'), findsOneWidget);
     await tester.tap(find.text('继续加载'));
@@ -439,32 +463,23 @@ void main() {
   ) async {
     var loadMoreCalls = 0;
     var retryCalls = 0;
-    await tester.pumpWidget(
-      localizedTestApp(
-        home: Scaffold(
-          body: CustomScrollView(
-            slivers: [
-              LiveFeedSection(
-                section: FeedSectionState<LiveRoomModel>(
-                  id: 'recommend_live',
-                  title: '推荐直播',
-                  status: FeedStatus.failure,
-                  items: const [],
-                  rawItems: [_room(1, 'Spoiler room')],
-                  pageKey: 1,
-                  hasMore: true,
-                  error: Exception('page failed'),
-                ),
-                onLiveTap: (_) {},
-                onRetry: () => retryCalls++,
-                onLoadMore: () => loadMoreCalls++,
-              ),
-            ],
-          ),
+    await pumpSliver(
+      tester,
+      liveSection(
+        section: FeedSectionState<LiveRoomModel>(
+          id: 'recommend_live',
+          title: '推荐直播',
+          status: FeedStatus.failure,
+          items: const [],
+          rawItems: [filterTestRoom(1, 'Spoiler room')],
+          pageKey: 1,
+          hasMore: true,
+          error: Exception('page failed'),
         ),
+        onRetry: () => retryCalls++,
+        onLoadMore: () => loadMoreCalls++,
       ),
     );
-    await tester.pump();
 
     await tester.tap(find.text('重试'));
     await tester.pump();
@@ -473,51 +488,22 @@ void main() {
   });
 
   test('live feed hides only matching titles and keeps raw rooms', () async {
-    final liveFeed = _PagedLiveFeed(
+    final setup = await startLiveFeed(
       pages: {
-        1: [_room(1, 'Safe room'), _room(2, 'Spoiler room')],
+        1: [filterTestRoom(1, 'Safe room'), filterTestRoom(2, 'Spoiler room')],
       },
       totalPages: 1,
+      rules: spoiler,
     );
-    final source = _FilterMediaSource(
-      id: 'bilibili',
-      videoFeeds: const [],
-      liveFeeds: [liveFeed],
-    );
-    await applyRules(ContentFilterRules.fromKeywords(['spoiler']));
-
-    final bloc = buildBloc(source);
-    addTearDown(bloc.close);
-    await _waitFor(
-      () =>
-          bloc.state.liveSections.isNotEmpty &&
-          bloc.state.liveSections.single.status == FeedStatus.success,
+    final section = await waitForLiveSection(
+      setup.bloc,
+      (s) => s.status == FeedStatus.success,
     );
 
-    final section = bloc.state.liveSections.single;
     expect(section.items.map((room) => room.id), [1]);
     expect(section.allItems.map((room) => room.id), [1, 2]);
     expect(section.hasMore, isFalse);
   });
-}
-
-VideoModel _video(String id, String title) =>
-    VideoModel(id: id, title: title, url: 'https://example.com/$id');
-
-LiveRoomModel _room(int id, String title) => LiveRoomModel(
-  id: id,
-  title: title,
-  url: 'https://example.com/live/$id',
-  isLive: true,
-  creatorProfileName: 'Creator',
-);
-
-Future<void> _waitFor(bool Function() condition) async {
-  for (var i = 0; i < 300; i++) {
-    if (condition()) return;
-    await Future<void>.delayed(Duration.zero);
-  }
-  fail('Condition was not met');
 }
 
 class _PagedVideoFeed({

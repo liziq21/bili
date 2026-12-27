@@ -145,18 +145,7 @@ class const _FeedFooter({
     final colorScheme = Theme.of(context).colorScheme;
 
     if (section.isLoadingMore) {
-      return Padding(
-        padding: EdgeInsets.symmetric(vertical: $styles.insets.md),
-        child: Center(
-          child: SizedBox.square(
-            dimension: 20,
-            child: CircularProgressIndicator(
-              strokeWidth: 2,
-              color: colorScheme.primary,
-            ),
-          ),
-        ),
-      );
+      return const FeedInlineLoadingIndicator();
     }
 
     final l10n = AppLocalizations.of(context);

@@ -167,14 +167,30 @@ void main() {
   );
 
   LocalLibraryScreen screen({
+    Widget? history,
     void Function(String sourceId, String videoId)? onVideoTap,
     void Function(String sourceId, String creatorId)? onCreatorTap,
     PlayPlaylistCallback? onPlayPlaylist,
   }) => LocalLibraryScreen(
-    history: const SizedBox.shrink(),
+    history: history ?? const SizedBox.shrink(),
     onVideoTap: onVideoTap ?? (_, _) {},
     onCreatorTap: onCreatorTap ?? (_, _) {},
     onPlayPlaylist: onPlayPlaylist,
+  );
+
+  MediaHistoryCubit createHistoryCubit() {
+    final cubit = MediaHistoryCubit(mediaHistoryDao: database.mediaHistoryDao);
+    addTearDown(() async {
+      if (!cubit.isClosed) await cubit.close();
+    });
+    return cubit;
+  }
+
+  Widget historyScreen(MediaHistoryCubit cubit) => screen(
+    history: BlocProvider<MediaHistoryCubit>.value(
+      value: cubit,
+      child: MediaLibraryScreen(onVideoTap: (_, _) {}),
+    ),
   );
 
   Future<void> pumpLibrary(WidgetTester tester) async {
@@ -209,23 +225,8 @@ void main() {
   testLibraryWidgets(
     'renders a single page title instead of the old 本地库 + 活动记录 pair',
     (tester) async {
-      final cubit = MediaHistoryCubit(
-        mediaHistoryDao: database.mediaHistoryDao,
-      );
-      addTearDown(() async {
-        if (!cubit.isClosed) await cubit.close();
-      });
-
-      await tester.pumpWidget(
-        app(
-          LocalLibraryScreen(
-            history: BlocProvider<MediaHistoryCubit>.value(
-              value: cubit,
-              child: MediaLibraryScreen(onVideoTap: (_, _) {}),
-            ),
-          ),
-        ),
-      );
+      final cubit = createHistoryCubit();
+      await tester.pumpWidget(app(historyScreen(cubit)));
       await pumpLibrary(tester);
 
       // #666：AppBar 的页名与底栏「活动记录」一致，历史 Tab 内不再多出第二个
@@ -1358,25 +1359,8 @@ void main() {
           accessedAt: Value(DateTime(2026)),
         ),
       );
-      final cubit = MediaHistoryCubit(
-        mediaHistoryDao: database.mediaHistoryDao,
-      );
-      addTearDown(() async {
-        if (!cubit.isClosed) await cubit.close();
-      });
-
-      await tester.pumpWidget(
-        app(
-          LocalLibraryScreen(
-            history: BlocProvider<MediaHistoryCubit>.value(
-              value: cubit,
-              child: MediaLibraryScreen(onVideoTap: (_, _) {}),
-            ),
-            onVideoTap: (_, _) {},
-            onCreatorTap: (_, _) {},
-          ),
-        ),
-      );
+      final cubit = createHistoryCubit();
+      await tester.pumpWidget(app(historyScreen(cubit)));
       await pumpLibrary(tester);
 
       expect(find.text('Spoiler history'), findsOneWidget);

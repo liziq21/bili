@@ -48,20 +48,7 @@ class const LiveFeedSection({
       );
     }
     if (section.items.isEmpty && section.isLoadingMore) {
-      return SliverToBoxAdapter(
-        child: Padding(
-          padding: EdgeInsets.symmetric(vertical: $styles.insets.md),
-          child: Center(
-            child: SizedBox.square(
-              dimension: 20,
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-                color: Theme.of(context).colorScheme.primary,
-              ),
-            ),
-          ),
-        ),
-      );
+      return const SliverToBoxAdapter(child: FeedInlineLoadingIndicator());
     }
     if (section.isEmpty) {
       if (section.hasRawItems) {

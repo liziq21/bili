@@ -425,35 +425,22 @@ class HomeBloc({
         ).isCurrent(generation)) {
       return;
     }
-    final current = state.videoSections
-        .where((section) => section.id == feed.id)
-        .firstOrNull;
-    if (current == null) return;
-
-    final merged = _merge(
-      current,
-      result,
+    final merged = _mergeSectionPage(
+      sections: state.videoSections,
+      feedId: feed.id,
+      result: result,
       pageKey: pageKey,
-      rules: state.contentFilterRules,
       titleOf: (video) => video.title,
     );
-    emit(_replaceVideoSection(merged));
-    if (emit.isDone || merged.status != FeedStatus.success) return;
-    if (!shouldAutoContinueEmptyVisiblePage(
-      hasVisibleItems: merged.hasVisibleItems,
-      hasNextPage: merged.hasMore,
-      consecutiveEmptyVisiblePages: merged.consecutiveEmptyVisiblePages,
-    )) {
-      return;
-    }
-    // All items on this page are hidden: continue from the raw cursor so the
-    // user does not land on an empty list while more source pages exist.
-    emit(
-      _replaceVideoSection(
-        merged.copyWith(status: FeedStatus.loadingMore, clearError: true),
-      ),
+    if (merged == null) return;
+    await _emitMergedAndContinue(
+      merged: merged,
+      emit: emit,
+      replace: _replaceVideoSection,
+      pageKey: pageKey,
+      fetchNext: (nextPageKey) =>
+          _fetchVideoPage(feed, emit, sourceId: sourceId, pageKey: nextPageKey),
     );
-    await _fetchVideoPage(feed, emit, sourceId: sourceId, pageKey: pageKey + 1);
   }
 
   Future<void> _fetchLivePage(
@@ -472,19 +459,57 @@ class HomeBloc({
         ).isCurrent(generation)) {
       return;
     }
-    final current = state.liveSections
-        .where((section) => section.id == feed.id)
-        .firstOrNull;
-    if (current == null) return;
+    final merged = _mergeSectionPage(
+      sections: state.liveSections,
+      feedId: feed.id,
+      result: result,
+      pageKey: pageKey,
+      titleOf: (room) => room.title,
+    );
+    if (merged == null) return;
+    await _emitMergedAndContinue(
+      merged: merged,
+      emit: emit,
+      replace: _replaceLiveSection,
+      pageKey: pageKey,
+      fetchNext: (nextPageKey) =>
+          _fetchLivePage(feed, emit, sourceId: sourceId, pageKey: nextPageKey),
+    );
+  }
 
-    final merged = _merge(
+  /// Merges one source page into the matching section, or null when the
+  /// section disappeared while the request was in flight.
+  FeedSectionState<T>? _mergeSectionPage<T>({
+    required List<FeedSectionState<T>> sections,
+    required String feedId,
+    required Result<Page<T>, Exception> result,
+    required int pageKey,
+    required String? Function(T) titleOf,
+  }) {
+    final current = sections
+        .where((section) => section.id == feedId)
+        .firstOrNull;
+    if (current == null) return null;
+    return _merge(
       current,
       result,
       pageKey: pageKey,
       rules: state.contentFilterRules,
-      titleOf: (room) => room.title,
+      titleOf: titleOf,
     );
-    emit(_replaceLiveSection(merged));
+  }
+
+  /// Emits the merged page and, when this page has no visible items but more
+  /// source pages exist under the per-operation bound, continues from the raw
+  /// page cursor automatically.
+  Future<void> _emitMergedAndContinue<T>({
+    required FeedSectionState<T> merged,
+    required Emitter<HomeState> emit,
+    required HomeState Function(FeedSectionState<T>) replace,
+    required int pageKey,
+    required Future<void> Function(int pageKey) fetchNext,
+  }) async {
+    emit(replace(merged));
     if (emit.isDone || merged.status != FeedStatus.success) return;
     if (!shouldAutoContinueEmptyVisiblePage(
       hasVisibleItems: merged.hasVisibleItems,
@@ -494,11 +519,11 @@ class HomeBloc({
       return;
     }
     emit(
-      _replaceLiveSection(
+      replace(
         merged.copyWith(status: FeedStatus.loadingMore, clearError: true),
       ),
     );
-    await _fetchLivePage(feed, emit, sourceId: sourceId, pageKey: pageKey + 1);
+    await fetchNext(pageKey + 1);
   }
 
   FeedSectionState<T> _merge<T>(

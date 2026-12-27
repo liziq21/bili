@@ -3,8 +3,8 @@ import 'dart:async';
 import 'package:app/data/repository/search_contents_repository.dart';
 import 'package:app/domain/content_filter_rules.dart';
 import 'package:app/domain/content_filter_rules_repository.dart';
-import 'package:app/domain/search_query_identity.dart';
 import 'package:app/feature/search/bloc/search_result_bloc.dart';
+import 'package:app/domain/search_query_identity.dart';
 import 'package:app/feature/search/search_result.dart';
 import 'package:bilibili/bilibili.dart';
 import 'package:data/data.dart';
@@ -13,6 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide Page;
 import 'package:model/model.dart';
 
+import '../../helpers/content_filter_test_support.dart';
 import '../../helpers/localized_app.dart';
 import '../../helpers/preferences_fakes.dart';
 
@@ -23,44 +24,68 @@ void main() {
     rulesRepository = ContentFilterRulesRepository(useInMemoryPreferences());
   });
 
-  Future<void> applyRules(ContentFilterRules rules) async {
-    final result = await rulesRepository.save(rules);
-    expect(result.isSuccess(), isTrue);
-  }
-
-  Future<SearchResultBloc<VideoModel>> videoBloc(
-    SearchContentsRepository<VideoModel> repository, {
+  Future<SearchResultBloc<T>> searchBloc<T>(
+    SearchContentsRepository<T> repository, {
+    required SearchKind searchKind,
+    required String query,
     ContentFilterRules rules = ContentFilterRules.empty,
   }) async {
-    if (rules.isActive) await applyRules(rules);
-    final bloc = SearchResultBloc<VideoModel>(
+    if (rules.isActive) await saveFilterRules(rulesRepository, rules);
+    final bloc = SearchResultBloc<T>(
       searchContentsRepository: repository,
-      query: 'flutter',
+      query: query,
       sourceId: 'bilibili',
-      searchKind: SearchKind.video,
+      searchKind: searchKind,
       contentFilterRulesRepository: rulesRepository,
     );
     addTearDown(bloc.close);
-    await _waitFor(() => bloc.state.contentFilterRules == rules);
+    await waitForFilterCondition(() => bloc.state.contentFilterRules == rules);
     return bloc;
+  }
+
+  Future<
+    ({
+      _PagedVideoSearchRepository repository,
+      SearchResultBloc<VideoModel> bloc,
+    })
+  >
+  pagedSearch({
+    required Map<int, List<VideoModel>> pages,
+    required int totalPages,
+    Set<int>? failOnce,
+    ContentFilterRules rules = ContentFilterRules.empty,
+  }) async {
+    final repository = _PagedVideoSearchRepository(
+      pages: pages,
+      totalPages: totalPages,
+      failOnce: failOnce,
+    );
+    final bloc = await searchBloc(
+      repository,
+      searchKind: SearchKind.video,
+      query: 'flutter',
+      rules: rules,
+    );
+    return (repository: repository, bloc: bloc);
   }
 
   test(
     'hides matching items while keeping deduped raw pages as cache',
     () async {
-      final repository = _PagedVideoSearchRepository(
+      final setup = await pagedSearch(
         pages: {
-          1: [_video('keep', 'Safe title'), _video('hidden', 'Spoiler title')],
+          1: [
+            filterTestVideo('keep', 'Safe title'),
+            filterTestVideo('hidden', 'Spoiler title'),
+          ],
         },
         totalPages: 1,
-      );
-      final bloc = await videoBloc(
-        repository,
         rules: ContentFilterRules.fromKeywords(['spoiler']),
       );
+      final bloc = setup.bloc;
 
       bloc.add(const FetchNextPage());
-      await _settle();
+      await settleFilterBloc();
 
       expect(bloc.state.pagingState.pages.single.map((v) => v.id), [
         'keep',
@@ -72,30 +97,29 @@ void main() {
       expect(bloc.state.hasRawItems, isTrue);
       expect(bloc.state.hasVisibleItems, isTrue);
       expect(bloc.state.isFilteredEmpty, isFalse);
-      expect(repository.requestedPages, [1]);
+      expect(setup.repository.requestedPages, [1]);
     },
   );
 
   test(
     'auto-continues through 5 empty visible pages then waits to continue',
     () async {
-      final repository = _PagedVideoSearchRepository(
+      final setup = await pagedSearch(
         pages: {
           for (var page = 1; page <= 5; page++)
-            page: [_video('h$page', 'Spoiler $page')],
-          6: [_video('keep', 'Safe after five hidden pages')],
-          7: [_video('later', 'Later safe page')],
+            page: [filterTestVideo('h$page', 'Spoiler $page')],
+          6: [filterTestVideo('keep', 'Safe after five hidden pages')],
+          7: [filterTestVideo('later', 'Later safe page')],
         },
         totalPages: 7,
-      );
-      final bloc = await videoBloc(
-        repository,
         rules: ContentFilterRules.fromKeywords(['spoiler']),
       );
+      final repository = setup.repository;
+      final bloc = setup.bloc;
 
       bloc.add(const FetchNextPage());
-      await _waitFor(() => repository.requestedPages.length == 5);
-      await _settle();
+      await waitForFilterCondition(() => repository.requestedPages.length == 5);
+      await settleFilterBloc();
 
       expect(repository.requestedPages, [1, 2, 3, 4, 5]);
       expect(bloc.state.hasVisibleItems, isFalse);
@@ -108,7 +132,7 @@ void main() {
       expect(bloc.state.pagingState.hasNextPage, isTrue);
 
       bloc.add(const FetchNextPage());
-      await _settle();
+      await settleFilterBloc();
 
       expect(repository.requestedPages, [1, 2, 3, 4, 5, 6]);
       expect(bloc.state.visiblePagingState.pages.last.single.id, 'keep');
@@ -118,21 +142,20 @@ void main() {
   );
 
   test('stops at the source end when every page is hidden', () async {
-    final repository = _PagedVideoSearchRepository(
+    final setup = await pagedSearch(
       pages: {
-        1: [_video('h1', 'Spoiler one')],
-        2: [_video('h2', 'Spoiler two')],
+        1: [filterTestVideo('h1', 'Spoiler one')],
+        2: [filterTestVideo('h2', 'Spoiler two')],
       },
       totalPages: 2,
-    );
-    final bloc = await videoBloc(
-      repository,
       rules: ContentFilterRules.fromKeywords(['spoiler']),
     );
+    final repository = setup.repository;
+    final bloc = setup.bloc;
 
     bloc.add(const FetchNextPage());
-    await _waitFor(() => repository.requestedPages.length == 2);
-    await _settle();
+    await waitForFilterCondition(() => repository.requestedPages.length == 2);
+    await settleFilterBloc();
 
     expect(repository.requestedPages, [1, 2]);
     expect(bloc.state.hasRawItems, isTrue);
@@ -146,23 +169,22 @@ void main() {
   test(
     'keeps raw pages after an auto-continue failure and retries that page',
     () async {
-      final repository = _PagedVideoSearchRepository(
+      final setup = await pagedSearch(
         pages: {
-          1: [_video('h1', 'Spoiler one')],
-          2: [_video('keep', 'Safe page two')],
-          3: [_video('later', 'Safe page three')],
+          1: [filterTestVideo('h1', 'Spoiler one')],
+          2: [filterTestVideo('keep', 'Safe page two')],
+          3: [filterTestVideo('later', 'Safe page three')],
         },
         totalPages: 3,
         failOnce: {2},
-      );
-      final bloc = await videoBloc(
-        repository,
         rules: ContentFilterRules.fromKeywords(['spoiler']),
       );
+      final repository = setup.repository;
+      final bloc = setup.bloc;
 
       bloc.add(const FetchNextPage());
-      await _waitFor(() => repository.requestedPages.length == 2);
-      await _settle();
+      await waitForFilterCondition(() => repository.requestedPages.length == 2);
+      await settleFilterBloc();
 
       expect(repository.requestedPages, [1, 2]);
       expect(
@@ -177,7 +199,7 @@ void main() {
       expect(bloc.state.consecutiveEmptyVisiblePages, 1);
 
       bloc.add(const FetchNextPage());
-      await _settle();
+      await settleFilterBloc();
 
       // The retry asks for the same source page again, not the following one.
       expect(repository.requestedPages, [1, 2, 2]);
@@ -191,26 +213,31 @@ void main() {
   test(
     'dedupes pages before filtering and keeps the raw page cursor',
     () async {
-      final repository = _PagedVideoSearchRepository(
+      final setup = await pagedSearch(
         pages: {
-          1: [_video('a', 'Spoiler A'), _video('b', 'Safe B')],
-          2: [_video('b', 'Safe B'), _video('c', 'Spoiler C')],
+          1: [
+            filterTestVideo('a', 'Spoiler A'),
+            filterTestVideo('b', 'Safe B'),
+          ],
+          2: [
+            filterTestVideo('b', 'Safe B'),
+            filterTestVideo('c', 'Spoiler C'),
+          ],
         },
         totalPages: 2,
-      );
-      final bloc = await videoBloc(
-        repository,
         rules: ContentFilterRules.fromKeywords(['spoiler']),
       );
+      final repository = setup.repository;
+      final bloc = setup.bloc;
 
       bloc.add(const FetchNextPage());
-      await _settle();
+      await settleFilterBloc();
       expect(bloc.state.visiblePagingState.pages.single.map((v) => v.id), [
         'b',
       ]);
 
       bloc.add(const FetchNextPage());
-      await _settle();
+      await settleFilterBloc();
 
       expect(repository.requestedPages, [1, 2]);
       expect(bloc.state.pagingState.pages.map((p) => p.map((v) => v.id)), [
@@ -229,16 +256,20 @@ void main() {
   );
 
   test('rule changes recompute visible results from raw cache without refetch', () async {
-    final repository = _PagedVideoSearchRepository(
+    final setup = await pagedSearch(
       pages: {
-        1: [_video('keep', 'Safe title'), _video('hidden', 'Spoiler title')],
+        1: [
+          filterTestVideo('keep', 'Safe title'),
+          filterTestVideo('hidden', 'Spoiler title'),
+        ],
       },
       totalPages: 1,
     );
-    final bloc = await videoBloc(repository);
+    final repository = setup.repository;
+    final bloc = setup.bloc;
 
     bloc.add(const FetchNextPage());
-    await _settle();
+    await settleFilterBloc();
     expect(bloc.state.visiblePagingState.pages.single.map((v) => v.id), [
       'keep',
       'hidden',
@@ -247,16 +278,18 @@ void main() {
 
     // Adding rules hides already-loaded items without asking the source again.
     final spoiler = ContentFilterRules.fromKeywords(['spoiler']);
-    await applyRules(spoiler);
-    await _waitFor(() => bloc.state.contentFilterRules == spoiler);
+    await saveFilterRules(rulesRepository, spoiler);
+    await waitForFilterCondition(
+      () => bloc.state.contentFilterRules == spoiler,
+    );
     expect(bloc.state.visiblePagingState.pages.single.map((v) => v.id), [
       'keep',
     ]);
     expect(repository.requestedPages, [1]);
 
     // Removing rules restores hidden items from the raw cache.
-    await applyRules(ContentFilterRules.empty);
-    await _waitFor(
+    await saveFilterRules(rulesRepository, ContentFilterRules.empty);
+    await waitForFilterCondition(
       () => bloc.state.contentFilterRules == ContentFilterRules.empty,
     );
     expect(bloc.state.visiblePagingState.pages.single.map((v) => v.id), [
@@ -270,26 +303,32 @@ void main() {
     'a response that lands after a rule update uses the latest rules',
     () async {
       final repository = _DeferredVideoSearchRepository();
-      final bloc = await videoBloc(repository);
+      final bloc = await searchBloc(
+        repository,
+        searchKind: SearchKind.video,
+        query: 'flutter',
+      );
 
       bloc.add(const FetchNextPage());
-      await _waitFor(() => repository.pending.length == 1);
+      await waitForFilterCondition(() => repository.pending.length == 1);
 
       final spoiler = ContentFilterRules.fromKeywords(['spoiler']);
-      await applyRules(spoiler);
-      await _waitFor(() => bloc.state.contentFilterRules == spoiler);
+      await saveFilterRules(rulesRepository, spoiler);
+      await waitForFilterCondition(
+        () => bloc.state.contentFilterRules == spoiler,
+      );
 
       repository.pending
           .removeAt(0)
           .complete(
             Result.success(
               _page(1, [
-                _video('keep', 'Safe title'),
-                _video('hidden', 'Spoiler title'),
+                filterTestVideo('keep', 'Safe title'),
+                filterTestVideo('hidden', 'Spoiler title'),
               ], totalPages: 1),
             ),
           );
-      await _settle();
+      await settleFilterBloc();
 
       expect(bloc.state.pagingState.pages.single.map((v) => v.id), [
         'keep',
@@ -307,10 +346,15 @@ void main() {
     () async {
       final repository = _DeferredVideoSearchRepository();
       final spoiler = ContentFilterRules.fromKeywords(['spoiler']);
-      final bloc = await videoBloc(repository, rules: spoiler);
+      final bloc = await searchBloc(
+        repository,
+        searchKind: SearchKind.video,
+        query: 'flutter',
+        rules: spoiler,
+      );
 
       bloc.add(const FetchNextPage());
-      await _waitFor(() => repository.pending.length == 1);
+      await waitForFilterCondition(() => repository.pending.length == 1);
 
       bloc.add(
         ApplySearchOptions(
@@ -318,7 +362,7 @@ void main() {
           sortOption: PhotoOrVideoSearchSort.pubdate,
         ),
       );
-      await _settle();
+      await settleFilterBloc();
       // The new query waits for the in-flight request to finish.
       expect(repository.pending, hasLength(1));
 
@@ -326,22 +370,22 @@ void main() {
           .removeAt(0)
           .complete(
             Result.success(
-              _page(1, [_video('stale', 'Safe stale')], totalPages: 1),
+              _page(1, [filterTestVideo('stale', 'Safe stale')], totalPages: 1),
             ),
           );
-      await _waitFor(() => repository.pending.length == 1);
+      await waitForFilterCondition(() => repository.pending.length == 1);
 
       repository.pending
           .removeAt(0)
           .complete(
             Result.success(
               _page(1, [
-                _video('fresh', 'Safe fresh'),
-                _video('hidden', 'Spoiler fresh'),
+                filterTestVideo('fresh', 'Safe fresh'),
+                filterTestVideo('hidden', 'Spoiler fresh'),
               ], totalPages: 1),
             ),
           );
-      await _settle();
+      await settleFilterBloc();
 
       expect(repository.requestedPages, [1, 1]);
       expect(
@@ -361,31 +405,36 @@ void main() {
   test('closing during auto-continue stops further source requests', () async {
     final repository = _DeferredVideoSearchRepository();
     final spoiler = ContentFilterRules.fromKeywords(['spoiler']);
-    final bloc = await videoBloc(repository, rules: spoiler);
+    final bloc = await searchBloc(
+      repository,
+      searchKind: SearchKind.video,
+      query: 'flutter',
+      rules: spoiler,
+    );
     addTearDown(() async {
       if (!bloc.isClosed) await bloc.close();
     });
 
     bloc.add(const FetchNextPage());
-    await _waitFor(() => repository.pending.length == 1);
+    await waitForFilterCondition(() => repository.pending.length == 1);
     repository.pending
         .removeAt(0)
         .complete(
           Result.success(
-            _page(1, [_video('h1', 'Spoiler one')], totalPages: 5),
+            _page(1, [filterTestVideo('h1', 'Spoiler one')], totalPages: 5),
           ),
         );
-    await _waitFor(() => repository.pending.length == 1);
+    await waitForFilterCondition(() => repository.pending.length == 1);
 
     await bloc.close();
     repository.pending
         .removeAt(0)
         .complete(
           Result.success(
-            _page(2, [_video('h2', 'Spoiler two')], totalPages: 5),
+            _page(2, [filterTestVideo('h2', 'Spoiler two')], totalPages: 5),
           ),
         );
-    await _settle();
+    await settleFilterBloc();
 
     expect(repository.requestedPages, [1, 2]);
     expect(bloc.isClosed, isTrue);
@@ -410,26 +459,25 @@ void main() {
     }
   }
 
-  Future<void> waitForRulesOnWidget(
-    WidgetTester tester,
-    SearchResultBloc<VideoModel> bloc,
-    ContentFilterRules rules,
-  ) async {
-    for (var i = 0; i < 20 && bloc.state.contentFilterRules != rules; i++) {
-      await tester.pump();
-    }
-    expect(bloc.state.contentFilterRules, rules);
-  }
-
-  testWidgets('shows the source empty state when a search has no results', (
-    tester,
-  ) async {
+  Future<
+    ({
+      _PagedVideoSearchRepository repository,
+      SearchResultBloc<VideoModel> bloc,
+    })
+  >
+  pumpVideoSearch(
+    WidgetTester tester, {
+    required Map<int, List<VideoModel>> pages,
+    required int totalPages,
+    Set<int>? failOnce,
+  }) async {
     final repository = _PagedVideoSearchRepository(
-      pages: const {},
-      totalPages: 1,
+      pages: pages,
+      totalPages: totalPages,
+      failOnce: failOnce,
     );
     final rules = ContentFilterRules.fromKeywords(['spoiler']);
-    await tester.runAsync(() => applyRules(rules));
+    await tester.runAsync(() => saveFilterRules(rulesRepository, rules));
     final bloc = SearchResultBloc<VideoModel>(
       searchContentsRepository: repository,
       query: 'flutter',
@@ -440,8 +488,18 @@ void main() {
     addTearDown(bloc.close);
 
     await tester.pumpWidget(searchApp(bloc));
-    await waitForRulesOnWidget(tester, bloc, rules);
+    for (var i = 0; i < 20 && bloc.state.contentFilterRules != rules; i++) {
+      await tester.pump();
+    }
+    expect(bloc.state.contentFilterRules, rules);
     await settleWidget(tester);
+    return (repository: repository, bloc: bloc);
+  }
+
+  testWidgets('shows the source empty state when a search has no results', (
+    tester,
+  ) async {
+    await pumpVideoSearch(tester, pages: const {}, totalPages: 1);
 
     expect(find.text('Nothing found'), findsOneWidget);
     expect(
@@ -454,26 +512,13 @@ void main() {
   testWidgets(
     'distinguishes filtered-empty results and offers no fake next page',
     (tester) async {
-      final repository = _PagedVideoSearchRepository(
+      await pumpVideoSearch(
+        tester,
         pages: {
-          1: [_video('hidden', 'Spoiler title')],
+          1: [filterTestVideo('hidden', 'Spoiler title')],
         },
         totalPages: 1,
       );
-      final rules = ContentFilterRules.fromKeywords(['spoiler']);
-      await tester.runAsync(() => applyRules(rules));
-      final bloc = SearchResultBloc<VideoModel>(
-        searchContentsRepository: repository,
-        query: 'flutter',
-        sourceId: 'bilibili',
-        searchKind: SearchKind.video,
-        contentFilterRulesRepository: rulesRepository,
-      );
-      addTearDown(bloc.close);
-
-      await tester.pumpWidget(searchApp(bloc));
-      await waitForRulesOnWidget(tester, bloc, rules);
-      await settleWidget(tester);
 
       expect(
         find.text('All results are hidden by your content filter rules.'),
@@ -488,30 +533,17 @@ void main() {
   testWidgets('offers continue loading after 5 hidden pages and loads page 6', (
     tester,
   ) async {
-    final repository = _PagedVideoSearchRepository(
+    final setup = await pumpVideoSearch(
+      tester,
       pages: {
         for (var page = 1; page <= 5; page++)
-          page: [_video('h$page', 'Spoiler $page')],
-        6: [_video('keep', 'Safe title on page six')],
+          page: [filterTestVideo('h$page', 'Spoiler $page')],
+        6: [filterTestVideo('keep', 'Safe title on page six')],
       },
       totalPages: 6,
     );
-    final rules = ContentFilterRules.fromKeywords(['spoiler']);
-    await tester.runAsync(() => applyRules(rules));
-    final bloc = SearchResultBloc<VideoModel>(
-      searchContentsRepository: repository,
-      query: 'flutter',
-      sourceId: 'bilibili',
-      searchKind: SearchKind.video,
-      contentFilterRulesRepository: rulesRepository,
-    );
-    addTearDown(bloc.close);
 
-    await tester.pumpWidget(searchApp(bloc));
-    await waitForRulesOnWidget(tester, bloc, rules);
-    await settleWidget(tester);
-
-    expect(repository.requestedPages, [1, 2, 3, 4, 5]);
+    expect(setup.repository.requestedPages, [1, 2, 3, 4, 5]);
     expect(
       find.text('All results are hidden by your content filter rules.'),
       findsOneWidget,
@@ -521,7 +553,7 @@ void main() {
     await tester.tap(find.text('Load more'));
     await settleWidget(tester);
 
-    expect(repository.requestedPages, [1, 2, 3, 4, 5, 6]);
+    expect(setup.repository.requestedPages, [1, 2, 3, 4, 5, 6]);
     expect(find.text('Safe title on page six'), findsOneWidget);
     expect(find.text('Load more'), findsNothing);
   });
@@ -529,30 +561,17 @@ void main() {
   testWidgets(
     'offers retry for a failed hidden-page load and keeps raw progress',
     (tester) async {
-      final repository = _PagedVideoSearchRepository(
+      final setup = await pumpVideoSearch(
+        tester,
         pages: {
-          1: [_video('h1', 'Spoiler one')],
-          2: [_video('keep', 'Safe title on page two')],
+          1: [filterTestVideo('h1', 'Spoiler one')],
+          2: [filterTestVideo('keep', 'Safe title on page two')],
         },
         totalPages: 2,
         failOnce: {2},
       );
-      final rules = ContentFilterRules.fromKeywords(['spoiler']);
-      await tester.runAsync(() => applyRules(rules));
-      final bloc = SearchResultBloc<VideoModel>(
-        searchContentsRepository: repository,
-        query: 'flutter',
-        sourceId: 'bilibili',
-        searchKind: SearchKind.video,
-        contentFilterRulesRepository: rulesRepository,
-      );
-      addTearDown(bloc.close);
 
-      await tester.pumpWidget(searchApp(bloc));
-      await waitForRulesOnWidget(tester, bloc, rules);
-      await settleWidget(tester);
-
-      expect(repository.requestedPages, [1, 2]);
+      expect(setup.repository.requestedPages, [1, 2]);
       expect(find.text('Failed to load. Try again later'), findsOneWidget);
       expect(find.text('Retry'), findsOneWidget);
 
@@ -560,7 +579,7 @@ void main() {
       await settleWidget(tester);
 
       // Retry repeats the failed source page instead of restarting page one.
-      expect(repository.requestedPages, [1, 2, 2]);
+      expect(setup.repository.requestedPages, [1, 2, 2]);
       expect(find.text('Safe title on page two'), findsOneWidget);
     },
   );
@@ -572,19 +591,15 @@ void main() {
         CreatorProfile(id: 'alice', name: 'alice spoiler'),
       ]);
       final rules = ContentFilterRules.fromKeywords(['alice']);
-      await applyRules(rules);
-      final bloc = SearchResultBloc<CreatorProfile>(
-        searchContentsRepository: repository,
-        query: 'alice',
-        sourceId: 'bilibili',
+      final bloc = await searchBloc(
+        repository,
         searchKind: SearchKind.channel,
-        contentFilterRulesRepository: rulesRepository,
+        query: 'alice',
+        rules: rules,
       );
-      addTearDown(bloc.close);
-      await _waitFor(() => bloc.state.contentFilterRules == rules);
 
       bloc.add(const FetchNextPage());
-      await _settle();
+      await settleFilterBloc();
 
       expect(bloc.state.visiblePagingState.pages.single.single.id, 'alice');
       expect(bloc.state.isFilteredEmpty, isFalse);
@@ -592,41 +607,18 @@ void main() {
   );
 }
 
-VideoModel _video(String id, String title) =>
-    VideoModel(id: id, title: title, url: 'https://example.com/$id');
-
 Page<VideoModel> _page(
   int number,
   List<VideoModel> data, {
   required int totalPages,
 }) => Page<VideoModel>(data: data, number: number, totalPages: totalPages);
 
-Future<void> _settle() async {
-  for (var i = 0; i < 8; i++) {
-    await Future<void>.delayed(Duration.zero);
-  }
-}
-
-Future<void> _waitFor(bool Function() condition) async {
-  for (var i = 0; i < 200; i++) {
-    if (condition()) return;
-    await Future<void>.delayed(Duration.zero);
-  }
-  fail('Condition was not met');
-}
-
 class _PagedVideoSearchRepository({
   required final Map<int, List<VideoModel>> pages,
   required final int totalPages,
   final Set<int>? failOnce,
-}) implements SearchContentsRepository<VideoModel> {
+}) extends FilterTestSearchRepository<VideoModel> {
   final List<int> requestedPages = [];
-
-  @override
-  List<FilterGroup> get filters => const [];
-
-  @override
-  List<SortOption> get sortOptions => const [];
 
   @override
   Future<PagedResult<VideoModel>> search(SearchQuery searchQuery) async {
@@ -642,14 +634,11 @@ class _PagedVideoSearchRepository({
 }
 
 class _DeferredVideoSearchRepository()
-    implements SearchContentsRepository<VideoModel> {
+    extends FilterTestSearchRepository<VideoModel> {
   final List<SearchQuery> queries = [];
   final List<Completer<PagedResult<VideoModel>>> pending = [];
 
   List<int> get requestedPages => [for (final query in queries) query.pageKey];
-
-  @override
-  List<FilterGroup> get filters => const [];
 
   @override
   List<SortOption> get sortOptions => const [
@@ -666,14 +655,8 @@ class _DeferredVideoSearchRepository()
   }
 }
 
-class const _CreatorSearchRepository(final List<CreatorProfile> items)
-    implements SearchContentsRepository<CreatorProfile> {
-  @override
-  List<FilterGroup> get filters => const [];
-
-  @override
-  List<SortOption> get sortOptions => const [];
-
+class _CreatorSearchRepository(final List<CreatorProfile> items)
+    extends FilterTestSearchRepository<CreatorProfile> {
   @override
   Future<PagedResult<CreatorProfile>> search(SearchQuery searchQuery) async {
     return Result.success(
