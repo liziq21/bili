@@ -139,9 +139,15 @@ class _SearchResultState<T>() extends State<SearchResult<T>> {
                     slivers: [
                       PagedSliverGrid<int, T>(
                         state: state,
-                        fetchNextPage: () => context
-                            .read<SearchResultBloc<T>>()
-                            .add(const FetchNextPage()),
+                        fetchNextPage: () {
+                          final bloc = context.read<SearchResultBloc<T>>();
+                          // infinite_scroll_pagination 6.0.0 在
+                          // subsequentPageError 状态下滚动到阈值仍会触发
+                          // fetchNextPage；失败态（含限流冷却期）只能由重试按钮
+                          // 显式触发，避免滚动绕过冷却并自动重发请求。
+                          if (bloc.state.pagingState.error != null) return;
+                          bloc.add(const FetchNextPage());
+                        },
                         builderDelegate: PagedChildBuilderDelegate(
                           itemBuilder: (context, item, index) {
                             final withWidth = widget.itemBuilderWithWidth;
