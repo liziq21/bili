@@ -9,6 +9,8 @@ import 'package:model/model.dart';
 
 import '../../../data/repository/user_data/user_data_repository.dart';
 import '../../../datastore/preferences_data_source.dart';
+import '../../../domain/content_filter_rules.dart';
+import '../../../domain/content_filter_rules_repository.dart';
 import '../../../domain/effective_source_capabilities.dart';
 import '../../../domain/feed_load_manager.dart';
 import '../../../domain/paged_request.dart';
@@ -39,10 +41,17 @@ class HomeBloc({
     on<FeedsRequested>(_onFeedsRequested);
     on<FilterSelected>(_onFilterSelected);
     on<FeedNextPageRequested>(_onFeedNextPageRequested);
+    on<ContentFilterRulesChanged>(_onContentFilterRulesChanged);
 
     _configSubscription = _preferences
         ?.streamOf(PreferencesKey.homeConfig)
         .listen((_) => add(HomeConfigChanged()));
+    final prefs = _preferences;
+    _filterSubscription = prefs == null
+        ? null
+        : ContentFilterRulesRepository(prefs)
+              .watch()
+              .listen((rules) => add(ContentFilterRulesChanged(rules)));
 
     add(FeedsRequested());
   }
@@ -58,6 +67,7 @@ class HomeBloc({
   /// 所以要按 (kind, feedId) 分开，不能只按 id 计。
   final Map<(HomeFilterKind, String), RequestGeneration> _generations = {};
   StreamSubscription<String>? _configSubscription;
+  StreamSubscription<ContentFilterRules>? _filterSubscription;
 
   RequestGeneration _generationOf(HomeFilterKind kind, String feedId) =>
       _generations.putIfAbsent((kind, feedId), RequestGeneration.new);
@@ -107,6 +117,12 @@ class HomeBloc({
       ),
       null => HomeConfig({}),
     };
+    final contentFilterRules = switch (_preferences) {
+      final preferences? => await ContentFilterRulesRepository(
+        preferences,
+      ).load(),
+      null => ContentFilterRules.empty,
+    };
     if (emit.isDone) return;
 
     final videoFeeds = _effective.videoFeeds;
@@ -123,25 +139,34 @@ class HomeBloc({
     emit(
       state.copyWith(
         homeConfig: homeConfig,
+        contentFilterRules: contentFilterRules,
         isRefreshing: event.refresh,
         videoSections: [
           for (final feed in videoFeeds)
-            (previousVideo[feed.id] ??
-                    FeedSectionState<VideoModel>(
-                      id: feed.id,
-                      title: feed.title,
-                      ranked: feed.isRanked,
-                    ))
-                .copyWith(title: feed.title),
+            _applyRules(
+              (previousVideo[feed.id] ??
+                      FeedSectionState<VideoModel>(
+                        id: feed.id,
+                        title: feed.title,
+                        ranked: feed.isRanked,
+                      ))
+                  .copyWith(title: feed.title),
+              contentFilterRules,
+              (video) => video.title,
+            ),
         ],
         liveSections: [
           for (final feed in liveFeeds)
-            (previousLive[feed.id] ??
-                    FeedSectionState<LiveRoomModel>(
-                      id: feed.id,
-                      title: feed.title,
-                    ))
-                .copyWith(title: feed.title),
+            _applyRules(
+              (previousLive[feed.id] ??
+                      FeedSectionState<LiveRoomModel>(
+                        id: feed.id,
+                        title: feed.title,
+                      ))
+                  .copyWith(title: feed.title),
+              contentFilterRules,
+              (room) => room.title,
+            ),
         ],
       ),
     );
@@ -192,8 +217,43 @@ class HomeBloc({
         status: FeedStatus.loading,
         pageKey: 0,
         hasMore: false,
+        consecutiveEmptyVisiblePages: 0,
         clearError: true,
       );
+
+  /// Recomputes visible items from the raw loaded items with the latest rules.
+  FeedSectionState<T> _applyRules<T>(
+    FeedSectionState<T> section,
+    ContentFilterRules rules,
+    String? Function(T) titleOf,
+  ) => section.copyWith(
+    items: rules.filter(section.allItems, titleOf),
+    rawItems: section.allItems,
+    consecutiveEmptyVisiblePages: 0,
+  );
+
+  /// Rules changed in storage: recompute visible items from loaded raw data.
+  /// No new source request is fired here; the user can continue from the UI.
+  void _onContentFilterRulesChanged(
+    ContentFilterRulesChanged event,
+    Emitter<HomeState> emit,
+  ) {
+    final rules = event.rules;
+    if (rules == state.contentFilterRules) return;
+    emit(
+      state.copyWith(
+        contentFilterRules: rules,
+        videoSections: [
+          for (final section in state.videoSections)
+            _applyRules(section, rules, (video) => video.title),
+        ],
+        liveSections: [
+          for (final section in state.liveSections)
+            _applyRules(section, rules, (room) => room.title),
+        ],
+      ),
+    );
+  }
 
   /// 加载当前选中 Feed 的第一页。
   ///
@@ -232,6 +292,7 @@ class HomeBloc({
               status: FeedStatus.loading,
               pageKey: 0,
               hasMore: false,
+              consecutiveEmptyVisiblePages: 0,
               clearError: true,
             ),
           ),
@@ -255,6 +316,7 @@ class HomeBloc({
               status: FeedStatus.loading,
               pageKey: 0,
               hasMore: false,
+              consecutiveEmptyVisiblePages: 0,
               clearError: true,
             ),
           ),
@@ -296,33 +358,56 @@ class HomeBloc({
     final section = state.videoSections
         .where((section) => section.id == event.feedId)
         .firstOrNull;
-    // 首屏加载或刷新进行中时不能续页：那会把请求世代推进一格，让马上返回的
-    // 首屏响应变成过期数据，列表停在刷新前的旧条目上。
-    if (section == null ||
-        section.status == FeedStatus.loading ||
-        section.status == FeedStatus.initial ||
-        !section.hasMore ||
-        section.isLoadingMore) {
+    if (section != null) {
+      // 首屏加载或刷新进行中时不能续页：那会把请求世代推进一格，让马上返回的
+      // 首屏响应变成过期数据，列表停在刷新前的旧条目上。
+      if (!_canRequestNextPage(section)) return;
+      final feed = _effective.videoFeeds
+          .where((feed) => feed.id == event.feedId)
+          .firstOrNull;
+      if (feed == null) return;
+
+      emit(
+        _replaceVideoSection(
+          section.copyWith(status: FeedStatus.loadingMore, clearError: true),
+        ),
+      );
+      await _fetchVideoPage(
+        feed,
+        emit,
+        sourceId: source.id,
+        pageKey: section.pageKey + 1,
+      );
       return;
     }
 
-    final feed = _effective.videoFeeds
+    final liveSection = state.liveSections
+        .where((section) => section.id == event.feedId)
+        .firstOrNull;
+    if (liveSection == null || !_canRequestNextPage(liveSection)) return;
+    final liveFeed = _effective.liveFeeds
         .where((feed) => feed.id == event.feedId)
         .firstOrNull;
-    if (feed == null) return;
+    if (liveFeed == null) return;
 
     emit(
-      _replaceVideoSection(
-        section.copyWith(status: FeedStatus.loadingMore, clearError: true),
+      _replaceLiveSection(
+        liveSection.copyWith(status: FeedStatus.loadingMore, clearError: true),
       ),
     );
-    await _fetchVideoPage(
-      feed,
+    await _fetchLivePage(
+      liveFeed,
       emit,
       sourceId: source.id,
-      pageKey: section.pageKey + 1,
+      pageKey: liveSection.pageKey + 1,
     );
   }
+
+  bool _canRequestNextPage(FeedSectionState<Object> section) =>
+      section.status != FeedStatus.loading &&
+      section.status != FeedStatus.initial &&
+      section.hasMore &&
+      !section.isLoadingMore;
 
   Future<void> _fetchVideoPage(
     VideoFeedRemoteDataSource feed,
@@ -345,7 +430,30 @@ class HomeBloc({
         .firstOrNull;
     if (current == null) return;
 
-    emit(_replaceVideoSection(_merge(current, result, pageKey: pageKey)));
+    final merged = _merge(
+      current,
+      result,
+      pageKey: pageKey,
+      rules: state.contentFilterRules,
+      titleOf: (video) => video.title,
+    );
+    emit(_replaceVideoSection(merged));
+    if (emit.isDone || merged.status != FeedStatus.success) return;
+    if (!shouldAutoContinueEmptyVisiblePage(
+      hasVisibleItems: merged.hasVisibleItems,
+      hasNextPage: merged.hasMore,
+      consecutiveEmptyVisiblePages: merged.consecutiveEmptyVisiblePages,
+    )) {
+      return;
+    }
+    // All items on this page are hidden: continue from the raw cursor so the
+    // user does not land on an empty list while more source pages exist.
+    emit(
+      _replaceVideoSection(
+        merged.copyWith(status: FeedStatus.loadingMore, clearError: true),
+      ),
+    );
+    await _fetchVideoPage(feed, emit, sourceId: sourceId, pageKey: pageKey + 1);
   }
 
   Future<void> _fetchLivePage(
@@ -369,27 +477,59 @@ class HomeBloc({
         .firstOrNull;
     if (current == null) return;
 
-    emit(_replaceLiveSection(_merge(current, result, pageKey: pageKey)));
+    final merged = _merge(
+      current,
+      result,
+      pageKey: pageKey,
+      rules: state.contentFilterRules,
+      titleOf: (room) => room.title,
+    );
+    emit(_replaceLiveSection(merged));
+    if (emit.isDone || merged.status != FeedStatus.success) return;
+    if (!shouldAutoContinueEmptyVisiblePage(
+      hasVisibleItems: merged.hasVisibleItems,
+      hasNextPage: merged.hasMore,
+      consecutiveEmptyVisiblePages: merged.consecutiveEmptyVisiblePages,
+    )) {
+      return;
+    }
+    emit(
+      _replaceLiveSection(
+        merged.copyWith(status: FeedStatus.loadingMore, clearError: true),
+      ),
+    );
+    await _fetchLivePage(feed, emit, sourceId: sourceId, pageKey: pageKey + 1);
   }
 
   FeedSectionState<T> _merge<T>(
     FeedSectionState<T> section,
     Result<Page<T>, Exception> result, {
     required int pageKey,
+    required ContentFilterRules rules,
+    required String? Function(T) titleOf,
   }) {
     return switch (result) {
-      Success(:final success) => section.copyWith(
-        status: FeedStatus.success,
-        items: pageKey <= 1
+      Success(:final success) => () {
+        final rawItems = pageKey <= 1
             ? success.data
-            : [...section.items, ...success.data],
-        pageKey: pageKey,
-        hasMore: hasNextSourcePage(
+            : [...section.allItems, ...success.data];
+        final pageVisibleEmpty = rules.filter(success.data, titleOf).isEmpty;
+        final consecutive = pageVisibleEmpty
+            ? (pageKey <= 1 ? 1 : section.consecutiveEmptyVisiblePages + 1)
+            : 0;
+        return section.copyWith(
+          status: FeedStatus.success,
+          items: rules.filter(rawItems, titleOf),
+          rawItems: rawItems,
+          consecutiveEmptyVisiblePages: consecutive,
           pageKey: pageKey,
-          totalPages: success.totalPages,
-        ),
-        clearError: true,
-      ),
+          hasMore: hasNextSourcePage(
+            pageKey: pageKey,
+            totalPages: success.totalPages,
+          ),
+          clearError: true,
+        );
+      }(),
       Error(:final error) => () {
         _log.warning('Failed to load feed ${section.id}', error);
         if (error is PaginationChainBrokenFailure && pageKey > 1) {
@@ -410,6 +550,7 @@ class HomeBloc({
   @override
   Future<void> close() async {
     await _configSubscription?.cancel();
+    await _filterSubscription?.cancel();
     return super.close();
   }
 

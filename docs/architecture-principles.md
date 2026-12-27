@@ -159,6 +159,18 @@ App Repository 与 Feature 依赖 `packages/data` 的 **capability interface**�
 - 续页令牌归来源包所有：YouTube 发现页 Feed 按 Feed 实例（live/gaming/podcasts）持有自己的令牌表与 epoch，搜索按「查询 + 参数」或「关键词 + 页码」再加实例隔离；令牌不进入 App 状态、App 查询身份、日志或通用分页协调器。切换 tab、刷新替换链、来源实例替换与旧响应晚到时，只有当前 epoch 的响应可以写回令牌。
 - 共享分页实现位于 `app/lib/domain/paged_request.dart`，由首页（`HomeBloc`）与搜索（`SearchResultBloc`）共用；搜索查询身份位于 `app/lib/domain/search_query_identity.dart`，只由搜索结果的 Bloc 与状态使用。搜索与 Feed 各自保留自己的 Bloc、状态与 UI，不引入通用 QueryBloc/PagingBloc，也不按来源 ID 或平台名称分支。来源专属的游标与续页令牌仍留在来源包内，不进入共享组件。
 
+## 11. 本地内容过滤与可见分页管线
+
+本地内容过滤（#1268）是客户端展示层能力，不是来源查询参数，也不是服务端筛选。规则模型与持久化位于纯 Dart 的 `app/lib/domain/content_filter_rules.dart` 与 `content_filter_rules_repository.dart`，不依赖 Flutter UI、具体 Bloc 或来源实现；`packages/data` 的 `Page<T>`、`PagedResult<T>`、`SearchQuery`、`SourceCapabilities` 与各来源 RemoteDataSource 契约保持不变，不另建平行查询或分页模型。
+
+- **规则与匹配**：规则默认关闭，空关键词等同不筛选；关键词去除首尾空白、大小写不敏感、按字面量匹配（非正则），任一关键词命中即隐藏；空关键词忽略，重复规则合并。缺失或空白标题保留，不把创作者名等字段隐式纳入匹配。配置通过现有偏好存储持久化并带 schema 版本，损坏或不支持的版本回退为空规则（不筛选）；规则设置 UI 属于单独交付。
+- **适用范围**：首页发现流（视频与直播 Feed）、搜索结果（视频与直播标题；创作者结果没有标题字段且不得按名称隐式匹配，因此保留）以及视频详情的相关推荐。历史、收藏、稍后观看、订阅管理、创作者主页与播放列表不应用过滤；本能力不删除原始数据、不向来源发送规则、不改变来源 API 参数。
+- **原始与可见数据**：过滤位于来源转换和必要去重之后、展示之前。`FeedSectionState` 保留来源原始条目（`rawItems` / `allItems`），`SearchResultState` 保留原始 `pagingState.pages`（去重后）；可见列表与可见分页状态由当前规则从原始缓存投影得到，过滤后的列表不能作为唯一缓存。分页页码、续页令牌、查询身份与请求世代始终以原始页/游标为准。
+- **规则更新与迟到响应**：规则变更只从已加载的原始缓存重算可见结果，不重发来源请求；规则删除后可恢复内容。响应到达时按当时的最新规则计算；来源/查询世代变化或在途请求属于旧一代时，响应按既有分页会话规则丢弃。订阅在各自 Bloc/页面释放时取消，不建立跨页面万能 Bloc 或通用表达式引擎。
+- **空页、继续与失败**：连续可见结果为空且来源仍有下一页时自动续页，单次最多自动加载 `kMaxConsecutiveEmptyPages = 5` 个来源页；达到上限仍有下一页时显示明确的继续加载入口，不宣告列表结束。失败保留已加载原始结果、游标与可重试位置，重试重复失败的来源页而不是回到首屏。界面区分「来源无结果」「全部被过滤」「仍有后续页」与「失败」。无分页的相关推荐不制造翻页入口。
+- **测试落点**：纯规则与仓库测试在 `app/test/domain/content_filter_rules_test.dart`；首页/搜索/相关推荐的状态与 Widget 测试在 `app/test/feature/home/home_content_filter_test.dart`、`app/test/feature/search/search_result_content_filter_test.dart`、`app/test/feature/video/recommendations_content_filter_test.dart`；历史与收藏不被过滤由 `app/test/feature/media_library/local_library_screen_test.dart` 验证。
+
+
 ## 附录 A：术语
 
 - **来源包（source package）**：`packages/bilibili`、`packages/youtube` 等提供具体平台能力的 Flutter 包。

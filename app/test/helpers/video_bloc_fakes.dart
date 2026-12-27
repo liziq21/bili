@@ -1,3 +1,4 @@
+import 'package:app/domain/content_filter_rules_repository.dart';
 import 'package:app/feature/video/bloc/video_bloc.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -7,6 +8,9 @@ class FakeVideoBloc(super.initialState)
     implements VideoBloc {
   @override
   final Duration detailTimeout = const Duration(seconds: 30);
+
+  @override
+  ContentFilterRulesRepository? get contentFilterRulesRepository => null;
 
   @override
   void add(VideoEvent event) {}

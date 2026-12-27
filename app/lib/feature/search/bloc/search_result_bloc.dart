@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:bloc/bloc.dart';
 import 'package:data/data.dart';
 // ignore: depend_on_referenced_packages
@@ -7,6 +9,8 @@ import 'package:logging/logging.dart';
 import 'package:model/model.dart';
 
 import '../../../data/repository/search_contents_repository.dart';
+import '../../../domain/content_filter_rules.dart';
+import '../../../domain/content_filter_rules_repository.dart';
 import '../../../domain/paged_request.dart';
 import '../../../domain/search_query_identity.dart';
 
@@ -18,6 +22,9 @@ class SearchResultBloc<T>({
   required final String query,
   required final String sourceId,
   required final SearchKind searchKind,
+
+  /// Unified local content filter entry; null keeps filtering disabled.
+  final ContentFilterRulesRepository? contentFilterRulesRepository,
 }) extends Bloc<SearchResultEvent, SearchResultState<T>> {
   this
     : super(
@@ -38,6 +45,11 @@ class SearchResultBloc<T>({
     // 叠在同一个风控窗口里，也会把期间多次改动合并成一次请求。
     on<ApplySearchOptions>(_onApplySearchOptions);
     on<FetchNextPage>(_onFetchNextPage);
+    on<ContentFilterRulesChanged>(_onContentFilterRulesChanged);
+
+    _filterSubscription = contentFilterRulesRepository?.watch().listen(
+      (rules) => add(ContentFilterRulesChanged(rules)),
+    );
   }
 
   // 仓库筛选/排序元数据是构造期已知的只读配置，供页面首次构建选项；
@@ -56,6 +68,8 @@ class SearchResultBloc<T>({
   SortOption? _desiredSort;
   bool _refreshRequested = false;
   bool _nextPageRequested = false;
+  bool _autoContinueRequested = false;
+  StreamSubscription<ContentFilterRules>? _filterSubscription;
 
   /// 同一时刻只有一个驱动循环，所有请求都由它串行发出。
   bool _pumping = false;
@@ -95,6 +109,7 @@ class SearchResultBloc<T>({
         filters: filters,
         currentSort: event.sortOption,
         pendingRefresh: true,
+        consecutiveEmptyVisiblePages: 0,
         pagingState: state.pagingState.copyWith(isLoading: true, error: null),
       ),
     );
@@ -109,6 +124,23 @@ class SearchResultBloc<T>({
     if (state.pagingState.isLoading) return;
     _nextPageRequested = true;
     await _pump(emit);
+  }
+
+  /// Rules changed in storage: recompute visible items from the raw pages.
+  /// No new source request is fired from here.
+  void _onContentFilterRulesChanged(
+    ContentFilterRulesChanged event,
+    Emitter<SearchResultState<T>> emit,
+  ) {
+    if (emit.isDone) return;
+    final rules = event.rules;
+    if (rules == state.contentFilterRules) return;
+    emit(
+      state.copyWith(
+        contentFilterRules: rules,
+        consecutiveEmptyVisiblePages: 0,
+      ),
+    );
   }
 
   Future<void> _pump(Emitter<SearchResultState<T>> emit) async {
@@ -132,11 +164,19 @@ class SearchResultBloc<T>({
             ),
           );
           await _runSearch(emit);
+          _queueAutoContinueIfNeeded();
           continue;
         }
         if (_nextPageRequested) {
           _nextPageRequested = false;
           await _runSearch(emit);
+          _queueAutoContinueIfNeeded();
+          continue;
+        }
+        if (_autoContinueRequested) {
+          _autoContinueRequested = false;
+          await _runSearch(emit);
+          _queueAutoContinueIfNeeded();
           continue;
         }
         break;
@@ -144,6 +184,12 @@ class SearchResultBloc<T>({
     } finally {
       _pumping = false;
     }
+  }
+
+  /// Schedules one more page only when the just-loaded page left the visible
+  /// list empty, the source still has a next page and the bound is not reached.
+  void _queueAutoContinueIfNeeded() {
+    if (state.shouldAutoContinueEmptyPage) _autoContinueRequested = true;
   }
 
   /// 页码由 [SearchResultState.searchQuery] 决定：首屏刷新（含失败后的重试）
@@ -166,6 +212,18 @@ class SearchResultBloc<T>({
 
     switch (result) {
       case Success(:final success):
+        final pages = _dedupePages(
+          commitsIdentity
+              ? [success.data]
+              : [...state.pagingState.pages, success.data],
+        );
+        // Filtering happens after dedupe; paging progress still follows the raw
+        // source pages. The current rules apply when the response lands.
+        final rules = state.contentFilterRules;
+        final pageVisibleEmpty = rules.filter(pages.last, _itemTitle).isEmpty;
+        final consecutive = pageVisibleEmpty
+            ? (commitsIdentity ? 1 : state.consecutiveEmptyVisiblePages + 1)
+            : 0;
         emit(
           state.copyWith(
             // 首屏成功才提交 displayed 身份；续页成功沿用现有身份。
@@ -173,12 +231,9 @@ class SearchResultBloc<T>({
                 ? requestedIdentity
                 : state.displayedQueryIdentity,
             pendingRefresh: false,
+            consecutiveEmptyVisiblePages: consecutive,
             pagingState: state.pagingState.copyWith(
-              pages: _dedupePages(
-                commitsIdentity
-                    ? [success.data]
-                    : [...state.pagingState.pages, success.data],
-              ),
+              pages: pages,
               keys: commitsIdentity
                   ? [searchQuery.pageKey]
                   : [...state.pagingState.keys, searchQuery.pageKey],
@@ -219,6 +274,12 @@ class SearchResultBloc<T>({
         );
     }
   }
+
+  @override
+  Future<void> close() async {
+    await _filterSubscription?.cancel();
+    return super.close();
+  }
 }
 
 /// Drops entries whose stable id already appeared in an earlier page.
@@ -243,4 +304,14 @@ Object? _itemId<T>(T item) => switch (item) {
   CreatorProfile() => (CreatorProfile, item.id),
   LiveRoomModel() => (LiveRoomModel, item.id),
   _ => item,
+};
+
+/// Title used by local content filter rules for a search result item.
+///
+/// Creators have no title field, and creator names must not be matched
+/// implicitly, so they are always preserved.
+String? _itemTitle<T>(T item) => switch (item) {
+  VideoModel() => item.title,
+  LiveRoomModel() => item.title,
+  _ => null,
 };

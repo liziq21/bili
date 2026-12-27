@@ -20,3 +20,7 @@ class FilterSelected(final String filterId) extends HomeEvent;
 
 /// 为指定 Feed 追加下一页
 class FeedNextPageRequested(final String feedId) extends HomeEvent;
+
+/// 本地内容过滤规则从设置存储加载或更新
+class ContentFilterRulesChanged(final ContentFilterRules rules)
+    extends HomeEvent;

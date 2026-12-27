@@ -2264,5 +2264,17 @@
   "feedRefreshRetryFailed": "仍然刷新失败，请稍后再试。",
   "@feedRefreshRetryFailed": {
     "description": "Snack bar shown when retrying a failed source fails again"
+  },
+  "feedFilteredEmpty": "该推荐流的内容均已被关键词过滤规则隐藏。",
+  "@feedFilteredEmpty": {
+    "description": "首页发现流 - 已加载条目全部被本地内容过滤规则隐藏时的空态"
+  },
+  "searchResultsFiltered": "搜索结果均已被关键词过滤规则隐藏。",
+  "@searchResultsFiltered": {
+    "description": "搜索结果 - 已加载结果全部被本地内容过滤规则隐藏时的空态"
+  },
+  "recommendationsFiltered": "相关推荐均已被关键词过滤规则隐藏。",
+  "@recommendationsFiltered": {
+    "description": "视频详情相关推荐 - 已加载推荐全部被本地内容过滤规则隐藏时的提示"
   }
 }

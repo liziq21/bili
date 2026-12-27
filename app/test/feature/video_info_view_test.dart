@@ -3,6 +3,7 @@ import 'dart:ui' show SemanticsAction;
 import 'package:app/app_scaffold.dart';
 import 'package:app/datastore/preferences_data_source.dart';
 import 'package:app/design/design.dart';
+import 'package:app/domain/content_filter_rules_repository.dart';
 import 'package:app/domain/data_source_config.dart';
 import 'package:app/domain/effective_source_capabilities.dart';
 import 'package:app/feature/video/bloc/video_bloc.dart';
@@ -33,6 +34,9 @@ class MockVideoBloc(super.initialState)
     implements VideoBloc {
   @override
   final Duration detailTimeout = const Duration(seconds: 30);
+
+  @override
+  ContentFilterRulesRepository? get contentFilterRulesRepository => null;
 
   /// Events the UI dispatched, so retry buttons can be asserted end to end.
   final List<VideoEvent> dispatched = [];

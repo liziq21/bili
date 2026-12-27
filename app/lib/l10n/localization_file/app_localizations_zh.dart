@@ -1505,4 +1505,13 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get feedRefreshRetryFailed => '仍然刷新失败，请稍后再试。';
+
+  @override
+  String get feedFilteredEmpty => '该推荐流的内容均已被关键词过滤规则隐藏。';
+
+  @override
+  String get searchResultsFiltered => '搜索结果均已被关键词过滤规则隐藏。';
+
+  @override
+  String get recommendationsFiltered => '相关推荐均已被关键词过滤规则隐藏。';
 }

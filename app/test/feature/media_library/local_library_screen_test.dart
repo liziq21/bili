@@ -2,6 +2,8 @@
 
 import 'package:app/data/repository/local_library_repository.dart';
 import 'package:app/database/app_database.dart';
+import 'package:app/domain/content_filter_rules.dart';
+import 'package:app/domain/content_filter_rules_repository.dart';
 import 'package:app/design/design.dart';
 import 'package:app/feature/media_library/local_library_screen.dart';
 import 'package:app/feature/media_library/media_history_cubit.dart';
@@ -20,6 +22,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+
+import '../../helpers/preferences_fakes.dart';
 
 class const _FakeSource({required final String id}) extends MediaSource {
   @override
@@ -1320,6 +1324,66 @@ void main() {
     await pumpLibrary(tester);
     expect(find.byIcon(AppIcons.dragHandle), findsNothing);
   });
+
+  testLibraryWidgets(
+    'does not hide watch history or bookmarks that match content filter rules',
+    (tester) async {
+      final preferences = useInMemoryPreferences();
+      final saved = await ContentFilterRulesRepository(preferences)
+          .save(ContentFilterRules.fromKeywords(['spoiler']));
+      expect(saved.isSuccess(), isTrue);
+
+      await repository.setBookmark(
+        sourceId: 'bilibili',
+        video: const VideoModel(
+          id: 'fav-1',
+          title: 'Spoiler favorite',
+          url: 'https://example.com/fav-1',
+        ),
+        bookmarked: true,
+      );
+      await database.videoDao.insertVideo((
+        MediaCompanion(
+          sourceId: Value('bilibili'),
+          originalId: Value('hist-1'),
+          title: Value('Spoiler history'),
+          url: Value('https://example.com/hist-1'),
+        ),
+        VideoCompanion(duration: Value(BigInt.from(60))),
+      ));
+      final media = await database.videoDao.getVideoMedia('bilibili', 'hist-1');
+      await database.mediaHistoryDao.insertMediaHistory(
+        MediaHistoryCompanion(
+          mediaId: Value(media!.$1.internalId),
+          accessedAt: Value(DateTime(2026)),
+        ),
+      );
+      final cubit = MediaHistoryCubit(
+        mediaHistoryDao: database.mediaHistoryDao,
+      );
+      addTearDown(() async {
+        if (!cubit.isClosed) await cubit.close();
+      });
+
+      await tester.pumpWidget(
+        app(
+          LocalLibraryScreen(
+            history: BlocProvider<MediaHistoryCubit>.value(
+              value: cubit,
+              child: MediaLibraryScreen(onVideoTap: (_, _) {}),
+            ),
+            onVideoTap: (_, _) {},
+            onCreatorTap: (_, _) {},
+          ),
+        ),
+      );
+      await pumpLibrary(tester);
+
+      expect(find.text('Spoiler history'), findsOneWidget);
+      await openTab(tester, '收藏');
+      expect(find.text('Spoiler favorite'), findsOneWidget);
+    },
+  );
 }
 
 MediaSource _bilibili() => const _FakeSource(id: 'bilibili');

@@ -2788,6 +2788,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Still couldn\'t refresh. Try again later.'**
   String get feedRefreshRetryFailed;
+
+  /// Home discovery feed - empty state when every loaded item is hidden by local content filter rules
+  ///
+  /// In en, this message translates to:
+  /// **'All items in this feed are hidden by your content filter rules.'**
+  String get feedFilteredEmpty;
+
+  /// Search results - empty state when every loaded result is hidden by local content filter rules
+  ///
+  /// In en, this message translates to:
+  /// **'All results are hidden by your content filter rules.'**
+  String get searchResultsFiltered;
+
+  /// Video detail related recommendations - state when every loaded recommendation is hidden by local content filter rules
+  ///
+  /// In en, this message translates to:
+  /// **'All recommendations are hidden by your content filter rules.'**
+  String get recommendationsFiltered;
 }
 
 class _AppLocalizationsDelegate

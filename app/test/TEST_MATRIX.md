@@ -6,13 +6,13 @@
 
 | 分类 | 文件数 |
 |------|--------|
-| unit | 67 |
-| widget | 102 |
+| unit | 68 |
+| widget | 105 |
 | golden | 8 |
 | contract | 19 |
 | integration | 2 |
 | performance | 0 |
-| **合计** | **198** |
+| **合计** | **202** |
 
 ## 分类定义
 
@@ -24,7 +24,7 @@
 - **integration**：跨层组合（app 启动接线、全壳冒烟）
 - **performance**：帧率/耗时基准（当前无文件）
 
-## unit（67）
+## unit（68）
 
 - `app/test/data/local_library_repository_test.dart`
 - `app/test/player/danmaku_settings_test.dart`
@@ -45,6 +45,7 @@
 - `app/test/database/watch_later_dao_test.dart`
 - `app/test/datastore/media_history_settings_test.dart`
 - `app/test/datastore/preferences_data_source_test.dart`
+- `app/test/domain/content_filter_rules_test.dart`
 - `app/test/domain/feed_load_manager_test.dart`
 - `app/test/domain/data_source_config_test.dart`
 - `app/test/domain/effective_source_capabilities_test.dart`
@@ -94,7 +95,7 @@
 - `app/test/utils/platform_info_test.dart`
 - `app/test/utils/text_test.dart`
 
-## widget（102）
+## widget（105）
 
 - `app/test/feature/appearance_settings_screen_test.dart`
 - `app/test/player/danmaku_settings_sheet_test.dart`
@@ -110,11 +111,13 @@
 - `app/test/feature/notification/feed_notification_listener_test.dart`
 - `app/test/feature/home/feed_title_localization_test.dart`
 - `app/test/feature/home/home_config_editor_screen_test.dart`
+- `app/test/feature/home/home_content_filter_test.dart`
 - `app/test/feature/home/home_screen_app_bar_test.dart`
 - `app/test/feature/home/live_feed_section_test.dart`
 - `app/test/feature/home/video_feed_section_test.dart`
 - `app/test/feature/home_bloc_test.dart`
 - `app/test/feature/home_filter_tabs_test.dart`
+- `app/test/feature/search/search_result_content_filter_test.dart`
 - `app/test/feature/search/search_screen_test.dart`
 - `app/test/ui/media_source_selector_test.dart`
 - `app/test/feature/live/live_danmaku_overlay_test.dart`
@@ -161,6 +164,7 @@
 - `app/test/feature/video/compact_controls_test.dart`
 - `app/test/feature/video/video_player_test.dart`
 - `app/test/feature/video/video_failure_panel_test.dart`
+- `app/test/feature/video/recommendations_content_filter_test.dart`
 - `app/test/feature/video/video_screen_test.dart`
 - `app/test/feature/video_comments_view_test.dart`
 - `app/test/feature/video_error_masking_test.dart`

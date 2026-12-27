@@ -16,6 +16,7 @@ import '../data/repository/search_contents_repository.dart';
 import '../data/repository/search_suggest_repository.dart';
 import '../data/repository/video_detail_repository.dart';
 import '../datastore/preferences_data_source.dart';
+import '../domain/content_filter_rules_repository.dart';
 import '../domain/data_source_config.dart';
 import '../domain/feed_load_manager.dart';
 import '../domain/effective_source_capabilities.dart';

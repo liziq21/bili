@@ -15,3 +15,10 @@ final class const ApplySearchOptions({
   @override
   List<Object?> get props => [filters, sortOption];
 }
+
+/// Local content filter rules loaded or changed in storage.
+final class const ContentFilterRulesChanged(final ContentFilterRules rules)
+    extends SearchResultEvent {
+  @override
+  List<Object?> get props => [rules];
+}

@@ -118,12 +118,22 @@ class _SearchResultState<T>() extends State<SearchResult<T>> {
           BlocSelector<
             SearchResultBloc<T>,
             SearchResultState<T>,
-            ({PagingState<int, T> pagingState, bool refreshing, bool stale})
+            ({
+              PagingState<int, T> pagingState,
+              bool refreshing,
+              bool stale,
+              bool rawHasItems,
+              bool loading,
+              bool hasMore,
+            })
           >(
             selector: (state) => (
-              pagingState: state.pagingState,
+              pagingState: state.visiblePagingState,
               refreshing: state.pendingRefresh,
               stale: state.isShowingStaleResults,
+              rawHasItems: state.hasRawItems,
+              loading: state.pagingState.isLoading,
+              hasMore: state.pagingState.hasNextPage,
             ),
             builder: (context, data) {
               final state = data.pagingState;
@@ -184,8 +194,22 @@ class _SearchResultState<T>() extends State<SearchResult<T>> {
                                     : _nextPageScope,
                                 refreshing: data.refreshing,
                               ),
-                          noItemsFoundIndicatorBuilder: (context) =>
-                              const _EmptySearchIndicator(),
+                          noItemsFoundIndicatorBuilder: (context) {
+                            if (!data.rawHasItems) {
+                              return const _EmptySearchIndicator();
+                            }
+                            if (data.loading) {
+                              return const Center(
+                                child: CircularProgressIndicator(),
+                              );
+                            }
+                            return _FilteredEmptySearchIndicator(
+                              hasMore: data.hasMore,
+                              onContinue: () => context
+                                  .read<SearchResultBloc<T>>()
+                                  .add(const FetchNextPage()),
+                            );
+                          },
                         ),
                         gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
                           maxCrossAxisExtent: maxExtent,
@@ -379,6 +403,35 @@ class const _NewPageErrorIndicator<T>({
               ? l10n.refreshFailedRetry
               : l10n.moreLoadFailedRetry,
         ),
+      ),
+    );
+  }
+}
+
+/// 全部结果被本地内容过滤规则隐藏时的视图。
+///
+/// 与来源本来就没有结果区分；来源仍有下一页时提供继续加载入口，不宣告结束。
+class const _FilteredEmptySearchIndicator({
+  required final bool hasMore,
+  required final VoidCallback onContinue,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final colorScheme = Theme.of(context).colorScheme;
+    return Center(
+      child: EmptyState(
+        icon: AppIcons.filter,
+        iconGap: $styles.insets.xs,
+        iconColor: colorScheme.outline,
+        message: l10n.searchResultsFiltered,
+        semanticLabel: l10n.searchResultsFiltered,
+        action: hasMore
+            ? TextButton(
+                onPressed: onContinue,
+                child: Text(l10n.continueLoading),
+              )
+            : null,
       ),
     );
   }

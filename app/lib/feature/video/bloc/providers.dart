@@ -5,6 +5,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../data/repository/video_comment_repository.dart';
 import '../../../data/repository/video_detail_repository.dart';
 import '../../../data/repository/local_library_repository.dart';
+import '../../../domain/content_filter_rules_repository.dart';
 import 'video_bloc.dart';
 import 'video_comment_bloc.dart';
 
@@ -19,6 +20,8 @@ List<BlocProvider> getVideoBlocProviders(
   final commentRepo =
       customCommentRepo ?? context.read<VideoCommentRepository?>();
   final localLibraryRepository = context.read<LocalLibraryRepository?>();
+  final contentFilterRulesRepository = context
+      .read<ContentFilterRulesRepository?>();
   final sourceId = context.read<MediaSource>().id;
 
   return [
@@ -29,6 +32,7 @@ List<BlocProvider> getVideoBlocProviders(
                 repository: detailRepo,
                 localLibraryRepository: localLibraryRepository,
                 sourceId: sourceId,
+                contentFilterRulesRepository: contentFilterRulesRepository,
               )
               ..add(LoadVideoDetail(videoId, pageIndex: pageIndex))
               ..add(LoadMediaStream(videoId, pageIndex: pageIndex)),

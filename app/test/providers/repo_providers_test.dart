@@ -7,6 +7,7 @@ import 'package:app/database/app_database.dart';
 import 'package:app/database/dao/media_history_dao.dart';
 import 'package:app/database/dao/recent_search_query_dao.dart';
 import 'package:app/datastore/preferences_data_source.dart';
+import 'package:app/domain/content_filter_rules_repository.dart';
 import 'package:app/domain/get_recent_search_queries_use_case.dart';
 import 'package:app/providers/repo_providers.dart';
 
@@ -72,6 +73,7 @@ void main() {
           expectSync(resolve<UserDataRepository>(context), isNotNull);
           expectSync(resolve<RecentSearchQueryRepository>(context), isNotNull);
           expectSync(resolve<LocalLibraryRepository>(context), isNotNull);
+          expectSync(resolve<ContentFilterRulesRepository>(context), isNotNull);
           expectSync(
             resolve<GetRecentSearchQueriesUseCase>(context),
             isNotNull,
@@ -194,10 +196,10 @@ void main() {
     // The trailing constant counts the providers defined directly in
     // `repoProviders`: UserDataRepository, RecentSearchQueryRepository,
     // MediaHistoryRepository, LocalLibraryRepository,
-    // GetRecentSearchQueriesUseCase, FeedUpdateNotifier, FeedLoadCoordinator
-    // and SleepTimerNotifier.
+    // GetRecentSearchQueriesUseCase, ContentFilterRulesRepository,
+    // FeedUpdateNotifier, FeedLoadCoordinator and SleepTimerNotifier.
     expect(
-      databaseProviders.length + preferencesProviders.length + 8,
+      databaseProviders.length + preferencesProviders.length + 9,
       repoProviders.length,
     );
   });

@@ -72,6 +72,8 @@ class const SearchRouteData({
                   query: keyword,
                   sourceId: effectiveSource.id,
                   searchKind: SearchKind.video,
+                  contentFilterRulesRepository: context
+                      .read<ContentFilterRulesRepository?>(),
                 ),
               ),
             if (context.read<CreatorProfileSearchRepository?>()
@@ -82,6 +84,8 @@ class const SearchRouteData({
                   query: keyword,
                   sourceId: effectiveSource.id,
                   searchKind: SearchKind.channel,
+                  contentFilterRulesRepository: context
+                      .read<ContentFilterRulesRepository?>(),
                 ),
               ),
             if (context.read<LiveRoomSearchRepository?>()
@@ -92,6 +96,8 @@ class const SearchRouteData({
                   query: keyword,
                   sourceId: effectiveSource.id,
                   searchKind: SearchKind.live,
+                  contentFilterRulesRepository: context
+                      .read<ContentFilterRulesRepository?>(),
                 ),
               ),
           ];
